@@ -10,9 +10,10 @@
 # Lewati: git commit --no-verify
 
 set -uo pipefail
-# Root repo: dari git kalau ada, kalau tidak dua level di atas script ini
-# (scripts/hooks/pre-commit -> repo root).
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null || cd "$(dirname "$0")/../.." && pwd)
+# Root repo: dari git kalau ada, kalau tidak dua level di atas script ini.
+# Catatan: jangan pakai `A || B && C` — di shell itu jadi `(A || B) && C`, sehingga
+# `pwd` ikut jalan dan ROOT berisi dua baris.
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT" || exit 0
 
 WARN=0
