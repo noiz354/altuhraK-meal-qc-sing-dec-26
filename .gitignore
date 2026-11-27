@@ -13,9 +13,8 @@ __pycache__/
 media/
 
 # Skill pihak ketiga: dipulihkan dengan `npx skills install`
-# (pinned di skills-lock.json). Jangan di-commit.
-.agents/skills/
-.claude/skills/
+# (pinned di skills-lock.json). Di-commit agar reproducible.
+# (sebelumnya di-ignore; instruksi user 2026-11-27: biarkan di commit)
 
 # Node — ~950 MB, jangan masuk repo
 node_modules/
@@ -23,25 +22,16 @@ dist/
 .next/
 *.tsbuildinfo
 
-# Aset besar (AGENTS.md §3): cukup sampel kecil
-assets/
+# Aset besar (AGENTS.md §3): cukup sampel kecil — hanya di root, bukan mockup/assets/
+# Instruksi user 2026-11-27: mockup/assets/ JANGAN di .gitignore (font vendor mockup harus ikut commit)
+/assets/
 
-# Media mentah di arsip — tidak perlu di repo (dipindah dari docs/raw ke docs/archive/raw)
-docs/archive/raw/*.zip
-docs/archive/raw/*.pdf
-docs/archive/raw/extracted/media/
-docs/archive/raw/extracted/audio/
-docs/archive/raw/extracted/sheets/**.jpg
-docs/archive/raw/extracted/sheets/**.jpeg
-docs/archive/raw/extracted/sheets/**.png
-docs/archive/raw/extracted/sheets/**.mp4
-docs/archive/raw/extracted/pdf/
+# Media mentah di arsip — tetap di-commit (instruksi user 2026-11-27: biarkan semuanya masuk)
+# (sebelumnya di-ignore; pola di bawah dihapus)
 
-# Data riset mentah (bisa dibuat ulang dari skrip)
-docs/research/data/*.json
+# Data riset mentah — tetap di-commit (instruksi user 2026-11-27: biarkan semuanya masuk)
 
-# Diagram: SVG dibuat ulang oleh ./render-diagrams.sh
-docs/diagrams/
+# Diagram: SVG adalah render dari docs/*.md — tetap di-commit (instruksi user 2026-11-27)
 
 # OS / Windows
 .DS_Store

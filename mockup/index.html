@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meal QC — Mockup Tanpa API · Mode simulasi</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Lewati ke konten</a>
+<svg aria-hidden="true" style="display:none">
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.3 3.3 2 18a2 2 0 0 0 1.7 3h16.6a2 2 0 0 0 1.7-3L13.7 3.3a2 2 0 0 0-3.4 0Z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 16V12M12 8h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-dash" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="3" width="7" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="12" width="7" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="16" width="7" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><path d="M14 4a2 2 0 0 1 1.7 1l.5.9A2 2 0 0 0 18 7h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h2a2 2 0 0 0 1.7-1l.5-.9A2 2 0 0 1 10 4z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="13" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 22h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3.34 19a10 10 0 1 1 17.32 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-coins" viewBox="0 0 24 24"><path d="M13.744 17.736a6 6 0 1 1-7.48-7.48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 6h1v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m6.134 14.768.866-.5 2 3.464" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" ry="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19 10v2a7 7 0 0 1-14 0v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="9" y="2" width="6" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-finger" viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M2 12a10 10 0 0 1 18-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M2 16h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M21.8 16c.2-2 .131-5.354 0-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8.65 22c.21-.66.45-1.32.57-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-face" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 3h2a2 2 0 0 1 2 2v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M21 17v2a2 2 0 0 1-2 2h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 21H5a2 2 0 0 1-2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 14s1.5 2 4 2 4-2 4-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 9h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 9h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-store" viewBox="0 0 24 24"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+</svg>
+<div class="shell">
+<aside class="sidebar" aria-label="Navigasi">
+<div class="brand"><span class="logo">MQ</span><div><strong>Meal QC</strong><div class="hint" style="margin:0">MBG / SPPG</div></div></div>
+<div class="sim-badge"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg>Mode simulasi — semua angka fiktif</div>
+<nav class="nav" id="nav">
+<a href="#" data-screen="00"><svg class="ic" aria-hidden="true"><use href="#i-dash"/></svg>00 Peta fitur</a>
+<a href="#" data-screen="01" class="active"><svg class="ic" aria-hidden="true"><use href="#i-dash"/></svg>01 Audit Q1–Q4</a>
+<a href="#" data-screen="02">02 Triase sinyal</a>
+<a href="#" data-screen="03">03 Keputusan menu</a>
+<a href="#" data-screen="04">04 Terima ompreng</a>
+<a href="#" data-screen="05">05 Hitung sisa</a>
+<a href="#" data-screen="06">06 Balikin ompreng</a>
+<a href="#" data-screen="07">07 Antrean sinkron</a>
+<a href="#" data-screen="08">08 Pantangan siswa</a>
+<a href="#" data-screen="09"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg>09 QC foto</a>
+<a href="#" data-screen="10">10 Retake</a>
+<a href="#" data-screen="11">11 Nota supplier</a>
+<a href="#" data-screen="12">12 Sidak</a>
+<a href="#" data-screen="13">13 Verifikasi rantai</a>
+<a href="#" data-screen="14">14 Alert + eskalasi</a>
+<a href="#" data-screen="15">15 Onboarding sekolah</a>
+<a href="#" data-screen="16">16 Pendaftaran SPPG</a>
+<a href="#" data-screen="17">17 Pendaftaran sekolah</a>
+<a href="#" data-screen="18">18 Rute pasok</a>
+<a href="#" data-screen="19">19 Jadwal mingguan</a>
+<a href="#" data-screen="20">20 Pemberangkatan batch</a>
+<a href="#" data-screen="21">21 Dasar keputusan</a>
+<a href="#" data-screen="22">22 Pengalihan berlebih</a>
+<a href="#" data-screen="23">23 Daftar supplier</a>
+<a href="#" data-screen="24">24 Nota tercatat</a>
+<a href="#" data-screen="25">25 Rekap pembayaran</a>
+<a href="#" data-screen="26">26 SOP & Halal (F02)</a>
+<a href="#" data-screen="27">27 NL-to-SQL (F07)</a>
+<a href="#" data-screen="28">28 Pelatihan (F09)</a>
+<a href="#" data-screen="29">29 Platform (F10)</a>
+<a href="#" data-screen="30">30 Labs & flag</a>
+<a href="#" data-screen="31">31 Labs · Kitchen Cup</a>
+<a href="#" data-screen="32">32 Labs · Opt-out & realokasi</a>
+<a href="#" data-screen="33">33 Labs · Pencairan supplier</a>
+<a href="#" data-screen="34">34 Labs · Kuota Free / Pro / Max</a>
+<a href="#" data-screen="35">35 Labs · Fraud price-to-portion</a>
+<a href="#" data-screen="36">36 Labs · Portal medis</a>
+<a href="#" data-screen="37">37 Labs · CCTV analytics</a>
+<a href="#" data-screen="38">38 Labs · Aplikasi native</a>
+<a href="#" data-screen="39">39 Labs · Dapur 3D</a>
+<a href="#" data-screen="40">40 Labs · Live pantau dapur</a>
+<a href="#" data-screen="41">41 Labs · Voice note → log</a>
+<a href="#" data-screen="42">42 Labs · Klip insiden</a>
+<a href="#" data-screen="43">43 Labs · Login passkey</a>
+<a href="#" data-screen="44">44 Labs · Face recognition server</a>
+<a href="#" data-screen="45">45 Labs · Provider alternatif</a>
+</nav>
+<div class="side-foot">
+<button class="btn ghost small" id="btn-reset">Reset demo (localStorage)</button>
+<p class="hint">Tanpa server, tanpa fetch. Reload tetap simpan.</p>
+</div>
+</aside>
+<main class="main" id="main">
+<div class="topbar">
+<h1 id="page-title">01 — Audit sisa Q1–Q4</h1>
+<span class="chip warn"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg>Mode simulasi</span>
+<span class="chip info" id="audit-count" role="status" aria-live="polite">Audit 0 entri</span>
+</div>
+
+<!-- 00 PETA -->
+<section class="screen" id="screen-00">
+<div class="card" style="border-left:3px solid var(--primary)">
+<div class="card-head"><h2>Peta fitur jujur — F01–F11 + Labs</h2><span class="chip info">11 fitur · 1 BUILD · 6 PARTIAL · 4 SPEC_ONLY</span></div>
+<p class="hint">Satu-satunya yang demo-ready adalah F01. Status lain menandakan kode parsial atau hanya spec — jangan diklaim jalan. Badge: <span class="badge build">BUILD</span> <span class="badge partial">PARTIAL</span> <span class="badge spec">SPEC_ONLY</span> · Baris dapat diklik — lompat ke layar fitur yang menjalankan alurnya.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>Fitur</th><th>Status</th><th>Yang benar-benar jalan</th></tr></thead>
+<tbody>
+<tr><td class="mono">F01</td><td>Vision QC Sentinel</td><td><span class="badge build">BUILD</span></td><td>POST /v1/qc/photos — di layar 09</td></tr>
+<tr><td class="mono">F02</td><td>SOP & Halal RAG</td><td><span class="badge partial">PARTIAL</span></td><td>m2 ada, korpus D3 belum — layar 26</td></tr>
+<tr><td class="mono">F03</td><td>Voice log & triase</td><td><span class="badge partial">PARTIAL</span></td><td>STT FR-1 BUILD, TTS belum — layar 09/10 + antrean</td></tr>
+<tr><td class="mono">F04</td><td>Invoice OCR → ERP</td><td><span class="badge spec">SPEC_ONLY</span></td><td>hanya spec — layar 11/24 simulasi OCR</td></tr>
+<tr><td class="mono">F05</td><td>Menu 2-mingguan</td><td><span class="badge partial">PARTIAL</span></td><td>m4 ada, AKG D4 asumsi — layar 03/21</td></tr>
+<tr><td class="mono">F06</td><td>Rantai dingin HMAC</td><td><span class="badge partial">PARTIAL</span></td><td>m7 + HMAC, ambang D12 belum — banner di 01/14</td></tr>
+<tr><td class="mono">F07</td><td>NL-to-SQL analyst</td><td><span class="badge spec">SPEC_ONLY</span></td><td>hanya spec — layar 27</td></tr>
+<tr><td class="mono">F08</td><td>Aduan triase</td><td><span class="badge partial">PARTIAL</span></td><td>m3 ada — layar 02/14</td></tr>
+<tr><td class="mono">F09</td><td>Pelatihan video/audio</td><td><span class="badge spec">SPEC_ONLY</span></td><td>hanya spec — layar 28</td></tr>
+<tr><td class="mono">F10</td><td>Platform cache/router/eval</td><td><span class="badge partial">PARTIAL</span></td><td>m8 eval saja — layar 29</td></tr>
+<tr><td class="mono">F11</td><td>Live pantau T1</td><td><span class="badge spec">SPEC_ONLY</span></td><td>spec + golden 20+24, 0 endpoint — tile di 30</td></tr>
+</tbody></table></div>
+<p class="hint">Labs: 13 lab OFF default + 2 LOCKED (face_login_server, alt_provider). Lihat layar 30.</p>
+</div>
+</section>
+
+<!-- 01 PREMIUM -->
+<section class="screen active" id="screen-01">
+<div class="page-head" id="overview">
+<div>
+<h2>Keputusan pagi ini</h2>
+<p class="lede">Sisa ompreng Q1–Q4 dan sinyal lapangan untuk 12 sekolah. Hasil AI bersifat advisory — petugas tetap yang memutuskan.</p>
+<div class="head-meta">
+<span class="chip">12 sekolah</span>
+<span class="chip">1.240 ompreng</span>
+<span class="chip ok">Sinkron 12.41</span>
+<span class="chip muted">4 dapur</span>
+</div>
+</div>
+<div class="head-actions">
+<button class="btn accent" id="decision-cta">Tinjau keputusan</button>
+</div>
+</div>
+
+<div role="alert" class="alertbar" aria-label="Peringatan sisa Q4">
+<span class="alertbar-icon"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg></span>
+<div class="alertbar-text">
+<strong>Q4 SDN 05 di bawah 35% tiga hari berturut</strong>
+<p>Sisa tinggi bukan bukti selera. Cek porsi, lauk, dan waktu makan sebelum menyimpulkan.</p>
+</div>
+<button class="btn ghost" data-sheet-decision="incident">Tinjau</button>
+</div>
+
+<div class="kpis">
+<article class="card kpi"><div class="kpi-top"><span class="kpi-label">Sisa Q4</span><span class="kpi-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg></span></div><strong class="kpi-value danger-text">31%</strong><span class="delta">−6 poin vs kemarin</span></article>
+<article class="card kpi"><div class="kpi-top"><span class="kpi-label">Ompreng diterima</span><span class="kpi-icon"><svg class="ic" aria-hidden="true"><use href="#i-dash"/></svg></span></div><strong class="kpi-value">1.240</strong><span class="kpi-note">12 sekolah · 4 dapur · Mode simulasi</span></article>
+<article class="card kpi"><div class="kpi-top"><span class="kpi-label">Keputusan menunggu</span><span class="kpi-icon info"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg></span></div><strong class="kpi-value" id="kpi-pending">3</strong><span class="kpi-note">2 butuh bukti tambahan</span></article>
+<article class="card kpi"><div class="kpi-top"><span class="kpi-label">Insiden terbuka</span><span class="kpi-icon warn"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg></span></div><strong class="kpi-value warn-text">1</strong><span class="kpi-note">laporan mual · belum verifikasi medis</span></article>
+</div>
+
+<div class="grid-main">
+<section class="card chart-card" aria-labelledby="trend-title">
+<div class="card-head">
+<div>
+<h2 id="trend-title">Tren sisa 7 hari</h2>
+<p class="hint">Persentase ompreng habis per kuartal. Q4 turun tiga hari.</p>
+</div>
+<div class="legend" aria-hidden="true">
+<span><i class="lg q1"></i>Q1</span><span><i class="lg q2"></i>Q2</span>
+<span><i class="lg q3"></i>Q3</span><span><i class="lg q4"></i>Q4</span>
+</div>
+</div>
+<div class="chart-box">
+<svg id="trend" viewBox="0 0 560 220" role="img" aria-label="Tren sisa Q1 sampai Q4 selama tujuh hari: Q1 stabil 94 persen, Q2 stabil 81 persen, Q3 turun 72 ke 58, Q4 turun 55 ke 31" style="width:100%;height:100%;min-height:250px">
+<line x1="36" y1="200" x2="550" y2="200" stroke="#E2E8F0"/><line x1="36" y1="153" x2="550" y2="153" stroke="#EEF1F4"/><line x1="36" y1="105" x2="550" y2="105" stroke="#EEF1F4"/><line x1="36" y1="58" x2="550" y2="58" stroke="#EEF1F4"/><line x1="36" y1="10" x2="550" y2="10" stroke="#EEF1F4"/>
+<text x="30" y="203" font-size="10" fill="#64748B" text-anchor="end">20%</text><text x="30" y="156" font-size="10" fill="#64748B" text-anchor="end">40%</text><text x="30" y="108" font-size="10" fill="#64748B" text-anchor="end">60%</text><text x="30" y="61" font-size="10" fill="#64748B" text-anchor="end">80%</text><text x="30" y="13" font-size="10" fill="#64748B" text-anchor="end">100%</text>
+<polyline points="36.0,21.9 121.7,24.2 207.3,21.9 293.0,26.6 378.7,24.2 464.3,24.2 550.0,24.2" fill="none" stroke="#15803D" stroke-width="2"/>
+<polyline points="36.0,48.0 121.7,50.4 207.3,52.8 293.0,52.8 378.7,55.1 464.3,55.1 550.0,55.1" fill="none" stroke="#0E7490" stroke-width="2"/>
+<polyline points="36.0,76.5 121.7,81.2 207.3,90.8 293.0,95.5 378.7,100.2 464.3,105.0 550.0,109.8" fill="none" stroke="#B45309" stroke-width="2"/>
+<polyline points="36.0,116.9 121.7,124.0 207.3,133.5 293.0,143.0 378.7,150.1 464.3,159.6 550.0,173.9" fill="none" stroke="#DC2626" stroke-width="2"/>
+<text x="550" y="188" font-size="11" fill="#B91C1C" text-anchor="end">Q4 31%</text>
+<text x="36" y="212" font-size="10" fill="#64748B">21</text><text x="121" y="212" font-size="10" fill="#64748B">22</text><text x="207" y="212" font-size="10" fill="#64748B">23</text><text x="293" y="212" font-size="10" fill="#64748B">24</text><text x="378" y="212" font-size="10" fill="#64748B">25</text><text x="464" y="212" font-size="10" fill="#64748B">26</text><text x="546" y="212" font-size="10" fill="#64748B">27</text>
+</svg>
+<div class="chart-fallback"><p class="hint">Q1 94% · Q2 81% · Q3 58% · Q4 31% (21–27 Nov). Grafik disederhanakan agar tanpa library.</p></div>
+</div>
+</section>
+
+<section class="card decisions" aria-labelledby="decisions-title">
+<div class="card-head">
+<h2 id="decisions-title">Keputusan menunggu</h2>
+<span class="chip muted" id="decision-count">3 item</span>
+</div>
+<article class="decision"><span class="conf" style="--v:72"><i>0.72</i></span><div class="decision-body"><h3>Revisi menu: porsi nasi −10%, ganti lauk asin</h3><p class="meta">Q3 58% · Q4 31% · chef “terlalu asin” · 3 hari data</p><div class="evidence"><span class="chip info">AI</span><span class="chip">foto Q4</span><span class="chip">catatan chef</span></div></div><button class="btn primary compact" data-sheet-decision="menu">Tinjau</button></article>
+<article class="decision"><span class="conf" style="--v:64"><i>0.64</i></span><div class="decision-body"><h3>Alihkan 40 ompreng ke Yayasan Al-Hikmah</h3><p class="meta">Suhu 48 °C · 09.40 · belum diverifikasi petugas</p><div class="evidence"><span class="chip info">AI</span><span class="chip warn">bukan otomatis layak donasi</span></div></div><button class="btn primary compact" data-sheet-decision="redistribute">Tinjau</button></article>
+<article class="decision"><span class="conf" style="--v:81"><i>0.81</i></span><div class="decision-body"><h3>Buka insiden: 3 siswa SDN 05 melaporkan mual</h3><p class="meta">Laporan guru 12.10 · belum ada konfirmasi medis</p><div class="evidence"><span class="chip info">AI</span><span class="chip danger">jangan sebut keracunan</span></div></div><button class="btn danger compact" data-sheet-decision="incident">Tinjau</button></article>
+</section>
+</div>
+
+<div class="grid-lower">
+<section class="card" aria-labelledby="batch-title">
+<div class="card-head"><div><h2 id="batch-title">Sisa per sekolah</h2><p class="hint">Empat sekolah prioritas hari ini.</p></div><span class="chip muted">Q1–Q4</span></div>
+<div class="table-wrap"><table>
+<thead><tr><th scope="col">Sekolah</th><th scope="col">Q1</th><th scope="col">Q2</th><th scope="col">Q3</th><th scope="col">Q4</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Aksi</span></th></tr></thead>
+<tbody>
+<tr><th scope="row">SDN 05<small>310 ompreng</small></th><td><span class="qbar"><i style="width:94%"></i></span><span class="mono">94%</span></td><td><span class="qbar"><i style="width:81%"></i></span><span class="mono">81%</span></td><td><span class="qbar warn"><i style="width:58%"></i></span><span class="mono">58%</span></td><td><span class="qbar danger"><i style="width:31%"></i></span><span class="mono">31%</span></td><td><span class="badge danger">Kritis</span></td><td><button class="link" data-sheet-decision="incident">Tinjau</button></td></tr>
+<tr><th scope="row">SMPN 41<small>280 ompreng</small></th><td><span class="qbar"><i style="width:91%"></i></span><span class="mono">91%</span></td><td><span class="qbar"><i style="width:77%"></i></span><span class="mono">77%</span></td><td><span class="qbar warn"><i style="width:62%"></i></span><span class="mono">62%</span></td><td><span class="qbar warn"><i style="width:44%"></i></span><span class="mono">44%</span></td><td><span class="badge warn">Pantau</span></td><td><button class="link" data-sheet-decision="menu">Tinjau</button></td></tr>
+<tr><th scope="row">SDN 01<small>340 ompreng</small></th><td><span class="qbar"><i style="width:96%"></i></span><span class="mono">96%</span></td><td><span class="qbar"><i style="width:88%"></i></span><span class="mono">88%</span></td><td><span class="qbar"><i style="width:72%"></i></span><span class="mono">72%</span></td><td><span class="qbar warn"><i style="width:52%"></i></span><span class="mono">52%</span></td><td><span class="badge ok">Aman</span></td><td><button class="link" data-sheet-decision="redistribute">Tinjau</button></td></tr>
+<tr><th scope="row">SDN 09<small>310 ompreng</small></th><td><span class="qbar"><i style="width:89%"></i></span><span class="mono">89%</span></td><td><span class="qbar"><i style="width:84%"></i></span><span class="mono">84%</span></td><td><span class="qbar warn"><i style="width:67%"></i></span><span class="mono">67%</span></td><td><span class="qbar warn"><i style="width:49%"></i></span><span class="mono">49%</span></td><td><span class="badge warn">Pantau</span></td><td><button class="link" data-sheet-decision="menu">Tinjau</button></td></tr>
+</tbody></table></div>
+<p class="table-foot">Menampilkan 4 dari 12 sekolah prioritas · <a href="#screen-01">Lihat semua</a></p>
+</section>
+<div class="stack">
+<section class="card" aria-labelledby="signals-title">
+<div class="card-head"><h2 id="signals-title">Sinyal lapangan</h2><span class="chip muted">4 baru</span></div>
+<ul class="feed">
+<li><span class="dot danger" aria-hidden="true"></span><div><strong>Sisa Q4 tinggi</strong><p>SDN 05 · 3 hari · foto + voice note</p></div><span class="time">12.35</span></li>
+<li><span class="dot warn" aria-hidden="true"></span><div><strong>Lauk asin</strong><p>Chef Dapur 02 · catatan suara</p></div><span class="time">12.05</span></li>
+<li><span class="dot info" aria-hidden="true"></span><div><strong>Ompreng kurang 6</strong><p>SDN 01 · dikonfirmasi guru</p></div><span class="time">11.20</span></li>
+<li><span class="dot ok" aria-hidden="true"></span><div><strong>Sinkron selesai</strong><p>2 bukti dari lapangan</p></div><span class="time">10.58</span></li>
+</ul>
+</section>
+<section class="card" aria-labelledby="cold-title">
+<div class="card-head"><h2 id="cold-title">Rantai dingin</h2><span class="chip warn">catat</span></div>
+<div class="reading"><span class="reading-icon"><svg class="ic" aria-hidden="true"><use href="#i-warn"/></svg></span><div><strong>48 °C</strong><span>dicatat 09.40 · SDN 05</span></div></div>
+<p class="hint">Ambang final belum diputuskan (OPEN-QUESTION D12). App mencatat, tidak menyimpulkan.</p>
+</section>
+</div>
+</div>
+
+<div class="card">
+<div class="card-head"><h2>Sisa per kuadran — pilih untuk detail</h2><span class="chip" id="s01-status">Status: Aman</span></div>
+<p class="hint">Sisa = porsi tidak habis. Observasi ≠ kesimpulan. Sisa Q4 bukan bukti selera.</p>
+<div class="q-grid" id="q-grid" role="radiogroup" aria-label="Pilih kuadran">
+<button class="q sel" data-q="Q1" role="radio" aria-checked="true"><strong>Q1</strong><span class="hint">kuadran 1</span><div class="qbar"><i style="width:94%"></i></div><span class="mono">94%</span></button>
+<button class="q" data-q="Q2" role="radio" aria-checked="false"><strong>Q2</strong><span class="hint">kuadran 2</span><div class="qbar"><i style="width:81%"></i></div><span class="mono">81%</span></button>
+<button class="q" data-q="Q3" role="radio" aria-checked="false"><strong>Q3</strong><span class="hint">kuadran 3</span><div class="qbar warn"><i style="width:58%"></i></div><span class="mono">58%</span></button>
+<button class="q" data-q="Q4" role="radio" aria-checked="false"><strong>Q4</strong><span class="hint">kuadran 4</span><div class="qbar danger"><i style="width:31%"></i></div><span class="mono">31%</span></button>
+</div>
+<p class="hint" id="q-detail" style="margin-top:10px">Q1 dipilih — 94% habis, 6% sisa.</p>
+<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+<button class="btn primary" id="btn-revisi">Tandai perlu revisi</button>
+<button class="btn ghost" id="btn-batal-revisi">Batalkan tanda</button>
+<span class="chip" id="revisi-chip" hidden>Perlu revisi · tercatat di audit</span>
+</div>
+<p class="hint">Hasil AI advisory. Verifikasi petugas sebelum dipakai.</p>
+</div>
+<div class="card"><h2>Jejak audit (ringkas)</h2><ol class="audit" id="audit-list-01"></ol></div>
+</section>
+
+<!-- 02 -->
+<section class="screen" id="screen-02">
+<div class="phone-wrap">
+<div class="phone">
+<div class="statusbar"><span>9:41</span><span class="status-icons"><span class="battery">79</span></span></div>
+<div class="app-head"><div class="app-title">Sinyal lapangan<span>SDN 05 · 12.38</span></div><span class="chip warn">Offline</span></div>
+<div class="phone-body">
+<div class="offline" role="status"><span>Sinyal lemah · <strong>2 bukti</strong> menunggu sinkron</span></div>
+<h1>Tindak lanjut</h1>
+<article class="signal"><span class="badge danger">Kritis</span><h2>Sisa Q4 &lt; 35% · 3 hari</h2><p>SDN 05 · foto + voice note · 12.35</p><button class="btn" data-hp-sinyal="Sinyal Q4 diteruskan ke owner">Teruskan</button></article>
+<article class="signal"><span class="badge warn">Pantau</span><h2>Lauk terasa asin</h2><p>Chef Dapur 02 · 12.05</p><button class="btn" data-hp-sinyal="Catatan asin dikonfirmasi">Konfirmasi</button></article>
+<article class="signal"><span class="badge info">Info</span><h2>Ompreng kurang 6</h2><p>SDN 01 · dikonfirmasi guru · 11.20</p><button class="btn" data-hp-sinyal="Kekurangan ompreng dicatat">Catat</button></article>
+<button class="btn primary" id="hp-new-signal" style="width:100%">Catat sinyal baru</button>
+</div>
+</div>
+<p class="phone-caption">Layar lapangan · status selalu warna + teks/ikon</p>
+</div>
+<div class="card"><div class="card-head"><h2>Triase sinyal — urut prioritas (F03/F08)</h2><span class="chip danger" id="sinyal-count">Kritis dulu</span></div>
+<p class="hint">2-tap: tap pertama minta konfirmasi, kedua menutup. Urutan CRITICAL → WARN → INFO. Status tidak hanya warna.</p>
+<div class="filter-row" role="group" aria-label="Filter urgensi">
+<button class="chip" data-filter="all" aria-pressed="true">Semua</button>
+<button class="chip danger" data-filter="critical" aria-pressed="false">Critical</button>
+<button class="chip warn" data-filter="warn" aria-pressed="false">Warn</button>
+<button class="chip info" data-filter="info" aria-pressed="false">Info</button>
+</div>
+<div id="sinyal-list" style="margin-top:10px"></div>
+<p class="hint" id="sinyal-empty" hidden>Kosong — semua sinyal ditindaklanjuti.</p>
+</div>
+</section>
+
+<!-- 03 -->
+<section class="screen" id="screen-03">
+<div class="card"><div class="card-head"><h2>Keputusan menu — F05 (PARTIAL)</h2><span class="chip warn">AKG belum ada — OPEN-QUESTION (D4)</span></div>
+<p class="hint">Bandingkan 2 usulan + food bank. Tetapkan menulis ke audit. AKG = asumsi, bukan angka final.</p>
+<div class="card" style="margin-top:10px"><strong>Rata-rata sisa 7 hari (terurut menurun)</strong><div id="menu-bars" style="margin-top:8px"></div></div>
+<div class="grid2" style="margin-top:10px">
+<label class="card" style="cursor:pointer"><input type="radio" name="menu" value="M-A" checked> <strong id="menu-a-name"></strong><br><span class="hint" id="menu-a-meta"></span><br><span class="chip ok">Pro: konsisten</span></label>
+<label class="card" style="cursor:pointer"><input type="radio" name="menu" value="M-B"> <strong id="menu-b-name"></strong><br><span class="hint" id="menu-b-meta"></span></label>
+</div>
+<div class="card" style="margin-top:8px"><strong>Opsi food bank</strong> — <span id="foodbank"></span><br><span class="hint">Sisa piring bukan otomatis layak donasi — wajib verifikasi.</span></div>
+<button class="btn primary" id="btn-tetapkan">Tetapkan rencana</button>
+<span class="chip" id="menu-chip" hidden>Rencana ditetapkan</span>
+<p class="hint" id="menu-revisi-note" hidden>Revisi ditandai dari layar 01 — pertimbangkan di keputusan ini.</p>
+</div>
+</section>
+
+<!-- 04-08 -->
+<section class="screen" id="screen-04">
+<div class="card"><h2>Terima ompreng — SC01</h2>
+<div class="field"><label for="terima-batch">Batch</label><select id="terima-batch"></select></div>
+<div class="grid2">
+<div class="field"><label for="terima-dikirim">Dikirim (otomatis)</label><input id="terima-dikirim" type="number" readonly></div>
+<div class="field"><label for="terima-diterima">Diterima — input guru</label><div style="display:flex;gap:6px"><button class="btn ghost" id="terima-minus" aria-label="Kurangi">−</button><input id="terima-diterima" type="number" min="0" placeholder="contoh 310" style="flex:1"><button class="btn ghost" id="terima-plus" aria-label="Tambah">+</button></div></div>
+</div>
+<p class="hint">Selisih: <span class="mono" id="terima-selisih">—</span> <span class="chip" id="terima-temuan" hidden>Temuan: selisih</span></p>
+<fieldset class="quarters" style="grid-template-columns:repeat(3,1fr);margin-top:8px"><legend>Kondisi ompreng</legend><label><input type="radio" name="terima-kondisi" value="utuh" checked><span><b>Utuh</b></span></label><label><input type="radio" name="terima-kondisi" value="sebagian"><span><b>Sebagian</b></span></label><label><input type="radio" name="terima-kondisi" value="rusak"><span><b>Rusak</b></span></label></fieldset>
+<p class="hint">Status: <span class="badge info" id="terima-status">dikirim</span> → <span class="badge ok" id="terima-status2" hidden>diterima</span></p>
+<button class="btn primary" id="btn-terima">Konfirmasi terima</button>
+</div>
+</section>
+
+<section class="screen" id="screen-05">
+<div class="card"><div class="card-head"><h2>Hitung sisa — 4 kuadran (SC02)</h2><span class="chip warn" id="sisa-sampel" hidden>Sampel &lt;4 — parsial diizinkan</span></div>
+<p class="hint">Total otomatis. Parsial diizinkan — tiap nilai tersimpan terpisah, bukan rata-rata.</p>
+<div class="grid2">
+<div class="field"><label for="sisa-q1">Q1 habis</label><input id="sisa-q1" type="number" min="0" placeholder="0"></div>
+<div class="field"><label for="sisa-q2">Q2 habis</label><input id="sisa-q2" type="number" min="0" placeholder="0"></div>
+<div class="field"><label for="sisa-q3">Q3 habis</label><input id="sisa-q3" type="number" min="0" placeholder="0"></div>
+<div class="field"><label for="sisa-q4">Q4 habis</label><input id="sisa-q4" type="number" min="0" placeholder="0"></div>
+</div>
+<p>Total habis: <strong class="mono" id="sisa-total">0</strong> / diterima <span class="mono" id="sisa-diterima">—</span></p>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button class="btn ghost" id="btn-sisa-parsial">Simpan parsial</button>
+<button class="btn primary" id="btn-sisa-lengkap">Simpan lengkap</button>
+</div>
+<p class="hint" id="sisa-msg" role="status"></p>
+</div>
+</section>
+
+<section class="screen" id="screen-06">
+<div class="card"><h2>Balikin ompreng — SC03</h2>
+<div class="field"><label for="balik-jumlah">Jumlah dikembalikan</label><input id="balik-jumlah" type="number" min="0" placeholder="contoh 12"></div>
+<p class="hint">Diterima: <span class="mono" id="balik-diterima">—</span> · Dikembalikan: <span class="mono" id="balik-nilai">—</span> · Selisih: <span class="mono" id="balik-selisih">—</span> <span class="chip" id="balik-temuan" hidden>Temuan: selisih tercatat</span></p>
+<button class="btn primary" id="btn-balik">Serahkan balik</button>
+</div>
+</section>
+
+<section class="screen" id="screen-07">
+<div class="card"><div class="card-head"><h2>Antrean sinkron — SC04 (IndexedDB di realita, localStorage di mockup)</h2><span class="chip" id="queue-chip">2 menunggu</span></div>
+<p class="hint">Offline tetap jalan — chip Menunggu sinkron. Retry bertahap. Kunci idempoten: <span class="mono">batch_id + jenis_bukti + hash</span>.</p>
+<div id="queue-list" role="status" aria-live="polite"></div>
+<button class="btn primary" id="btn-sync">Sinkron semua</button>
+<span class="chip info" id="sync-msg" hidden>Sinkron selesai</span>
+</div>
+</section>
+
+<section class="screen" id="screen-08">
+<div class="card"><h2>Pantangan siswa — SC05 · tanpa field nama (P4)</h2>
+<p class="hint">Gunakan siswa_ref seperti A7F2.</p>
+<div class="grid2">
+<div class="field"><label for="pant-ref">siswa_ref (4–6 alfanumerik)</label><input id="pant-ref" placeholder="A7F2" maxlength="6"></div>
+<div class="field"><label for="pant-kat">Kategori</label><select id="pant-kat"><option value="non-halal">non-halal</option><option value="halal+vegan">halal+vegan</option><option value="alergi">alergi</option></select></div>
+</div>
+<button class="btn primary" id="btn-pant-tambah">Tambah pantangan</button>
+<p class="hint" id="pant-msg" role="status"></p>
+<div class="table-wrap"><table><thead><tr><th>siswa_ref</th><th>kategori</th><th></th></tr></thead><tbody id="pant-body"></tbody></table></div>
+<p class="hint" id="pant-empty">Belum ada pantangan.</p>
+</div>
+</section>
+
+<section class="screen" id="screen-09">
+<div class="phone-wrap">
+<div class="phone">
+<div class="statusbar"><span>9:41</span><span class="status-icons"><span class="battery">82</span></span></div>
+<div class="app-head"><div class="app-title">Dapur 02<span>PIN dapur · 12.38</span></div><span class="chip warn">Antrean 2</span></div>
+<div class="phone-body">
+<p class="eyebrow">MBG-2026-11-27-A · SDN 05</p>
+<h1>QC foto — D01</h1>
+<p class="hint">Mode simulasi. F01 BUILD — verdict simulasi: confidence + evidence + model + prompt_version + advisory.</p>
+<button class="shot" id="qc-shot" aria-pressed="false">
+<img id="qc-preview" alt="Pratinjau foto ompreng" hidden>
+<span class="shot-empty" id="qc-empty">
+<svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg>
+<strong>Ambil foto ompreng</strong>
+<span>Cahaya cukup · fokus ke sisa makanan</span>
+</span>
+<span class="shot-overlay" id="qc-overlay" hidden><span class="badge danger">Q4 · 31%</span></span>
+</button>
+<div class="field"><label for="qc-file">atau pilih foto lokal</label><input id="qc-file" type="file" accept="image/*"></div>
+<fieldset class="quarters">
+<legend>Kuartal dengan sisa terbanyak</legend>
+<label><input type="radio" name="qcq" value="Q1" checked><span><b>Q1</b></span></label>
+<label><input type="radio" name="qcq" value="Q2"><span><b>Q2</b></span></label>
+<label><input type="radio" name="qcq" value="Q3"><span><b>Q3</b></span></label>
+<label><input type="radio" name="qcq" value="Q4"><span><b>Q4</b></span></label>
+</fieldset>
+<div id="qc-verdict" hidden style="border:1px solid var(--border);border-radius:12px;padding:12px">
+<p><span class="badge warn" id="qc-badge">WARN</span> <span class="mono" id="qc-conf">0.72</span> · <span class="mono" id="qc-model"></span> · <span class="mono" id="qc-prompt"></span></p>
+<ul id="qc-evidence" class="hint" style="margin:6px 0 0 18px"></ul>
+<p class="hint" style="margin-top:6px"><strong>Hasil AI bersifat advisory. Verifikasi petugas sebelum dipakai.</strong> Tanpa evidence → needs_review (kontrak AiResult).</p>
+</div>
+<p class="hint" id="qc-loading" hidden role="status" aria-busy="true">Menilai foto… (simulasi 900 ms)</p>
+</div>
+</div>
+<p class="phone-caption">Layar Dapur · target sentuh 64 px · satu tindakan utama</p>
+</div>
+</section>
+
+<section class="screen" id="screen-10">
+<div class="phone-wrap">
+<div class="phone">
+<div class="statusbar"><span>9:41</span><span class="status-icons"><span class="battery">82</span></span></div>
+<div class="app-head"><div class="app-title">Dapur 02<span>Retake · precheck tanpa model</span></div><span class="chip warn">Mode simulasi</span></div>
+<div class="phone-body">
+<p class="eyebrow">D02 · F01 precheck (BUILD)</p>
+<h1>Ambil ulang</h1>
+<div class="card" style="margin:0"><strong>Foto sebelumnya gagal precheck</strong><br><span class="hint">alasan: <span class="mono" id="retake-alasan">blur</span> · vision.calls == 0 (tanpa panggilan model)</span></div>
+<div class="field"><label for="retake-alasan-sel">Alasan precheck</label><select id="retake-alasan-sel"><option value="blur">blur</option><option value="gelap">gelap</option><option value="resolusi">resolusi</option></select></div>
+<div class="card" style="margin:0"><strong>Satu tindakan konkret</strong><br><span class="hint" id="retake-guide">blur → Dekatkan kamera 30 cm, kunci fokus ke sisa makanan, ambil ulang saat ikon fokus hijau.</span></div>
+<button class="btn primary" id="btn-retake" style="width:100%;min-height:64px">Ambil ulang</button>
+<p class="hint">Satu tindakan, bukan kalimat umum. Precheck lokal — tanpa model.</p>
+</div>
+</div>
+<p class="phone-caption">Layar Dapur · target sentuh 64 px</p>
+</div>
+</section>
+
+<section class="screen" id="screen-11">
+<div class="card"><h2>Nota supplier — D04 · F04 SPEC_ONLY</h2>
+<p class="hint">F04 belum ada OCR nyata — foto → OCR simulasi, koreksi manual per baris, total tidak final sampai dikonfirmasi.</p>
+<div class="field"><label for="nota-file">Foto nota (lokal)</label><input id="nota-file" type="file" accept="image/*"></div>
+<div class="table-wrap"><table><thead><tr><th>Nama</th><th>Qty</th><th>Satuan</th><th>Harga</th><th></th></tr></thead><tbody id="nota-body"></tbody></table></div>
+<p class="hint">Total: <strong class="mono" id="nota-total">0</strong> <span class="chip warn">belum final — konfirmasi untuk final</span></p>
+<button class="btn ghost" id="btn-nota-tambah">Tambah baris</button>
+<button class="btn primary" id="btn-nota-simpan">Simpan koreksi</button>
+</div>
+</section>
+
+<section class="screen" id="screen-12">
+<div class="card"><div class="card-head"><h2>Sidak — A01 · stratifikasi 3 strata</h2><span class="chip muted">Mode simulasi</span></div>
+<p class="hint">Alasan pemilihan tampil eksplisit per AC A01 — audit harus bisa menjelaskan kenapa sekolah itu dipilih.</p>
+<div class="grid2" id="sidak-cards" style="margin-top:10px">
+<label class="card" style="margin:0;cursor:pointer;border-color:var(--danger-fg)"><input type="radio" name="sidak-sekolah" value="SDN 05" checked><strong>SDN 05 · prioritas</strong><br><span class="hint">Skor Q4 rendah 3 hari · sisa 31%</span><br><span class="badge danger">strata: prioritas</span></label>
+<label class="card" style="margin:0;cursor:pointer"><input type="radio" name="sidak-sekolah" value="SDN 02"><strong>SDN 02 · terlalu bagus</strong><br><span class="hint">Skor konsisten tinggi 14 hari</span><br><span class="badge warn">strata: terlalu bagus</span></label>
+<label class="card" style="margin:0;cursor:pointer"><input type="radio" name="sidak-sekolah" value="SMPN 41"><strong>SMPN 41 · acak</strong><br><span class="hint">Kontrol acak minggu ini</span><br><span class="badge info">strata: acak</span></label>
+</div>
+<div class="card" style="margin-top:10px"><strong>Alasan stratifikasi</strong> — <span class="hint" id="sidak-alasan">SDN 05 dipilih karena Q4 di bawah 35% tiga hari berturut.</span></div>
+<h3 style="margin-top:10px">Checklist 8 poin</h3>
+<div id="sidak-list"></div>
+<button class="btn primary" id="btn-sidak-tutup">Tutup inspeksi</button>
+<span class="chip" id="sidak-chip" hidden>Inspeksi ditutup</span>
+</div>
+</section>
+
+<section class="screen" id="screen-13">
+<div class="card"><h2>Verifikasi rantai — A02 · PARTIAL (mendeteksi, bukan tamper-proof)</h2>
+<p class="hint">Hash chain mendeteksi putus.</p>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+<button class="btn ghost" id="btn-chain-utuh">Rantai utuh (8 baris)</button>
+<button class="btn ghost" id="btn-chain-putus">Rantai putus (baris 5)</button>
+</div>
+<button class="btn primary" id="btn-verify">Verifikasi ulang</button>
+<p class="hint" id="verify-result" role="status" style="margin-top:8px">Belum diverifikasi.</p>
+<div class="table-wrap"><table><thead><tr><th>baris</th><th>record_id</th><th>hash</th><th>prev_hash</th><th></th></tr></thead><tbody id="chain-body"></tbody></table></div>
+</div>
+</section>
+
+<section class="screen" id="screen-14">
+<div class="card"><h2>Alert + eskalasi — X01 · HMAC F06 + stepper</h2>
+<p class="hint">Batch FAIL + 3 laporan. Konfirmasi menghentikan eskalasi → audit. Ambang D12 + N (OPEN-QUESTION Q-UX1 — hitung mundur di bawah asumsi 8 menit, bukan keputusan).</p>
+<p class="hint">Eskalasi dalam <strong class="mono" id="eskalasi-count">8:00</strong> bila tidak di-ACK.</p>
+<div class="stepper" id="stepper">
+<div class="step on" data-step="1">1 Terkirim</div>
+<div class="step" data-step="2">2 Menunggu ACK (5 menit)</div>
+<div class="step" data-step="3">3 Eskalasi ke SPPG</div>
+</div>
+<ul class="hint" id="alert-laporan" style="margin-left:18px"></ul>
+<button class="btn danger" id="btn-eskalasi">Konfirmasi — hentikan eskalasi</button>
+<span class="chip ok" id="eskalasi-chip" hidden>Eskalasi dihentikan</span>
+</div>
+</section>
+
+<section class="screen" id="screen-15">
+<div class="card"><h2>Onboarding sekolah — SC06 · 4 slot foto</h2>
+<div class="photo-slots" id="slots">
+<button class="slot" data-slot="0">Bangunan</button>
+<button class="slot" data-slot="1">Depan</button>
+<button class="slot" data-slot="2">Kantin</button>
+<button class="slot" data-slot="3">Operator</button>
+</div>
+<p class="hint" id="verif-alasan">Lengkapi 4 slot foto — foto operator belum ada.</p>
+<button class="btn primary" id="btn-verif-sekolah" disabled>Verifikasi sekolah</button>
+<span class="chip ok" id="verif-chip" hidden>Terverifikasi</span>
+</div>
+</section>
+
+<!-- 16-25 -->
+<section class="screen" id="screen-16">
+<div class="card"><h2>16 — Pendaftaran SPPG</h2>
+<p class="hint">Mode simulasi.</p>
+<div class="field"><label for="sppg-nama">Nama dapur</label><input id="sppg-nama" placeholder="SPPG Kebayoran"></div>
+<div class="field"><label for="sppg-alamat">Alamat</label><input id="sppg-alamat" placeholder="Jl. SPPG No.1"></div>
+<div class="field"><label for="sppg-kapasitas">Kapasitas/hari</label><input id="sppg-kapasitas" type="number" min="1" placeholder="500"></div>
+<button class="btn primary" id="btn-sppg-daftar">Daftarkan</button>
+<span class="chip ok" id="sppg-chip" hidden>Status: terdaftar</span>
+</div>
+</section>
+
+<section class="screen" id="screen-17">
+<div class="card"><h2>17 — Pendaftaran sekolah</h2>
+<div class="field"><label for="sek-nama">Nama sekolah</label><input id="sek-nama" placeholder="SDN 09 Remote"></div>
+<div class="field"><label for="sek-sppg">SPPG pemasok</label><select id="sek-sppg"></select></div>
+<div class="field"><label for="sek-kuota">Kuota porsi/hari</label><input id="sek-kuota" type="number" min="1" placeholder="180"></div>
+<button class="btn primary" id="btn-sek-daftar">Daftarkan</button>
+<span class="chip ok" id="sek-chip" hidden>Status: terdaftar</span>
+</div>
+</section>
+
+<section class="screen" id="screen-18">
+<div class="card"><h2>18 — Penetapan rute pasok</h2>
+<div class="field"><label for="rute-supplier">Pemasok</label><select id="rute-supplier"></select></div>
+<div id="rute-sekolah-list"></div>
+<button class="btn primary" id="btn-rute-simpan">Simpan rute</button>
+<span class="chip ok" id="rute-chip" hidden>Rute tersimpan</span>
+</div>
+</section>
+
+<section class="screen" id="screen-19">
+<div class="card"><h2>19 — Penjadwalan kirim mingguan</h2>
+<p class="hint">3 hari terisi, 4 kosong = state kosong. Baseline: <span class="mono" id="baseline-menu"></span></p>
+<div class="table-wrap"><table><thead><tr><th>Hari</th><th>Tanggal</th><th>Menu</th><th>Porsi</th><th>Status</th></tr></thead><tbody id="jadwal-body"></tbody></table></div>
+<div class="grid2" style="margin-top:8px">
+<div class="field"><label for="jadwal-hari">Hari</label><select id="jadwal-hari"><option>Senin</option><option>Selasa</option><option>Rabu</option><option>Kamis</option><option>Jumat</option><option>Sabtu</option><option>Minggu</option></select></div>
+<div class="field"><label for="jadwal-menu">Menu</label><input id="jadwal-menu" placeholder="Nasi ayam"></div>
+</div>
+<div class="field"><label for="jadwal-porsi">Porsi</label><input id="jadwal-porsi" type="number" min="1" placeholder="310"></div>
+<button class="btn primary" id="btn-jadwal-simpan">Jadwalkan 1 hari</button>
+</div>
+</section>
+
+<section class="screen" id="screen-20">
+<div class="card"><h2>20 — Pemberangkatan batch</h2>
+<p>Batch <span class="mono" id="batch-id"></span> · <span id="batch-sekolah"></span> · <span class="badge info" id="batch-status">siap-kirim</span></p>
+<button class="btn primary" id="btn-berangkat">Berangkat — status dikirim</button>
+<span class="chip ok" id="batch-chip" hidden>Terkirim · audit tertulis</span>
+</div>
+</section>
+
+<section class="screen" id="screen-21">
+<div class="card"><h2>21 — Dasar keputusan Owner — F05 evidence</h2>
+<div class="grid2">
+<div><h3>Menu A</h3><p class="hint mono" id="dasar-a"></p><p class="hint">Keluhan: lauk asin. Rp 9.200/porsi.</p></div>
+<div><h3>Menu B</h3><p class="hint mono" id="dasar-b"></p><p class="hint">Rp 9.500/porsi.</p></div>
+</div>
+</div>
+</section>
+
+<section class="screen" id="screen-22">
+<div class="card"><h2>22 — Pengalihan berlebih</h2>
+<div id="lebih-list"></div>
+<div class="field"><label for="lebih-penerima">Penerima</label><select id="lebih-penerima"><option value="Yayasan Al-Hikmah">Yayasan Al-Hikmah</option><option value="SDN 02 Bagus">SDN 02 Bagus</option></select></div>
+<button class="btn primary" id="btn-lebih">Alihkan terpilih</button>
+</div>
+</section>
+
+<section class="screen" id="screen-23">
+<div class="card"><h2>23 — Daftar & evaluasi supplier</h2>
+<div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Bahan</th><th>Nota terakhir</th><th>Aksi</th></tr></thead><tbody id="supplier-body"></tbody></table></div>
+<p class="hint" id="supplier-eval" role="status"></p>
+</div>
+</section>
+
+<section class="screen" id="screen-24">
+<div class="card"><h2>24 — Nota tercatat (supplier)</h2>
+<div class="field"><label for="nota24-file">Foto nota (lokal)</label><input id="nota24-file" type="file" accept="image/*"></div>
+<div class="field"><label for="nota24-nama">Nama bahan</label><input id="nota24-nama" placeholder="Beras"></div>
+<div class="field"><label for="nota24-qty">Qty</label><input id="nota24-qty" type="number" value="1"></div>
+<div class="field"><label for="nota24-satuan">Satuan</label><input id="nota24-satuan" value="kg"></div>
+<div class="field"><label for="nota24-harga">Harga</label><input id="nota24-harga" type="number" value="0"></div>
+<button class="btn primary" id="btn-nota24-add">Tambah baris ke nota menunggu</button>
+<div class="table-wrap"><table><thead><tr><th>Nama</th><th>Qty</th><th>Satuan</th><th>Harga</th></tr></thead><tbody id="nota24-body"></tbody></table></div>
+<p>Total: <span class="mono" id="nota24-total">0</span></p>
+</div>
+</section>
+
+<section class="screen" id="screen-25">
+<div class="card"><h2>25 — Rekap & pembayaran supplier</h2>
+<div id="rekap-list"></div>
+</div>
+</section>
+
+<!-- F02, F07, F09, F10 -->
+<section class="screen" id="screen-26">
+<div class="card"><h2>26 — SOP & Halal Copilot — F02 PARTIAL</h2>
+<p class="hint">m2_rag ada tapi korpus SOP/halal belum ada (OPEN-QUESTION D3) — belum bisa menjawab dari dokumen nyata. Input di bawah hanya simulasi pencarian.</p>
+<div class="field"><label for="sop-q">Tanya SOP/halal</label><input id="sop-q" placeholder="Contoh: suhu simpan ayam?"></div>
+<button class="btn primary" id="btn-sop-cari">Cari (simulasi)</button>
+<div class="card" style="margin-top:10px;background:var(--muted)"><p class="hint">Hasil simulasi — <span class="chip">OPEN-QUESTION D3</span> korpus belum ada, jawaban tidak bersitasi.</p><p class="hint" id="sop-hasil">Belum ada pencarian.</p></div>
+</div>
+</section>
+
+<section class="screen" id="screen-27">
+<div class="card"><h2>27 — NL-to-SQL analyst — F07 SPEC_ONLY</h2>
+<p class="hint">Hanya spec — belum ada query builder / read-only policy. Input di bawah simulasi.</p>
+<div class="field"><label for="nlq">Tanya data (bahasa alami)</label><input id="nlq" placeholder="Berapa sisa Q4 minggu ini?"></div>
+<button class="btn primary" id="btn-nlq">Jalankan (simulasi)</button>
+<div class="table-wrap"><table><thead><tr><th>SQL (simulasi)</th><th>Hasil</th></tr></thead><tbody id="nlq-body"><tr><td class="hint" colspan="2">Belum ada query.</td></tr></tbody></table></div>
+<p class="hint">Read-only, tidak menyentuh data nyata.</p>
+</div>
+</section>
+
+<section class="screen" id="screen-28">
+<div class="card"><h2>28 — Pelatihan dapur — F09 SPEC_ONLY</h2>
+<p class="hint">Hanya spec — tidak ada modul pelatihan nyata. Daftar di bawah simulasi.</p>
+<div class="table-wrap"><table><thead><tr><th>Video</th><th>Durasi</th><th>Status</th></tr></thead><tbody>
+<tr><td>Cuci tangan & APD</td><td>4:20</td><td><span class="badge spec">SPEC_ONLY</span></td></tr>
+<tr><td>Suhu simpan bahan</td><td>6:10</td><td><span class="badge spec">SPEC_ONLY</span></td></tr>
+<tr><td>Alur ompreng bersih</td><td>3:55</td><td><span class="badge spec">SPEC_ONLY</span></td></tr>
+</tbody></table></div>
+<button class="btn ghost" id="btn-training-play">Putar (simulasi)</button>
+</div>
+</section>
+
+<section class="screen" id="screen-29">
+<div class="card"><h2>29 — Platform: cache, router, eval — F10 PARTIAL</h2>
+<p class="hint">Hanya m8_eval yang ada — cache/router belum. Angka di bawah simulasi evaluasi.</p>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+<div class="card"><div class="hint">Cache hit</div><strong class="mono">—</strong><div class="hint">belum ada cache</div></div>
+<div class="card"><div class="hint">Router</div><strong class="mono">—</strong><div class="hint">terblokir aivokey</div></div>
+<div class="card"><div class="hint">Eval F01 golden</div><strong class="mono">20 kasus</strong><div class="hint">Satu-satunya metrik nyata</div></div>
+</div>
+</div>
+</section>
+
+<section class="screen" id="screen-30">
+<div class="card"><div class="card-head"><h2>30 — Labs &amp; flag — 13 Lab + 2 LOCKED</h2><span class="chip warn">Eksperimen · data simulasi</span></div>
+<p class="hint">Mode lomba · eksperimen · default OFF. Flag ON tidak mengubah data batch, tidak memanggil API, dan tidak boleh diklaim sebagai hasil nyata. Semua kartu memakai data simulasi; flag tidak boleh melanggar P1 (aivokey-only, ADR-0008) dan P4 (privasi/advisory).</p>
+<div class="head-meta"><span class="chip warn">Data simulasi</span><span class="chip muted">13 flag lab · 2 terkunci</span></div>
+<div class="labs-note" style="margin-top:10px"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span>Setiap flag punya halaman sendiri (31–45) — klik kartu untuk membuka demonya; status ON/OFF mengikuti flag yang sama di semua halaman.</span></div>
+<div style="margin-top:12px;display:grid;gap:8px">
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-31" data-screen="31"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg></span><span><strong>Kitchen Cup</strong><br><span class="hint">Gamifikasi sekolah dari data sisa Q1–Q4.</span></span><span class="mono hint" style="margin-left:auto">kitchen_cup</span><span class="chip" data-flag-state="kitchen_cup">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-32" data-screen="32"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg></span><span><strong>Opt-out & realokasi</strong><br><span class="hint">Porsi tidak diambil dialihkan ke sekolah lain.</span></span><span class="mono hint" style="margin-left:auto">opt_out_realokasi</span><span class="chip" data-flag-state="opt_out_realokasi">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-33" data-screen="33"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-coins"/></svg></span><span><strong>Pencairan supplier</strong><br><span class="hint">Saldo dan pencairan UMKM.</span></span><span class="mono hint" style="margin-left:auto">supplier_payout</span><span class="chip" data-flag-state="supplier_payout">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-34" data-screen="34"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg></span><span><strong>Kuota Free / Pro / Max</strong><br><span class="hint">Paket dan meter pemakaian analisis.</span></span><span class="mono hint" style="margin-left:auto">quota_plans</span><span class="chip" data-flag-state="quota_plans">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-35" data-screen="35"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></span><span><strong>Fraud price-to-portion</strong><br><span class="hint">Selisih harga kontrak vs porsi terukur.</span></span><span class="mono hint" style="margin-left:auto">fraud_detection</span><span class="chip" data-flag-state="fraud_detection">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-36" data-screen="36"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg></span><span><strong>Portal medis</strong><br><span class="hint">Tampilan kasus seed untuk RS/puskesmas.</span></span><span class="mono hint" style="margin-left:auto">medical_portal</span><span class="chip" data-flag-state="medical_portal">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-37" data-screen="37"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><span><strong>CCTV analytics</strong><br><span class="hint">Tile kamera dan skor kru (placeholder).</span></span><span class="mono hint" style="margin-left:auto">cctv_analytics</span><span class="chip" data-flag-state="cctv_analytics">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-38" data-screen="38"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg></span><span><strong>Aplikasi native</strong><br><span class="hint">Distribusi app per aktor.</span></span><span class="mono hint" style="margin-left:auto">native_apps</span><span class="chip" data-flag-state="native_apps">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-39" data-screen="39"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-dash"/></svg></span><span><strong>Dapur 3D</strong><br><span class="hint">Denah skematik 6 zona (tanpa WebGL di mockup).</span></span><span class="mono hint" style="margin-left:auto">kitchen3d</span><span class="chip" data-flag-state="kitchen3d">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-40" data-screen="40"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><span><strong>Live pantau dapur</strong><br><span class="hint">Snapshot adaptif (F11), bukan WebRTC.</span></span><span class="mono hint" style="margin-left:auto">live_monitor</span><span class="chip" data-flag-state="live_monitor">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-41" data-screen="41"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span><span><strong>Voice note → log</strong><br><span class="hint">Rekam laporan lisan, WAV 16 kHz (F03).</span></span><span class="mono hint" style="margin-left:auto">voice_note</span><span class="chip" data-flag-state="voice_note">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-42" data-screen="42"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><span><strong>Klip insiden</strong><br><span class="hint">Klip bukti maks 30 dtk, tanpa analisis AI.</span></span><span class="mono hint" style="margin-left:auto">incident_clip</span><span class="chip" data-flag-state="incident_clip">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-43" data-screen="43"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-finger"/></svg></span><span><strong>Login passkey</strong><br><span class="hint">Face ID/fingerprint perangkat; template tidak ke server.</span></span><span class="mono hint" style="margin-left:auto">passkey_login</span><span class="chip" data-flag-state="passkey_login">OFF</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-44" data-screen="44"><span class="lab-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-face"/></svg></span><span><strong>Face recognition server</strong><br><span class="hint">Wajah dicocokkan di backend.</span></span><span class="mono hint" style="margin-left:auto">face_login_server</span><span class="chip danger" data-flag-state="face_login_server">LOCKED</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-45" data-screen="45"><span class="lab-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></span><span><strong>Provider alternatif</strong><br><span class="hint">Model lokal / selain aivokey.</span></span><span class="mono hint" style="margin-left:auto">alt_provider</span><span class="chip danger" data-flag-state="alt_provider">LOCKED</span></a>
+</div>
+<p class="hint" style="margin-top:8px">Non-goals keras (tidak bisa di-flag): PII/wajah siswa, AI sebagai vonis, donasi otomatis, uang nyata.</p>
+</div>
+</section>
+
+<section class="screen" id="screen-31">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 31 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">31 — Kitchen Cup</h2><p class="hint">Gamifikasi sekolah dari data sisa Q1–Q4.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">kitchen_cup</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="kitchen_cup"><div class="lab-head"><span class="lab-icon accent"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg></span><div><h2>Kitchen Cup</h2><p class="hint">Gamifikasi sekolah dari data sisa Q1–Q4.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="kitchen_cup" aria-label="Aktifkan Kitchen Cup"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="kitchen_cup" hidden><div class="mock-row"><strong>SDN 01</strong><span class="mock-bar"><i style="width:92%"></i></span><span class="mono">980</span></div><div class="mock-row"><strong>SMPN 41</strong><span class="mock-bar"><i style="width:86%"></i></span><span class="mono">940</span></div><div class="mock-row"><strong>SDN 05</strong><span class="mock-bar"><i style="width:74%"></i></span><span class="mono">870</span></div><button class="btn ghost" id="lab-cup-draw" style="align-self:flex-start">Undi pemenang (simulasi)</button><p class="hint" id="lab-cup-result">Papan skor — tidak mengubah batch.</p></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-32">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 32 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">32 — Opt-out & realokasi</h2><p class="hint">Porsi tidak diambil dialihkan ke sekolah lain.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">opt_out_realokasi</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="opt_out_realokasi"><div class="lab-head"><span class="lab-icon accent"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg></span><div><h2>Opt-out & realokasi</h2><p class="hint">Porsi tidak diambil dialihkan ke sekolah lain.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="opt_out_realokasi" aria-label="Aktifkan Opt-out & realokasi"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="opt_out_realokasi" hidden><div class="mock-kpi"><strong>12 porsi</strong><span>dialihkan hari ini · simulasi</span></div><label style="display:flex;gap:8px;align-items:center;font-size:12px"><input type="checkbox" id="lab-opt-1"> Realokasi 6 porsi → SDN 02</label><label style="display:flex;gap:8px;align-items:center;font-size:12px"><input type="checkbox" id="lab-opt-2"> Realokasi 6 porsi → SDN 09</label><button class="btn primary" id="lab-opt-save" style="align-self:flex-start">Simpan realokasi (simulasi)</button><p class="hint" id="lab-opt-msg">Belum ada realokasi.</p><p class="hint">Butuh keputusan dinas (D6) sebelum dipakai nyata.</p></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-33">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 33 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">33 — Pencairan supplier</h2><p class="hint">Saldo dan pencairan UMKM.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-coins"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">supplier_payout</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="supplier_payout"><div class="lab-head"><span class="lab-icon accent"><svg class="ic" aria-hidden="true"><use href="#i-coins"/></svg></span><div><h2>Pencairan supplier</h2><p class="hint">Saldo dan pencairan UMKM.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="supplier_payout" aria-label="Aktifkan Pencairan supplier"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="supplier_payout" hidden><div class="mock-kpi"><strong>Rp 2.450.000</strong><span>saldo simulasi · belum pernah cair</span></div><button class="btn ghost" data-lab-toast="Pencairan simulasi · tidak ada uang berpindah">Cairkan (simulasi)</button></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-34">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 34 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">34 — Kuota Free / Pro / Max</h2><p class="hint">Paket dan meter pemakaian analisis.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">quota_plans</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="quota_plans"><div class="lab-head"><span class="lab-icon accent"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg></span><div><h2>Kuota Free / Pro / Max</h2><p class="hint">Paket dan meter pemakaian analisis.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="quota_plans" aria-label="Aktifkan Kuota Free / Pro / Max"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="quota_plans" hidden><div class="plans"><span>Free</span><span class="on">Pro</span><span>Max</span></div><div class="meter-bar"><span style="width:62%"></span></div><p class="hint">62% dari kuota Pro · angka simulasi.</p></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-35">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 35 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">35 — Fraud price-to-portion</h2><p class="hint">Selisih harga kontrak vs porsi terukur.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">fraud_detection</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="fraud_detection"><div class="lab-head"><span class="lab-icon warn"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></span><div><h2>Fraud price-to-portion</h2><p class="hint">Selisih harga kontrak vs porsi terukur.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="fraud_detection" aria-label="Aktifkan Fraud price-to-portion"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="fraud_detection" hidden><div class="mini-alert"><strong>Variance 18%</strong><span>Supplier B · harga kontrak vs porsi 7 hari</span></div><p class="hint">Indikasi untuk audit — bukan tuduhan.</p></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-36">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 36 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">36 — Portal medis</h2><p class="hint">Tampilan kasus seed untuk RS/puskesmas.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">medical_portal</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="medical_portal"><div class="lab-head"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg></span><div><h2>Portal medis</h2><p class="hint">Tampilan kasus seed untuk RS/puskesmas.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="medical_portal" aria-label="Aktifkan Portal medis"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="medical_portal" hidden><div class="mock-row"><strong>M-01</strong><span>mual · 3 siswa</span><span class="badge warn">Pantau</span></div><div class="mock-row"><strong>M-02</strong><span>pusing · 1 siswa</span><span class="badge info">Seed</span></div><div class="mock-row"><strong>M-03</strong><span>tanpa gejala</span><span class="badge ok">Tutup</span></div></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-37">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 37 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">37 — CCTV analytics</h2><p class="hint">Tile kamera dan skor kru (placeholder).</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">cctv_analytics</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="cctv_analytics"><div class="lab-head"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><div><h2>CCTV analytics</h2><p class="hint">Tile kamera dan skor kru (placeholder).</p></div><label class="switch"><input type="checkbox" data-flag-toggle="cctv_analytics" aria-label="Aktifkan CCTV analytics"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="cctv_analytics" hidden><div class="cctv-grid"><span>Dapur 01 <svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><span>Dapur 02 <svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><span>Gudang <svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><span>Loading <svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span></div><p class="hint">Tanpa rekaman nyata; privasi P4 tetap berlaku. CCTV pendukung — bukti sah tetap foto + 2 tap. Rekaman tanpa audio.</p></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-38">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 38 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">38 — Aplikasi native</h2><p class="hint">Distribusi app per aktor.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">native_apps</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="native_apps"><div class="lab-head"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg></span><div><h2>Aplikasi native</h2><p class="hint">Distribusi app per aktor.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="native_apps" aria-label="Aktifkan Aplikasi native"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="native_apps" hidden><div class="mock-row"><strong>Owner</strong><span>Web</span><span class="badge ok">Ada</span></div><div class="mock-row"><strong>Dapur</strong><span>PWA</span><span class="badge warn">Rencana</span></div><div class="mock-row"><strong>Sekolah</strong><span>Link/QR</span><span class="badge info">Sekarang</span></div></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-39">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 39 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">39 — Dapur 3D</h2><p class="hint">Denah skematik 6 zona (tanpa WebGL di mockup).</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-dash"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">kitchen3d</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="kitchen3d"><div class="lab-head"><span class="lab-icon accent"><svg class="ic" aria-hidden="true"><use href="#i-dash"/></svg></span><div><h2>Dapur 3D</h2><p class="hint">Denah skematik 6 zona (tanpa WebGL di mockup).</p></div><label class="switch"><input type="checkbox" data-flag-toggle="kitchen3d" aria-label="Aktifkan Dapur 3D"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="kitchen3d" hidden><div class="k3d-zones"><span>Penerimaan</span><span>Penyimpanan</span><span>Persiapan</span><span>Masak</span><span>Plating</span><span class="on">Pengiriman · ada data</span></div><button class="btn ghost" id="lab-k3d-open" style="align-self:flex-start">Buka denah 3D (simulasi)</button><p class="hint" id="lab-k3d-msg">Geometri simulasi. Hanya zona Pengiriman punya data; sisanya belum ada sensor. Seret memutar, klik zona.</p></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-40">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 40 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">40 — Live pantau dapur</h2><p class="hint">Snapshot adaptif (F11), bukan WebRTC.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">live_monitor</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="live_monitor"><div class="lab-head"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><div><h2>Live pantau dapur</h2><p class="hint">Snapshot adaptif (F11), bukan WebRTC.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="live_monitor" aria-label="Aktifkan Live pantau dapur"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="live_monitor" hidden><div class="mock-row"><strong>L2</strong><span>640×480 · tiap 20 dtk · 72 KB</span><span class="badge info">Simulasi</span></div><div class="mock-row"><strong>L1</strong><span>480×360 · tiap 20 dtk · 34 KB</span><span class="badge info">Simulasi</span></div><p class="hint">Tanpa kamera nyata. Frame hanya pemantauan — bukan bukti QC (I11).</p><div class="card" style="margin:0"><div class="card-head"><h3>D05 frame 4:3</h3><span class="chip info">L2</span></div><p class="hint">Pemantauan — bukan bukti QC. monitoring_only, tidak pernah auto (I11). Rung rendah mematikan tombol di bawah.</p><p class="hint">interval 20 dtk · 72 KB/frame · antrean lokal</p><button class="btn ghost" data-lab-toast="Live — tanpa kamera nyata">Lihat langsung · 60 dtk</button> <button class="btn ghost" data-lab-toast="Analisis frame hanya bila long edge ≥480">Analisis frame ini</button></div></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-41">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 41 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">41 — Voice note → log</h2><p class="hint">Rekam laporan lisan, WAV 16 kHz (F03).</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">voice_note</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="voice_note"><div class="lab-head"><span class="lab-icon accent"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span><div><h2>Voice note → log</h2><p class="hint">Rekam laporan lisan, WAV 16 kHz (F03).</p></div><label class="switch"><input type="checkbox" data-flag-toggle="voice_note" aria-label="Aktifkan Voice note → log"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="voice_note" hidden><div class="voice-skel"><span class="voice-icon"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span><span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="lab-voice-state">Siap merekam</span></div><button class="btn accent" id="lab-voice-open" style="align-self:flex-start">Buka perekam suara</button><p class="hint">Mikrofon perangkat, maks 120 dtk. Tersimpan di antrean lokal; belum dikirim ke server.</p></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-42">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 42 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">42 — Klip insiden</h2><p class="hint">Klip bukti maks 30 dtk, tanpa analisis AI.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">incident_clip</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="incident_clip"><div class="lab-head"><span class="lab-icon accent"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><div><h2>Klip insiden</h2><p class="hint">Klip bukti maks 30 dtk, tanpa analisis AI.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="incident_clip" aria-label="Aktifkan Klip insiden"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="incident_clip" hidden><div class="clip-skel"><span>Klip 16:9 · 0:00 / 0:30 · tanpa analisis AI</span></div><button class="btn ghost" id="lab-clip-open" style="align-self:flex-start">Buka perekam klip</button><p class="hint">Video bukan bukti keracunan/gizi. Disimpan sebagai bukti mentah untuk ditinjau manusia.</p></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-43">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 43 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">43 — Login passkey</h2><p class="hint">Face ID/fingerprint perangkat; template tidak ke server.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="margin-bottom:12px"><svg class="ic" aria-hidden="true"><use href="#i-finger"/></svg><span>Mode simulasi · data fiktif. Flag <span class="mono">passkey_login</span> default OFF; demo di bawah hanya muncul bila flag ini ON (toggle di kartu). <a href="#screen-30" data-screen="30">Kembali ke indeks Labs</a></span></div>
+<article class="card lab" data-flag-card="passkey_login"><div class="lab-head"><span class="lab-icon accent"><svg class="ic" aria-hidden="true"><use href="#i-finger"/></svg></span><div><h2>Login passkey</h2><p class="hint">Face ID/fingerprint perangkat; template tidak ke server.</p></div><label class="switch"><input type="checkbox" data-flag-toggle="passkey_login" aria-label="Aktifkan Login passkey"><span class="track"><span class="thumb"></span></span></label></div><div class="lab-demo" data-flag-demo-always="passkey_login" hidden><div class="pass-skel"><svg class="ic" aria-hidden="true"><use href="#i-finger"/></svg><span>Dapur · wajah/jari perangkat</span><span class="badge ok">Siap</span></div><button class="btn ghost" id="lab-pass-tap" style="align-self:flex-start">Coba unlock (simulasi 0,9 dtk)</button><p class="hint" id="lab-pass-msg">Simulasi 0,9 dtk (tanpa WebAuthn nyata).</p></div><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-44">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 44 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">44 — Face recognition server</h2><p class="hint">Wajah dicocokkan di backend.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="border-color:#FCA5A5;background:#FFFBFB"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span>LOCKED · tidak bisa di-flag. Lihat alasan di kartu.</span></div>
+<article class="card lab locked" data-flag-card="face_login_server"><div class="lab-head"><span class="lab-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-face"/></svg></span><div><h2>Face recognition server</h2><p class="hint">Wajah dicocokkan di backend.</p></div><span class="chip danger">LOCKED · P4</span></div><p class="hint">Ditolak: butuh DPIA/consent, liveness, dan template biometrik. Pakai passkey perangkat (ADR-0007).</p><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+<section class="screen" id="screen-45">
+<p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 45 / 45</p>
+<div class="card" style="border-left:3px solid var(--accent)">
+<div class="card-head"><div><h2 style="font-size:20px">45 — Provider alternatif</h2><p class="hint">Model lokal / selain aivokey.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="labs-note" style="border-color:#FCA5A5;background:#FFFBFB"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span>LOCKED · tidak bisa di-flag. Lihat alasan di kartu.</span></div>
+<article class="card lab locked" data-flag-card="alt_provider"><div class="lab-head"><span class="lab-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></span><div><h2>Provider alternatif</h2><p class="hint">Model lokal / selain aivokey.</p></div><span class="chip danger">LOCKED · P1</span></div><p class="hint">Tidak bisa diaktifkan lewat flag. Melanggar konstitusi P1; seluruh inferensi wajib aivokey (ADR-0008).</p><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+</div>
+</section>
+
+
+</main>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Konfirmasi" hidden>
+  <div class="sheet-grab" aria-hidden="true"></div>
+  <div id="sheet-content"></div>
+</aside>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="demo-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

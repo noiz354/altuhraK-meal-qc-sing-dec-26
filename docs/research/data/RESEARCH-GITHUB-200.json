@@ -1,0 +1,5525 @@
+[
+  {
+    "full_name": "JaiAakash21/Offline-First-App",
+    "html_url": "https://github.com/JaiAakash21/Offline-First-App",
+    "stars": 2,
+    "pushed_at": "2026-11-07",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "service-worker sync in:name,description",
+    "description": "A production-ready offline-first web app with IndexedDB, Service Worker caching, AES-GCM encryption, background sync, and conflict resolution. PWA installable with full CRUD operations.",
+    "topics": [
+      "encryption",
+      "indexeddb",
+      "javascript",
+      "offline-first",
+      "pwa",
+      "service-worker",
+      "web-crypto"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] A production-ready offline-first web app with IndexedDB, Service Worker caching, AES-GCM encryption, backgroun",
+    "reviewed": false,
+    "score": 15,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "appwrite-community/offline-journal",
+    "html_url": "https://github.com/appwrite-community/offline-journal",
+    "stars": 13,
+    "pushed_at": "2026-01-19",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "topic:offline-sync",
+    "description": "Private journal with offline-sync capabilities",
+    "topics": [
+      "appwrite",
+      "journal",
+      "offline-sync",
+      "pwa",
+      "rxdb",
+      "svelte",
+      "sveltekit"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 2] Private journal with offline-sync capabilities",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "arif891/nlpwa",
+    "html_url": "https://github.com/arif891/nlpwa",
+    "stars": 1,
+    "pushed_at": "2026-11-24",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "service-worker sync in:name,description",
+    "description": "A zero-dependency Service Worker framework for native-like PWAs with atomic OTA delta updates and background sync.",
+    "topics": [
+      "javascript",
+      "pwa",
+      "service-worker",
+      "service-workers",
+      "workbox",
+      "workbox-alternative"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] A zero-dependency Service Worker framework for native-like PWAs with atomic OTA delta updates and background s",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "leonchen83/redis-replicator",
+    "html_url": "https://github.com/leonchen83/redis-replicator",
+    "stars": 997,
+    "pushed_at": "2026-05-07",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "offline sync in:name,description",
+    "description": "A tool that can parse, filter, split, and merge RDB files, as well as analyze memory usage offline. It can also sync data between two Redis instances and allows users to define their own sink   services to migrate Redis data to custom destinations.",
+    "topics": [
+      "aof",
+      "parser",
+      "psync2",
+      "rdb",
+      "redis",
+      "redis-replication",
+      "replication"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] A tool that can parse, filter, split, and merge RDB files, as well as analyze memory usage offline. It can als",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "awslabs/aws-mobile-appsync-sdk-js",
+    "html_url": "https://github.com/awslabs/aws-mobile-appsync-sdk-js",
+    "stars": 915,
+    "pushed_at": "2026-03-30",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "offline sync in:name,description",
+    "description": "JavaScript library files for Offline, Sync, Sigv4. includes support for React Native",
+    "topics": [
+      "appsync",
+      "aws",
+      "aws-appsync",
+      "aws-mobile",
+      "graphql",
+      "graphql-client",
+      "graphql-js",
+      "graphql-subscriptions",
+      "javascript",
+      "js",
+      "react"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] JavaScript library files for Offline, Sync, Sigv4. includes support for React Native",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "Powan55/trip_planner",
+    "html_url": "https://github.com/Powan55/trip_planner",
+    "stars": 1,
+    "pushed_at": "2026-11-26",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "service-worker sync in:name,description",
+    "description": "Offline-first trip planner PWA: itinerary, map, guides, journal and shared expenses. Next.js static export, hand-rolled service worker, Firestore sync, Playwright-tested.",
+    "topics": [
+      "cloudflare-workers",
+      "firebase",
+      "nextjs",
+      "offline-first",
+      "playwright",
+      "pwa",
+      "react",
+      "service-worker",
+      "tailwindcss",
+      "travel",
+      "typescript"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 2] Offline-first trip planner PWA: itinerary, map, guides, journal and shared expenses. Next.js static export, ha",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "sqliteai/sqlite-sync",
+    "html_url": "https://github.com/sqliteai/sqlite-sync",
+    "stars": 616,
+    "pushed_at": "2026-11-26",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "offline sync in:name,description",
+    "description": "CRDT-based offline-first sync for SQLite. Syncs automatically with SQLite Cloud, PostgreSQL, and Supabase. No conflicts, no data loss, no backend to build. For offline-first apps and AI agents.",
+    "topics": [],
+    "tags": [],
+    "why": "[kebutuhan 2] CRDT-based offline-first sync for SQLite. Syncs automatically with SQLite Cloud, PostgreSQL, and Supabase. No ",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "kielgray/NestSync-service-worker.js.",
+    "html_url": "https://github.com/kielgray/NestSync-service-worker.js.",
+    "stars": 1,
+    "pushed_at": "2025-10-20",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "service-worker sync in:name,description",
+    "description": "service worker for nestsync APP",
+    "topics": [],
+    "tags": [],
+    "why": "[kebutuhan 2] service worker for nestsync APP",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "0xGG/crossnote-app",
+    "html_url": "https://github.com/0xGG/crossnote-app",
+    "stars": 1090,
+    "pushed_at": "2026-11-26",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "offline sync in:name,description",
+    "description": "📝 Local-first markdown notebook - notes live in your browser or local folders as plain markdown files, synced with in-browser git. No server, no account, works offline.",
+    "topics": [
+      "file-system-access-api",
+      "git",
+      "indexeddb",
+      "isomorphic-git",
+      "local-first",
+      "markdown",
+      "markdown-editor",
+      "note-taking",
+      "notebook",
+      "notes-app",
+      "offline-first",
+      "privacy",
+      "react",
+      "self-hosted",
+      "typescript",
+      "vite"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] 📝 Local-first markdown notebook - notes live in your browser or local folders as plain markdown files, synced ",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "OfflineIMAP/offlineimap3",
+    "html_url": "https://github.com/OfflineIMAP/offlineimap3",
+    "stars": 638,
+    "pushed_at": "2026-06-15",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "offline sync in:name,description",
+    "description": "Read/sync your IMAP mailboxes (python3)",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 2] Read/sync your IMAP mailboxes (python3)",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "liketrek/TREK",
+    "html_url": "https://github.com/liketrek/TREK",
+    "stars": 15964,
+    "pushed_at": "2026-11-26",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "topic:offline-first",
+    "description": "The most complete open-source travel planner: real-time collaboration, bookings, budgets, packing lists, journals, offline PWA, SSO and an AI-ready MCP server, with planet-wide place search and routing built in.",
+    "topics": [
+      "budget-tracker",
+      "collaborative",
+      "docker",
+      "itinerary",
+      "mcp-server",
+      "offline-first",
+      "open-source",
+      "openstreetmap",
+      "packing-list",
+      "pwa",
+      "real-time",
+      "self-hosted",
+      "selfhosted",
+      "travel",
+      "travel-app",
+      "travel-journal",
+      "travel-planner",
+      "tripit",
+      "wanderlog"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] The most complete open-source travel planner: real-time collaboration, bookings, budgets, packing lists, journ",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "mrbizarro/Phosphene",
+    "html_url": "https://github.com/mrbizarro/Phosphene",
+    "stars": 493,
+    "pushed_at": "2026-11-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "offline sync in:name,description",
+    "description": "Phosphene is a free, open-source Mac app for making AI videos, pictures, speech and songs offline. Run LTX-2.5 and MiniMax H3 (Hailuo) locally on Apple Silicon: text-to-video and image-to-video with sound, lip-sync, character LoRA training. Mac app or Pinokio. No cloud, no API key, no NVIDIA GPU. Works with Claude Code, Codex and any MCP agent.",
+    "topics": [
+      "ai-filmmaking",
+      "ai-video",
+      "ai-video-generator",
+      "apple-silicon",
+      "hailuo",
+      "image-to-video",
+      "lip-sync",
+      "local-ai",
+      "lora-training",
+      "ltx-2",
+      "ltx-2-5",
+      "ltx-video",
+      "macos",
+      "minimax-h3",
+      "mlx",
+      "music-generation",
+      "offline-ai",
+      "pinokio",
+      "text-to-video",
+      "video-generation"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] Phosphene is a free, open-source Mac app for making AI videos, pictures, speech and songs offline. Run LTX-2.5",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "qlarr-surveys/qlarr",
+    "html_url": "https://github.com/qlarr-surveys/qlarr",
+    "stars": 16,
+    "pushed_at": "2026-11-26",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 1,
+    "cluster_name": "Offline-first / sync queue",
+    "matched_query": "topic:offline-sync",
+    "description": "Monorepo containing frontend: WYSIWYG editor and renderer for offline-first, programmable surveys, and backend: NestJs Resful API supporting survey execution and offline sync",
+    "topics": [
+      "academic-research",
+      "api",
+      "data-collection",
+      "field-research",
+      "market-research",
+      "nestjs",
+      "offline-first",
+      "offline-sync",
+      "postgresql",
+      "react",
+      "research",
+      "rest-api",
+      "survey",
+      "survey-builder",
+      "surveys",
+      "vite",
+      "wysiwyg"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] Monorepo containing frontend: WYSIWYG editor and renderer for offline-first, programmable surveys, and backend",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "apetrucci90-rgb/kitchenmetrics-public",
+    "html_url": "https://github.com/apetrucci90-rgb/kitchenmetrics-public",
+    "stars": 1,
+    "pushed_at": "2026-11-15",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "topic:haccp",
+    "description": "KitchenMetrics v1.9.8 — Offline-first food costing, thermal cooking & freezing physics, deep-fat frying safety, and HACCP traceability for professional kitchens (iOS & Android · EN/IT/ES).",
+    "topics": [
+      "android",
+      "food-cost",
+      "food-science",
+      "haccp",
+      "hospitality",
+      "kitchen",
+      "restaurant"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 5] KitchenMetrics v1.9.8 — Offline-first food costing, thermal cooking & freezing physics, deep-fat frying safety",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "rajesh5792/SmartVision-A-Deep-Learning-Framework-for-Real-Time-Kitchen-Hygiene-Monitoring",
+    "html_url": "https://github.com/rajesh5792/SmartVision-A-Deep-Learning-Framework-for-Real-Time-Kitchen-Hygiene-Monitoring",
+    "stars": 2,
+    "pushed_at": "2026-04-07",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "kitchen hygiene in:name,description",
+    "description": "SmartVision is a real-time safety monitoring system that uses a YOLO-based model to detect PPE violations such as absence of gloves, masks, and hairnets. It integrates live video processing, automated email alerts, and a web dashboard to ensure efficient, accurate, and scalable monitoring.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 5] SmartVision is a real-time safety monitoring system that uses a YOLO-based model to detect PPE violations such",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "mh-masum6875/food-hygiene-vision",
+    "html_url": "https://github.com/mh-masum6875/food-hygiene-vision",
+    "stars": 1,
+    "pushed_at": "2026-10-17",
+    "license": "NO-LICENSE",
+    "archived": true,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "kitchen hygiene in:name,description",
+    "description": "Kitchen hygiene and food-safety compliance monitoring with computer vision",
+    "topics": [
+      "computer-vision",
+      "food-safety",
+      "hygiene",
+      "object-detection",
+      "video-analytics",
+      "yolo"
+    ],
+    "tags": [
+      "ARCHIVED",
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 5] Kitchen hygiene and food-safety compliance monitoring with computer vision",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "MustfainTariq/Kitchen-Safety-Detection-System",
+    "html_url": "https://github.com/MustfainTariq/Kitchen-Safety-Detection-System",
+    "stars": 3,
+    "pushed_at": "2025-02-13",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "kitchen hygiene in:name,description",
+    "description": "The Kitchen Safety Detection System uses real-time camera input to detect if a person in a kitchen is wearing a mask, hair net, and gloves. The frontend, built with Flutter, captures the image, while the FastAPI backend runs a YOLOv8 model to analyze the image and return the results, promoting hygiene and safety in commercial kitchens.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 5] The Kitchen Safety Detection System uses real-time camera input to detect if a person in a kitchen is wearing ",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "patseluk-lang/haccp-ai-agent",
+    "html_url": "https://github.com/patseluk-lang/haccp-ai-agent",
+    "stars": 0,
+    "pushed_at": "2026-11-27",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "topic:haccp",
+    "description": "AI agent for HACCP regulations: RAG with Gemini embeddings, tool-calling agent, MCP server",
+    "topics": [
+      "ai-agents",
+      "embeddings",
+      "food-safety",
+      "gemini-api",
+      "haccp",
+      "llm",
+      "mcp",
+      "model-context-protocol",
+      "python",
+      "rag"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 5] AI agent for HACCP regulations: RAG with Gemini embeddings, tool-calling agent, MCP server",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "AndreasPelczer/iMOPS-Haccp",
+    "html_url": "https://github.com/AndreasPelczer/iMOPS-Haccp",
+    "stars": 1,
+    "pushed_at": "2026-02-12",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "haccp in:name,description",
+    "description": "iMOPS-Haccp",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 5] iMOPS-Haccp",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "Chinorab/argus",
+    "html_url": "https://github.com/Chinorab/argus",
+    "stars": 1,
+    "pushed_at": "2026-09-17",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "topic:haccp",
+    "description": "The food-safety inspection before the inspector. Multimodal agent: kitchen photos + temperature logs -> simulated inspection report, predicted Alim'confiance grade, food safety plan. NVIDIA Nemotron on Nebius Token Factory.",
+    "topics": [
+      "food-safety",
+      "haccp",
+      "hackathon",
+      "nebius",
+      "nextjs",
+      "nvidia-nemotron"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 5] The food-safety inspection before the inspector. Multimodal agent: kitchen photos + temperature logs -> simula",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "gprudhvi2005/AI-Based-Hygiene-Safety-Monitoring-System",
+    "html_url": "https://github.com/gprudhvi2005/AI-Based-Hygiene-Safety-Monitoring-System",
+    "stars": 1,
+    "pushed_at": "2026-06-08",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "kitchen hygiene in:name,description",
+    "description": "YOLOv8s-powered kitchen safety monitor — detects PPE compliance, pests, and food freshness across 30 classes via a Streamlit web app with tiled inference.",
+    "topics": [],
+    "tags": [],
+    "why": "[kebutuhan 5] YOLOv8s-powered kitchen safety monitor — detects PPE compliance, pests, and food freshness across 30 classes v",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "thisissuryaprakashg/Glove-Hairnet-Detector",
+    "html_url": "https://github.com/thisissuryaprakashg/Glove-Hairnet-Detector",
+    "stars": 1,
+    "pushed_at": "2025-03-29",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "kitchen hygiene in:name,description",
+    "description": "An AI-powered object detection model designed to ensure food safety compliance by detecting gloves and hair covers worn by kitchen workers. This system helps maintain hygiene standards in food preparation areas by identifying PPE adherence in real-time.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 5] An AI-powered object detection model designed to ensure food safety compliance by detecting gloves and hair co",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "vivekdongare81/StreamMyMeal-microservices",
+    "html_url": "https://github.com/vivekdongare81/StreamMyMeal-microservices",
+    "stars": 1,
+    "pushed_at": "2025-08-28",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 2,
+    "cluster_name": "Food safety / HACCP / inspeksi dapur",
+    "matched_query": "kitchen hygiene in:name,description",
+    "description": "👨‍🍳 🎥 🍲 A scalable, event-driven food delivery and live streaming platform. We lets restaurants build trust by live-streaming kitchen sessions. Customers see chefs cook, giving visible hygiene assurance and confidence in food safety. The system supports real-time broadcasts, live viewer stats, and order/payment management ready to deploy.",
+    "topics": [
+      "docker",
+      "java",
+      "kafka",
+      "kubernetes",
+      "postgresql",
+      "sfu",
+      "spring",
+      "spring-boot",
+      "webrtc-video",
+      "webscoket"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 5] 👨‍🍳 🎥 🍲 A scalable, event-driven food delivery and live streaming platform. We lets restaurants build trust by",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      5
+    ]
+  },
+  {
+    "full_name": "mihozip/gas-school-lunch-management-system",
+    "html_url": "https://github.com/mihozip/gas-school-lunch-management-system",
+    "stars": 1,
+    "pushed_at": "2026-07-19",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "topic:school-lunch",
+    "description": "Google Apps Script school lunch meal suspension, meal statistics, subsidy allocation, reconciliation, and reporting system.",
+    "topics": [
+      "education",
+      "gas",
+      "google-apps-script",
+      "google-workspace",
+      "open-source",
+      "school-lunch",
+      "school-management",
+      "taiwan"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 3] Google Apps Script school lunch meal suspension, meal statistics, subsidy allocation, reconciliation, and repo",
+    "reviewed": false,
+    "score": 18,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "maithilimukherjee/midday-meal-dashboard",
+    "html_url": "https://github.com/maithilimukherjee/midday-meal-dashboard",
+    "stars": 0,
+    "pushed_at": "2025-08-28",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "midday meal in:name,description",
+    "description": "this repo analyzes midday meal coverage using a sample dataset. it calculates percentages and visualizes results with bar and pie charts using pandas and matplotlib for simple data analysis.",
+    "topics": [
+      "data-handling",
+      "data-visualization",
+      "matplotlib",
+      "midday-meal-analyser",
+      "pandas",
+      "pandas-dataframe",
+      "python"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] this repo analyzes midday meal coverage using a sample dataset. it calculates percentages and visualizes resul",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "evanhsu/MMM-TitanSchoolMealMenu",
+    "html_url": "https://github.com/evanhsu/MMM-TitanSchoolMealMenu",
+    "stars": 9,
+    "pushed_at": "2026-04-12",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "school meal in:name,description",
+    "description": "A module for the MagicMirror framework that retrieves a school meal menu from the LinqConnect API (formerly known as the Titan Schools API)",
+    "topics": [
+      "hacktoberfest",
+      "magicmirror",
+      "magicmirror-module"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] A module for the MagicMirror framework that retrieves a school meal menu from the LinqConnect API (formerly kn",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "sarumont/mealviewer-hacs",
+    "html_url": "https://github.com/sarumont/mealviewer-hacs",
+    "stars": 0,
+    "pushed_at": "2026-10-25",
+    "license": "GPL-3.0",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "topic:school-lunch",
+    "description": "HACS Plug-In for fetching school lunch menus from Mealviewer",
+    "topics": [
+      "hacs",
+      "home-assistant",
+      "homeassistant",
+      "mealviewer",
+      "school-lunch",
+      "school-menu"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 3] HACS Plug-In for fetching school lunch menus from Mealviewer",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "CJ-kim-0920/Midday-meal-Statistic",
+    "html_url": "https://github.com/CJ-kim-0920/Midday-meal-Statistic",
+    "stars": 0,
+    "pushed_at": "2026-09-25",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "midday meal in:name,description",
+    "description": "IDI uganda midday meal monitoring",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] IDI uganda midday meal monitoring",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "devkimchi/battle-school-lunch-workshop",
+    "html_url": "https://github.com/devkimchi/battle-school-lunch-workshop",
+    "stars": 11,
+    "pushed_at": "2026-08-09",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "topic:school-lunch",
+    "description": "급식배틀: GitHub Copilot 활용 초중고 급식 메뉴 조회 및 분석 앱 개발 워크숍",
+    "topics": [
+      "docker",
+      "neis",
+      "python",
+      "react",
+      "school-lunch",
+      "typescript"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 3] 급식배틀: GitHub Copilot 활용 초중고 급식 메뉴 조회 및 분석 앱 개발 워크숍",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "janaprasenjit241993-lgtm/midday-meal-attendance",
+    "html_url": "https://github.com/janaprasenjit241993-lgtm/midday-meal-attendance",
+    "stars": 0,
+    "pushed_at": "2026-03-12",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "midday meal in:name,description",
+    "description": "Mid Day Meal Attendance Tool",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] Mid Day Meal Attendance Tool",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "opensandiego/mealscount-backend",
+    "html_url": "https://github.com/opensandiego/mealscount-backend",
+    "stars": 14,
+    "pushed_at": "2025-09-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "school meal in:name,description",
+    "description": "Optimizing a free-meal reimbursement program for K-12 schools",
+    "topics": [
+      "community-eligibility-provision",
+      "educational-technology",
+      "elementary-school-kids",
+      "meal-management",
+      "open-san-diego"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 3] Optimizing a free-meal reimbursement program for K-12 schools",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "techkwon/neis-school-cli",
+    "html_url": "https://github.com/techkwon/neis-school-cli",
+    "stars": 2,
+    "pushed_at": "2026-03-15",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "topic:school-lunch",
+    "description": "AI-friendly CLI for Korean school search, meals, and timetables via the NEIS OpenAPI, with Codex, Claude Code, and OpenClaw integrations.",
+    "topics": [
+      "claude-code",
+      "cli",
+      "codex-skill",
+      "neis",
+      "openclaw",
+      "python",
+      "school",
+      "school-lunch",
+      "timetable"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 3] AI-friendly CLI for Korean school search, meals, and timetables via the NEIS OpenAPI, with Codex, Claude Code,",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "kraroed/lovelace-shelley-sd60-lunch-card",
+    "html_url": "https://github.com/kraroed/lovelace-shelley-sd60-lunch-card",
+    "stars": 0,
+    "pushed_at": "2026-10-29",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "topic:school-lunch",
+    "description": "A custom Home Assistant Lovelace card for Shelley School District 60 lunch menus.",
+    "topics": [
+      "hacs",
+      "home-assistant",
+      "home-assistant-card",
+      "lovelace",
+      "school-lunch"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 3] A custom Home Assistant Lovelace card for Shelley School District 60 lunch menus.",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "yiyb0603/SchoolMeals_TS",
+    "html_url": "https://github.com/yiyb0603/SchoolMeals_TS",
+    "stars": 5,
+    "pushed_at": "2025-03-08",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "school meal in:name,description",
+    "description": "전국 초/중/고등학교 급식 안내 서비스 with TypeScript React",
+    "topics": [
+      "axios",
+      "express",
+      "mobx-react",
+      "neis-api",
+      "reactjs",
+      "sass",
+      "typescript"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] 전국 초/중/고등학교 급식 안내 서비스 with TypeScript React",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "Larpathon-Capitol/lunchloop",
+    "html_url": "https://github.com/Larpathon-Capitol/lunchloop",
+    "stars": 2,
+    "pushed_at": "2026-10-18",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "topic:school-lunch",
+    "description": "Predicts how many servings a school cafeteria should cook, plus a daily student vote game. Hack Club Capitol.",
+    "topics": [
+      "fastapi",
+      "food-waste",
+      "forecasting",
+      "hackathon",
+      "hackclub",
+      "python",
+      "react",
+      "school-lunch"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 3] Predicts how many servings a school cafeteria should cook, plus a daily student vote game. Hack Club Capitol.",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "Samarth24558/meddaymeals",
+    "html_url": "https://github.com/Samarth24558/meddaymeals",
+    "stars": 0,
+    "pushed_at": "2025-03-30",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 3,
+    "cluster_name": "Program makan sekolah",
+    "matched_query": "midday meal in:name,description",
+    "description": "Full stack midday meals project",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] Full stack midday meals project",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "saratbanik/Food-Recognition-and-Calorie-Estimation",
+    "html_url": "https://github.com/saratbanik/Food-Recognition-and-Calorie-Estimation",
+    "stars": 5,
+    "pushed_at": "2026-11-01",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "topic:food-recognition",
+    "description": "Deep learning-based food image classification using MobileNetV2 and the Food-101 dataset. Features 101 food categories, prediction confidence, a Streamlit web app, and approximate calorie estimation using nutrition references and user-selected serving sizes.",
+    "topics": [
+      "calorie-estimation",
+      "computer-vision",
+      "deep-learning",
+      "food-recognition",
+      "image-classification",
+      "keras",
+      "nutrition-estimation",
+      "streamlit",
+      "tensorflow",
+      "transfer-learning"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] Deep learning-based food image classification using MobileNetV2 and the Food-101 dataset. Features 101 food ca",
+    "reviewed": false,
+    "score": 19,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "momin-hossain/meal-platerz-client",
+    "html_url": "https://github.com/momin-hossain/meal-platerz-client",
+    "stars": 2,
+    "pushed_at": "2025-09-20",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "plate waste in:name,description",
+    "description": "MealPlaterz is a community-driven platform that reduces food waste by connecting people.",
+    "topics": [
+      "react",
+      "stripe-payment"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] MealPlaterz is a community-driven platform that reduces food waste by connecting people.",
+    "reviewed": false,
+    "score": 18,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "VrajVyas11/AI_Calories_Tracker",
+    "html_url": "https://github.com/VrajVyas11/AI_Calories_Tracker",
+    "stars": 16,
+    "pushed_at": "2025-11-28",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "topic:food-recognition",
+    "description": "AI Calories Tracker lets you snap meals, auto-detect foods via Clarifai, fetch nutrition from USDA, and track calories/macros with a Supabase backend + local persistence. Supports serving adjustments, .env/CI secrets, and an intuitive, lightweight UI.",
+    "topics": [
+      "calories-tracker",
+      "clarifai",
+      "clarifai-api",
+      "dart",
+      "flutter",
+      "flutter-dotenv",
+      "food-recognition",
+      "image-recognition",
+      "nutrition",
+      "usda-national-nutrient-database"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] AI Calories Tracker lets you snap meals, auto-detect foods via Clarifai, fetch nutrition from USDA, and track ",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "joaopferreira19/Food-Waste-Detection-using-YOLOv11",
+    "html_url": "https://github.com/joaopferreira19/Food-Waste-Detection-using-YOLOv11",
+    "stars": 6,
+    "pushed_at": "2025-09-23",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "food waste detection in:name,description",
+    "description": "A YOLOv11 project to detect food waste in food plates.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] A YOLOv11 project to detect food waste in food plates.",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "joaopferreira19/Food-Waste-Detection-using-YOLOv11-Flutter",
+    "html_url": "https://github.com/joaopferreira19/Food-Waste-Detection-using-YOLOv11-Flutter",
+    "stars": 1,
+    "pushed_at": "2025-10-23",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "food waste detection in:name,description",
+    "description": "A YOLOv11 + Flutter project to detect food waste in food plates.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] A YOLOv11 + Flutter project to detect food waste in food plates.",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "BiDAlab/AI4Food-NutritionDB",
+    "html_url": "https://github.com/BiDAlab/AI4Food-NutritionDB",
+    "stars": 50,
+    "pushed_at": "2025-06-19",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "topic:food-recognition",
+    "description": "This GitHub repository contains instructions for downloading and utilizing the AI4Food-NutritionDB food image database, as well as different food recognition systems based on Xception and EfficientNetV2 architectures.",
+    "topics": [
+      "computer-vision",
+      "deep-learning",
+      "efficientnetv2",
+      "food-computing",
+      "food-recognition",
+      "xception"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] This GitHub repository contains instructions for downloading and utilizing the AI4Food-NutritionDB food image ",
+    "reviewed": false,
+    "score": 15,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "blan8k/PlateMate",
+    "html_url": "https://github.com/blan8k/PlateMate",
+    "stars": 3,
+    "pushed_at": "2026-08-27",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "food portion in:name,description",
+    "description": "AI-Powered nutrition tracking app enabling users to capture/upload meal pictures, identify food items, estimate portion sizes, and calculate nutritional data like calories and macronutrients.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] AI-Powered nutrition tracking app enabling users to capture/upload meal pictures, identify food items, estimat",
+    "reviewed": false,
+    "score": 15,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "IS2AI/Multitask-Food-Portion-Estimation",
+    "html_url": "https://github.com/IS2AI/Multitask-Food-Portion-Estimation",
+    "stars": 10,
+    "pushed_at": "2025-11-03",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "food portion in:name,description",
+    "description": "A Multitask Deep Learning Model for Food Scene Recognition and Portion Estimation - the Food Portion Benchmark (FPB) dataset",
+    "topics": [],
+    "tags": [],
+    "why": "[kebutuhan 3] A Multitask Deep Learning Model for Food Scene Recognition and Portion Estimation - the Food Portion Benchmark",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "Priyanshu-Rana7/Intelligent-Food-Waste-Optimizer",
+    "html_url": "https://github.com/Priyanshu-Rana7/Intelligent-Food-Waste-Optimizer",
+    "stars": 3,
+    "pushed_at": "2026-05-11",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "food waste detection in:name,description",
+    "description": "Intelligent Food Waste Optimizer: An AI platform reducing retail waste using Prophet for demand forecasting and Random Forest for spoilage detection. It analyzes environmental data to predict decay and features an automated Route Optimization module to map high-risk inventory to NGOs, turning surplus into data-driven social impact & logistics.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] Intelligent Food Waste Optimizer: An AI platform reducing retail waste using Prophet for demand forecasting an",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "sakharesudesh7/Food-Waste-Management-System",
+    "html_url": "https://github.com/sakharesudesh7/Food-Waste-Management-System",
+    "stars": 2,
+    "pushed_at": "2026-07-30",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "food waste detection in:name,description",
+    "description": "AI-based web application for food spoilage detection, waste prediction, and surplus food donation management",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] AI-based web application for food spoilage detection, waste prediction, and surplus food donation management",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "butterbuster4/Food-Waste-Detection-and-Prevention",
+    "html_url": "https://github.com/butterbuster4/Food-Waste-Detection-and-Prevention",
+    "stars": 1,
+    "pushed_at": "2026-06-19",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "food waste detection in:name,description",
+    "description": "🍽️ Smart food waste management H5 backend (Spring Boot + MyBatis + MySQL) with IAM auth, file storage, and LLM-powered deep learning for intelligent waste analytics and dietary recommendations.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] 🍽️ Smart food waste management H5 backend (Spring Boot + MyBatis + MySQL) with IAM auth, file storage, and LLM",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "DanielKry/AI-Sustainable-FoodWaste-Reduction",
+    "html_url": "https://github.com/DanielKry/AI-Sustainable-FoodWaste-Reduction",
+    "stars": 1,
+    "pushed_at": "2025-01-14",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "food waste detection in:name,description",
+    "description": "This repository contains an MSc dissertation exploring AI-driven expiration date detection using YOLOv5 and YOLOv8 to reduce household food waste. Features include model analysis, the ExpDate dataset, user surveys on AI adoption, ethical considerations, and future directions, including OCR integration and expanded datasets for sustainability.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] This repository contains an MSc dissertation exploring AI-driven expiration date detection using YOLOv5 and YO",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "jessicamonal50-rgb/zeroplate",
+    "html_url": "https://github.com/jessicamonal50-rgb/zeroplate",
+    "stars": 10,
+    "pushed_at": "2026-08-03",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 4,
+    "cluster_name": "Vision QC porsi / sisa makanan",
+    "matched_query": "food portion in:name,description",
+    "description": "ZeroPlate is an AI-powered platform for real-time surplus food redistribution. It uses AI-based food recognition, portion estimation, RAG chatbot assistance, and Twilio SMS/WhatsApp notifications to connect food donors with recipients, helping reduce food waste and improve efficient food distribution.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 3] ZeroPlate is an AI-powered platform for real-time surplus food redistribution. It uses AI-based food recogniti",
+    "reviewed": false,
+    "score": 13,
+    "needs": [
+      3
+    ]
+  },
+  {
+    "full_name": "zeronezer/bidcraft",
+    "html_url": "https://github.com/zeronezer/bidcraft",
+    "stars": 93,
+    "pushed_at": "2026-10-09",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "topic:tender stars:>30",
+    "description": "标书匠 BidCraft · 对话式标书编制系统：AI 智能编制技术标，支持招标文件解析、标段选择、标书编写、知识库提炼与学习对话式改稿。LLM-Wiki 路线，基于LangGraph实现。Open-source AI agent for construction tender & bid documents.",
+    "topics": [
+      "ai-agent",
+      "ai-document-generator",
+      "ai-writing",
+      "bid",
+      "bidding",
+      "chinese",
+      "chinese-llm",
+      "construction",
+      "construction-management",
+      "document-generation",
+      "engineering",
+      "fastapi",
+      "knowledge-base",
+      "langgraph",
+      "llm",
+      "llm-wiki",
+      "mineru",
+      "rag",
+      "tender",
+      "tender-document"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 10] 标书匠 BidCraft · 对话式标书编制系统：AI 智能编制技术标，支持招标文件解析、标段选择、标书编写、知识库提炼与学习对话式改稿。LLM-Wiki 路线，基于LangGraph实现。Open-source AI ",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "guangshu100/BidMaster-Pro",
+    "html_url": "https://github.com/guangshu100/BidMaster-Pro",
+    "stars": 483,
+    "pushed_at": "2026-09-03",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "topic:procurement stars:>30",
+    "description": "全流程 智能招投标 Agent：标书生成 · 招投标解读 · 标书检查 · 标书文档ai排版 · 商机发现 一键完成。 21 项合规检查 · 多模型切换 · RAG 知识库 · OCR 抽取。 从招标公告到可交付 docx 文档，全流程 AI 自动化。",
+    "topics": [
+      "agent-skills",
+      "agentic-workflow",
+      "ai-agent",
+      "bid-management",
+      "bidding",
+      "deepseek",
+      "mineru",
+      "procurement",
+      "rag",
+      "tender",
+      "tender-bidding"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 10] 全流程 智能招投标 Agent：标书生成 · 招投标解读 · 标书检查 · 标书文档ai排版 · 商机发现 一键完成。 21 项合规检查 · 多模型切换 · RAG 知识库 · OCR 抽取。 从招标公告到可交付 doc",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "openprocurement/openprocurement.api",
+    "html_url": "https://github.com/openprocurement/openprocurement.api",
+    "stars": 117,
+    "pushed_at": "2025-06-14",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "topic:procurement stars:>30",
+    "description": "API interface to OpenProcurement database",
+    "topics": [
+      "procurement",
+      "python"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 10] API interface to OpenProcurement database",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "matongAI-lab/tender-review-kit",
+    "html_url": "https://github.com/matongAI-lab/tender-review-kit",
+    "stars": 54,
+    "pushed_at": "2026-09-30",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "topic:procurement stars:>30",
+    "description": "投标审核工具包，用关键词、规则和自动化检查辅助识别投标风险。",
+    "topics": [
+      "bid-review",
+      "keyword-detection",
+      "procurement",
+      "risk-analysis",
+      "tender-review"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 10] 投标审核工具包，用关键词、规则和自动化检查辅助识别投标风险。",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "AmirLayegh/procurement-ai-assistant",
+    "html_url": "https://github.com/AmirLayegh/procurement-ai-assistant",
+    "stars": 37,
+    "pushed_at": "2026-01-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "topic:procurement stars:>30",
+    "description": "🏆 AI Procurement Assistant - Google Cloud Sweden Hackathon Winner. Natural language search for retail buyers using Superlinked semantic search.",
+    "topics": [
+      "e-commerce",
+      "hackathon-winner",
+      "information-retrieval",
+      "large-language-models",
+      "procurement",
+      "retail",
+      "semantic-search",
+      "vector-database"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 10] 🏆 AI Procurement Assistant - Google Cloud Sweden Hackathon Winner. Natural language search for retail buyers u",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "FB208/OpenBidKit_Yibiao",
+    "html_url": "https://github.com/FB208/OpenBidKit_Yibiao",
+    "stars": 3399,
+    "pushed_at": "2026-11-25",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "topic:tender stars:>30",
+    "description": "开箱即用的AI标书编写工具，标书AI生成工具，投标工具箱、知识库、标书查重、废标项检查，完全开源免费，欢迎使用",
+    "topics": [
+      "ai",
+      "ai-writing",
+      "bid",
+      "bidding",
+      "document-ai",
+      "electron",
+      "llm",
+      "office-automation",
+      "proposal-generator",
+      "proposal-writing",
+      "rag",
+      "react",
+      "service",
+      "services",
+      "tender",
+      "tender-document",
+      "typescript"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 10] 开箱即用的AI标书编写工具，标书AI生成工具，投标工具箱、知识库、标书查重、废标项检查，完全开源免费，欢迎使用",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "HunterLzap/rag-tender",
+    "html_url": "https://github.com/HunterLzap/rag-tender",
+    "stars": 96,
+    "pushed_at": "2026-10-22",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "topic:tender stars:>30",
+    "description": "面向招投标场景的本地化 RAG 标书解析、资质匹配与红线提醒助手",
+    "topics": [
+      "ai-assistant",
+      "bidding",
+      "business-rag",
+      "contract-review",
+      "document-ai",
+      "document-processing",
+      "fastapi",
+      "knowledge-base",
+      "llm",
+      "local-first",
+      "qualification",
+      "rag",
+      "react",
+      "sqlite",
+      "tender"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 10] 面向招投标场景的本地化 RAG 标书解析、资质匹配与红线提醒助手",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "NikEvt/E-Katalog-Parser",
+    "html_url": "https://github.com/NikEvt/E-Katalog-Parser",
+    "stars": 4,
+    "pushed_at": "2025-11-05",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "e-katalog in:name,description",
+    "description": "Парсер товаров и их характеристик для сайта E-Katalog.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 10] Парсер товаров и их характеристик для сайта E-Katalog.",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "ramichaa/LPSE-Downloader",
+    "html_url": "https://github.com/ramichaa/LPSE-Downloader",
+    "stars": 2,
+    "pushed_at": "2026-11-03",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "lpse in:name,description",
+    "description": "Aplikasi Sederhana untuk mengunduh data data di website LPSE versi GUI",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 10] Aplikasi Sederhana untuk mengunduh data data di website LPSE versi GUI",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "rahmanaputra-cloud/E-KATALOG",
+    "html_url": "https://github.com/rahmanaputra-cloud/E-KATALOG",
+    "stars": 1,
+    "pushed_at": "2026-05-17",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "e-katalog in:name,description",
+    "description": "daftar isi katalog",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 10] daftar isi katalog",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "kojimalucas43-lgtm/lpsesi-vite04",
+    "html_url": "https://github.com/kojimalucas43-lgtm/lpsesi-vite04",
+    "stars": 12,
+    "pushed_at": "2026-05-18",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 5,
+    "cluster_name": "Pengadaan publik Indonesia",
+    "matched_query": "lpse in:name,description",
+    "description": "By kojima",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 10] By kojima",
+    "reviewed": false,
+    "score": 5,
+    "needs": [
+      10
+    ]
+  },
+  {
+    "full_name": "Ethos6/free-ocr-api",
+    "html_url": "https://github.com/Ethos6/free-ocr-api",
+    "stars": 2,
+    "pushed_at": "2026-11-01",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "topic:receipt-ocr",
+    "description": "Free self-hosted OCR & document data extraction API. Turn PDFs, scans, invoices, receipts & bank statements into JSON, CSV or Excel. No API keys, no cloud. Web UI, CLI, folder autopilot, MCP server.",
+    "topics": [
+      "bank-statement-parser",
+      "data-entry",
+      "data-extraction",
+      "document-ai",
+      "document-extraction",
+      "fastapi",
+      "free-api",
+      "idp",
+      "invoice-ocr",
+      "invoice-parser",
+      "mcp-server",
+      "ocr",
+      "ocr-api",
+      "pdf-extraction",
+      "pdf-to-excel",
+      "privacy",
+      "python",
+      "receipt-ocr",
+      "self-hosted",
+      "tesseract"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 9] Free self-hosted OCR & document data extraction API. Turn PDFs, scans, invoices, receipts & bank statements in",
+    "reviewed": false,
+    "score": 19,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "AndrewDongminYoo/flutter_receipt_scanner",
+    "html_url": "https://github.com/AndrewDongminYoo/flutter_receipt_scanner",
+    "stars": 3,
+    "pushed_at": "2026-11-27",
+    "license": "BSD-3-Clause",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "topic:receipt-ocr",
+    "description": "On-device receipt image acquisition, crop, orientation normalization, JPEG compression, EXIF extraction, and OCR (raw string) for Flutter, on iOS and Android.",
+    "topics": [
+      "exif-data-extraction",
+      "jpeg-compression",
+      "on-device-ai",
+      "on-device-ocr",
+      "receipt-ocr",
+      "receipt-scanner",
+      "receipt-validation"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 9] On-device receipt image acquisition, crop, orientation normalization, JPEG compression, EXIF extraction, and O",
+    "reviewed": false,
+    "score": 17,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "Keyvanhardani/german-ocr",
+    "html_url": "https://github.com/Keyvanhardani/german-ocr",
+    "stars": 117,
+    "pushed_at": "2026-05-06",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "invoice ocr in:name,description",
+    "description": "German-OCR is specifically trained to extract text from German documents including invoices, receipts, forms, and other business documents.",
+    "topics": [
+      "apache-2",
+      "document-ai",
+      "fine-tuning",
+      "german-ai",
+      "german-ocr",
+      "gguf",
+      "invoice-extraction",
+      "llm",
+      "lora",
+      "ocr",
+      "ollama",
+      "qwen3",
+      "vision-language-model",
+      "vlm"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 9] German-OCR is specifically trained to extract text from German documents including invoices, receipts, forms, ",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "LPBeaulieu/Handwriting-OCR-ScriptReader",
+    "html_url": "https://github.com/LPBeaulieu/Handwriting-OCR-ScriptReader",
+    "stars": 102,
+    "pushed_at": "2026-07-30",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "handwritten ocr in:name,description",
+    "description": "ScriptReader allows you to perform Optical Character Recognition (OCR) on your handwritten notes!",
+    "topics": [
+      "ocr",
+      "optical-character-recognition",
+      "rich-text-convertor",
+      "rich-text-format",
+      "rich-text-format-language",
+      "rtf",
+      "rtf-documents",
+      "windows",
+      "windows-app",
+      "windows-application",
+      "windows-applications",
+      "writing",
+      "writing-tool",
+      "writing-tools"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 9] ScriptReader allows you to perform Optical Character Recognition (OCR) on your handwritten notes!",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "knotsberryofficial-hash/n8n-node-billflux-invoice-receipt-ocr",
+    "html_url": "https://github.com/knotsberryofficial-hash/n8n-node-billflux-invoice-receipt-ocr",
+    "stars": 81,
+    "pushed_at": "2026-03-23",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "invoice ocr in:name,description",
+    "description": "",
+    "topics": [],
+    "tags": [],
+    "why": "[kebutuhan 9] tanpa deskripsi",
+    "reviewed": false,
+    "score": 15,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "chiupam/invoiceOCR",
+    "html_url": "https://github.com/chiupam/invoiceOCR",
+    "stars": 57,
+    "pushed_at": "2026-11-10",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "invoice ocr in:name,description",
+    "description": "基于腾讯云OCR API的发票识别与管理系统，支持自动识别发票数据、图像处理、项目分类和数据导出功能。",
+    "topics": [
+      "api",
+      "chinese-invoice",
+      "database",
+      "document-management",
+      "flask",
+      "invoice-ocr",
+      "ocr-recognition",
+      "python",
+      "tax-invoice-management",
+      "tencent-cloud",
+      "web-app"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 9] 基于腾讯云OCR API的发票识别与管理系统，支持自动识别发票数据、图像处理、项目分类和数据导出功能。",
+    "reviewed": false,
+    "score": 15,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "mayaramyadav/laravel-ocr",
+    "html_url": "https://github.com/mayaramyadav/laravel-ocr",
+    "stars": 195,
+    "pushed_at": "2026-09-10",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "invoice ocr in:name,description",
+    "description": "Laravel OCR & Document Data Extractor – A powerful OCR and document parsing engine for Laravel. It provides intelligent text extraction, structured data parsing, and AI-powered cleanup for documents like invoices, receipts, and PDFs.",
+    "topics": [
+      "laravel",
+      "laravel-package",
+      "ocr",
+      "ocr-text-reader",
+      "php"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 9] Laravel OCR & Document Data Extractor – A powerful OCR and document parsing engine for Laravel. It provides in",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "MatKollar/Invoice_OCR_app",
+    "html_url": "https://github.com/MatKollar/Invoice_OCR_app",
+    "stars": 59,
+    "pushed_at": "2025-03-10",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "invoice ocr in:name,description",
+    "description": "Web application for recognizing and managing data from Slovak invoices.",
+    "topics": [
+      "invoice-management",
+      "ocr",
+      "opencv",
+      "paddleocr",
+      "preprocessing",
+      "tesseract-ocr"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 9] Web application for recognizing and managing data from Slovak invoices.",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "jiangnanboy/JiaJiaOCR",
+    "html_url": "https://github.com/jiangnanboy/JiaJiaOCR",
+    "stars": 122,
+    "pushed_at": "2026-10-18",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "handwritten ocr in:name,description",
+    "description": "Building on the existing general text recognition capabilities, new features such as handwritten OCR, layout detection, and table detection and recognition have been added, covering all scenarios involving printed text, handwritten text, and document structure analysis.在原通用文本识别基础上，新增手写 OCR、版面检测、表格检测与识别功能，覆盖印刷体、手写体、文档结构解析全场景。",
+    "topics": [
+      "handwriting-recognition",
+      "java-ocr",
+      "layout",
+      "ocr",
+      "pdf-ocr",
+      "table-ocr"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 9] Building on the existing general text recognition capabilities, new features such as handwritten OCR, layout d",
+    "reviewed": false,
+    "score": 13,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "AHR-OCR2024/Arabic-Handwriting-Recognition",
+    "html_url": "https://github.com/AHR-OCR2024/Arabic-Handwriting-Recognition",
+    "stars": 46,
+    "pushed_at": "2025-05-14",
+    "license": "NO-LICENSE",
+    "archived": true,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "handwritten ocr in:name,description",
+    "description": "An E2E solution for Arabic Handwritten Text OCR, with an application to extract text, enhance camera-scanned documents, and grade handwritten exams based on a model answer.",
+    "topics": [],
+    "tags": [
+      "ARCHIVED",
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 9] An E2E solution for Arabic Handwritten Text OCR, with an application to extract text, enhance camera-scanned d",
+    "reviewed": false,
+    "score": 13,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "lijiannan1241/ReceiptForge",
+    "html_url": "https://github.com/lijiannan1241/ReceiptForge",
+    "stars": 1,
+    "pushed_at": "2026-10-17",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "topic:receipt-ocr",
+    "description": "ReceiptForge turns folders of receipt photos, PDFs, and scans into structured spreadsheets — entirely on your device. No cloud upload, no account, no network access required.",
+    "topics": [
+      "batch-processing-tools",
+      "excel-export",
+      "invoice-recognition",
+      "ocr",
+      "ocr-python",
+      "ocr-recognition",
+      "ocr-text-reader",
+      "offline-first-app",
+      "privacy-tools-windows",
+      "receipt-ocr",
+      "windows-application"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 9] ReceiptForge turns folders of receipt photos, PDFs, and scans into structured spreadsheets — entirely on your ",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "K10124/japan-ocr-mini-benchmark-public",
+    "html_url": "https://github.com/K10124/japan-ocr-mini-benchmark-public",
+    "stars": 1,
+    "pushed_at": "2026-06-30",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "topic:receipt-ocr",
+    "description": "Synthetic Japanese receipt OCR/VLM mini benchmark",
+    "topics": [
+      "benchmark",
+      "document-ai",
+      "japanese",
+      "ocr",
+      "qwen",
+      "receipt",
+      "receipt-ocr",
+      "synthetic-data",
+      "vision-language-model",
+      "vlm"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 9] Synthetic Japanese receipt OCR/VLM mini benchmark",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "PaddlePaddle/PaddleOCR",
+    "html_url": "https://github.com/PaddlePaddle/PaddleOCR",
+    "stars": 93343,
+    "pushed_at": "2026-09-16",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 6,
+    "cluster_name": "OCR nota tulis tangan",
+    "matched_query": "topic:ocr stars:>200",
+    "description": "Turn any PDF or image document into structured data for your AI. A powerful, lightweight OCR toolkit that bridges the gap between images/PDFs and LLMs. Supports 100+ languages.",
+    "topics": [
+      "ai4science",
+      "chineseocr",
+      "document-parsing",
+      "document-translation",
+      "kie",
+      "ocr",
+      "paddleocr-vl",
+      "pdf-extractor-rag",
+      "pdf-parser",
+      "pdf2markdown",
+      "pp-ocr",
+      "pp-structure",
+      "rag"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 9] Turn any PDF or image document into structured data for your AI. A powerful, lightweight OCR toolkit that brid",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      9
+    ]
+  },
+  {
+    "full_name": "shyampandey1104/frappe-ecommerce-returns-reverse-logistics",
+    "html_url": "https://github.com/shyampandey1104/frappe-ecommerce-returns-reverse-logistics",
+    "stars": 1,
+    "pushed_at": "2026-11-24",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "topic:reverse-logistics",
+    "description": "E-Commerce Return Merchandise Authorization (RMA), RTO Analytics & Warehouse QC Grading for Frappe.",
+    "topics": [
+      "erpnext",
+      "frappe",
+      "python",
+      "returns-management",
+      "reverse-logistics",
+      "rma"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] E-Commerce Return Merchandise Authorization (RMA), RTO Analytics & Warehouse QC Grading for Frappe.",
+    "reviewed": false,
+    "score": 20,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "virbahu/reverse-logistics-optimizer",
+    "html_url": "https://github.com/virbahu/reverse-logistics-optimizer",
+    "stars": 1,
+    "pushed_at": "2026-03-20",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "topic:reverse-logistics",
+    "description": "Reverse logistics network optimizer for returns and recycling flows",
+    "topics": [
+      "circular-economy",
+      "freight",
+      "logistics",
+      "operations-research",
+      "optimization",
+      "python",
+      "quantisage",
+      "returns-management",
+      "reverse-logistics",
+      "shipping",
+      "supply-chain",
+      "transportation"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Reverse logistics network optimizer for returns and recycling flows",
+    "reviewed": false,
+    "score": 19,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "virbahu/reverse-logistics-network",
+    "html_url": "https://github.com/virbahu/reverse-logistics-network",
+    "stars": 1,
+    "pushed_at": "2026-03-12",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "topic:reverse-logistics",
+    "description": "Reverse logistics network design returns",
+    "topics": [
+      "circular-economy",
+      "freight",
+      "logistics",
+      "network-design",
+      "optimization",
+      "python",
+      "quantisage",
+      "returns-management",
+      "reverse-logistics",
+      "shipping",
+      "supply-chain",
+      "supply-chain-network",
+      "transportation"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] Reverse logistics network design returns",
+    "reviewed": false,
+    "score": 19,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "kazimalizaidi/reverse-logistics-optimizer",
+    "html_url": "https://github.com/kazimalizaidi/reverse-logistics-optimizer",
+    "stars": 0,
+    "pushed_at": "2026-11-16",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "topic:reverse-logistics",
+    "description": "Reverse logistics optimizer: Predicts product return likelihood via calibrated classification ensembles, optimizes facility routing and processing choices with MILP, and monitors network backlogs through a custom Streamlit control tower.",
+    "topics": [
+      "circular-economy",
+      "data-analytics",
+      "machine-learning",
+      "milp",
+      "optimization",
+      "plotly",
+      "pulp",
+      "python",
+      "reverse-logistics",
+      "scikit-learn",
+      "streamlit",
+      "supply-chain"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] Reverse logistics optimizer: Predicts product return likelihood via calibrated classification ensembles, optim",
+    "reviewed": false,
+    "score": 18,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "ishandutta2007/Awesome-Reverse-Logistics-Platform",
+    "html_url": "https://github.com/ishandutta2007/Awesome-Reverse-Logistics-Platform",
+    "stars": 1,
+    "pushed_at": "2026-09-10",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "topic:reverse-logistics",
+    "description": "Top Reverse Logistics Platform (Opensource) 🌟 Star if you like it! 🌟",
+    "topics": [
+      "awesome-list",
+      "curated-list",
+      "recommerce",
+      "returns-management",
+      "reverse-logistics",
+      "rma",
+      "supply-chain"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Top Reverse Logistics Platform (Opensource) 🌟 Star if you like it! 🌟",
+    "reviewed": false,
+    "score": 17,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "SK-SCMLab/Prompt-library-for-AI-to-visualise-Advanced-Reverse-Logistics-Process-using-ReAct-prompt-technique",
+    "html_url": "https://github.com/SK-SCMLab/Prompt-library-for-AI-to-visualise-Advanced-Reverse-Logistics-Process-using-ReAct-prompt-technique",
+    "stars": 1,
+    "pushed_at": "2025-07-02",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "topic:reverse-logistics",
+    "description": "This repository provides a step-by-step visual understanding of reverse logistics process using AI-generated imagery created through ReAct-style prompts",
+    "topics": [
+      "ai",
+      "prompt-engineering",
+      "react-prompt",
+      "reverse-logistics",
+      "text2image"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] This repository provides a step-by-step visual understanding of reverse logistics process using AI-generated i",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "ishandutta2007/Awesome-Direct-To-Consumer-Returns-Optimization-Stacks",
+    "html_url": "https://github.com/ishandutta2007/Awesome-Direct-To-Consumer-Returns-Optimization-Stacks",
+    "stars": 1,
+    "pushed_at": "2026-10-14",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "topic:reverse-logistics",
+    "description": "Top Direct To Consumer Returns Optimization Stacks (Opensource)  Star if you like it!",
+    "topics": [
+      "awesome-list",
+      "curated-list",
+      "dtc",
+      "ecommerce",
+      "returns-management",
+      "reverse-logistics",
+      "rma"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Top Direct To Consumer Returns Optimization Stacks (Opensource)  Star if you like it!",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "api-evangelist/dispatch-goods",
+    "html_url": "https://github.com/api-evangelist/dispatch-goods",
+    "stars": 0,
+    "pushed_at": "2026-10-29",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "returnable container in:name,description",
+    "description": "Dispatch Goods — independent third-party profile of a public API surface, by API Evangelist. Dispatch Goods is a reusable-packaging and reverse-logistics company that offers returnable containers and insulated bags as an alternative to single-use and compostable packaging for direct-to-consumer meal kits, grocery delivery, and food-service operatio",
+    "topics": [
+      "apis-json",
+      "circular-economy",
+      "company",
+      "food-delivery",
+      "reusable-packaging",
+      "reverse-logistics",
+      "sustainability"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] Dispatch Goods — independent third-party profile of a public API surface, by API Evangelist. Dispatch Goods is",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "sheikhminds/reverse-engineering",
+    "html_url": "https://github.com/sheikhminds/reverse-engineering",
+    "stars": 1,
+    "pushed_at": "2026-11-09",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "topic:reverse-logistics",
+    "description": "Reverse engineering things it has no source code or documentation for: work out how something works from the outside, then write down what survived testing.",
+    "topics": [
+      "reverse",
+      "reverse-api",
+      "reverse-engineered-api",
+      "reverse-enginnering",
+      "reverse-face-search",
+      "reverse-geocoding",
+      "reverse-image-search",
+      "reverse-logistics",
+      "reverse-proxy",
+      "reverse-shell"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Reverse engineering things it has no source code or documentation for: work out how something works from the o",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "maclovermaddy/scrap-karo-cash",
+    "html_url": "https://github.com/maclovermaddy/scrap-karo-cash",
+    "stars": 1,
+    "pushed_at": "2026-09-26",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "topic:reverse-logistics",
+    "description": "Enterprise B2C, B2B & B2G scrap trading platform and native Android reverse-logistics engine.",
+    "topics": [
+      "android",
+      "b2b",
+      "b2c",
+      "b2g",
+      "circular-economy",
+      "kotlin",
+      "recycling",
+      "reverse-logistics",
+      "waste-management"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] Enterprise B2C, B2B & B2G scrap trading platform and native Android reverse-logistics engine.",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "tooladda-online/fd-calculator",
+    "html_url": "https://github.com/tooladda-online/fd-calculator",
+    "stars": 26,
+    "pushed_at": "2026-09-22",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 7,
+    "cluster_name": "Reverse logistics / wadah kembali",
+    "matched_query": "deposit return in:name,description",
+    "description": "FD Calculator — Calculate maturity amount, total interest, effective annual yield, post-tax return, and inflation-adjusted real return for any fixed deposit. Model senior citizen rates, simple or compound interest, cumulative or payout FDs, and premature withdrawal — all in one calculator that runs entirely in your browser. Free on ToolAdda.online.",
+    "topics": [
+      "bank-fd-calculator",
+      "calculate-fd-interest",
+      "calculate-fd-maturity-value",
+      "calculators",
+      "fd-calculator",
+      "fd-calculator-india",
+      "fd-calculator-with-maturity-amount",
+      "fd-interest-calculator",
+      "fd-maturity-calculator",
+      "fixed-deposit-calculator",
+      "fixed-deposit-calculator-online",
+      "fixed-deposit-interest-calculator",
+      "free-online-tool",
+      "online-fd-calculator",
+      "quarterly-compounding-fd-calculator",
+      "senior-citizen-fd-calculator",
+      "tax-saving-fd-calculator",
+      "tooladda"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] FD Calculator — Calculate maturity amount, total interest, effective annual yield, post-tax return, and inflat",
+    "reviewed": false,
+    "score": 5,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "aws-samples/delivery-routes-optimization-for-logistics",
+    "html_url": "https://github.com/aws-samples/delivery-routes-optimization-for-logistics",
+    "stars": 34,
+    "pushed_at": "2026-10-31",
+    "license": "MIT-0",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "delivery route in:name,description",
+    "description": "Optimize Delivery Route and Order Dispatching",
+    "topics": [
+      "aws",
+      "cdk",
+      "delivery",
+      "logistics",
+      "optimization",
+      "serverless",
+      "vrp"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Optimize Delivery Route and Order Dispatching",
+    "reviewed": false,
+    "score": 17,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "Gui-FernandesBR/Last-Mile-Routing-Analyzer",
+    "html_url": "https://github.com/Gui-FernandesBR/Last-Mile-Routing-Analyzer",
+    "stars": 11,
+    "pushed_at": "2025-01-07",
+    "license": "MPL-2.0",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "topic:last-mile",
+    "description": "lmr-analyzer: A powerful toolkit to analyze the interaction between last mile operations and the street network design.",
+    "topics": [
+      "amazon-s3",
+      "cities",
+      "gis",
+      "googlemaps",
+      "last-mile",
+      "last-mile-delivery",
+      "lmr-analyzer",
+      "logistics",
+      "network-analysis",
+      "networkx",
+      "openstreetmap",
+      "osmnx",
+      "python",
+      "routing",
+      "spatial",
+      "street-networks",
+      "transport",
+      "urban-design",
+      "urban-planning",
+      "vehicle-routing-problem"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] lmr-analyzer: A powerful toolkit to analyze the interaction between last mile operations and the street networ",
+    "reviewed": false,
+    "score": 15,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "dodo5037/dubai-route-optimiser",
+    "html_url": "https://github.com/dodo5037/dubai-route-optimiser",
+    "stars": 1,
+    "pushed_at": "2026-11-13",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "topic:last-mile",
+    "description": "Last-mile vehicle routing for Dubai (capacity + delivery windows) with Google OR-Tools vs dispatcher heuristics: 1.5 fewer vans/day, 100% on time, over 20 simulated days.",
+    "topics": [
+      "dubai",
+      "last-mile",
+      "logistics",
+      "operations-research",
+      "optimization",
+      "or-tools",
+      "python",
+      "supply-chain",
+      "vehicle-routing"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] Last-mile vehicle routing for Dubai (capacity + delivery windows) with Google OR-Tools vs dispatcher heuristic",
+    "reviewed": false,
+    "score": 15,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "googlemaps/js-route-optimization-app",
+    "html_url": "https://github.com/googlemaps/js-route-optimization-app",
+    "stars": 138,
+    "pushed_at": "2026-11-15",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "topic:route-optimization",
+    "description": "Solve vehicle routing problems with Google Maps Platform Route Optimization",
+    "topics": [
+      "fleet-management",
+      "google",
+      "google-maps",
+      "logistics",
+      "optimization",
+      "route-optimization",
+      "routing",
+      "transportation",
+      "tsp",
+      "tsp-problem",
+      "tsp-solver",
+      "vrp",
+      "vrp-solver"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] Solve vehicle routing problems with Google Maps Platform Route Optimization",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "samirsaci/last-mile",
+    "html_url": "https://github.com/samirsaci/last-mile",
+    "stars": 37,
+    "pushed_at": "2026-09-23",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "topic:route-optimization",
+    "description": "Optimize E-Commerce Last-Mile Delivery with Python",
+    "topics": [
+      "e-commerce",
+      "last-mile-delivery",
+      "linear-programming",
+      "logistics",
+      "operations-research",
+      "optimization",
+      "python",
+      "route-optimization",
+      "supply-chain",
+      "supply-chain-analytics",
+      "supply-chain-management",
+      "transportation"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] Optimize E-Commerce Last-Mile Delivery with Python",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "Astronomax/vrptw-powerful-route-minimization-heuristic",
+    "html_url": "https://github.com/Astronomax/vrptw-powerful-route-minimization-heuristic",
+    "stars": 7,
+    "pushed_at": "2026-10-01",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "topic:vehicle-routing",
+    "description": "Implementation of \"A powerful route minimization heuristic for the vehicle routing problem with time windows\" Yuichi Nagata, Olli Bräysy",
+    "topics": [
+      "heuristic-algorithm",
+      "memetic-algorithms",
+      "vehicle-routing",
+      "vehicle-routing-problem",
+      "vehicle-routing-problems-with-time-window",
+      "vrptw"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Implementation of \"A powerful route minimization heuristic for the vehicle routing problem with time windows\" ",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "ptv-logistics/clients-route-optimization-api-v2",
+    "html_url": "https://github.com/ptv-logistics/clients-route-optimization-api-v2",
+    "stars": 1,
+    "pushed_at": "2026-11-23",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "topic:last-mile",
+    "description": "Clients for the route optimization optiflow api",
+    "topics": [
+      "clients",
+      "delivery",
+      "last-mile",
+      "logistics",
+      "pickup-and-delivery",
+      "ptv-developer",
+      "solver",
+      "traveling-salesman-problem",
+      "tsp",
+      "tsp-solver",
+      "vehicle-routing-problem",
+      "vrp",
+      "vrp-sol"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Clients for the route optimization optiflow api",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "iceshane19/delivery-job-ox-lib",
+    "html_url": "https://github.com/iceshane19/delivery-job-ox-lib",
+    "stars": 153,
+    "pushed_at": "2026-11-27",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "delivery route in:name,description",
+    "description": "Delivery Job OX Lib: Build Immersive Delivery Routes, Mod Your Way",
+    "topics": [
+      "aim",
+      "backend",
+      "cfx",
+      "client",
+      "external",
+      "five-m",
+      "gamemode",
+      "menu",
+      "mod",
+      "multiplayer-game",
+      "ox-lib",
+      "script",
+      "server",
+      "tiago-modz",
+      "toolkit"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] Delivery Job OX Lib: Build Immersive Delivery Routes, Mod Your Way",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "endmr11/routing_app",
+    "html_url": "https://github.com/endmr11/routing_app",
+    "stars": 117,
+    "pushed_at": "2025-05-17",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "delivery route in:name,description",
+    "description": "This project provides comprehensive solutions for vehicle routing, delivery scheduling, and optimization in logistics operations.",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] This project provides comprehensive solutions for vehicle routing, delivery scheduling, and optimization in lo",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "APPNEURAL-ERPs/food-delivery-erp",
+    "html_url": "https://github.com/APPNEURAL-ERPs/food-delivery-erp",
+    "stars": 0,
+    "pushed_at": "2026-05-23",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "topic:last-mile",
+    "description": "Food Delivery ERP for managing orders, drivers, restaurants, tracking, and food delivery operations. Built with APPNEURAL.",
+    "topics": [
+      "appneural",
+      "delivery",
+      "erp",
+      "food-delivery",
+      "last-mile",
+      "orders",
+      "restaurants",
+      "tracking"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 1] Food Delivery ERP for managing orders, drivers, restaurants, tracking, and food delivery operations. Built wit",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "samirsaci/picking-route",
+    "html_url": "https://github.com/samirsaci/picking-route",
+    "stars": 159,
+    "pushed_at": "2026-09-23",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "topic:route-optimization",
+    "description": "Improve Warehouse Productivity using Order Batching",
+    "topics": [
+      "docker",
+      "logistics",
+      "operations-research",
+      "order-picking",
+      "pathfinding",
+      "python",
+      "route-optimization",
+      "streamlit",
+      "supply-chain",
+      "supply-chain-analytics",
+      "supply-chain-management",
+      "traveling-salesman-problem",
+      "warehouse",
+      "warehouse-management"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Improve Warehouse Productivity using Order Batching",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "ntop/ipt_geofence",
+    "html_url": "https://github.com/ntop/ipt_geofence",
+    "stars": 145,
+    "pushed_at": "2026-11-09",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "geofence in:name,description",
+    "description": "Geographical host protection for Linux/FreeBSD",
+    "topics": [
+      "cybersecurity",
+      "firewall",
+      "linux",
+      "netfilter"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Geographical host protection for Linux/FreeBSD",
+    "reviewed": false,
+    "score": 5,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "kibotu/geofencer",
+    "html_url": "https://github.com/kibotu/geofencer",
+    "stars": 138,
+    "pushed_at": "2026-03-12",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 8,
+    "cluster_name": "Rute & geofence pengiriman",
+    "matched_query": "geofence in:name,description",
+    "description": "Location tracking & geofencing the easy way. Supports background, killed app, rebooted device different update intervals.",
+    "topics": [
+      "android",
+      "android-library",
+      "background",
+      "boot",
+      "geofencing",
+      "hacktoberfest",
+      "hacktoberfest2023",
+      "kotlin",
+      "kotlin-android",
+      "kotlin-library"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 1] Location tracking & geofencing the easy way. Supports background, killed app, rebooted device different update",
+    "reviewed": false,
+    "score": 5,
+    "needs": [
+      1
+    ]
+  },
+  {
+    "full_name": "roxy-wi/IncidentRelay",
+    "html_url": "https://github.com/roxy-wi/IncidentRelay",
+    "stars": 232,
+    "pushed_at": "2026-11-26",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "topic:on-call stars:>30",
+    "description": "Open-source self-hosted on-call scheduling, alert routing, escalation, and incident response platform for SRE and DevOps teams.",
+    "topics": [
+      "alert-routing",
+      "alerting",
+      "calendar",
+      "devops",
+      "incident-response",
+      "monitoring",
+      "on-call",
+      "on-call-management",
+      "on-call-rotation",
+      "on-call-scheduling",
+      "oncall",
+      "oncall-engineers",
+      "pagerduty-alternative",
+      "self-hosted",
+      "sheduling",
+      "shifter",
+      "sre"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 4] Open-source self-hosted on-call scheduling, alert routing, escalation, and incident response platform for SRE ",
+    "reviewed": false,
+    "score": 17,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "target/goalert",
+    "html_url": "https://github.com/target/goalert",
+    "stars": 2888,
+    "pushed_at": "2026-11-25",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "escalation in:name,description",
+    "description": "Open source on-call scheduling, automated escalations, and notifications so you never miss a critical alert",
+    "topics": [],
+    "tags": [],
+    "why": "[kebutuhan 4] Open source on-call scheduling, automated escalations, and notifications so you never miss a critical alert",
+    "reviewed": false,
+    "score": 13,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "VersusControl/versus-incident",
+    "html_url": "https://github.com/VersusControl/versus-incident",
+    "stars": 967,
+    "pushed_at": "2026-11-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "topic:on-call stars:>30",
+    "description": "The self-hosted AI SRE agent. You don't have to monitor your systems alone. Versus Incident will keep track of your services, applications, and systems, detect new or unexpected problems, and provide your team with the evidence needed to investigate.",
+    "topics": [
+      "ai",
+      "ai-agent",
+      "ai-tools",
+      "alert",
+      "aws",
+      "devops",
+      "devops-agent",
+      "golang",
+      "helm",
+      "kubernetes",
+      "monitoring-tool",
+      "on-call",
+      "pagerduty",
+      "slack",
+      "sre",
+      "telegram"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 4] The self-hosted AI SRE agent. You don't have to monitor your systems alone. Versus Incident will keep track of",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "FluidifyAI/Regen",
+    "html_url": "https://github.com/FluidifyAI/Regen",
+    "stars": 95,
+    "pushed_at": "2026-11-09",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "topic:on-call stars:>30",
+    "description": "Open-source oncall management Alerts, Incidents, AI post-mortems. Self-hosted alternative to PagerDuty &   incident.io. BYO-AI, Works with Prometheus, Grafana, Datadog, Slack, and Teams",
+    "topics": [
+      "ai-sre",
+      "alerting",
+      "devops",
+      "grafana",
+      "incident-management",
+      "observability",
+      "on-call",
+      "oncall-schedule",
+      "pagerduty-alternative",
+      "prometheus",
+      "self-hosted",
+      "slack",
+      "sre"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 4] Open-source oncall management Alerts, Incidents, AI post-mortems. Self-hosted alternative to PagerDuty &   inc",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "incidentfox/incidentfox",
+    "html_url": "https://github.com/incidentfox/incidentfox",
+    "stars": 651,
+    "pushed_at": "2026-03-03",
+    "license": "NO-LICENSE",
+    "archived": true,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "topic:on-call stars:>30",
+    "description": "AI-powered SRE platform for automated incident investigation",
+    "topics": [
+      "ai-ops",
+      "ai-sre",
+      "cloud",
+      "devops",
+      "incident-management",
+      "observability",
+      "on-call"
+    ],
+    "tags": [
+      "ARCHIVED",
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 4] AI-powered SRE platform for automated incident investigation",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "samber/awesome-prometheus-alerts",
+    "html_url": "https://github.com/samber/awesome-prometheus-alerts",
+    "stars": 8273,
+    "pushed_at": "2026-11-14",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "topic:alerting stars:>50",
+    "description": "🚨 Collection of Prometheus alerting rules",
+    "topics": [
+      "alert",
+      "alerting",
+      "alerting-rules",
+      "alertmanager",
+      "awesome",
+      "collection",
+      "exporter",
+      "grafana",
+      "monitoring",
+      "prometheus",
+      "prometheus-alerting-rules",
+      "promql",
+      "query",
+      "rule",
+      "supervision"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 4] 🚨 Collection of Prometheus alerting rules",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "Ignitetechnologies/Privilege-Escalation",
+    "html_url": "https://github.com/Ignitetechnologies/Privilege-Escalation",
+    "stars": 3657,
+    "pushed_at": "2026-03-14",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "escalation in:name,description",
+    "description": "This cheasheet is aimed at the CTF Players and Beginners to help them understand the fundamentals of Privilege Escalation with examples.",
+    "topics": [
+      "cheatsheet",
+      "ctf",
+      "ctf-challenges",
+      "ctf-writeups",
+      "hack",
+      "hacking",
+      "oscp",
+      "oscp-journey",
+      "oscp-prep",
+      "privilege-escalation",
+      "vulnhub"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 4] This cheasheet is aimed at the CTF Players and Beginners to help them understand the fundamentals of Privilege",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "riveerxd/nightbell",
+    "html_url": "https://github.com/riveerxd/nightbell",
+    "stars": 76,
+    "pushed_at": "2026-11-16",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "topic:on-call stars:>30",
+    "description": "Android uptime monitoring with no server and no account. Checks run on your phone; an outage arrives as a full-screen page with a looping alarm instead of a notification you swipe away.",
+    "topics": [
+      "alerting",
+      "android",
+      "android-app",
+      "devops",
+      "fdroid",
+      "foss",
+      "homelab",
+      "incident-response",
+      "jetpack-compose",
+      "kotlin",
+      "monitoring",
+      "notifications",
+      "observability",
+      "on-call",
+      "pager",
+      "privacy",
+      "self-hosted",
+      "uptime-monitor",
+      "uptime-monitoring",
+      "uptimerobot"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 4] Android uptime monitoring with no server and no account. Checks run on your phone; an outage arrives as a full",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "TwiN/gatus",
+    "html_url": "https://github.com/TwiN/gatus",
+    "stars": 12918,
+    "pushed_at": "2026-11-23",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "topic:alerting stars:>50",
+    "description": "Automated developer-oriented status page with alerting and incident support",
+    "topics": [
+      "alerting",
+      "container",
+      "dashboard",
+      "devops",
+      "docker",
+      "go",
+      "golang",
+      "health",
+      "monitor",
+      "monitoring",
+      "monitoring-tool",
+      "notifications",
+      "self-hosted",
+      "selfhosted",
+      "slack",
+      "status",
+      "status-page",
+      "statuspage",
+      "uptime",
+      "uptime-monitoring"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 4] Automated developer-oriented status page with alerting and incident support",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "R44VC0RP/hark",
+    "html_url": "https://github.com/R44VC0RP/hark",
+    "stars": 214,
+    "pushed_at": "2026-11-20",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "topic:on-call stars:>30",
+    "description": "iPhone notifications, approvals, Live Activities, on-call paging and signed-in mini apps for developers and their agents.",
+    "topics": [
+      "ai-agents",
+      "ios",
+      "mcp",
+      "notifications",
+      "on-call",
+      "webhooks"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 4] iPhone notifications, approvals, Live Activities, on-call paging and signed-in mini apps for developers and th",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "openstatusHQ/openstatus",
+    "html_url": "https://github.com/openstatusHQ/openstatus",
+    "stars": 9285,
+    "pushed_at": "2026-11-26",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 9,
+    "cluster_name": "Alert & eskalasi insiden",
+    "matched_query": "topic:incident-management",
+    "description": "Open-source status page, incident response and uptime monitoring",
+    "topics": [
+      "alerting",
+      "incident-management",
+      "mcp",
+      "mcp-server",
+      "monitoring",
+      "monitoring-as-code",
+      "observability",
+      "on-call",
+      "open-source",
+      "sre",
+      "status-page",
+      "statuspage",
+      "synthetic-monitoring",
+      "terraform",
+      "tinybird",
+      "turso",
+      "uptime",
+      "uptime-checker",
+      "uptime-monitor"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 4] Open-source status page, incident response and uptime monitoring",
+    "reviewed": false,
+    "score": 5,
+    "needs": [
+      4
+    ]
+  },
+  {
+    "full_name": "RomaLytar/yammi-audit-log",
+    "html_url": "https://github.com/RomaLytar/yammi-audit-log",
+    "stars": 69,
+    "pushed_at": "2026-06-30",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "hash chain in:name,description",
+    "description": "Laravel audit log & change history with real actor attribution (user / job / command / scheduler), cross-model change traces, time machine, tamper-evident hash chain, GDPR reports, anomaly detection, Slack/webhook alerts, multi-tenancy and an optional dashboard.",
+    "topics": [
+      "activity-log",
+      "audit",
+      "audit-log",
+      "audit-trail",
+      "change-tracking",
+      "compliance",
+      "dashboard",
+      "eloquent",
+      "forensics",
+      "gdpr",
+      "history",
+      "laravel",
+      "laravel-package",
+      "multi-tenancy",
+      "observability",
+      "php",
+      "provenance",
+      "queue-tracing",
+      "security",
+      "tamper-evident"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 12] Laravel audit log & change history with real actor attribution (user / job / command / scheduler), cross-model",
+    "reviewed": false,
+    "score": 15,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "zandy700/supply-chain-shock-map",
+    "html_url": "https://github.com/zandy700/supply-chain-shock-map",
+    "stars": 520,
+    "pushed_at": "2026-11-27",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "hash chain in:name,description",
+    "description": "Predicts how news-driven supply-chain shocks ripple across S&P 500 stocks, with an event-study backtest and a hash-chained public prediction ledger. Built on MIT open-source SEC supply-graph code.",
+    "topics": [
+      "cloudflare-workers",
+      "d3",
+      "event-study",
+      "finance",
+      "gdelt",
+      "python",
+      "sec-edgar",
+      "supply-chain"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 12] Predicts how news-driven supply-chain shocks ripple across S&P 500 stocks, with an event-study backtest and a ",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "bkuan001/halo-record",
+    "html_url": "https://github.com/bkuan001/halo-record",
+    "stars": 86,
+    "pushed_at": "2026-11-01",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "hash chain in:name,description",
+    "description": "Tamper-evident audit trails for AI agents: hash-chained Runtime Records, dependency-free, verifiable by anyone.",
+    "topics": [
+      "agents",
+      "ai-agents",
+      "ai-governance",
+      "ai-security",
+      "attestation",
+      "audit-log",
+      "audit-trail",
+      "compliance",
+      "llm",
+      "mcp",
+      "opentelemetry",
+      "python",
+      "security",
+      "tamper-evident"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 12] Tamper-evident audit trails for AI agents: hash-chained Runtime Records, dependency-free, verifiable by anyone",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "antgroup/AntChainTrustSDK",
+    "html_url": "https://github.com/antgroup/AntChainTrustSDK",
+    "stars": 62,
+    "pushed_at": "2026-10-26",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "tamper evident in:name,description",
+    "description": "A lightweight trusted on-chain SDK for embedded IoT devices, enabling tamper-evident, device-attributable data submission to cloud and blockchain workflows.",
+    "topics": [
+      "blockchain",
+      "iot"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 12] A lightweight trusted on-chain SDK for embedded IoT devices, enabling tamper-evident, device-attributable data",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "collectiveidea/audited",
+    "html_url": "https://github.com/collectiveidea/audited",
+    "stars": 3494,
+    "pushed_at": "2025-11-18",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "topic:audit-log",
+    "description": "Audited (formerly acts_as_audited) is an ORM extension that logs all changes to your Rails models.",
+    "topics": [
+      "activerecord",
+      "audit",
+      "audit-log",
+      "audit-trail",
+      "auditing",
+      "rails",
+      "ruby"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 12] Audited (formerly acts_as_audited) is an ORM extension that logs all changes to your Rails models.",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "thepirat000/Audit.NET",
+    "html_url": "https://github.com/thepirat000/Audit.NET",
+    "stars": 2666,
+    "pushed_at": "2026-09-16",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "topic:audit-log",
+    "description": "An extensible framework to audit executing operations in .NET",
+    "topics": [
+      "audit",
+      "audit-log",
+      "audit-logs",
+      "entity-framework",
+      "mvc",
+      "netcore",
+      "wcf",
+      "webapi"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 12] An extensible framework to audit executing operations in .NET",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "pgaudit/pgaudit",
+    "html_url": "https://github.com/pgaudit/pgaudit",
+    "stars": 1734,
+    "pushed_at": "2026-11-17",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "topic:audit-log",
+    "description": "PostgreSQL Audit Extension",
+    "topics": [
+      "audit",
+      "audit-log",
+      "auditor",
+      "database",
+      "extension",
+      "pgaudit",
+      "postgresql",
+      "postgresql-extension"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 12] PostgreSQL Audit Extension",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "DamienHarper/auditor-bundle",
+    "html_url": "https://github.com/DamienHarper/auditor-bundle",
+    "stars": 478,
+    "pushed_at": "2026-11-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "topic:audit-trail",
+    "description": "The missing audit log library",
+    "topics": [
+      "audit",
+      "audit-bundle",
+      "audit-entries",
+      "audit-log",
+      "audit-table",
+      "audit-trail",
+      "audited-entities",
+      "auditor-bundle",
+      "doctrine",
+      "doctrine-audit",
+      "doctrine-audit-bundle",
+      "doctrine-orm-database",
+      "doctrine2",
+      "orm",
+      "symfony",
+      "symfony-bundle"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 12] The missing audit log library",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "codenotary/immudb",
+    "html_url": "https://github.com/codenotary/immudb",
+    "stars": 9054,
+    "pushed_at": "2026-11-20",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "topic:immutable stars:>30",
+    "description": "immudb - immutable database based on zero trust, SQL/Key-Value/Document model, tamperproof, data change history",
+    "topics": [
+      "auditable",
+      "compliance",
+      "cryptographic",
+      "database",
+      "gdpr",
+      "go",
+      "immutable",
+      "immutable-database",
+      "key-value",
+      "merkle-tree",
+      "pci-dss",
+      "performance",
+      "sql",
+      "tamper-evident",
+      "tamperproof",
+      "timetravel",
+      "verification",
+      "verify",
+      "zero-trust"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 12] immudb - immutable database based on zero trust, SQL/Key-Value/Document model, tamperproof, data change histor",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "mnemox-ai/tradememory-protocol",
+    "html_url": "https://github.com/mnemox-ai/tradememory-protocol",
+    "stars": 1453,
+    "pushed_at": "2026-11-24",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "topic:audit-trail",
+    "description": "Decision audit trail + persistent memory for AI trading agents. Outcome-weighted recall, tamper-evident SHA-256 chain with RFC 3161 anchoring, 20 MCP tools.",
+    "topics": [
+      "agentic-trading",
+      "ai-agents",
+      "audit-trail",
+      "claude",
+      "compliance",
+      "crypto",
+      "evolution-engine",
+      "forex",
+      "mcp",
+      "mcp-server",
+      "memory",
+      "mt5",
+      "outcome-weighted-memory",
+      "trading"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 12] Decision audit trail + persistent memory for AI trading agents. Outcome-weighted recall, tamper-evident SHA-25",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "Noisyxl/brier",
+    "html_url": "https://github.com/Noisyxl/brier",
+    "stars": 110,
+    "pushed_at": "2026-09-20",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "hash chain in:name,description",
+    "description": "Anyone can predict the future. Almost nobody keeps the receipt. A hash-chained prediction ledger for LLMs — sealed before the answer exists, graded with proper scoring rules.",
+    "topics": [
+      "ai",
+      "ai-agents",
+      "llm",
+      "robinhood-chain"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 12] Anyone can predict the future. Almost nobody keeps the receipt. A hash-chained prediction ledger for LLMs — se",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "MetapriseAI/OrgKernel",
+    "html_url": "https://github.com/MetapriseAI/OrgKernel",
+    "stars": 2670,
+    "pushed_at": "2026-07-06",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "hash chain in:name,description",
+    "description": "Open-source trust layer for AI agents — cryptographic agent identity (Ed25519), instance-scoped execution tokens, SHA-256 hash-chained audit logging, and enterprise SSO/SCIM federation. The security foundation powering every agent in the Metaprise AURA platform.",
+    "topics": [],
+    "tags": [],
+    "why": "[kebutuhan 12] Open-source trust layer for AI agents — cryptographic agent identity (Ed25519), instance-scoped execution toke",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "jagmarques/asqav-sdk",
+    "html_url": "https://github.com/jagmarques/asqav-sdk",
+    "stars": 514,
+    "pushed_at": "2026-11-26",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 10,
+    "cluster_name": "Audit trail tahan ubah",
+    "matched_query": "topic:audit-trail",
+    "description": "Python and TypeScript SDKs for verifiable evidence of AI agent actions. Signed receipts, policy enforcement, audit trails. Works with LangChain, CrewAI, MCP.",
+    "topics": [
+      "ai-agent-governance",
+      "ai-agents",
+      "ai-compliance",
+      "ai-governance",
+      "ai-security",
+      "audit-trail",
+      "compliance",
+      "crewai",
+      "dora",
+      "eu-ai-act",
+      "fips-204",
+      "langchain",
+      "mcp",
+      "ml-dsa",
+      "openai-agents",
+      "policy-enforcement",
+      "python",
+      "python-sdk",
+      "quantum-safe",
+      "sdk"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 12] Python and TypeScript SDKs for verifiable evidence of AI agent actions. Signed receipts, policy enforcement, a",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      12
+    ]
+  },
+  {
+    "full_name": "pwa-builder/PWABuilder",
+    "html_url": "https://github.com/pwa-builder/PWABuilder",
+    "stars": 3851,
+    "pushed_at": "2026-11-26",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "topic:progressive-web-app",
+    "description": "The simplest way to create progressive web apps across platforms and devices.  Start here. This repo is home to several projects in the PWABuilder family of tools.",
+    "topics": [
+      "android",
+      "app-store",
+      "manifest",
+      "meta-quest",
+      "microsoft-store",
+      "oculus-quest",
+      "play-store",
+      "progressive-web-app",
+      "pwa",
+      "pwa-mainfest",
+      "pwa-service-worker",
+      "pwa-starter",
+      "pwa-starter-kit",
+      "pwa-vscode",
+      "pwabuilder",
+      "pwastudio",
+      "service-worker",
+      "vscode",
+      "web-application",
+      "windows"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 2] The simplest way to create progressive web apps across platforms and devices.  Start here. This repo is home t",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "screenlite/android-web-kiosk",
+    "html_url": "https://github.com/screenlite/android-web-kiosk",
+    "stars": 110,
+    "pushed_at": "2025-09-23",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "kiosk android in:name,description",
+    "description": "",
+    "topics": [
+      "android",
+      "digital-signage",
+      "kiosk"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] tanpa deskripsi",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "filips123/PWAsForFirefox",
+    "html_url": "https://github.com/filips123/PWAsForFirefox",
+    "stars": 3165,
+    "pushed_at": "2026-11-24",
+    "license": "MPL-2.0",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "topic:progressive-web-app",
+    "description": "A tool to install, manage and use Progressive Web Apps (PWAs) in Mozilla Firefox",
+    "topics": [
+      "firefox",
+      "firefox-addon",
+      "firefox-extension",
+      "hacktoberfest",
+      "mozilla-firefox",
+      "progressive-web-app",
+      "pwa",
+      "userchrome",
+      "userscript"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] A tool to install, manage and use Progressive Web Apps (PWAs) in Mozilla Firefox",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "jxlarrea/kiosk-satellite",
+    "html_url": "https://github.com/jxlarrea/kiosk-satellite",
+    "stars": 3007,
+    "pushed_at": "2026-11-27",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "kiosk android in:name,description",
+    "description": "Turn any Android device into a beautiful, dedicated Home Assistant kiosk. Purpose-built for Home Assistant from the ground up.",
+    "topics": [
+      "android",
+      "apk",
+      "bluetooth-low-energy",
+      "bluetooth-proxy",
+      "camera",
+      "dlna",
+      "esphome",
+      "home-assistant",
+      "home-automation",
+      "homeassistant",
+      "iot",
+      "kiosk",
+      "mqtt",
+      "music-assistant",
+      "sendspin",
+      "voice",
+      "voice-assistant",
+      "voice-control",
+      "voice-satellite",
+      "webrtc"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 2] Turn any Android device into a beautiful, dedicated Home Assistant kiosk. Purpose-built for Home Assistant fro",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "RushB-fr/freekiosk",
+    "html_url": "https://github.com/RushB-fr/freekiosk",
+    "stars": 767,
+    "pushed_at": "2026-11-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "kiosk android in:name,description",
+    "description": "FreeKiosk - Open-Source Android Kiosk Mode & Tablet Lockdown App for Digital Signage, Dashboards, POS & Single-Purpose Devices. Free Alternative to Fully Kiosk, with an optional cloud dashboard to manage fleets",
+    "topics": [
+      "android",
+      "android-app",
+      "android-application",
+      "cosu",
+      "dashboard",
+      "device-management",
+      "digital-signage",
+      "external-app",
+      "fleet-management",
+      "home-assistant",
+      "kiosk",
+      "kiosk-browser",
+      "kiosk-lockdown",
+      "kiosk-mode",
+      "launcher-application",
+      "mdm",
+      "react-native",
+      "remote-management",
+      "tablet",
+      "webview"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] FreeKiosk - Open-Source Android Kiosk Mode & Tablet Lockdown App for Digital Signage, Dashboards, POS & Single",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "jwlerch78/dashie-android-app",
+    "html_url": "https://github.com/jwlerch78/dashie-android-app",
+    "stars": 184,
+    "pushed_at": "2026-08-28",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "kiosk android in:name,description",
+    "description": "Dashie for Android — the family dashboard and Home Assistant kiosk app. AGPL-3.0.",
+    "topics": [
+      "android",
+      "dashboard",
+      "home-assistant",
+      "kiosk",
+      "smart-home",
+      "tablet",
+      "voice-assistant",
+      "wake-word"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] Dashie for Android — the family dashboard and Home Assistant kiosk app. AGPL-3.0.",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "jxlarrea/lineageos-echo-kiosk-satellite",
+    "html_url": "https://github.com/jxlarrea/lineageos-echo-kiosk-satellite",
+    "stars": 171,
+    "pushed_at": "2026-11-27",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "kiosk android in:name,description",
+    "description": "LineageOS 18.1 (Android 11) images for Amazon Echo devices, tuned to run the full Kiosk Satellite experience out of the box.",
+    "topics": [
+      "amazon-echo",
+      "amazon-echo-dot",
+      "amazon-echo-show",
+      "android",
+      "kiosk-satellite",
+      "lineageos"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 2] LineageOS 18.1 (Android 11) images for Amazon Echo devices, tuned to run the full Kiosk Satellite experience o",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "osamaalek/Kiosk-Launcher",
+    "html_url": "https://github.com/osamaalek/Kiosk-Launcher",
+    "stars": 105,
+    "pushed_at": "2025-12-07",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "kiosk android in:name,description",
+    "description": "Kiosk Launcher for android devices",
+    "topics": [
+      "android",
+      "kiosk",
+      "kiosk-mode",
+      "kioskmode-android",
+      "kotlin"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 2] Kiosk Launcher for android devices",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "elegantapp/pwa-asset-generator",
+    "html_url": "https://github.com/elegantapp/pwa-asset-generator",
+    "stars": 3042,
+    "pushed_at": "2026-10-12",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "topic:progressive-web-app",
+    "description": "Automates PWA asset generation and image declaration. Automatically generates icon and splash screen images, favicons and mstile images. Updates manifest.json and index.html files with the generated images according to Web App Manifest specs and Apple Human Interface guidelines.",
+    "topics": [
+      "android",
+      "favicon",
+      "favicon-generator",
+      "html-tags",
+      "icon",
+      "icon-sizes",
+      "image-generation",
+      "ios",
+      "launch-image",
+      "manifest",
+      "manifest-specs",
+      "mstile",
+      "progressive-web-app",
+      "progressive-web-apps",
+      "puppeteer",
+      "pwa",
+      "pwa-assets",
+      "splash-screen",
+      "splash-screens"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] Automates PWA asset generation and image declaration. Automatically generates icon and splash screen images, f",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "hemanth/awesome-pwa",
+    "html_url": "https://github.com/hemanth/awesome-pwa",
+    "stars": 4952,
+    "pushed_at": "2026-11-26",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "topic:progressive-web-app",
+    "description": "A curated list of Progressive Web Apps, resources, tools and articles",
+    "topics": [
+      "awesome-list",
+      "modern-web",
+      "progressive-web-app",
+      "pwa",
+      "service-worker",
+      "web-development"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 2] A curated list of Progressive Web Apps, resources, tools and articles",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "nktnet1/webview-kiosk",
+    "html_url": "https://github.com/nktnet1/webview-kiosk",
+    "stars": 321,
+    "pushed_at": "2026-11-27",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "kiosk android in:name,description",
+    "description": "Turn your Android device into a locked-down web page in fullscreen mode.",
+    "topics": [
+      "android",
+      "browser",
+      "cosu",
+      "device-owner",
+      "dhizuku",
+      "digital-signage",
+      "home-assistant",
+      "kiosk",
+      "kotlin",
+      "launcher",
+      "launcher-application",
+      "lock-task-mode",
+      "mqtt",
+      "nfc",
+      "pin",
+      "screen-pinning",
+      "tablet",
+      "tv",
+      "unifiedpush",
+      "webview"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 2] Turn your Android device into a locked-down web page in fullscreen mode.",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "23x2/generative-flow-field",
+    "html_url": "https://github.com/23x2/generative-flow-field",
+    "stars": 11,
+    "pushed_at": "2025-09-12",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "field worker in:name,description",
+    "description": "A calm, performant, workerized WebGL2 flow-field background.",
+    "topics": [],
+    "tags": [],
+    "why": "[kebutuhan 2] A calm, performant, workerized WebGL2 flow-field background.",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "knoop7/Ava-Pro",
+    "html_url": "https://github.com/knoop7/Ava-Pro",
+    "stars": 607,
+    "pushed_at": "2026-10-12",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 11,
+    "cluster_name": "PWA perangkat murah",
+    "matched_query": "kiosk android in:name,description",
+    "description": "Ava turns any Android 5+ device into a voice-first Home Assistant kiosk. Native C++ under the hood, so a 10-year-old tablet still listens, talks, and runs the house - with AirPlay-grade audio in every room, all in sync.",
+    "topics": [
+      "ai",
+      "ai-agent",
+      "android",
+      "bluetooth",
+      "bluetooth-low-energy",
+      "bluetooth-proxy",
+      "bthome",
+      "esphome",
+      "home-assistant",
+      "kiosk",
+      "kiosk-mode",
+      "music-assistant",
+      "recorder-app",
+      "sendspin",
+      "view-assist"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 2] Ava turns any Android 5+ device into a voice-first Home Assistant kiosk. Native C++ under the hood, so a 10-ye",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      2
+    ]
+  },
+  {
+    "full_name": "deadletterq/mcp-opennutrition",
+    "html_url": "https://github.com/deadletterq/mcp-opennutrition",
+    "stars": 216,
+    "pushed_at": "2026-11-02",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 12,
+    "cluster_name": "Database gizi",
+    "matched_query": "nutrition database in:name,description",
+    "description": "MCP server providing access to the comprehensive OpenNutrition food database with 300,000+ food items, nutritional data, and barcode lookups",
+    "topics": [],
+    "tags": [],
+    "why": "[kebutuhan 14] MCP server providing access to the comprehensive OpenNutrition food database with 300,000+ food items, nutriti",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      14
+    ]
+  },
+  {
+    "full_name": "jrhizor/awesome-nutrition-tracking",
+    "html_url": "https://github.com/jrhizor/awesome-nutrition-tracking",
+    "stars": 155,
+    "pushed_at": "2026-11-25",
+    "license": "CC0-1.0",
+    "archived": false,
+    "cluster": 12,
+    "cluster_name": "Database gizi",
+    "matched_query": "topic:calories",
+    "description": "List of awesome nutrition tracking software.",
+    "topics": [
+      "awesome",
+      "awesome-list",
+      "calories",
+      "food",
+      "food-data",
+      "health",
+      "macros",
+      "nutrition",
+      "nutrition-tracking",
+      "quantified-self"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 14] List of awesome nutrition tracking software.",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      14
+    ]
+  },
+  {
+    "full_name": "Sanotsu/china-food-composition-data",
+    "html_url": "https://github.com/Sanotsu/china-food-composition-data",
+    "stars": 409,
+    "pushed_at": "2026-09-08",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 12,
+    "cluster_name": "Database gizi",
+    "matched_query": "food composition in:name,description",
+    "description": "《中国食物成分表标准版(第6版)》中“能量和食物一般营养成分”部分的表格截图，以及转换为特定格式的json文件。",
+    "topics": [
+      "food",
+      "food-database",
+      "food-nutrient-data",
+      "food-nutrition"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 14] 《中国食物成分表标准版(第6版)》中“能量和食物一般营养成分”部分的表格截图，以及转换为特定格式的json文件。",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      14
+    ]
+  },
+  {
+    "full_name": "Preethamn15/Smart-AI-Gym-Trainer-With-RealTime-Exercise-Tracking-and-Nutrition-Assistant",
+    "html_url": "https://github.com/Preethamn15/Smart-AI-Gym-Trainer-With-RealTime-Exercise-Tracking-and-Nutrition-Assistant",
+    "stars": 17,
+    "pushed_at": "2025-08-21",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 12,
+    "cluster_name": "Database gizi",
+    "matched_query": "food composition in:name,description",
+    "description": "AI Gym Trainer | Real-Time Exercise Tracking & Posture Feedback  | YOLO-based Food Composition Analyzer  | Personalized Fitness & Meal Plans  | MySQL DB Integration 🔗",
+    "topics": [
+      "ai-gym-trainer",
+      "artificial-intelligence",
+      "computer-vision",
+      "deep-learning",
+      "fitness-tracker",
+      "machine-learning",
+      "meal-planner",
+      "mediapipe",
+      "opencv",
+      "pose-estimatio",
+      "posture-correction",
+      "yolov5"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 14] AI Gym Trainer | Real-Time Exercise Tracking & Posture Feedback  | YOLO-based Food Composition Analyzer  | Per",
+    "reviewed": false,
+    "score": 7,
+    "needs": [
+      14
+    ]
+  },
+  {
+    "full_name": "brandonp2412/FitBook",
+    "html_url": "https://github.com/brandonp2412/FitBook",
+    "stars": 185,
+    "pushed_at": "2026-11-27",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 12,
+    "cluster_name": "Database gizi",
+    "matched_query": "topic:nutrition",
+    "description": "Offline-first calorie and nutrition tracker with barcode scanning, food search, macro tracking, and progress graphs. Built with Flutter.",
+    "topics": [
+      "android",
+      "barcode-scanner",
+      "calorie-tracker",
+      "dart",
+      "data-visualization",
+      "diet-tracker",
+      "fdroid",
+      "flutter",
+      "food-diary",
+      "health-app",
+      "macro-tracker",
+      "nutrition",
+      "offline-first",
+      "open-source",
+      "openfoodfacts",
+      "windows"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 14] Offline-first calorie and nutrition tracker with barcode scanning, food search, macro tracking, and progress g",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      14
+    ]
+  },
+  {
+    "full_name": "ifct2017/ifct2017.github.io",
+    "html_url": "https://github.com/ifct2017/ifct2017.github.io",
+    "stars": 12,
+    "pushed_at": "2025-05-25",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 12,
+    "cluster_name": "Database gizi",
+    "matched_query": "food composition in:name,description",
+    "description": "Website for Indian Food Composition tables (IFCT 2017), which provides nutritional values for 528 key foods.",
+    "topics": [
+      "2017",
+      "acids",
+      "amino",
+      "carbohydrates",
+      "composition",
+      "database",
+      "fats",
+      "food",
+      "ifct",
+      "indian",
+      "institute",
+      "minerals",
+      "national",
+      "nutrition",
+      "proteins",
+      "research",
+      "tables",
+      "vitamins"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 14] Website for Indian Food Composition tables (IFCT 2017), which provides nutritional values for 528 key foods.",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      14
+    ]
+  },
+  {
+    "full_name": "albertzhzhou-droid/DataHookClaws",
+    "html_url": "https://github.com/albertzhzhou-droid/DataHookClaws",
+    "stars": 7,
+    "pushed_at": "2026-09-02",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 12,
+    "cluster_name": "Database gizi",
+    "matched_query": "food composition in:name,description",
+    "description": "Local-first Flutter app for official nutrition data import, provenance-first SQLite search, and auditable food-composition exports.",
+    "topics": [
+      "dart",
+      "data-import",
+      "flutter",
+      "food-composition",
+      "local-first",
+      "nutrition",
+      "ollama",
+      "open-data",
+      "provenance",
+      "sqlite"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 14] Local-first Flutter app for official nutrition data import, provenance-first SQLite search, and auditable food",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      14
+    ]
+  },
+  {
+    "full_name": "jeremykenedy/laravel-roles",
+    "html_url": "https://github.com/jeremykenedy/laravel-roles",
+    "stars": 1048,
+    "pushed_at": "2026-11-17",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "role based access in:name,description",
+    "description": "Role-Based Access Control (RBAC) for Laravel. Roles, permissions and role levels. Supports Laravel 5.3 through 13.",
+    "topics": [
+      "acl",
+      "acl-management",
+      "eloquent",
+      "laravel",
+      "laravel-acl",
+      "laravel-permissions",
+      "laravel-roles",
+      "laravel-roles-permissions",
+      "permissions",
+      "rbac",
+      "roles-management",
+      "user-levels"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Role-Based Access Control (RBAC) for Laravel. Roles, permissions and role levels. Supports Laravel 5.3 through",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "huge-dream/django-vue3-admin",
+    "html_url": "https://github.com/huge-dream/django-vue3-admin",
+    "stars": 814,
+    "pushed_at": "2026-09-17",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "role based access in:name,description",
+    "description": "Django-Vue3-Admin is a comprehensive basic development platform based on the RBAC (Role-Based Access Control) model for permission control, with column-level granularity. It follows a frontend-backend separation architecture, with",
+    "topics": [
+      "crud",
+      "django",
+      "django-rest-framework",
+      "dvadmin",
+      "fast-crud",
+      "vue3"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Django-Vue3-Admin is a comprehensive basic development platform based on the RBAC (Role-Based Access Control) ",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "AlexKhymenko/ngx-permissions",
+    "html_url": "https://github.com/AlexKhymenko/ngx-permissions",
+    "stars": 946,
+    "pushed_at": "2025-12-30",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "role based access in:name,description",
+    "description": "Permission and roles based access control for your angular(angular 2,4,5,6,7,9+) applications(AOT, lazy modules compatible",
+    "topics": [
+      "access",
+      "access-control",
+      "acl",
+      "angular",
+      "angular-permissions",
+      "angular2",
+      "angular2-permission",
+      "angular2-permissions",
+      "angular4",
+      "angular5",
+      "ng-permission",
+      "ng2-permissions",
+      "ngx-permission",
+      "ngx-permissions",
+      "permissions",
+      "rbac",
+      "roles"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Permission and roles based access control for your angular(angular 2,4,5,6,7,9+) applications(AOT, lazy module",
+    "reviewed": false,
+    "score": 15,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "onury/accesscontrol",
+    "html_url": "https://github.com/onury/accesscontrol",
+    "stars": 2328,
+    "pushed_at": "2026-11-15",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "role based access in:name,description",
+    "description": "Role and Attribute based Access Control for Node.js",
+    "topics": [
+      "abac",
+      "access-control",
+      "acl",
+      "attributes",
+      "authorization",
+      "nodejs",
+      "permissions",
+      "rbac",
+      "roles",
+      "security"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Role and Attribute based Access Control for Node.js",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "seeden/rbac",
+    "html_url": "https://github.com/seeden/rbac",
+    "stars": 1005,
+    "pushed_at": "2026-03-28",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "role based access in:name,description",
+    "description": "Hierarchical Role Based Access Control for NodeJS",
+    "topics": [
+      "auth",
+      "authentication",
+      "authorization",
+      "javascript",
+      "permissions",
+      "rbac",
+      "role",
+      "role-based-access-control"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Hierarchical Role Based Access Control for NodeJS",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "mo-esmp/Dynamic-Authorization",
+    "html_url": "https://github.com/mo-esmp/Dynamic-Authorization",
+    "stars": 513,
+    "pushed_at": "2026-11-26",
+    "license": "GPL-3.0",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "role based access in:name,description",
+    "description": "Dynamic Role-Based Access Control for ASP.NET Core MVC, Web API, Minimal API, and Razor Pages.",
+    "topics": [
+      "asp-net-core",
+      "asp-net-core-identity",
+      "asp-net-identity",
+      "discovering-controllers",
+      "dynamic-auth",
+      "dynamic-rbac",
+      "hardcode-roles",
+      "identity",
+      "rbac",
+      "rbac-authorization",
+      "rbac-roles",
+      "role-based-access-control"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Dynamic Role-Based Access Control for ASP.NET Core MVC, Web API, Minimal API, and Razor Pages.",
+    "reviewed": false,
+    "score": 13,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "mikespook/gorbac",
+    "html_url": "https://github.com/mikespook/gorbac",
+    "stars": 1675,
+    "pushed_at": "2026-07-21",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "role based access in:name,description",
+    "description": "goRBAC provides a lightweight role-based access control (RBAC) implementation in Golang.",
+    "topics": [
+      "go",
+      "rbac"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] goRBAC provides a lightweight role-based access control (RBAC) implementation in Golang.",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "nestjsx/nest-access-control",
+    "html_url": "https://github.com/nestjsx/nest-access-control",
+    "stars": 1160,
+    "pushed_at": "2026-11-22",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "role based access in:name,description",
+    "description": "Role and Attribute based Access Control for Nestjs 🔐",
+    "topics": [
+      "access-control",
+      "addon",
+      "helper",
+      "nestjs",
+      "permissions",
+      "typescript"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Role and Attribute based Access Control for Nestjs 🔐",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "iGeeky/wolf",
+    "html_url": "https://github.com/iGeeky/wolf",
+    "stars": 484,
+    "pushed_at": "2026-07-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "role based access in:name,description",
+    "description": "Wolf is an authentication and authorization system based on Role-Based Access Control (RBAC) for http applications or http restful apis.  Wolf是一个基于角色访问控制（RBAC）的认证和授权系统，适用于http应用或http restful api",
+    "topics": [
+      "oauth2",
+      "permission",
+      "rbac"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Wolf is an authentication and authorization system based on Role-Based Access Control (RBAC) for http applicat",
+    "reviewed": false,
+    "score": 11,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "apache/casbin",
+    "html_url": "https://github.com/apache/casbin",
+    "stars": 20514,
+    "pushed_at": "2026-11-25",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "topic:rbac",
+    "description": "Apache Casbin: an authorization library that supports access control models like ACL, RBAC, ABAC.",
+    "topics": [
+      "abac",
+      "access-control",
+      "acl",
+      "apache",
+      "auth",
+      "authentication",
+      "authn",
+      "authorization",
+      "authz",
+      "cas",
+      "casbin",
+      "iam",
+      "oauth",
+      "oidc",
+      "permission",
+      "rbac",
+      "saml",
+      "sso"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Apache Casbin: an authorization library that supports access control models like ACL, RBAC, ABAC.",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "epicmaxco/vuestic-admin",
+    "html_url": "https://github.com/epicmaxco/vuestic-admin",
+    "stars": 10953,
+    "pushed_at": "2026-02-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "topic:admin-panel stars:>100",
+    "description": "Vuestic Admin is an open-source, ready-to-use admin template suite designed for rapid development, easy maintenance, and high accessibility. Built on Vuestic UI, Vue 3, Vite, Pinia, and Tailwind CSS. Maintained by Epicmax (@epicmaxco).",
+    "topics": [
+      "admin-dashboard",
+      "admin-dashboard-ui",
+      "admin-panel",
+      "admin-template",
+      "admin-tools",
+      "admin-ui",
+      "dashboard",
+      "es6",
+      "ui-components",
+      "ui-kit",
+      "ui-kit-",
+      "vue",
+      "vue-components",
+      "vue-router",
+      "vue2",
+      "vuejs",
+      "vuex"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Vuestic Admin is an open-source, ready-to-use admin template suite designed for rapid development, easy mainte",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "mickasmt/next-saas-stripe-starter",
+    "html_url": "https://github.com/mickasmt/next-saas-stripe-starter",
+    "stars": 3018,
+    "pushed_at": "2026-09-28",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "topic:admin-panel stars:>100",
+    "description": "Open-source SaaS Starter with User Roles, Organizations & Admin Panel. Built using Next.js 16, Better Auth, Drizzle, Neon, Fumadocs, Shadcn/ui, Stripe, Server Actions.",
+    "topics": [
+      "admin-panel",
+      "better-auth",
+      "drizzle-orm",
+      "fumadocs",
+      "mdx",
+      "neondb",
+      "nextjs",
+      "nextjs16",
+      "organizations",
+      "pricing-table",
+      "react",
+      "saas-starter",
+      "server-actions",
+      "shadcn-ui",
+      "stripe",
+      "tailwindcss",
+      "userrole"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 13] Open-source SaaS Starter with User Roles, Organizations & Admin Panel. Built using Next.js 16, Better Auth, Dr",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "goauthentik/authentik",
+    "html_url": "https://github.com/goauthentik/authentik",
+    "stars": 26479,
+    "pushed_at": "2026-11-27",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 13,
+    "cluster_name": "Multi-role / single operator",
+    "matched_query": "topic:authorization stars:>100",
+    "description": "The authentication glue you need.",
+    "topics": [
+      "authentication",
+      "authentik",
+      "authorization",
+      "kubernetes",
+      "oauth2",
+      "oauth2-client",
+      "oauth2-server",
+      "oidc",
+      "oidc-client",
+      "oidc-provider",
+      "proxy",
+      "reverse-proxy",
+      "saml",
+      "saml-idp",
+      "saml-sp",
+      "security",
+      "sso"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 13] The authentication glue you need.",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      13
+    ]
+  },
+  {
+    "full_name": "ultralytics/yolov5",
+    "html_url": "https://github.com/ultralytics/yolov5",
+    "stars": 58319,
+    "pushed_at": "2026-11-23",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "topic:object-detection stars:>100",
+    "description": "Ultralytics YOLOv5 in PyTorch for object detection, instance segmentation, classification, training, and export.",
+    "topics": [
+      "computer-vision",
+      "coreml",
+      "deep-learning",
+      "image-classification",
+      "inference",
+      "instance-segmentation",
+      "model-export",
+      "model-training",
+      "object-detection",
+      "onnx",
+      "pytorch",
+      "tensorrt",
+      "tflite",
+      "ultralytics",
+      "yolo",
+      "yolov5"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Ultralytics YOLOv5 in PyTorch for object detection, instance segmentation, classification, training, and expor",
+    "reviewed": false,
+    "score": 19,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "ultralytics/ultralytics",
+    "html_url": "https://github.com/ultralytics/ultralytics",
+    "stars": 63789,
+    "pushed_at": "2026-11-27",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "topic:object-detection stars:>100",
+    "description": "Ultralytics YOLO27, YOLO26, YOLO11, YOLOv8 — object detection, instance segmentation, semantic segmentation, image classification, pose estimation, object tracking",
+    "topics": [
+      "computer-vision",
+      "deep-learning",
+      "image-classification",
+      "instance-segmentation",
+      "machine-learning",
+      "object-detection",
+      "object-tracking",
+      "pose-estimation",
+      "python",
+      "pytorch",
+      "rotated-object-detection",
+      "segment-anything",
+      "semantic-segmentation",
+      "tracking",
+      "ultralytics",
+      "yolo",
+      "yolo11",
+      "yolo26",
+      "yolo27",
+      "yolov8"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Ultralytics YOLO27, YOLO26, YOLO11, YOLOv8 — object detection, instance segmentation, semantic segmentation, i",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "indyka/blur-detection",
+    "html_url": "https://github.com/indyka/blur-detection",
+    "stars": 91,
+    "pushed_at": "2025-03-15",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "blur detection in:name,description",
+    "description": "Image blur detection using opencv-python",
+    "topics": [],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 15] Image blur detection using opencv-python",
+    "reviewed": false,
+    "score": 16,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "WZMIAOMIAO/deep-learning-for-image-processing",
+    "html_url": "https://github.com/WZMIAOMIAO/deep-learning-for-image-processing",
+    "stars": 26467,
+    "pushed_at": "2026-01-01",
+    "license": "GPL-3.0",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "topic:object-detection stars:>100",
+    "description": "deep learning for image processing including classification and object-detection etc.",
+    "topics": [
+      "bilibili",
+      "classification",
+      "deep-learning",
+      "object-detection",
+      "pytorch",
+      "segmentation",
+      "tensorflow2"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] deep learning for image processing including classification and object-detection etc.",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "jacobgil/pytorch-grad-cam",
+    "html_url": "https://github.com/jacobgil/pytorch-grad-cam",
+    "stars": 13020,
+    "pushed_at": "2026-11-01",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "topic:object-detection stars:>100",
+    "description": "Advanced AI Explainability for computer vision.  Support for CNNs, Vision Transformers, Classification, Object detection, Segmentation, Image similarity and more.",
+    "topics": [
+      "class-activation-maps",
+      "computer-vision",
+      "deep-learning",
+      "explainable-ai",
+      "explainable-ml",
+      "grad-cam",
+      "image-classification",
+      "interpretability",
+      "interpretable-ai",
+      "interpretable-deep-learning",
+      "machine-learning",
+      "object-detection",
+      "pytorch",
+      "score-cam",
+      "vision-transformers",
+      "visualizations",
+      "xai"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Advanced AI Explainability for computer vision.  Support for CNNs, Vision Transformers, Classification, Object",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "RizwanMunawar/yolov5-object-tracking",
+    "html_url": "https://github.com/RizwanMunawar/yolov5-object-tracking",
+    "stars": 123,
+    "pushed_at": "2025-10-21",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "blur detection in:name,description",
+    "description": "YOLOv5 Object Tracking + Detection + Object Blurring + Streamlit Dashboard Using OpenCV, PyTorch and Streamlit",
+    "topics": [
+      "computer-vision",
+      "object-detection",
+      "object-tracking",
+      "streamlit-dashboard",
+      "yolov5"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] YOLOv5 Object Tracking + Detection + Object Blurring + Streamlit Dashboard Using OpenCV, PyTorch and Streamlit",
+    "reviewed": false,
+    "score": 14,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "roboflow/supervision",
+    "html_url": "https://github.com/roboflow/supervision",
+    "stars": 51736,
+    "pushed_at": "2026-11-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "topic:object-detection stars:>100",
+    "description": "We write your reusable computer vision tools. 💜",
+    "topics": [
+      "classification",
+      "coco",
+      "computer-vision",
+      "deep-learning",
+      "hacktoberfest",
+      "image-processing",
+      "instance-segmentation",
+      "low-code",
+      "machine-learning",
+      "metrics",
+      "object-detection",
+      "oriented-bounding-box",
+      "pascal-voc",
+      "python",
+      "pytorch",
+      "tensorflow",
+      "tracking",
+      "video-processing",
+      "yolo"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] We write your reusable computer vision tools. 💜",
+    "reviewed": false,
+    "score": 13,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "huggingface/pytorch-image-models",
+    "html_url": "https://github.com/huggingface/pytorch-image-models",
+    "stars": 37314,
+    "pushed_at": "2026-11-27",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "topic:image-classification stars:>100",
+    "description": "The largest collection of PyTorch image encoders / backbones. Including train, eval, inference, export scripts, and pretrained weights -- ResNet, ResNeXT, EfficientNet, NFNet, Vision Transformer (ViT), MobileNetV4, MobileNet-V3 & V2, RegNet, DPN, CSPNet, Swin Transformer, MaxViT, CoAtNet, ConvNeXt, and more",
+    "topics": [
+      "augmix",
+      "convnext",
+      "distributed-training",
+      "efficientnet",
+      "image-classification",
+      "imagenet",
+      "maxvit",
+      "mixnet",
+      "mobile-deep-learning",
+      "mobilenet-v2",
+      "mobilenetv3",
+      "nfnets",
+      "normalization-free-training",
+      "optimizer",
+      "pretrained-models",
+      "pretrained-weights",
+      "pytorch",
+      "randaugment",
+      "resnet",
+      "vision-transformer-models"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] The largest collection of PyTorch image encoders / backbones. Including train, eval, inference, export scripts",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "PaddlePaddle/PaddleDetection",
+    "html_url": "https://github.com/PaddlePaddle/PaddleDetection",
+    "stars": 14494,
+    "pushed_at": "2026-05-28",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "topic:object-detection stars:>100",
+    "description": "Object Detection toolkit based on PaddlePaddle. It supports object detection, instance segmentation, multiple object tracking and real-time multi-person keypoint detection.",
+    "topics": [
+      "blazeface",
+      "deepsort",
+      "detr",
+      "face-detection",
+      "fairmot",
+      "faster-rcnn",
+      "fcos",
+      "human-activity-recognition",
+      "human-pose-estimation",
+      "instance-segmentation",
+      "mask-rcnn",
+      "multi-object-tracking",
+      "object-detection",
+      "picodet",
+      "pp-yolo",
+      "rt-detr",
+      "yolov3",
+      "yolov5",
+      "yolov7",
+      "yolox"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Object Detection toolkit based on PaddlePaddle. It supports object detection, instance segmentation, multiple ",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "varungupta31/dashcam_anonymizer",
+    "html_url": "https://github.com/varungupta31/dashcam_anonymizer",
+    "stars": 102,
+    "pushed_at": "2025-09-18",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "blur detection in:name,description",
+    "description": "Code to Blur Human Faces and Vehicle License Plates in Video and Images using a SoTA Object Detection model YOLOv8",
+    "topics": [
+      "ai",
+      "anonymization",
+      "autonomous-driving",
+      "blur",
+      "blur-image",
+      "dataset-creation",
+      "driving-data",
+      "ethics-in-ai",
+      "face-detection",
+      "hide",
+      "indian-driving-dataset",
+      "license-plate-recognition",
+      "privacy",
+      "privacy-protection",
+      "python",
+      "robotics",
+      "self-driving-car",
+      "yolov8"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Code to Blur Human Faces and Vehicle License Plates in Video and Images using a SoTA Object Detection model YO",
+    "reviewed": false,
+    "score": 12,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "cvat-ai/cvat",
+    "html_url": "https://github.com/cvat-ai/cvat",
+    "stars": 17211,
+    "pushed_at": "2026-11-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "topic:object-detection stars:>100",
+    "description": "CVAT is a leading data annotation platform for image, video, audio, and 3D datasets. It offers open-source, cloud, and enterprise products, as well as labeling services, with AI-assisted labeling, quality assurance, team collaboration, analytics, and developer APIs.",
+    "topics": [
+      "annotation",
+      "annotation-tool",
+      "annotations",
+      "audio-annotation",
+      "audio-annotation-tool",
+      "audio-transcription",
+      "boundingbox",
+      "computer-vision",
+      "computer-vision-annotation",
+      "dataset",
+      "image-annotation",
+      "image-classification",
+      "image-labeling",
+      "image-labelling-tool",
+      "labeling",
+      "labeling-tool",
+      "object-detection",
+      "semantic-segmentation",
+      "video-annotation",
+      "yolo"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] CVAT is a leading data annotation platform for image, video, audio, and 3D datasets. It offers open-source, cl",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "Lymphatus/caesium-image-compressor",
+    "html_url": "https://github.com/Lymphatus/caesium-image-compressor",
+    "stars": 6510,
+    "pushed_at": "2026-10-05",
+    "license": "GPL-3.0",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "image quality in:name,description",
+    "description": "Caesium is an image compression software that helps you store, send and share digital pictures, supporting JPG, PNG, WebP and TIFF formats.   You can quickly reduce the file size (and resolution, if you want) by preserving the overall quality of the image.",
+    "topics": [
+      "caesium",
+      "compression",
+      "cross-platform",
+      "image-compression",
+      "libcaesium",
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Caesium is an image compression software that helps you store, send and share digital pictures, supporting JPG",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "OpenMOSS/MOSS-Image",
+    "html_url": "https://github.com/OpenMOSS/MOSS-Image",
+    "stars": 3084,
+    "pushed_at": "2026-11-08",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 14,
+    "cluster_name": "Pipeline vision makanan",
+    "matched_query": "image quality in:name,description",
+    "description": "Official repository for MOSS-Image, a 5B-parameter base DiT model with high-quality text rendering, layout generation, and efficient fine-tuning.",
+    "topics": [
+      "controllable-generation",
+      "foundation-models",
+      "image-generation",
+      "text-rendering",
+      "text-to-image"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Official repository for MOSS-Image, a 5B-parameter base DiT model with high-quality text rendering, layout gen",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "Portkey-AI/gateway",
+    "html_url": "https://github.com/Portkey-AI/gateway",
+    "stars": 13456,
+    "pushed_at": "2026-11-20",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:llm-gateway",
+    "description": "A blazing fast AI Gateway with integrated guardrails. Route to 1,600+ LLMs, 50+ AI Guardrails with 1 fast & friendly API.",
+    "topics": [
+      "ai-gateway",
+      "gateway",
+      "generative-ai",
+      "hacktoberfest",
+      "langchain",
+      "llm",
+      "llm-gateway",
+      "llmops",
+      "llms",
+      "mcp",
+      "mcp-client",
+      "mcp-gateway",
+      "mcp-servers",
+      "model-router",
+      "openai"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] A blazing fast AI Gateway with integrated guardrails. Route to 1,600+ LLMs, 50+ AI Guardrails with 1 fast & fr",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "justlovemaki/AIClient2API",
+    "html_url": "https://github.com/justlovemaki/AIClient2API",
+    "stars": 9007,
+    "pushed_at": "2026-11-26",
+    "license": "GPL-3.0",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "openai compatible in:name,description",
+    "description": "Self-hosted multi-protocol AI API proxy for Antigravity, Codex, Grok, Kiro, OpenAI, Claude, and custom providers. Supports OpenAI-compatible API, Claude API, Gemini protocol conversion, GPT, Grok Build, Claude Opus, Gemini Pro, Kimi, MiniMax, provider pools, smart routing, and automatic failover.",
+    "topics": [
+      "aicoding",
+      "antigravity",
+      "claude",
+      "codex",
+      "free",
+      "grok",
+      "kiro",
+      "openai"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Self-hosted multi-protocol AI API proxy for Antigravity, Codex, Grok, Kiro, OpenAI, Claude, and custom provide",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "moxiecode/plupload",
+    "html_url": "https://github.com/moxiecode/plupload",
+    "stars": 5609,
+    "pushed_at": "2026-11-17",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:file-upload",
+    "description": "Plupload is JavaScript API for building file uploaders. It supports multiple file selection, file filtering, chunked upload, client side image downsizing and when necessary can fallback to alternative runtimes, like Flash and Silverlight.",
+    "topics": [
+      "file-upload",
+      "file-utility",
+      "plupload"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Plupload is JavaScript API for building file uploaders. It supports multiple file selection, file filtering, c",
+    "reviewed": false,
+    "score": 10,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "fastapi/full-stack-fastapi-template",
+    "html_url": "https://github.com/fastapi/full-stack-fastapi-template",
+    "stars": 46342,
+    "pushed_at": "2026-11-26",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:fastapi stars:>200",
+    "description": "Full-stack web application template with FastAPI, React, SQLModel, PostgreSQL, Vite, Tailwind CSS, shadcn/ui, FastAPI Cloud, and Docker Compose.",
+    "topics": [
+      "docker",
+      "docker-compose",
+      "fastapi",
+      "fastapi-cloud",
+      "full-stack",
+      "github-actions",
+      "jwt",
+      "openapi",
+      "playwright",
+      "postgresql",
+      "pytest",
+      "python",
+      "react",
+      "shadcn-ui",
+      "sqlmodel",
+      "tailwindcss",
+      "tanstack-query",
+      "tanstack-router",
+      "typescript",
+      "vite"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Full-stack web application template with FastAPI, React, SQLModel, PostgreSQL, Vite, Tailwind CSS, shadcn/ui, ",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "maximhq/bifrost",
+    "html_url": "https://github.com/maximhq/bifrost",
+    "stars": 10060,
+    "pushed_at": "2026-11-27",
+    "license": "Apache-2.0",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "openai compatible in:name,description",
+    "description": "Open-source, high-performance AI gateway that works as your LLM gateway, MCP gateway and agent gateway. One OpenAI-compatible API for 10,000+ models, with failover, load balancing, semantic caching, virtual keys, budgets and MCP Code Mode. Works with any SDK or agent and adds under 200µs of overhead at 5k RPS.",
+    "topics": [
+      "agent-gateway",
+      "ai-gateway",
+      "ai-governance",
+      "api-gateway",
+      "claude-code",
+      "coding-agents",
+      "failover",
+      "gateway",
+      "guardrails",
+      "llm-cost",
+      "llm-gateway",
+      "llm-observability",
+      "llm-proxy",
+      "llm-router",
+      "load-balancing",
+      "mcp-gateway",
+      "model-context-protocol",
+      "model-router",
+      "openai-compatible",
+      "semantic-cache"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Open-source, high-performance AI gateway that works as your LLM gateway, MCP gateway and agent gateway. One Op",
+    "reviewed": false,
+    "score": 9,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "fastapi/fastapi",
+    "html_url": "https://github.com/fastapi/fastapi",
+    "stars": 105080,
+    "pushed_at": "2026-11-24",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:fastapi stars:>200",
+    "description": "FastAPI framework, high performance, easy to learn, fast to code, ready for production",
+    "topics": [
+      "api",
+      "async",
+      "fastapi",
+      "framework",
+      "json",
+      "json-schema",
+      "openapi",
+      "pydantic",
+      "python",
+      "rest",
+      "sse",
+      "streaming",
+      "web",
+      "websockets"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] FastAPI framework, high performance, easy to learn, fast to code, ready for production",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "QuantumNous/new-api",
+    "html_url": "https://github.com/QuantumNous/new-api",
+    "stars": 52618,
+    "pushed_at": "2026-11-26",
+    "license": "AGPL-3.0",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "openai compatible in:name,description",
+    "description": "Open-source AI gateway. Self-hosted LLM gateway with OpenAI-, Claude- and Gemini-compatible APIs, model routing, access control, usage tracking and cost accounting.",
+    "topics": [
+      "ai-gateway",
+      "api-management",
+      "claude",
+      "deepseek",
+      "gemini",
+      "llm-gateway",
+      "model-routing",
+      "newapi",
+      "openai",
+      "rerank",
+      "self-hosted"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Open-source AI gateway. Self-hosted LLM gateway with OpenAI-, Claude- and Gemini-compatible APIs, model routin",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "zhanymkanov/fastapi-best-practices",
+    "html_url": "https://github.com/zhanymkanov/fastapi-best-practices",
+    "stars": 18352,
+    "pushed_at": "2026-08-27",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:fastapi stars:>200",
+    "description": "FastAPI Best Practices and Conventions we used at our startup",
+    "topics": [
+      "best-practices",
+      "fastapi"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 15] FastAPI Best Practices and Conventions we used at our startup",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "mjhea0/awesome-fastapi",
+    "html_url": "https://github.com/mjhea0/awesome-fastapi",
+    "stars": 11797,
+    "pushed_at": "2026-08-24",
+    "license": "CC0-1.0",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:fastapi stars:>200",
+    "description": "A curated list of awesome things related to FastAPI",
+    "topics": [
+      "awesome",
+      "awesome-list",
+      "fastapi",
+      "starlette"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] A curated list of awesome things related to FastAPI",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "pytest-dev/pytest-cov",
+    "html_url": "https://github.com/pytest-dev/pytest-cov",
+    "stars": 2083,
+    "pushed_at": "2026-10-18",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:pytest stars:>200",
+    "description": "Coverage plugin for pytest.",
+    "topics": [
+      "pytest",
+      "python"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Coverage plugin for pytest.",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "pytest-dev/pytest-mock",
+    "html_url": "https://github.com/pytest-dev/pytest-mock",
+    "stars": 2045,
+    "pushed_at": "2026-11-24",
+    "license": "MIT",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:pytest stars:>200",
+    "description": "Thin-wrapper around the mock package for easier use with pytest",
+    "topics": [
+      "hacktoberfest",
+      "mock",
+      "pytest"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] Thin-wrapper around the mock package for easier use with pytest",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "ionelmc/pytest-benchmark",
+    "html_url": "https://github.com/ionelmc/pytest-benchmark",
+    "stars": 1461,
+    "pushed_at": "2026-11-01",
+    "license": "BSD-2-Clause",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:pytest stars:>200",
+    "description": "pytest fixture for benchmarking code",
+    "topics": [
+      "benchmark",
+      "benchmarking",
+      "performance",
+      "pytest",
+      "python"
+    ],
+    "tags": [],
+    "why": "[kebutuhan 15] pytest fixture for benchmarking code",
+    "reviewed": false,
+    "score": 8,
+    "needs": [
+      15
+    ]
+  },
+  {
+    "full_name": "BerriAI/litellm",
+    "html_url": "https://github.com/BerriAI/litellm",
+    "stars": 63979,
+    "pushed_at": "2026-11-27",
+    "license": "NO-LICENSE",
+    "archived": false,
+    "cluster": 15,
+    "cluster_name": "FastAPI + OpenAI-compatible client",
+    "matched_query": "topic:llm-gateway",
+    "description": "The fastest, litest AI Gateway. Rust core with Python SDK. Call 100+ LLM APIs in OpenAI (or native) format with cost tracking, guardrails, load balancing, and logging [Bedrock, Azure, OpenAI, Anthropic, OpenAI, VertexAI, vLLM, Nvidia NIM]",
+    "topics": [
+      "ai-gateway",
+      "anthropic",
+      "azure-openai",
+      "bedrock",
+      "gateway",
+      "langchain",
+      "litellm",
+      "llm",
+      "llm-gateway",
+      "llmops",
+      "mcp-gateway",
+      "openai",
+      "openai-proxy",
+      "rust",
+      "rust-ai",
+      "vertex-ai"
+    ],
+    "tags": [
+      "NO-LICENSE"
+    ],
+    "why": "[kebutuhan 15] The fastest, litest AI Gateway. Rust core with Python SDK. Call 100+ LLM APIs in OpenAI (or native) format wit",
+    "reviewed": false,
+    "score": 6,
+    "needs": [
+      15
+    ]
+  }
+]

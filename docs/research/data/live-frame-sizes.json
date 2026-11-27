@@ -1,0 +1,382 @@
+{
+ "method": "Pillow JPEG optimize=True, thumbnail(long_edge), exif_transpose",
+ "fixtures": [
+  "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+  "kitchen-qc/tests/fixtures/real.heic",
+  "kitchen-qc/tests/fixtures/real2.heic",
+  "kitchen-qc/tests/fixtures/bokeh.jpg"
+ ],
+ "cases": 20,
+ "note": "4 foto fixture (2 dapur, 1 potret, 1 bokeh) — bukan foto SPPG lapangan",
+ "l0b": {
+  "long_edge": 320,
+  "quality": 55,
+  "est_bytes": 13815,
+  "interval_s": 0,
+  "note": "tidak ada capture otomatis; hanya antrean"
+ },
+ "summary": [
+  {
+   "rung": "L4",
+   "min_kbps": 800,
+   "interval_s": 5,
+   "long_edge": 960,
+   "quality": 60,
+   "est_bytes": 129874,
+   "median_bytes": 72671,
+   "budget_bytes": 150000,
+   "pct_of_budget": 87,
+   "ok": true
+  },
+  {
+   "rung": "L3",
+   "min_kbps": 256,
+   "interval_s": 10,
+   "long_edge": 640,
+   "quality": 75,
+   "est_bytes": 80326,
+   "median_bytes": 57887,
+   "budget_bytes": 96000,
+   "pct_of_budget": 84,
+   "ok": true
+  },
+  {
+   "rung": "L2",
+   "min_kbps": 128,
+   "interval_s": 20,
+   "long_edge": 640,
+   "quality": 70,
+   "est_bytes": 72334,
+   "median_bytes": 51933,
+   "budget_bytes": 96000,
+   "pct_of_budget": 75,
+   "ok": true
+  },
+  {
+   "rung": "L1",
+   "min_kbps": 64,
+   "interval_s": 20,
+   "long_edge": 480,
+   "quality": 60,
+   "est_bytes": 33773,
+   "median_bytes": 25081,
+   "budget_bytes": 48000,
+   "pct_of_budget": 70,
+   "ok": true
+  },
+  {
+   "rung": "L0a",
+   "min_kbps": 32,
+   "interval_s": 20,
+   "long_edge": 320,
+   "quality": 55,
+   "est_bytes": 13815,
+   "median_bytes": 11847,
+   "budget_bytes": 24000,
+   "pct_of_budget": 58,
+   "ok": true
+  }
+ ],
+ "rows": [
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "src_px": [
+    427,
+    640
+   ],
+   "rung": "L4",
+   "long_edge": 960,
+   "quality": 60,
+   "bytes": 29350,
+   "px": [
+    427,
+    640
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "src_px": [
+    427,
+    640
+   ],
+   "rung": "L3",
+   "long_edge": 640,
+   "quality": 75,
+   "bytes": 46177,
+   "px": [
+    427,
+    640
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "src_px": [
+    427,
+    640
+   ],
+   "rung": "L2",
+   "long_edge": 640,
+   "quality": 70,
+   "bytes": 40647,
+   "px": [
+    427,
+    640
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "src_px": [
+    427,
+    640
+   ],
+   "rung": "L1",
+   "long_edge": 480,
+   "quality": 60,
+   "bytes": 19627,
+   "px": [
+    320,
+    480
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "src_px": [
+    427,
+    640
+   ],
+   "rung": "L0a",
+   "long_edge": 320,
+   "quality": 55,
+   "bytes": 10234,
+   "px": [
+    214,
+    320
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "src_px": [
+    1280,
+    854
+   ],
+   "rung": "L4",
+   "long_edge": 960,
+   "quality": 60,
+   "bytes": 114067,
+   "px": [
+    960,
+    641
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "src_px": [
+    1280,
+    854
+   ],
+   "rung": "L3",
+   "long_edge": 640,
+   "quality": 75,
+   "bytes": 69597,
+   "px": [
+    640,
+    427
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "src_px": [
+    1280,
+    854
+   ],
+   "rung": "L2",
+   "long_edge": 640,
+   "quality": 70,
+   "bytes": 63220,
+   "px": [
+    640,
+    427
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "src_px": [
+    1280,
+    854
+   ],
+   "rung": "L1",
+   "long_edge": 480,
+   "quality": 60,
+   "bytes": 30535,
+   "px": [
+    480,
+    320
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "src_px": [
+    1280,
+    854
+   ],
+   "rung": "L0a",
+   "long_edge": 320,
+   "quality": 55,
+   "bytes": 13460,
+   "px": [
+    320,
+    214
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "src_px": [
+    1440,
+    960
+   ],
+   "rung": "L4",
+   "long_edge": 960,
+   "quality": 60,
+   "bytes": 129874,
+   "px": [
+    960,
+    640
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "src_px": [
+    1440,
+    960
+   ],
+   "rung": "L3",
+   "long_edge": 640,
+   "quality": 75,
+   "bytes": 80326,
+   "px": [
+    640,
+    427
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "src_px": [
+    1440,
+    960
+   ],
+   "rung": "L2",
+   "long_edge": 640,
+   "quality": 70,
+   "bytes": 72334,
+   "px": [
+    640,
+    427
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "src_px": [
+    1440,
+    960
+   ],
+   "rung": "L1",
+   "long_edge": 480,
+   "quality": 60,
+   "bytes": 33773,
+   "px": [
+    480,
+    320
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "src_px": [
+    1440,
+    960
+   ],
+   "rung": "L0a",
+   "long_edge": 320,
+   "quality": 55,
+   "bytes": 13815,
+   "px": [
+    320,
+    213
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "src_px": [
+    2560,
+    3200
+   ],
+   "rung": "L4",
+   "long_edge": 960,
+   "quality": 60,
+   "bytes": 31276,
+   "px": [
+    768,
+    960
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "src_px": [
+    2560,
+    3200
+   ],
+   "rung": "L3",
+   "long_edge": 640,
+   "quality": 75,
+   "bytes": 23844,
+   "px": [
+    512,
+    640
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "src_px": [
+    2560,
+    3200
+   ],
+   "rung": "L2",
+   "long_edge": 640,
+   "quality": 70,
+   "bytes": 21464,
+   "px": [
+    512,
+    640
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "src_px": [
+    2560,
+    3200
+   ],
+   "rung": "L1",
+   "long_edge": 480,
+   "quality": 60,
+   "bytes": 12125,
+   "px": [
+    384,
+    480
+   ]
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "src_px": [
+    2560,
+    3200
+   ],
+   "rung": "L0a",
+   "long_edge": 320,
+   "quality": 55,
+   "bytes": 6641,
+   "px": [
+    256,
+    320
+   ]
+  }
+ ]
+}

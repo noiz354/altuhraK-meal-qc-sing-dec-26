@@ -1,0 +1,407 @@
+{
+ "method": "thumbnail(long_edge) -> JPEG optimize=True; focus via Laplacian (raw) dan pada 1024 px sisi panjang (canon)",
+ "focus_min": 1.545,
+ "canon_px": 1024,
+ "verdict_rungs": [
+  "L4",
+  "L3",
+  "L2",
+  "L1"
+ ],
+ "sources": [
+  "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+  "kitchen-qc/tests/fixtures/real.heic",
+  "kitchen-qc/tests/fixtures/real2.heic",
+  "kitchen-qc/tests/fixtures/bokeh.jpg"
+ ],
+ "cases": 24,
+ "m1_raw_mismatch": [
+  "bokeh.jpg/L3",
+  "bokeh.jpg/L2",
+  "bokeh.jpg/L1",
+  "bokeh.jpg/L0a"
+ ],
+ "m1_canon_mismatch": [],
+ "m1_thin_margin": [],
+ "m2_pairs": 15,
+ "m2_same_verdict": 6,
+ "m2_confidence_ratio_median": 0.917,
+ "rows": [
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "cond": "full",
+   "px": [
+    427,
+    640
+   ],
+   "bytes": 71451,
+   "focus_raw": 9.174,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 4.479,
+   "precheck_canon_ok": true,
+   "verdict": "PASS",
+   "confidence": 0.6
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "cond": "L4",
+   "px": [
+    427,
+    640
+   ],
+   "bytes": 29350,
+   "focus_raw": 8.907,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 4.293,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.62
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "cond": "L3",
+   "px": [
+    427,
+    640
+   ],
+   "bytes": 46177,
+   "focus_raw": 9.971,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 5.092,
+   "precheck_canon_ok": true,
+   "verdict": "PASS",
+   "confidence": 0.55
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "cond": "L2",
+   "px": [
+    427,
+    640
+   ],
+   "bytes": 40647,
+   "focus_raw": 9.82,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 4.962,
+   "precheck_canon_ok": true,
+   "verdict": "PASS",
+   "confidence": 0.55
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "cond": "L1",
+   "px": [
+    320,
+    480
+   ],
+   "bytes": 19627,
+   "focus_raw": 12.401,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 3.767,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.55
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real_kitchen.jpg",
+   "cond": "L0a",
+   "px": [
+    214,
+    320
+   ],
+   "bytes": 10234,
+   "focus_raw": 18.296,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 2.885,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.55
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "cond": "full",
+   "px": [
+    1280,
+    854
+   ],
+   "bytes": 567853,
+   "focus_raw": 41.857,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 41.773,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.1
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "cond": "L4",
+   "px": [
+    960,
+    641
+   ],
+   "bytes": 114067,
+   "focus_raw": 36.985,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 34.837,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.2
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "cond": "L3",
+   "px": [
+    640,
+    427
+   ],
+   "bytes": 69597,
+   "focus_raw": 36.931,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 23.405,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.1
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "cond": "L2",
+   "px": [
+    640,
+    427
+   ],
+   "bytes": 63220,
+   "focus_raw": 36.777,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 23.235,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.8
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "cond": "L1",
+   "px": [
+    480,
+    320
+   ],
+   "bytes": 30535,
+   "focus_raw": 36.77,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 15.007,
+   "precheck_canon_ok": true,
+   "verdict": "FAIL",
+   "confidence": 0.95
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real.heic",
+   "cond": "L0a",
+   "px": [
+    320,
+    214
+   ],
+   "bytes": 13460,
+   "focus_raw": 38.709,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 7.473,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.8
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "cond": "full",
+   "px": [
+    1440,
+    960
+   ],
+   "bytes": 784802,
+   "focus_raw": 28.274,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 31.808,
+   "precheck_canon_ok": true,
+   "verdict": "PASS",
+   "confidence": 0.2
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "cond": "L4",
+   "px": [
+    960,
+    640
+   ],
+   "bytes": 129874,
+   "focus_raw": 27.734,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 26.004,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.1
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "cond": "L3",
+   "px": [
+    640,
+    427
+   ],
+   "bytes": 80326,
+   "focus_raw": 29.45,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 18.297,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.1
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "cond": "L2",
+   "px": [
+    640,
+    427
+   ],
+   "bytes": 72334,
+   "focus_raw": 29.132,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 18.018,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.1
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "cond": "L1",
+   "px": [
+    480,
+    320
+   ],
+   "bytes": 33773,
+   "focus_raw": 27.746,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 11.471,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.1
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/real2.heic",
+   "cond": "L0a",
+   "px": [
+    320,
+    213
+   ],
+   "bytes": 13815,
+   "focus_raw": 23.909,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 4.946,
+   "precheck_canon_ok": true,
+   "verdict": "WARN",
+   "confidence": 0.2
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "cond": "full",
+   "px": [
+    2560,
+    3200
+   ],
+   "bytes": 1251656,
+   "focus_raw": 1.401,
+   "precheck_raw_ok": false,
+   "reasons_raw": [
+    "blur"
+   ],
+   "focus_canon": 1.02,
+   "precheck_canon_ok": false
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "cond": "L4",
+   "px": [
+    768,
+    960
+   ],
+   "bytes": 31276,
+   "focus_raw": 0.978,
+   "precheck_raw_ok": false,
+   "reasons_raw": [
+    "blur"
+   ],
+   "focus_canon": 0.884,
+   "precheck_canon_ok": false
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "cond": "L3",
+   "px": [
+    512,
+    640
+   ],
+   "bytes": 23844,
+   "focus_raw": 1.775,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 0.808,
+   "precheck_canon_ok": false
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "cond": "L2",
+   "px": [
+    512,
+    640
+   ],
+   "bytes": 21464,
+   "focus_raw": 1.773,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 0.806,
+   "precheck_canon_ok": false
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "cond": "L1",
+   "px": [
+    384,
+    480
+   ],
+   "bytes": 12125,
+   "focus_raw": 2.674,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 0.718,
+   "precheck_canon_ok": false
+  },
+  {
+   "src": "kitchen-qc/tests/fixtures/bokeh.jpg",
+   "cond": "L0a",
+   "px": [
+    256,
+    320
+   ],
+   "bytes": 6641,
+   "focus_raw": 4.841,
+   "precheck_raw_ok": true,
+   "reasons_raw": [],
+   "focus_canon": 0.607,
+   "precheck_canon_ok": false
+  }
+ ]
+}

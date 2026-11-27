@@ -53,6 +53,12 @@ Meal QC = platform QC makanan program MBG/SPPG. Alur inti: **Kitchen Owner** men
 Sebelum menulis satu baris, baca sumber di bawah dan patuhi kolom "Pakai" dan "Jangan". Aturan umum:
 **jangan bikin sistem desain kedua, jangan bikin pola baru untuk masalah yang sudah diputuskan.**
 
+> **Bacaan wajib sebelum tabel ini: `docs/inspiration/screenshots/`** (17 PNG, bukti render).
+> Screenshot adalah ekspektasi visual yang disetujui. Bila hasilmu tidak menyerupai salah satu
+> screenshot yang relevan, jelaskan kenapa di laporan (§7 butir 7) — "tidak lihat" bukan alasan.
+
+| # | Sumber | Pakai (mengikat) | Jangan |
+
 | # | Sumber | Pakai (mengikat) | Jangan |
 |---|---|---|---|
 | 1 | `docs/design-system/00-MASTER.md` | Token warna (primary `#2563EB`, CTA `#EA580C`, FAIL-text `#B91C1C`), Fira Sans + Fira Code, target 44 px, Motion 2/10, checklist §9 (12 poin) | Jangan ubah nilai token; dua koreksi kontras di sana final |
@@ -72,6 +78,20 @@ Sebelum menulis satu baris, baca sumber di bawah dan patuhi kolom "Pakai" dan "J
 | 9 | `docs/work/2026-11-28-mockup-product-design/00`–`09` | Proses desain yang sudah dikerjakan: `01` (outcome→desain O-01..O-P), `03` (TF-01..TF-08), `04` (SS-01..SS-09 + omission review), `05` (IC-01/IC-02/AI-01), `06` (kontrak interaksi AI), `07` (7 keputusan pola + trade-off), `09` (AC-01..AC-09 + handoff) | Jangan memutuskan ulang yang sudah diputuskan di `07` (mis. kartu 2×2 vs select, 2-tap vs swipe, panel vs halaman penuh). Baca kolom "Disconfirm jika" sebelum mengubah |
 | 10 | `docs/research/PETA-INSPIRASI-GITHUB-FITUR.md` | Tier A/B/C/D: mana yang dibangun, mana yang simulasi | Tier D (RBAC, rute, payment, KYC) **tidak** dijadikan layar |
 | 11 | `docs/research/LIVE-STREAMING.md` | Tier T1/T2/T3 + hitungan kuota | T2/T3 melebihi paket data (44,6 GB / 139,5 GB per bulan) — mockup hanya mensimulasikan T1 |
+| 12 | `docs/inspiration/screenshots/` (17 PNG) | **Ekspektasi visual yang disetujui**, per layar dan per state: `owner-desktop/mobile/loading/error`, `dapur-confirm/success/mobile`, `labs-desktop/flags/mobile`, `lapangan-mobile`, `voice-recorder`, `notes-drawer`, `dapur-3d`, `dapur-lock-passkey` | Jangan membangun "versi baru" dari layar yang sudah ada screenshotnya — **samakan**, bukan tafsir ulang. Bila menyimpang, catat di laporan (§7.7) |
+
+## 1B. Lima selisih screenshot vs ekspektasi — wajib diperbaiki atau dijelaskan
+
+Lima hal yang terbukti tidak sesuai antara screenshot (bukti render 19:05) dan dokumen kanonik.
+Setiap butir: perbaiki, atau tulis alasan eksplisit di laporan kenapa dibiarkan.
+
+| ID | Selisih | Bukti | Perintah |
+|---|---|---|---|
+| S1 | Screenshot `labs-flags.png` menulis **"P1 (Vultr-only)"** dan **"seluruh inferensi wajib Vultr"** | `labs-flags.png` vs `index.html:638,838` (sudah aivokey, ADR-0008) | Screenshot diambil 19:05, kode diubah 20:23. **Ambil ulang** semua screenshot yang memuat teks penyedia. Screenshot basi yang memuat klaim salah = ekspektasi yang menyesatkan. |
+| S2 | Screenshot `voice-recorder.png` menampilkan tombol **"Simpan ke antrean"** | Tombol itu **tidak ada** di `index.html` maupun `app.js` (`rg` kosong). Yang ada: `voice-rec-open` → `openMedia("audio")` (`app.js:643`) | Buktikan tombol itu ada di kode yang berjalan, atau hapus ekspektasinya dari dokumen. Screenshot tanpa kode pendukung = janji palsu. |
+| S3 | Mobile memakai **segmented control 3 peran** di atas (`role-switch`, `styles.css:81`) | `00-MASTER.md` §6.2 menetapkan **bottom nav** (maks 5 slot, pola `ux`). Mockup `mockup/` tidak punya bottom nav sama sekali | Putuskan satu: bottom nav (sesuai skill) atau segmented control (sesuai screenshot). Keduanya hidup berdampingan = dua pola navigasi untuk masalah yang sama. Tulis keputusan + alasan di laporan. |
+| S4 | Screenshot `owner-mobile.png` memotong judul alert ("Q4 SDN 05 di bawah…") | `owner-desktop.png` menampilkan penuh "Q4 SDN 05 di bawah 35% tiga hari berturut" | Buktikan judul tidak terpotong di lebar 390 px, atau ubah menjadi judul pendek + detail di bawah (seperti `dapur-mobile.png` yang sudah benar). Jangan biarkan teks terpotong tanpa ellipsis + tooltip. |
+| S5 | `labs-flags.png` + `voice-recorder.png` tidak punya label **`Mode simulasi`** yang terlihat | Aturan §1: setiap layar hasil wajib label simulasi. `labs-desktop.png` dan layar lain menaatinya | Tambahkan label ke kedua layar, atau catat pengecualian beralasan. Aturan yang berlaku selektif bukan aturan. |
 
 Aturan pengikat dari tabel di atas:
 
