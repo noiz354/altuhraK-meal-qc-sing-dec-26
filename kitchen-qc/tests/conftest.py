@@ -27,6 +27,8 @@ def _truncate_tables():
         with conn.cursor() as cur:
             cur.execute("SET LOCAL lock_timeout = '3s'")
             cur.execute("DROP TRIGGER IF EXISTS audit_no_delete ON audit_logs")
+            cur.execute("DROP TRIGGER IF EXISTS audit_no_update ON audit_logs")
+            cur.execute("DROP TRIGGER IF EXISTS audit_logs_no_update ON audit_logs")
             for t in reversed(_TABLES):
                 cur.execute(f"DELETE FROM {t}")
     except Exception:
@@ -42,6 +44,8 @@ def _truncate_tables():
         with conn.cursor() as cur:
             cur.execute("SET LOCAL lock_timeout = '3s'")
             cur.execute("DROP TRIGGER IF EXISTS audit_no_delete ON audit_logs")
+            cur.execute("DROP TRIGGER IF EXISTS audit_no_update ON audit_logs")
+            cur.execute("DROP TRIGGER IF EXISTS audit_logs_no_update ON audit_logs")
             for t in reversed(_TABLES):
                 cur.execute(f"DELETE FROM {t}")
     finally:

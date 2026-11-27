@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS qc_records (
   created_at TIMESTAMPTZ NOT NULL,
   verdict TEXT NOT NULL,
   confidence DOUBLE PRECISION NOT NULL,
-  evidence TEXT NOT NULL,
+  evidence JSONB NOT NULL,
   model TEXT NOT NULL,
   prompt_version TEXT NOT NULL,
   gate TEXT NOT NULL
@@ -188,6 +188,14 @@ def _normalize_ts(ts) -> str:
     datetime dari kolom dinormalisasi ke format itu juga (tanpa `T`, tanpa
     `+07:00`). Jadi hash yang disimpan dan yang dihitung verify_chain
     identik — tanpa kolom teks mentah terpisah.
+
+    Timezone DB: host 5433 = Asia/Jakarta (+07), container mealqc-postgres =
+    Etc/UTC. `_now_for_hash` memakai local tz (WIB = +07 di host ini),
+    sedangkan psycopg mengembalikan TIMESTAMPTZ sebagai datetime dengan
+    tzinfo sesuai TimeZone DB. _normalize_ts harus mengembalikan string
+    dengan offset lokal yang SAMA dengan _now_for_hash, yaitu +07 bila
+    di host ini (Asia/Jakarta). Tanpa konversi: datetime UTC->+00,
+    hash mismatch.
     """
     if isinstance(ts, str):
         # '2026-11-28 01:28:32.924661+07' (Postgres) vs '2026-11-28T01:28:32.924661+07:00'
@@ -207,8 +215,13 @@ def _normalize_ts(ts) -> str:
     try:
         from datetime import datetime
         if isinstance(ts, datetime):
-            base = ts.strftime("%Y-%m-%d %H:%M:%S.%f")
-            offset = ts.strftime("%z") or "+07"
+            # Bangun string dengan offset lokal yang sama dengan _now_for_hash:
+            # _now_for_hash memakai now(timezone.utc).astimezone() (host tz),
+            # jadi normalisasi juga host tz, bukan tz DB (UTC di container).
+            from datetime import timezone
+            local = ts.astimezone(timezone.utc).astimezone() if ts.tzinfo else ts
+            base = local.strftime("%Y-%m-%d %H:%M:%S.%f")
+            offset = local.strftime("%z") or "+07"
             return base + offset[:3]
         return ts.isoformat()
     except AttributeError:
