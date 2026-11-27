@@ -8,7 +8,7 @@ lanjut insiden.
 
 | Hal | Nilai |
 |---|---|
-| Test | **87 lulus** (`.venv/bin/python -m pytest kitchen-qc/tests -q`) |
+| Test | **98 lulus** (`.venv/bin/python -m pytest kitchen-qc/tests -q`) |
 | Endpoint | 2: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03) |
 | Kode | `kitchen-qc/app/` ≈ 1.040 baris |
 | Kontrak API | `docs/api/openapi.yaml` — 18 path, 22 operation, 19 schema |
@@ -43,7 +43,7 @@ Endpoint butuh header `X-Api-Key` (dev: `dev-admin-token`).
 kitchen-qc/app/            api.py, config.py, ai_contract.py, security.py, store.py
 kitchen-qc/app/adapters/   vultr_vision.py, vultr_stt.py
 kitchen-qc/app/ml/         m1..m8 (precheck, rag, triage, menu, forecast, risk, coldchain, eval)
-kitchen-qc/tests/          87 test
+kitchen-qc/tests/          98 test
 docs/00..06-*.md           SDD: konstitusi, produk, domain, arsitektur, UX, traceability, proses
 docs/api/                  openapi.yaml (kontrak) + bruno/ (22 request, dibuat generator)
 docs/specs/                F01–F11 + SEQUENCES
@@ -63,7 +63,7 @@ Baca `AGENTS.md` §3 (batasan keras) sebelum menulis kode:
 - **P2** — secret hanya dari env; `KC_ENV=production` gagal-closed bila secret kosong.
 - **P3** — webhook wajib HMAC + anti-replay 300 dtk.
 - **P4** — output AI advisory; tanpa `evidence` → `needs_review`. Tanpa nama/wajah siswa.
-- **Jangan tambah framework** tanpa diminta — 87 test bergantung pada FastAPI murni.
+- **Jangan tambah framework** tanpa diminta — 98 test bergantung pada FastAPI murni.
 
 ## Alat bantu
 
