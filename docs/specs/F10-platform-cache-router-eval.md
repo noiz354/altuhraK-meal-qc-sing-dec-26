@@ -31,7 +31,7 @@ Biaya token 10 fitur bisa membengkak dan mutu jawaban compliance bisa turun diam
 ## 5. Antarmuka
 - `GET /v1/platform/metrics` (200) · `POST /v1/platform/eval/ragas` (200, admin token) · `GET /v1/platform/eval/runs` (riwayat + baseline).
 
-## 6. Pemetaan Vultr
+## 6. Pemetaan aivokey (ADR-0008)
 Serverless Inference: embeddings (cache key) + SystemOne routing + chat (evaluator faithfulness) · Managed PostgreSQL + pgvector.
 
 ## 7. Non-Goals

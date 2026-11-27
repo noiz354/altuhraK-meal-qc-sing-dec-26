@@ -43,7 +43,7 @@ Gunakan `specs/_TEMPLATE.md`. Wajib ada:
 4. Fungsional + **AC Given/When/Then dengan nilai eksak** (P5).
 5. Data model (field, tipe, constraint).
 6. Antarmuka (endpoint/event, kode status).
-7. Pemetaan Vultr (model/endpoint persis).
+7. Pemetaan penyedia (model/endpoint persis — kini aivokey, ADR-0008).
 8. Non-goals.
 9. Open question (`D<n>`/`Q-*`) + dampak.
 10. Verifikasi (golden set, test, metrik).

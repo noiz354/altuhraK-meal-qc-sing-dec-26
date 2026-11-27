@@ -1,5 +1,10 @@
 # AI-First Gap Analysis — Kitchen QC → Produk Subscription untuk Dapur MBG Nyata
 
+> **Catatan historis (2026-11-27).** Dokumen ini ditulis saat penyedia inferensi masih Vultr.
+> Penyedia kini **aivokey** (`https://api.aivokey.dev/v1`, ADR-0008). Angka, model, dan harga
+> di bawah adalah catatan pengukuran pada tanggalnya — **jangan dipakai sebagai rencana berjalan**.
+> aivokey tidak punya embedding/rerank/TTS/decision router.
+
 Tanggal: 2026-11-17 · Ticket: SDD-KITCHEN-QC (lanjutan) · Sumber: 00-CONSTITUTION.md, F01–F10 SPEC,
 USER-JOURNEY-MOBILE-CCTV.md (M01–M25), kitchen-qc/app/ (config.py, security.py,
 ai_contract.py), kitchen-qc/tests/test_security.py, review Staff Engineer atas /home/norman2/vult_integration/, agent-skills:

@@ -29,7 +29,7 @@ Nota supplier bahan (beras, ayam, sayur) masih dicatat manual → salah hitung d
 ## 5. Antarmuka
 - `POST /v1/invoices` (201/413/415/422) · `GET /v1/invoices/{id}` · `GET /v1/invoices/{id}.csv` (delimiter koma, encoding UTF-8).
 
-## 6. Pemetaan Vultr
+## 6. Pemetaan aivokey (ADR-0008)
 Object Storage (foto nota, retensi 30 hari) · Serverless Inference vision (OCR) + chat (strukturisasi) · Managed PostgreSQL.
 
 ## 7. Non-Goals

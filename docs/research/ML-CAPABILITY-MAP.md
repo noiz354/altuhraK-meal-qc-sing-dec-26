@@ -1,5 +1,10 @@
 # ML Capability Map — Kitchen QC / SPPG-MBG
 
+> **Catatan historis (2026-11-27).** Dokumen ini ditulis saat penyedia inferensi masih Vultr.
+> Penyedia kini **aivokey** (`https://api.aivokey.dev/v1`, ADR-0008). Angka, model, dan harga
+> di bawah adalah catatan pengukuran pada tanggalnya — **jangan dipakai sebagai rencana berjalan**.
+> aivokey tidak punya embedding/rerank/TTS/decision router.
+
 Tanggal: 2026-11-17 · Ticket: SDD-KITCHEN-QC · Status: Draft
 Sumber: `00-CONSTITUTION.md` (P1–P6), `F01–F10_SPEC.md`, `AI-FIRST-GAP-ANALYSIS-SELLABLE.md`,
 `SKILLS-AND-VULTR-BUDGET.md` (harga VERIFIED), `models.md`.

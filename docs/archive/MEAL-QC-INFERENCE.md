@@ -1,5 +1,10 @@
 # MEAL-QC REQUIREMENTS — INFERENSI PER 300 BARIS
 
+> **Catatan historis (2026-11-27).** Dokumen ini ditulis saat penyedia inferensi masih Vultr.
+> Penyedia kini **aivokey** (`https://api.aivokey.dev/v1`, ADR-0008). Angka, model, dan harga
+> di bawah adalah catatan pengukuran pada tanggalnya — **jangan dipakai sebagai rencana berjalan**.
+> aivokey tidak punya embedding/rerank/TTS/decision router.
+
 Sumber: `docs/research/source/meal-qc-requirements.txt` (1.136 baris, 120.294 byte, disalin dari `/mnt/d/Downloads/`).
 Metode: dibaca 4 potongan (1–300, 301–600, 601–900, 901–1136), tiap potongan diinferensi terpisah, lalu disatukan.
 Alur lengkap per use case ada di `MEAL-QC-SEQUENCES.md` (25 sequence diagram). SVG hasil render ada di `diagrams/`.

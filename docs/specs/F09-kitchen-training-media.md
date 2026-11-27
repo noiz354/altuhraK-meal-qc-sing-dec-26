@@ -28,7 +28,7 @@ Ribuan petugas SPPG perlu pelatihan higiene/HACCP/alergen yang seragam dan murah
 ## 5. Antarmuka
 - `POST /v1/training/modules` (201) · `POST /v1/training/modules?video=true` (202) · `GET /v1/training/jobs/{id}` (200) · `POST /v1/training/progress` (201) · `GET /v1/training/progress` (200).
 
-## 6. Pemetaan Vultr
+## 6. Pemetaan aivokey (ADR-0008)
 Serverless Inference: TTS (narasi id-ID) + chat (translate, kuis) + image & video (B-roll ilustrasi) · Object Storage (media hasil) · Managed PostgreSQL (modul + progress).
 
 ## 7. Non-Goals

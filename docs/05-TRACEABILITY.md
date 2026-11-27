@@ -22,15 +22,15 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | Fitur | Spec | Layar | Endpoint / modul | Test | Status | Blocker |
 |---|---|---|---|---|---|---|
 | F01 Vision QC | `specs/F01-vision-qc-sentinel.md` | D01–D02, O01 | `POST /v1/qc/photos` · m1 | `test_api_f01`, `test_ml_m1_*`, `test_golden_f01` | **BUILD** | idempotency, retensi, golden 20 |
-| F02 SOP/Halal RAG | `specs/F02-sop-halal-compliance-copilot.md` | — | m2 | `test_ml_m2_rag` | **PARTIAL** | D3 korpus, endpoint |
-| F03 Voice log | `specs/F03-voice-kitchen-log-triage.md` | O02 | `POST /v1/kitchen-logs/voice` · `adapters/vultr_stt.py` | `test_api_f03_voice`, `test_adapter_stt` | **PARTIAL** (FR-1 BUILD; TTS/triase/webhook belum) | D9 golden set, `Q-MED-1`, TTS |
-| F04 Invoice OCR | `specs/F04-invoice-ocr-to-erp.md` | D04 | — | — | **SPEC_ONLY** | D10, VLM = Vultr |
+| F02 SOP/Halal RAG | `specs/F02-sop-halal-compliance-copilot.md` | — | m2 | `test_ml_m2_rag` | **PARTIAL** | D3 korpus, endpoint, **dan terblokir penyedia: aivokey tidak punya embedding/rerank (ADR-0008)** |
+| F03 Voice log | `specs/F03-voice-kitchen-log-triage.md` | O02 | `POST /v1/kitchen-logs/voice` · `adapters/aivokey_stt.py` | `test_api_f03_voice`, `test_adapter_stt` | **PARTIAL** (FR-1 BUILD; TTS/triase/webhook belum) | D9 golden set, `Q-MED-1`, **TTS terblokir: tidak ada model TTS di aivokey (ADR-0008)** |
+| F04 Invoice OCR | `specs/F04-invoice-ocr-to-erp.md` | D04 | — | — | **SPEC_ONLY** | D10, VLM = aivokey |
 | F05 Menu planner | `specs/F05-menu-2mingguan-planner.md` | O03 | m4 | `test_ml_m4_menu` | **PARTIAL** | D4/D11, endpoint |
 | F06 Cold chain | `specs/F06-rantai-coldchain-distribution.md` | X01 | m7 + `security` | `test_ml_m7`, `test_security` | **PARTIAL** | D12, endpoint webhook |
 | F07 NL-to-SQL | `specs/F07-nl-to-sql-analyst.md` | A01–A02 | — | — | **SPEC_ONLY** | D13, read-only policy |
 | F08 Complaint triage | `specs/F08-complaint-triage.md` | O02, X01 | m3 | `test_ml_m3_triage` | **PARTIAL** | D14, endpoint |
 | F09 Training media | `specs/F09-kitchen-training-media.md` | — | — | — | **SPEC_ONLY** | D5/D15 |
-| F10 Platform | `specs/F10-platform-cache-router-eval.md` | — | m8 | `test_ml_m8_eval` | **PARTIAL** | D16, cache/router belum |
+| F10 Platform | `specs/F10-platform-cache-router-eval.md` | — | m8 | `test_ml_m8_eval` | **PARTIAL** | D16, cache/router belum, **dan decision router tidak ada di aivokey (ADR-0008)** |
 | F11 Live pantau | `specs/F11-live-kitchen-monitor.md` | D05 | `GET /v1/qc/live/*` · m9 | golden ukuran frame: `scripts/measure_live_frame_sizes.py` (20 kasus) | **SPEC_ONLY** | ADR-0005, `Q-F11-1`/`Q-F11-3`, endpoint belum ada |
 
 **Ringkasan fitur:** 1 BUILD · 6 PARTIAL · 4 SPEC_ONLY.
@@ -62,7 +62,7 @@ Wireframe low-fi 17/17 layar: `design-system/wireframes.html` (tabel audit gap d
 
 | Cek | Perintah | Hasil |
 |---|---|---|
-| Test suite | `.venv/bin/python -m pytest kitchen-qc/tests -q` | **87 passed** (2026-11-27; naik dari 74 — F03 voice + adapter STT/Vultr ditambahkan) |
+| Test suite | `.venv/bin/python -m pytest kitchen-qc/tests -q` | **87 passed** (2026-11-27; naik dari 74 — F03 voice + adapter STT/aivokey ditambahkan) |
 | Test tanpa jaringan | `httpx.MockTransport` | ya |
 | Golden F01 | `test_golden_f01.py` | ada, 20 kasus (P5) |
 | Audit chain | `test_store.py` | hash chain + trigger immutability |
@@ -99,7 +99,7 @@ Wireframe low-fi 17/17 layar: `design-system/wireframes.html` (tabel audit gap d
 | CORS | `access-control-allow-origin: http://localhost:8033` | `curl -H "Origin: ..."` |
 | Prototipe → API | verdict + confidence + model tampil, 0 error halaman | uji end-to-end Chromium |
 | URL publik | **belum ada** | `Q-DEPLOY2` |
-| Panggilan Vultr nyata | **DIBLOKIR** — key 401 | `Q-DEPLOY1` |
+| Panggilan aivokey nyata | **BERHASIL** — verdict WARN, confidence 0,7, gate auto, 8.658 ms | ADR-0008 |
 
 ## 5A. Kontrak API
 
@@ -128,7 +128,7 @@ Flag tidak menaikkan status fitur; eksperimen tetap FLAG sampai punya AC + golde
 
 Diisi setelah konsolidasi:
 
-- `pytest kitchen-qc/tests -q` → **87 passed, 8,93 dtk** (terakhir; termasuk F03 voice + adapter STT/Vultr; F11 belum ada kode).
+- `pytest kitchen-qc/tests -q` → **87 passed, 8,93 dtk** (terakhir; termasuk F03 voice + adapter STT/aivokey; F11 belum ada kode).
 - `./render-diagrams.sh` → **56 blok, 0 gagal, 113 SVG** (termasuk passkey + media paralel; 49/106 sebelum F11).
 - `node --check docs/inspiration/app.js` → exit 0.
 - `python3 scripts/verify_docs.py` → **PASS penuh** (dokumen, link, spec, work log, traceability, flag, ikon, JS, pytest, mermaid).
@@ -142,7 +142,7 @@ Diisi setelah konsolidasi:
 - F11 live monitor (dokumen saja): golden set ukuran frame **20 kasus**,
   `scripts/measure_live_frame_sizes.py --check` → 5/5 rung OK (58–87% anggaran), exit 0.
 - F11: `scripts/check_live_rung_drift.py` → **6 dokumen, 6 rung, drift 0**; belum ada kode/test.
-- F11 golden verdict: M1 `raw` 4/24 menyimpang → `canon` **0/24**; M2 **6/15** sama (18 panggilan Vultr) → gate GAGAL, I11 tetap; drift **A11** dicatat.
+- F11 golden verdict: M1 `raw` 4/24 menyimpang → `canon` **0/24**; M2 **6/15** sama (18 panggilan model) → gate GAGAL, I11 tetap; drift **A11** dicatat.
 
 ## 8. Peta dokumen lama → baru
 

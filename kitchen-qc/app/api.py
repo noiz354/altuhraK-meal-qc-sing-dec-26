@@ -16,8 +16,8 @@ from fastapi.responses import JSONResponse
 
 from app import config, store
 from app.ai_contract import AiResult
-from app.adapters.vultr_stt import STTError, VultrSTT
-from app.adapters.vultr_vision import VultrVision
+from app.adapters.aivokey_stt import STTError, AivokeySTT
+from app.adapters.aivokey_vision import AivokeyVision
 from app.ml.m1_vision_qc import precheck
 
 log = logging.getLogger("kitchen-qc.api")
@@ -56,8 +56,8 @@ def create_app(vision=None, stt=None, db_path: str = ":memory:") -> FastAPI:
             max_age=600,
         )
     app.state.conn = store.connect(db_path)
-    app.state.vision = vision or VultrVision.from_config()
-    app.state.stt = stt or VultrSTT.from_config()
+    app.state.vision = vision or AivokeyVision.from_config()
+    app.state.stt = stt or AivokeySTT.from_config()
 
     @app.post("/v1/qc/photos")
     async def qc_photo(file: UploadFile = File(...), x_api_key: str | None = Header(default=None)):

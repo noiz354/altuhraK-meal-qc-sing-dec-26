@@ -68,7 +68,7 @@ verdict, confidence, model, prompt_version, evidence, plus kalimat advisory.
 
 ```
 kitchen-qc/app/            api.py, config.py, ai_contract.py, security.py, store.py
-kitchen-qc/app/adapters/   vultr_vision.py, vultr_stt.py
+kitchen-qc/app/adapters/   aivokey_vision.py, aivokey_stt.py
 kitchen-qc/app/ml/         m1..m8 (precheck, rag, triage, menu, forecast, risk, coldchain, eval)
 kitchen-qc/tests/          98 test
 docs/00..06-*.md           SDD: konstitusi, produk, domain, arsitektur, UX, traceability, proses
@@ -86,7 +86,7 @@ scripts/                   generator, hook kontrak, hook git, verifikasi dokumen
 
 Baca `AGENTS.md` §3 (batasan keras) sebelum menulis kode:
 
-- **P1** — semua inferensi lewat Vultr Serverless Inference. Tidak ada model lokal.
+- **P1** — semua inferensi lewat **aivokey** (`https://api.aivokey.dev/v1`, ADR-0008). Tidak ada model lokal.
 - **P2** — secret hanya dari env; `KC_ENV=production` gagal-closed bila secret kosong.
 - **P3** — webhook wajib HMAC + anti-replay 300 dtk.
 - **P4** — output AI advisory; tanpa `evidence` → `needs_review`. Tanpa nama/wajah siswa.

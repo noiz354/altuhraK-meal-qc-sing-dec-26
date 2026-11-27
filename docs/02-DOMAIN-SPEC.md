@@ -113,7 +113,7 @@ Insiden: `Reported → Triaged → Escalated → Closed`. **Dilarang** transisi 
 | I4 | Tanpa nama/wajah siswa. Tanpa face recognition di server. | `siswa_ref` pseudonim; login staf = PIN + passkey perangkat (ADR-0007). |
 | I5 | Sisa piring **bukan otomatis** layak donasi. | Butuh verifikasi suhu/waktu/kondisi. |
 | I6 | Foto QC retensi **30 hari** lalu purge. | Lifecycle Object Storage. |
-| I7 | Satu provider inferensi: Vultr. | P1; tidak ada model lokal. |
+| I7 | Satu provider inferensi: aivokey. | P1 + ADR-0008; tidak ada model lokal. |
 | I8 | Audit append-only dengan hash chain. | Update/delete ditolak trigger. |
 | I9 | Unggahan idempoten. | `idempotency_key` unik; 2× kirim = 1 baris. |
 | I10 | Status tidak pernah hanya warna. | Selalu teks/ikon. |

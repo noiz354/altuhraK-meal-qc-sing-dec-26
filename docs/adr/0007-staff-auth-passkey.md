@@ -37,4 +37,4 @@ anti-spoof, dan model — yang berisiko melanggar P4 dan P1 (model lokal).
 ## Bila face recognition server ingin ditinjau ulang
 
 Wajib: DPIA + dasar hukum/consent, liveness, enkripsi template, retensi, hak hapus,
-vendor Vultr-only, flag terkunci, review legal. Tanpa itu, tetap **dilarang**.
+vendor aivokey-only (ADR-0008), flag terkunci, review legal. Tanpa itu, tetap **dilarang**.

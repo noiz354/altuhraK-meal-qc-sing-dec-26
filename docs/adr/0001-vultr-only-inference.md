@@ -1,6 +1,8 @@
 # ADR-0001 — Inferensi hanya lewat Vultr Serverless Inference
 
-Status: **Accepted** · Tanggal 2026-11-17 · Mengikat semua fitur
+> Dokumen historis. Dipertahankan sebagai catatan keputusan awal; yang berlaku kini ADR-0008.
+
+Status: **Accepted** · Tanggal 2026-11-17 · Mengikat semua fitur · **DIGANTIKAN oleh ADR-0008 (2026-11-27) — penyedia inferensi kini aivokey**
 
 ## Konteks
 

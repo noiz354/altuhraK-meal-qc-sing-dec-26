@@ -1,5 +1,10 @@
 # Skills Agent + Budget Vultr — Kitchen QC/SPPG-MBG
 
+> **Catatan historis (2026-11-27).** Dokumen ini ditulis saat penyedia inferensi masih Vultr.
+> Penyedia kini **aivokey** (`https://api.aivokey.dev/v1`, ADR-0008). Angka, model, dan harga
+> di bawah adalah catatan pengukuran pada tanggalnya — **jangan dipakai sebagai rencana berjalan**.
+> aivokey tidak punya embedding/rerank/TTS/decision router.
+
 Tanggal: 2026-11-17 (revisi 2) · Ticket: SDD-KITCHEN-QC · Konteks: `00-CONSTITUTION.md`,
 F01–F10 SPEC, `USER-JOURNEY-MOBILE-CCTV.md`, `kitchen-qc/app/`, `AGENTS.md`.
 

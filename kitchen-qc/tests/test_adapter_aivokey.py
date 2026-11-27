@@ -1,6 +1,6 @@
 import httpx
 
-from app.adapters.vultr_vision import VultrVision
+from app.adapters.aivokey_vision import AivokeyVision
 
 OK_BODY = {"choices": [{"message": {"content": '{"verdict":"PASS","confidence":0.9,'
                                           '"evidence":["talam: nasi"]}'}}]}
@@ -12,7 +12,7 @@ def _vision(handler, sleeps=None):
             sleeps.append(seconds)
 
     transport = httpx.MockTransport(handler)
-    return VultrVision(api_key="k", base_url="https://example.test/v1", model="m",
+    return AivokeyVision(api_key="k", base_url="https://example.test/v1", model="m",
                        transport=transport, sleep=sleep)
 
 

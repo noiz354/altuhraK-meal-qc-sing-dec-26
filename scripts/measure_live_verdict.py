@@ -8,7 +8,7 @@ M1 (deterministik, tanpa API, default)
     Diukur dua kali: `raw` (precheck sekarang) dan `canon` (fokus dihitung pada 1024 px sisi
     panjang). Selisih keduanya adalah bukti bahwa ambang blur tidak invariant-skala.
 
-M2 (opsional, `--with-vision`, memakai Vultr/P1 berbayar)
+M2 (opsional, `--with-vision`, memakai aivokey/P1 berbayar)
     Verdict + confidence pada frame rung dibandingkan dengan verdict resolusi penuh.
 
 Usage:
@@ -75,13 +75,13 @@ def main() -> int:
     with_vision = "--with-vision" in sys.argv
     vision = None
     if with_vision:
-        from app.adapters.vultr_vision import VultrVision
+        from app.adapters.aivokey_vision import AivokeyVision
         from app import config
 
         if not config.API_KEY:
-            print("butuh VULTR_INFERENCE_API_KEY (P1) untuk --with-vision", file=sys.stderr)
+            print("butuh AIVOKEY_API_KEY (P1) untuk --with-vision", file=sys.stderr)
             return 2
-        vision = VultrVision.from_config()
+        vision = AivokeyVision.from_config()
 
     cases, baseline = [], {}
     for src in SOURCES:

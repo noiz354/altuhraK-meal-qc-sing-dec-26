@@ -1,5 +1,10 @@
 # Ledger Riset Web ML — 2026-11-17
 
+> **Catatan historis (2026-11-27).** Dokumen ini ditulis saat penyedia inferensi masih Vultr.
+> Penyedia kini **aivokey** (`https://api.aivokey.dev/v1`, ADR-0008). Angka, model, dan harga
+> di bawah adalah catatan pengukuran pada tanggalnya — **jangan dipakai sebagai rencana berjalan**.
+> aivokey tidak punya embedding/rerank/TTS/decision router.
+
 Laporan lama (iterasi 2–20 berisi "temuan" kosong berlabel JENUH) dihapus, tidak diaudit.
 Berkas ini hanya memuat baris bersumber.
 

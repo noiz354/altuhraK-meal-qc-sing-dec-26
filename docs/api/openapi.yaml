@@ -199,7 +199,7 @@ paths:
       summary: Unggah bukti (foto/voice)
       description: |
         Bukti selalu menempel pada batch. Untuk foto, jalur ini memakai pipeline F01 yang sama
-        (`precheck` → `AiResult.gate()`); untuk voice, transkripsi lewat Vultr STT.
+        (`precheck` → `AiResult.gate()`); untuk voice, transkripsi lewat STT aivokey (`whisper-large-v3`).
         `Idempotency-Key` wajib di jalur ini karena retry offline adalah kasus normal.
       x-status: planned
       parameters:
@@ -430,7 +430,7 @@ paths:
       operationId: createKitchenLogVoice
       summary: Voice note dapur → transkrip + field terstruktur
       description: |
-        **Sudah berjalan.** Audio ditranskripsi lewat Vultr STT (P1), lalu diekstrak menjadi
+        **Sudah berjalan.** Audio ditranskripsi lewat STT aivokey (P1, ADR-0008), lalu diekstrak menjadi
         field terstruktur (suhu, porsi, menu, kategori, gejala).
 
         **Drift yang tercatat (A12 di `05-TRACEABILITY.md` §5):** error pada endpoint ini

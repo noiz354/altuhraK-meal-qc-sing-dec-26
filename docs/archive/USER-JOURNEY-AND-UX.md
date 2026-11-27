@@ -1,5 +1,10 @@
 # USER JOURNEY & UX — MEAL QC (MBG/SPPG)
 
+> **Catatan historis (2026-11-27).** Dokumen ini ditulis saat penyedia inferensi masih Vultr.
+> Penyedia kini **aivokey** (`https://api.aivokey.dev/v1`, ADR-0008). Angka, model, dan harga
+> di bawah adalah catatan pengukuran pada tanggalnya — **jangan dipakai sebagai rencana berjalan**.
+> aivokey tidak punya embedding/rerank/TTS/decision router.
+
 Turunan dari `meal-qc-requirements.txt`, `MEAL-QC-INFERENCE.md`, dan 25 alur di `MEAL-QC-SEQUENCES.md`.
 Fokus: **11 aktor** (journey masing-masing) + **UX untuk 7 modalitas**: foto, video, audio, live streaming, konektivitas, chat app, analisis online.
 

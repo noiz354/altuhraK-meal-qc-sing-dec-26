@@ -1,5 +1,10 @@
 # User Journey — Mobile App & CCTV Layout (Kitchen QC)
 
+> **Catatan historis (2026-11-27).** Dokumen ini ditulis saat penyedia inferensi masih Vultr.
+> Penyedia kini **aivokey** (`https://api.aivokey.dev/v1`, ADR-0008). Angka, model, dan harga
+> di bawah adalah catatan pengukuran pada tanggalnya — **jangan dipakai sebagai rencana berjalan**.
+> aivokey tidak punya embedding/rerank/TTS/decision router.
+
 Status: disusun 2026-11-17 · Ticket: SDD-KITCHEN-QC · Cakupan: 13 layar mobile (M01–M13), 8 kamera CCTV (CAM-01–CAM-08), 10 fitur F01–F10, aturan 2-tap, absen verifikasi wajah.
 
 Dokumen ini adalah sumber kebenaran perjalanan pengguna. Board Penpot (`Mobile - Alur Petugas Dapur`,

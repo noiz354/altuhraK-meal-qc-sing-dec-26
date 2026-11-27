@@ -1,4 +1,4 @@
-"""Adaptor Vultr vision (P1) — OpenAI-compatible, retry 2x lalu fail-open ke manusia.
+"""Adaptor aivokey vision (P1) — OpenAI-compatible, retry 2x lalu fail-open ke manusia.
 
 Tidak ada model lokal. Test memakai httpx.MockTransport; tidak menyentuh jaringan.
 """
@@ -21,7 +21,7 @@ SYSTEM = (
 )
 
 
-class VultrVision:
+class AivokeyVision:
     def __init__(self, api_key: str, base_url: str | None = None, model: str | None = None,
                  timeout: float = 30.0, transport: httpx.BaseTransport | None = None,
                  sleep=time.sleep):
@@ -32,7 +32,7 @@ class VultrVision:
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
     @classmethod
-    def from_config(cls) -> "VultrVision":
+    def from_config(cls) -> "AivokeyVision":
         return cls(api_key=config.API_KEY)
 
     def _payload(self, image_bytes: bytes, prompt_version: str) -> dict:

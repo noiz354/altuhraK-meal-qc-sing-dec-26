@@ -15,7 +15,7 @@ class AiResult:
     verdict: str                      # PASS | WARN | FAIL | label fitur lain
     confidence: float                 # 0..1 (A1)
     evidence: tuple[str, ...] = ()    # uri foto / chunk_id / baris data (A2)
-    model: str = ""                   # A4: model id Vultr persis (P1)
+    model: str = ""                   # A4: model id aivokey persis (P1)
     prompt_version: str = ""          # A4: versi prompt agar drift bisa dilacak (A5)
     latency_ms: int = 0               # A4/F10 metering biaya & p95
 

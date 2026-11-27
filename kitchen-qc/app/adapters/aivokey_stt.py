@@ -1,4 +1,4 @@
-"""Adaptor Vultr STT + ekstraksi log dapur (F03, P1).
+"""Adaptor aivokey STT + ekstraksi log dapur (F03, P1).
 
 Tidak ada model lokal. Test memakai httpx.MockTransport; tidak menyentuh jaringan.
 Kegagalan STT dikembalikan sebagai error ke pemanggil (bukan transcript kosong),
@@ -29,7 +29,7 @@ class STTError(RuntimeError):
     """STT gagal setelah retry — jangan diam-diam jadi transcript kosong."""
 
 
-class VultrSTT:
+class AivokeySTT:
     def __init__(self, api_key: str, base_url: str | None = None, model: str | None = None,
                  chat_model: str | None = None, timeout: float = 60.0,
                  transport: httpx.BaseTransport | None = None, sleep=time.sleep):
@@ -41,7 +41,7 @@ class VultrSTT:
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
     @classmethod
-    def from_config(cls) -> "VultrSTT":
+    def from_config(cls) -> "AivokeySTT":
         return cls(api_key=config.API_KEY)
 
     def transcribe(self, audio_bytes: bytes, filename: str,

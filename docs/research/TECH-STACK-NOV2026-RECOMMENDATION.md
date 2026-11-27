@@ -1,3 +1,8 @@
+> **Catatan historis (2026-11-27).** Dokumen ini ditulis saat penyedia inferensi masih Vultr.
+> Penyedia kini **aivokey** (`https://api.aivokey.dev/v1`, ADR-0008). Angka, model, dan harga
+> di bawah adalah catatan pengukuran pada tanggalnya — **jangan dipakai sebagai rencana berjalan**.
+> aivokey tidak punya embedding/rerank/TTS/decision router.
+
 ## 1. Ringkasan eksekutif
 
 * **Stack rekomendasi**: PWA React 19 + Vite (Dexie/Workbox) → FastAPI (Python 3.12) + ARQ/Valkey + Pydantic AI + WeasyPrint/OpenPyXL di VPS Vultr (Coolify) → Supabase Auth + Vultr Managed PostgreSQL (`pgvector` + RLS) + Arize Phoenix self-host (OpenInference) + inferensi eksklusif lewat `[https://api.vultrinference.com/v1](https://api.vultrinference.com/v1)`.

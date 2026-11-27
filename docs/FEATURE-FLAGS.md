@@ -8,7 +8,7 @@ prototipe membaca daftar ini; jangan membuat flag ad-hoc.
 
 1. Default **OFF**. OFF = tidak dirender, tidak memanggil API, tidak menulis data.
 2. ON = wajib berlabel **“Eksperimen · data simulasi”** dan tidak boleh diklaim sebagai hasil nyata.
-3. Flag tidak boleh melanggar konstitusi (`00-CONSTITUTION.md`): P1 Vultr-only, P4 privasi/advisory,
+3. Flag tidak boleh melanggar konstitusi (`00-CONSTITUTION.md`): P1 aivokey-only (ADR-0008), P4 privasi/advisory,
    I5 donasi tidak otomatis, larangan PII/wajah siswa.
 4. Flag tidak menggantikan acceptance criteria; fitur tetap butuh spec + AC sebelum keluar dari lab.
 5. Evaluasi dilakukan sebelum submit: flag yang tidak menambah nilai demo dimatikan.
@@ -31,7 +31,7 @@ prototipe membaca daftar ini; jangan membuat flag ad-hoc.
 | `incident_clip` | Klip insiden 10–30 dtk (video) | OFF | Lab | Perekam WebM ≤30 dtk (IndexedDB, lazy-load, tanpa AI) | riset `MEDIA-CAPTURE-REUSE.md` | `test_media_module_contract`, `test_feature_modules_are_lazy_loaded` |
 | `passkey_login` | Login staf via passkey perangkat (Face ID/fingerprint) | OFF | Lab | Layar kunci Dapur: tombol wajah/jari + PIN fallback (simulasi) | HTTPS/WebAuthn, ADR-0007 | `test_passkey_lock_contract` (kontrak; alur klik belum otomatis — P5) |
 | `face_login_server` | Face recognition di server untuk login | **LOCKED** | Ditolak | Kartu terkunci, alasan P4/DPIA | ADR-0007 | — (LOCKED, tidak boleh aktif) |
-| `alt_provider` | Model/provider selain Vultr | **LOCKED** | Ditolak | Kartu terkunci, alasan P1 | — | — (LOCKED, tidak boleh aktif) |
+| `alt_provider` | Model/provider selain aivokey | **LOCKED** | Ditolak | Kartu terkunci, alasan P1 | — | — (LOCKED, tidak boleh aktif) |
 
 Setiap baris wajib menyebut test eksak. Flag tanpa test hanya boleh berstatus
 **Rencana/LOCKED** dan demo `—`; itu sebabnya `verify_docs.py` tidak menuntut toggle
@@ -69,7 +69,7 @@ stateDiagram-v2
 
 Flag **tidak boleh** mengaktifkan:
 
-- model lokal/provider selain Vultr (P1);
+- model lokal/provider selain aivokey (P1, ADR-0008);
 - wajah/biometrik siswa, dan face recognition di server (P4); staf hanya passkey perangkat (ADR-0007);
 - output AI sebagai vonis (P4);
 - donasi otomatis dari sisa piring (I5);

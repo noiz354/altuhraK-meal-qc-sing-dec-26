@@ -3,13 +3,13 @@ import json
 import httpx
 import pytest
 
-from app.adapters.vultr_stt import STTError, VultrSTT
+from app.adapters.aivokey_stt import STTError, AivokeySTT
 
-BASE = "https://api.vultrinference.com/v1"
+BASE = "https://api.aivokey.dev/v1"
 
 
-def _stt(handler) -> VultrSTT:
-    return VultrSTT(api_key="k", base_url=BASE, model="whisper-test", chat_model="chat-test",
+def _stt(handler) -> AivokeySTT:
+    return AivokeySTT(api_key="k", base_url=BASE, model="whisper-test", chat_model="chat-test",
                     transport=httpx.MockTransport(handler), sleep=lambda _s: None)
 
 

@@ -242,7 +242,7 @@ Setiap verdict menampilkan strip advisory verbatim dari §10.
 | Keadaan | Kamera tidak tersedia → banner WARN + input manual |
 
 **AC:** Given snapshot dengan 1 item APD tidak terpakai, Then item itu ditandai `Tidak terpakai` dengan ikon `warning-circle` — bukan hanya warna merah.
-**Catatan P1:** semua repo APD yang ditemukan berbasis YOLO lokal. Layar ini mengasumsikan penilaian lewat Vultr vision. Kalau tidak, fitur ini melanggar P1.
+**Catatan P1:** semua repo APD yang ditemukan berbasis YOLO lokal. Layar ini mengasumsikan penilaian lewat aivokey vision. Model lokal di sini melanggar P1.
 
 ### D04 — Nota supplier (OCR)
 
@@ -325,7 +325,7 @@ Given satu baris diubah manual, Then chip `Rantai terputus di baris <id>` dan ba
 | Antrean offline | SC04 | MISSING | **IndexedDB**, bukan `localStorage` (terukur: 0,75 foto) |
 | Alert + eskalasi | X01 | MISSING | Ambang N belum ada |
 | Audit hash chain | A02 | PARTIAL | `store.py` belum ber-hash |
-| OCR nota | D04 | MISSING | Mesin tetap Vultr VLM (P1) |
+| OCR nota | D04 | MISSING | Mesin tetap VLM aivokey (P1, ADR-0008) |
 | Pantangan siswa | SC05 | MISSING | Bergantung K4 |
 | Onboarding sekolah | SC06 | MISSING | KTP/SIM dihapus (K2) |
 | Kontrol dapur | D03 | MISSING | Bergantung P1 |

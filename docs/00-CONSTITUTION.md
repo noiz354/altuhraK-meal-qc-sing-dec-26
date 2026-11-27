@@ -5,11 +5,23 @@ Tanggal: 2026-11-17 · Diperbarui: 2026-11-27 · Ticket: SDD-KITCHEN-QC · Cakup
 Prinsip di bawah mengikat semua spec F01–F11. Perubahan prinsip = amandemen dicatat di file ini.
 
 ## P1. Inferensi
-- SEMUA inferensi (LLM, vision, embeddings, rerank, STT, TTS, image, video) WAJIB lewat **Vultr Serverless Inference API** (`https://api.vultrinference.com/v1`).
+- SEMUA inferensi (LLM, vision, embeddings, rerank, STT, TTS, image, video) WAJIB lewat **aivokey** ([OI]-compatible, `https://api.aivokey.dev/v1`) — **amandemen 2026-11-27**, ADR-0008.
 - DILARANG menjalankan model lokal (Ollama, ONNX, whisper.cpp lokal, LoRA lokal) atau clone bobot model.
+- **Modalitas yang tidak tersedia di penyedia tidak boleh diganti model lokal.** Kalau aivokey tidak punya embedding/rerank/TTS (terverifikasi 2026-11-27: tidak ada), fitur yang membutuhkannya **diblokir**, bukan dialihkan ke model lokal.
+
+## Amandemen
+
+| Tanggal | Prinsip | Perubahan | Alasan |
+|---|---|---|---|
+| 2026-11-27 | **P1** | Penyedia inferensi: Vultr → **aivokey** (`https://api.aivokey.dev/v1`) | Kredensial Vultr tidak valid (401); aivokey terbukti bekerja untuk chat, vision, STT. ADR-0008. |
+| 2026-11-27 | **P2** | Penyedia Postgres/Object Storage tidak lagi disebut "Vultr Managed" | Ikut perubahan penyedia; penyedia terkelola belum ditetapkan |
+
+Konsekuensi amandemen P1 yang **wajib diingat**: aivokey tidak punya model embedding, rerank,
+TTS, maupun decision router. F02 (RAG), F03 FR-2 (TTS), dan F10 (router) terblokir penyedia.
 
 ## P2. Data & Secret
-- Vultr Managed PostgreSQL + pgvector → metadata + indeks RAG. Object Storage (S3-compatible) → foto, nota, audio, video.
+- Managed PostgreSQL + pgvector → metadata + indeks RAG. Object Storage (S3-compatible) → foto, nota, audio, video.
+  (Penyedia terkelola belum ditetapkan; lihat ADR-0004 untuk deviasi SQLite saat ini.)
 - Secret (API key, HMAC secret) hanya via environment / secret store; tidak pernah di-commit.
 
 ## P3. Webhook
@@ -38,11 +50,11 @@ Prinsip di bawah mengikat semua spec F01–F11. Perubahan prinsip = amandemen di
 ## Daftar Open Question global
 | ID | Pertanyaan | Dampak |
 |---|---|---|
-| D1 | ~~Daftar model persis Vultr Serverless Inference~~ **RESOLVED 2026-11-17 via `GET /v1/models` (33 model)**: chat/vision `deepseek-v4.1-flash-1017` (primer) + `glm-5.3` (kompleks/sekunder) · embeddings `qwen3-embedding-4b` · rerank `bge-reranker-v2-m3` · STT `whisper-large-v3-turbo` · TTS `qwen3-tts-12hz-1.7b` · image `qwen-image-2.1` · video `minimax-h3` · decision router `clef-flash` | Semua fitur — nama model & batas kemampuan |
+| D1 | ~~Daftar model persis penyedia inferensi~~ **RESOLVED 2026-11-27 via aivokey `GET /v1/models` (245 model)**: chat/vision `deepseek-v4.1-flash-1017` (primer) + `glm-5.3` (kompleks/sekunder) · STT `whisper-large-v3` · image `gpt-image-1.5` · video `minimax-m3` · **TIDAK ADA**: embedding, rerank, TTS, decision router | Semua fitur — nama model & batas kemampuan |
 | D2 | Ambang skor QC (porsi/higiene/kesegaran) per jenis menu — kalibrasi ahli gizi SPPG | F01 |
 | D3 | Korpus dokumen resmi: SOP SPPG/BGN, HACCP, halal MUI, aturan label BPOM — versi & hak pakai | F02 |
 | D4 | Tabel AKG Kemenkes per kelompok usia + komposisi gizi bahan lokal per 100 g | F05, F04 |
-| D5 | Batas durasi/ukuran & harga job text-to-image / text-to-video Vultr | F09 |
+| D5 | Batas durasi/ukuran & harga job text-to-image / text-to-video aivokey | F09 |
 | D6 | Kanal & format integrasi resmi BGN / dinas pendidikan (asumsi sementara: webhook + JSON/CSV) | F06, F07, F08 |
 
 ## Struktur artefak
@@ -56,7 +68,7 @@ Prinsip di bawah mengikat semua spec F01–F11. Perubahan prinsip = amandemen di
 - `research/` (bukti) dan `archive/` (read-only).
 
 Tiap spec: Metadata → Masalah → Cerita Pengguna → Fungsional + AC → Data Model → Antarmuka →
-Pemetaan Vultr → Non-Goals → Open Question → Verifikasi → Pecahan Tugas.
+Pemetaan penyedia → Non-Goals → Open Question → Verifikasi → Pecahan Tugas.
 
 **Deviasi sementara:** P2 menetapkan Postgres + Object Storage, tetapi prototipe memakai SQLite.
 Dicatat di `adr/0004-sqlite-prototype-deviation.md` dengan syarat keluar; bukan amandemen P2.

@@ -113,7 +113,7 @@ data simulasi, dan tidak masuk jalur demo utama. Registry lengkap: `FEATURE-FLAG
 | `native_apps` | Aplikasi native per aktor | OFF | status “link/QR” |
 | `passkey_login` | Login staf Face ID/fingerprint (passkey) | OFF | layar kunci Dapur (simulasi) |
 | `face_login_server` | Face recognition di server | **LOCKED** | ditolak P4/DPIA — ADR-0007 |
-| `alt_provider` | Model/provider selain Vultr | **LOCKED** | tidak bisa diaktifkan — P1 |
+| `alt_provider` | Model/provider selain aivokey | **LOCKED** | tidak bisa diaktifkan — P1 (ADR-0008) |
 
 Aturan flag:
 
@@ -129,7 +129,7 @@ perpindahan uang nyata.
 
 ## 8. Batasan mengikat
 
-P1 Vultr-only · P2 secret via env · P3 webhook HMAC + anti-replay · P4 privasi & advisory ·
+P1 aivokey-only · P2 secret via env · P3 webhook HMAC + anti-replay · P4 privasi & advisory ·
 P5 AC dengan nilai eksak/golden set · P6 id-ID + retry/fail-open. Detail:
 `00-CONSTITUTION.md`.
 

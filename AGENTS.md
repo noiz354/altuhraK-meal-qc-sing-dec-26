@@ -8,9 +8,9 @@ Berkas ini untuk agen yang menulis kode di folder ini. Sumber requirement: `docs
 
 | Hal | Nilai |
 |---|---|
-| Test | **98 lulus** (`.venv/bin/python -m pytest kitchen-qc/tests -q` → `98 passed`, termasuk F03 voice, adapter STT/Vultr, kontrak prototipe) |
+| Test | **98 lulus** (`.venv/bin/python -m pytest kitchen-qc/tests -q` → `98 passed`, termasuk F03 voice, adapter STT/aivokey, kontrak prototipe) |
 | Endpoint | 2: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03 FR-1) |
-| Kode | `kitchen-qc/app/` 4 modul + `app/ml/m1..m8` + `app/adapters/{vultr_vision,vultr_stt}.py` ≈ 1.040 baris (2026-11-27) |
+| Kode | `kitchen-qc/app/` 4 modul + `app/ml/m1..m8` + `app/adapters/{aivokey_vision,aivokey_stt}.py` ≈ 1.040 baris (2026-11-27) |
 | Framework | FastAPI 0.163.1, httpx, Pillow, pillow-heif, SQLite (`store.py`) |
 | UI | prototipe statis `docs/inspiration/`; desain kanonik `docs/design-system/00-MASTER.md` |
 | Deploy | **belum ada** (tidak ada Dockerfile, bukan git repo) |
@@ -44,7 +44,8 @@ Tidak ada linter/typecheck/CI. Jangan menambah `ruff`/`alembic`/`pytest-cov` tan
 
 ## 3. Batasan keras
 
-- **P1 — satu provider inferensi:** semua model lewat `https://api.vultrinference.com/v1` (`app/config.py`). Dilarang model lokal, OpenAI, Anthropic, Bedrock, atau provider lain.
+- **P1 — satu provider inferensi:** semua model lewat **aivokey** `https://api.aivokey.dev/v1` (`app/config.py`, ADR-0008). Dilarang model lokal, Anthropic, Bedrock, atau provider lain.
+  **aivokey tidak punya embedding/rerank/TTS/decision router** — fitur yang butuh itu (F02, F03 FR-2, F10) **diblokir penyedia**, jangan dialihkan ke model lokal.
 - **P2 — secret hanya dari env.** `.env` tidak ada di folder ini; mulai dari `.env.example`. `KC_ENV=production` membuat `import config` gagal bila secret kosong/lemah (fail-closed).
 - **P3 — webhook wajib HMAC + anti-replay** (`security.verify()`, toleransi 300 dtk). Jangan bikin jalur webhook tanpa `verify()`.
 - **P4/A1–A5 — output AI advisory.** Setiap hasil memakai `AiResult` (confidence + evidence + model + prompt_version); tanpa `evidence` → `needs_review`.
@@ -64,7 +65,7 @@ bukan setelah fitur jadi.
 | Visual | Tile CCTV + skor kru | mock di `docs/inspiration/` | `cctv_analytics` | OFF | Lab, placeholder; test: `test_prototype_contracts` |
 | Visual | Live pantau dapur (F11) | belum ada | `live_monitor` | OFF | **SPEC_ONLY** (ADR-0005: snapshot, bukan WebRTC); test: `test_prototype_contracts` |
 | Spasial | Dapur 3D 6 zona | `docs/inspiration/kitchen-3d.js` | `kitchen3d` | OFF | **BUILD di prototipe**, Labs; test: `test_3d_module_contract`, `test_feature_modules_are_lazy_loaded` |
-| Audio | Voice note → log (F03 FR-1) | `app/api.py` + `adapters/vultr_stt.py` + `docs/inspiration/media-capture.js` | `voice_note` | OFF | **BUILD** rekam+validasi+STT+ekstraksi; TTS/triase/webhook belum; test: `test_api_f03_voice`, `test_adapter_stt`, `test_wav_encoder_writes_valid_riff_header` |
+| Audio | Voice note → log (F03 FR-1) | `app/api.py` + `adapters/aivokey_stt.py` + `docs/inspiration/media-capture.js` | `voice_note` | OFF | **BUILD** rekam+validasi+STT+ekstraksi; TTS/triase/webhook belum; test: `test_api_f03_voice`, `test_adapter_stt`, `test_wav_encoder_writes_valid_riff_header` |
 | Audio | TTS konfirmasi 2 kalimat (F03 FR-2) | belum ada | `voice_note` (sama) | OFF | **SPEC_ONLY** |
 | Video | Klip insiden 10–30 dtk | `docs/inspiration/media-capture.js` (MediaRecorder) | `incident_clip` | OFF | **BUILD di prototipe**: rekam+simpan antrean lokal, tanpa endpoint/analisis; test: `test_media_module_contract` |
 
@@ -96,7 +97,7 @@ Aturan:
 Dua lokasi, keduanya sudah ada di folder ini:
 
 - `.agents/skills/<id>/` — 24 skill pihak ketiga (dipin `skills-lock.json`).
-- `.opencode/skills/vultr-inference-{core,media,rag}/` — skill proyek, berisi script terverifikasi untuk semua modality Vultr.
+- `.opencode/skills/vultr-inference-{core,media,rag}/` — skill proyek lama (Vultr). **Tidak dipakai lagi**: penyedia kini aivokey (ADR-0008). Dipertahankan sebagai referensi bentuk API [OI]-compatible.
 - Global `~/.agents/skills/` (167 skill) juga terlihat; muat lewat ID nama direktori.
 
 **Aturan:** maksimal **2 skill per task**; muat hanya jika task benar-benar menyentuh domainnya; jangan `npx skills add` ulang; jangan mengubah isi `.agents/skills/`.
@@ -117,9 +118,9 @@ Dua lokasi, keduanya sudah ada di folder ini:
 | Keamanan | `api-security-best-practices` | auth, rate limit, upload | — |
 | Keamanan | `prompt-injection-test` | input lapangan dipakai di prompt | foto/voice note = input tidak tepercaya |
 | Async | `python-background-jobs` | analisis > 2 dtk, batch 100 foto | demo tetap butuh hasil sinkron |
-| Vultr | `vultr-inference-core` | chat/vision/embed/rerank/usage | **wajib** untuk panggilan model |
-| Vultr | `vultr-inference-media` | STT/TTS/gambar/video | audio maks 120 dtk (F03) |
-| Vultr | `vultr-inference-rag` | upload file, vector store, semantic search | P1: tetap Vultr, bukan vector DB lain |
+| ~~Vultr~~ | ~~`vultr-inference-core`~~ | — | **tidak dipakai** — penyedia kini aivokey (ADR-0008). Untuk panggilan model, lihat `app/adapters/aivokey_*.py` |
+| ~~Vultr~~ | ~~`vultr-inference-media`~~ | — | **tidak dipakai**; TTS tidak tersedia di aivokey (ADR-0008) |
+| ~~Vultr~~ | ~~`vultr-inference-rag`~~ | — | **tidak dipakai**; aivokey tidak punya embedding → F02 terblokir |
 | Vision | `image-processing` | resize/EXIF/HEIC/thumbnail foto ompreng | jangan ganti `precheck()` tanpa kalibrasi ulang |
 | Eval | `ragas` + `phoenix-evals` | mengukur kualitas jawaban/SOP | butuh dataset; maks 2 skill ini bersamaan |
 | Observability | `phoenix-tracing` | trace panggilan model saat debug | hanya jika Phoenix tersedia |
@@ -138,7 +139,7 @@ kitchen-qc/app/config.py         semua env, dibaca saat import
 kitchen-qc/app/ai_contract.py    AiResult + gate()
 kitchen-qc/app/security.py       HMAC sign/verify, send_webhook retry
 kitchen-qc/app/store.py          SQLite + record_id + log JSON
-kitchen-qc/app/adapters/vultr_stt.py  STT id-ID + ekstraksi log (F03, P1)
+kitchen-qc/app/adapters/aivokey_stt.py  STT id-ID + ekstraksi log (F03, P1)
 kitchen-qc/app/ml/m1..m8         precheck, RAG, triage, menu, forecast, risk, coldchain, eval
 kitchen-qc/tests/                98 test; pola test baru ikuti test_api_f01.py / test_api_f03_voice.py
 kitchen-qc/tests/test_prototype_contracts.py  kontrak JS prototipe: flag↔toggle, lazy-load, encoder WAV, cleanup
@@ -230,6 +231,6 @@ Tanpa baris di md, klaim “selesai” tidak sah. Contoh pertama: `2026-11-27-ya
 
 1. `git init` + commit tanpa `.env`, `.venv`, `assets/` besar.
 2. Prototipe 3 peran + Labs sudah ada di `docs/inspiration/`; sambungkan ke API sebelum submit.
-3. Satu panggilan Vultr nyata dengan foto dari `assets/5-foto-foto-kafe-dapur-kota-desa/`, simpan bukti.
+3. Satu panggilan **aivokey** nyata dengan foto dari `assets/5-foto-foto-kafe-dapur-kota-desa/`, simpan bukti.
 4. Dockerfile + URL demo.
 5. README demo 3 menit; tandai item FAKE sebagai data simulasi.

@@ -25,7 +25,7 @@
 - `METHOD /path` → kode status + bentuk respons.
 - Event/webhook (bila ada) + signature.
 
-## 6. Pemetaan Vultr
+## 6. Pemetaan aivokey (ADR-0008)
 <model/endpoint persis; P1>
 
 ## 7. Non-goals

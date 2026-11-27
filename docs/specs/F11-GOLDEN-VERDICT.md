@@ -3,7 +3,7 @@
 > **Feature ID** F11 · **Dokumen** golden set · **Versi** v1.0 · **Status** Hasil (gate GAGAL)
 > **Diperbarui** 2026-11-27 · **Induk** `specs/F11-live-kitchen-monitor.md` FR-9, I11
 > **Alat** `scripts/measure_live_verdict.py` · **Data** `docs/research/data/live-verdict-golden.json`
-> **Biaya menjalankan M2** 18 panggilan Vultr (P1) · **M1 gratis**
+> **Biaya menjalankan M2** 18 panggilan model aivokey (P1, ADR-0008) · **M1 gratis**
 
 Dokumen ini menjawab satu pertanyaan produk: **bolehkah frame hasil rung memberi verdict, bukan
 hanya ditampilkan?** (dulu `Q-F11-5`). Jawaban akhir: **belum** — dan ini alasan berbasis angka,
@@ -33,7 +33,7 @@ pada resolusi penuh. Diukur dua cara:
 - `canon` = skor fokus dihitung pada **1024 px sisi panjang** (resize Lanczos dulu), ambang
   `FOCUS_MIN = 1.545` tetap.
 
-**M2 — stabilitas verdict (memakai Vultr, berbayar).**
+**M2 — stabilitas verdict (memakai aivokey, berbayar).**
 `verdict` + `confidence` pada frame rung dibandingkan dengan verdict resolusi penuh, prompt dan
 model sama (`prompt_version=f11-golden`, `VISION_MODEL`).
 
@@ -118,8 +118,8 @@ Dua hal yang harus dibaca bersama:
 # M1 — gratis, deterministik, dipakai sebagai gate CI
 .venv/bin/python scripts/measure_live_verdict.py --check
 
-# M2 — 18 panggilan Vultr (P1); hanya untuk keputusan produk, jangan di CI
-export VULTR_INFERENCE_API_KEY=...
+# M2 — 18 panggilan model (P1, aivokey); hanya untuk keputusan produk, jangan di CI
+export AIVOKEY_API_KEY=...
 .venv/bin/python scripts/measure_live_verdict.py --with-vision
 ```
 

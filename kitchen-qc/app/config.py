@@ -1,20 +1,29 @@
-"""Konfigurasi tunggal — semua nilai dari env, default = asumsi sementara SDD (D1 resolved 2026-11-17)."""
+"""Konfigurasi tunggal — semua nilai dari env.
+
+Provider inferensi: **aivokey** ([OI]-compatible) — ADR-0008, menggantikan Vultr (ADR-0001).
+Model ID diverifikasi lewat `GET /v1/models` pada 2026-11-27 (245 model).
+"""
 import os
 
-API_BASE = os.environ.get("VULTR_INFERENCE_BASE", "https://api.vultrinference.com/v1")
-API_KEY = os.environ.get("VULTR_INFERENCE_API_KEY") or os.environ.get("KEY", "")
+API_BASE = os.environ.get("AIVOKEY_BASE", "https://api.aivokey.dev/v1")
+API_KEY = os.environ.get("AIVOKEY_API_KEY") or os.environ.get("KEY", "")
 
-# Model (D1 — GET /v1/models, 2026-11-17)
+# Model — diverifikasi ada di aivokey 2026-11-27.
 CHAT_MODEL = os.environ.get("CHAT_MODEL", "deepseek-v4.1-flash-1017")       # primer / simple
 CHAT_MODEL_COMPLEX = os.environ.get("CHAT_MODEL_COMPLEX", "glm-5.3")        # kompleks + fallback sekunder
 VISION_MODEL = os.environ.get("VISION_MODEL", "deepseek-v4.1-flash-1017")
-EMBED_MODEL = os.environ.get("EMBED_MODEL", "qwen3-embedding-4b")
-RERANK_MODEL = os.environ.get("RERANK_MODEL", "bge-reranker-v2-m3")
-STT_MODEL = os.environ.get("STT_MODEL", "whisper-large-v3-turbo")
-TTS_MODEL = os.environ.get("TTS_MODEL", "qwen3-tts-12hz-1.7b")
-IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "qwen-image-2.1")
-VIDEO_MODEL = os.environ.get("VIDEO_MODEL", "minimax-h3")
-ROUTER_MODEL = os.environ.get("ROUTER_MODEL", "clef-flash")                 # SystemOne
+STT_MODEL = os.environ.get("STT_MODEL", "whisper-large-v3")                 # aivokey: tanpa varian -turbo
+IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gpt-image-1.5")
+VIDEO_MODEL = os.environ.get("VIDEO_MODEL", "minimax-m3")
+
+# TIDAK TERSEDIA di aivokey (diverifikasi 245 model, 2026-11-27):
+#   embedding (F02 RAG), rerank (F02), TTS (F03 FR-2), decision router (F10).
+# Nilai kosong = fitur yang bergantung padanya harus menolak jalan, bukan diam-diam
+# memakai model yang tidak ada. Lihat Q-AIVOKEY1..3 di work log.
+EMBED_MODEL = os.environ.get("EMBED_MODEL", "")      # KOSONG: tidak ada model embedding
+RERANK_MODEL = os.environ.get("RERANK_MODEL", "")    # KOSONG: tidak ada model rerank
+TTS_MODEL = os.environ.get("TTS_MODEL", "")          # KOSONG: tidak ada model TTS
+ROUTER_MODEL = os.environ.get("ROUTER_MODEL", "")    # KOSONG: tidak ada decision router
 
 # Persistensi — default SQLite untuk dev/test; deploy: DATABASE_URL Managed PostgreSQL (P2).
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///kitchen-qc.db")
@@ -28,7 +37,7 @@ ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "" if _is_prod else "dev-admin-token
 
 # Fail-closed: production tanpa secret kuat = menolak start (jangan fail-open).
 if _is_prod:
-    _missing = [n for n, v in (("VULTR_INFERENCE_API_KEY/KEY", API_KEY),
+    _missing = [n for n, v in (("AIVOKEY_API_KEY/KEY", API_KEY),
                                ("WEBHOOK_SECRET", WEBHOOK_SECRET),
                                ("ADMIN_TOKEN", ADMIN_TOKEN)) if not v or v.startswith("dev-")]
     if _missing:
