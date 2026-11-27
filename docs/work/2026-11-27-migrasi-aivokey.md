@@ -127,6 +127,9 @@ Hasil: `98 passed` (sebelum dan sesudah rename).
 
 ## 8. Next step
 
+- [x] Infra skip test: `kitchen-qc/pytest.ini` (marker `live_model`, `needs_device`, `slow`) +
+  `test_live_verdict.py` (SKIP tanpa key valid, PASS dengan key: `WARN/0.7/auto`).
+  Tanpa key → `1 skipped`; dengan key aivokey → `1 passed`.
 - [ ] Putuskan `Q-AIVOKEY1..Q-AIVOKEY3` (menentukan nasib F02, F03-FR2, F10).
 - [ ] Pilih foto demo dari `assets/5-foto-foto-kafe-dapur-kota-desa/` yang memberi verdict
       menarik (foto 055 memberi `needs_review` — tepat tapi hambar untuk demo).

@@ -72,6 +72,10 @@ tidak ada `three.js`/muxer/ONNX yang dimuat sebelum flag dinyalakan.
 - `config.py` membaca env **sekali saat import** — untuk test, spawn subprocess
   (lihat `test_config_escalation.py`).
 - Test tidak boleh menyentuh jaringan: `httpx.MockTransport`.
+- Test yang **tidak bisa dijalankan** tanpa sesuatu (key model, kamera, perangkat)
+  memakai marker (`pytest.ini`) dan **skip dengan alasan**, bukan `fail`.
+  Marker tersedia: `live_model`, `needs_device`, `slow`. Lihat `test_live_verdict.py`
+  sebagai pola: tanpa `AIVOKEY_API_KEY` valid → `SKIPPED`, bukan `FAILED`.
 - `verify()` punya parameter `now=` — pakai itu untuk test replay, jangan `sleep`.
 
 ## 7. Git
