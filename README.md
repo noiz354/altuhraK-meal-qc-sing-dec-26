@@ -37,6 +37,33 @@ python3 scripts/verify_docs.py
 
 Endpoint butuh header `X-Api-Key` (dev: `dev-admin-token`).
 
+## Docker
+
+```bash
+docker build -t meal-qc .
+docker run --rm -p 8000:8000 --env-file .env \
+  -e CORS_ORIGINS=http://localhost:8033 meal-qc
+```
+
+Image 314 MB, berjalan sebagai non-root. HEALTHCHECK memakai `/openapi.json`
+(`/v1/health` masih `planned`). `CORS_ORIGINS` hanya perlu bila prototipe
+`docs/inspiration/` dilayani dari origin lain.
+
+## Prototipe tersambung ke API
+
+`docs/inspiration/` adalah prototipe statis tanpa build. Klik baris status di layar
+"Unggah bukti" untuk mengisi **Base URL** dan **API key** (disimpan di `localStorage`,
+tidak pernah masuk repo). Tanpa API key, prototipe memakai data simulasi dan menandainya
+"Mode simulasi".
+
+```bash
+# layani prototipe
+cd docs/inspiration && python3 -m http.server 8033
+```
+
+Alur nyata: pilih foto → pratinjau asli → "Kirim bukti" → `POST /v1/qc/photos` →
+verdict, confidence, model, prompt_version, evidence, plus kalimat advisory.
+
 ## Peta repo
 
 ```

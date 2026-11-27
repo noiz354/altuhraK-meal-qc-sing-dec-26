@@ -11,6 +11,7 @@ import logging
 import wave
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app import config, store
@@ -46,6 +47,14 @@ def _wav_seconds(data: bytes) -> float | None:
 
 def create_app(vision=None, stt=None, db_path: str = ":memory:") -> FastAPI:
     app = FastAPI(title="Kitchen QC", version="0.1.0")
+    if config.CORS_ORIGINS:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=config.CORS_ORIGINS,
+            allow_methods=["GET", "POST"],
+            allow_headers=["X-Api-Key", "Content-Type"],
+            max_age=600,
+        )
     app.state.conn = store.connect(db_path)
     app.state.vision = vision or VultrVision.from_config()
     app.state.stt = stt or VultrSTT.from_config()

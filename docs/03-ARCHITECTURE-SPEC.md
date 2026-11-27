@@ -112,6 +112,15 @@ Aturan kontrak (dijaga `scripts/check_api_contract.py`):
 3. `x-status` harus cocok dengan kode: `implemented` = ada route di `app/api.py`.
 4. Endpoint WebRTC/RTSP/HLS/SSE/WebSocket **dilarang** (ADR-0005).
 
+### 4.2a CORS dan container
+
+| Hal | Nilai | Catatan |
+|---|---|---|
+| CORS | env `CORS_ORIGINS` (daftar dipisah koma) | Kosong = middleware **tidak** dipasang. Diperlukan agar prototipe `docs/inspiration/` bisa memanggil API dari origin lain. |
+| Image | `Dockerfile` → `meal-qc:latest` (314 MB) | python:3.12-slim, non-root uid 10001, `libheif1` untuk HEIC |
+| Healthcheck | `GET /openapi.json` | `/v1/health` masih `planned`, jangan dipakai di HEALTHCHECK |
+| Port | 8000 | `uvicorn app.api:create_app --factory` |
+
 ### 4.3 Tooling kontrak
 
 | Alat | Perintah | Fungsi |

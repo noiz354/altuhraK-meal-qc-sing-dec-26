@@ -90,6 +90,17 @@ Wireframe low-fi 17/17 layar: `design-system/wireframes.html` (tabel audit gap d
 | A12 | Kontrak menetapkan error `{"detail":...}` untuk semua endpoint | `POST /v1/kitchen-logs/voice` mengembalikan `{"error":...}` (413/415/502) | Dua bentuk error di satu API; klien harus menangani keduanya | Kontrak mendokumentasikan `ErrorLegacy` apa adanya; normalisasi ditunda sampai 87 test bisa disesuaikan |
 | A11 | `FOCUS_MIN = 1.545` dianggap berlaku untuk semua ukuran foto | **Tidak invariant-skala**: bokeh 0,98 (tolak) → 4,84 (lolos) setelah diperkecil ke 320 px; 4/24 kasus salah | Foto kecil/blur bisa lolos precheck → verdict dari frame blur | F11 FR-9: hitung fokus pada 1024 px; `specs/F11-GOLDEN-VERDICT.md` §3 |
 
+## 5B. Deploy & klien
+
+| Hal | Nilai | Bukti |
+|---|---|---|
+| Image Docker | 314 MB, build sukses | `docker build -t meal-qc .` |
+| Container sehat | `Up (healthy)` | HEALTHCHECK `/openapi.json` |
+| CORS | `access-control-allow-origin: http://localhost:8033` | `curl -H "Origin: ..."` |
+| Prototipe → API | verdict + confidence + model tampil, 0 error halaman | uji end-to-end Chromium |
+| URL publik | **belum ada** | `Q-DEPLOY2` |
+| Panggilan Vultr nyata | **DIBLOKIR** — key 401 | `Q-DEPLOY1` |
+
 ## 5A. Kontrak API
 
 Sumber: `docs/api/openapi.yaml` (OpenAPI 3.1.0). Alat: `scripts/check_api_contract.py`.

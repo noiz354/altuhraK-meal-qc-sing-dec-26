@@ -537,6 +537,8 @@
               <h1 id="dapur-title">Unggah bukti</h1>
               <p class="lede">Tangan basah? Tombol besar, tanpa mengetik.</p>
 
+              <input type="file" id="photo-file" accept="image/jpeg,image/png,image/heic" capture="environment" hidden>
+              <p class="meta" id="api-status" hidden></p>
               <button class="shot" id="photo-btn" aria-pressed="false">
                 <img id="shot-img" src="assets/meal-demo-2.jpg" alt="Contoh foto ompreng sisa Q4 (simulasi)" hidden>
                 <span class="shot-empty">
@@ -918,6 +920,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="assets/vendor/chart.umd.min.js"></script>
+<script src="api-client.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

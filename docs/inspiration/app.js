@@ -271,6 +271,10 @@
   }
 
   /* ---------------- capture ---------------- */
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
   let photoTaken = false, voiceSeconds = 0, voiceTimer;
 
   function hideCaptureError() {
@@ -278,7 +282,12 @@
     el.hidden = true; el.textContent = "";
   }
 
+  let photoFile = null;   // File nyata dari kamera/galeri; null = mode simulasi
+
   $("#photo-btn").addEventListener("click", () => {
+    const picker = $("#photo-file");
+    if (picker) { picker.click(); return; }
+    // fallback: pratinjau simulasi bila input file tidak tersedia
     photoTaken = !photoTaken;
     const b = $("#photo-btn");
     b.setAttribute("aria-pressed", String(photoTaken));
@@ -287,6 +296,75 @@
     $(".shot-overlay").hidden = !photoTaken;
     hideCaptureError();
   });
+
+  const picker = $("#photo-file");
+  if (picker) picker.addEventListener("change", () => {
+    const f = picker.files && picker.files[0];
+    if (!f) return;
+    photoFile = f;
+    photoTaken = true;
+    const img = $("#shot-img");
+    img.src = URL.createObjectURL(f);
+    img.alt = "Foto ompreng yang baru diambil: " + f.name;
+    img.hidden = false;
+    $(".shot-empty").hidden = true;
+    $(".shot-overlay").hidden = true;
+    $("#photo-btn").setAttribute("aria-pressed", "true");
+    hideCaptureError();
+    setApiStatus("Foto siap dikirim: " + f.name);
+  });
+
+  function setApiStatus(text) {
+    const el = $("#api-status");
+    if (!el) return;
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
+  // Panel koneksi API: klik baris status untuk mengisi base URL + API key.
+  // Key disimpan di localStorage perangkat, tidak pernah masuk repo.
+  const statusEl = $("#api-status");
+  if (statusEl) {
+    statusEl.style.cursor = "pointer";
+    statusEl.title = "Klik untuk mengatur sambungan API";
+    statusEl.addEventListener("click", () => {
+      if (!window.MealQC) return;
+      openSheet(`
+        <p class="eyebrow">Sambungan API</p>
+        <h2>Hubungkan ke server</h2>
+        <p class="meta">Kosongkan API key untuk kembali ke mode simulasi.</p>
+        <label class="meta" for="cfg-base">Base URL</label>
+        <input id="cfg-base" value="${escapeHtml(window.MealQC.apiBase())}" style="width:100%;min-height:44px">
+        <label class="meta" for="cfg-key">API key (X-Api-Key)</label>
+        <input id="cfg-key" type="password" value="${escapeHtml(window.MealQC.apiKey())}" style="width:100%;min-height:44px">
+        <p class="inline-error" id="cfg-error" hidden role="alert"></p>
+        <div class="sheet-actions">
+          <button class="btn primary xl" id="cfg-save" data-autofocus>Simpan</button>
+          <button class="btn ghost" data-close>Batal</button>
+        </div>`, "Sambungan API");
+
+      $("#cfg-save").addEventListener("click", async () => {
+        const base = $("#cfg-base").value.trim();
+        const key = $("#cfg-key").value.trim();
+        window.MealQC.setCfg("apiBase", base);
+        window.MealQC.setCfg("apiKey", key);
+        const ok = await window.MealQC.ping();
+        if (!window.MealQC.isConfigured()) setApiStatus("API belum dikonfigurasi — demo memakai data simulasi.");
+        else if (!ok) setApiStatus("Server " + window.MealQC.apiBase() + " tidak merespons — demo memakai data simulasi.");
+        else setApiStatus("Terhubung ke " + window.MealQC.apiBase() + ".");
+        closeSheet();
+      });
+    });
+  }
+
+  // Tampilkan status sambungan sekali saat muat.
+  if (window.MealQC) {
+    window.MealQC.ping().then(ok => {
+      if (!window.MealQC.isConfigured()) setApiStatus("API belum dikonfigurasi — demo memakai data simulasi.");
+      else if (!ok) setApiStatus("Server " + window.MealQC.apiBase() + " tidak merespons — demo memakai data simulasi.");
+      else setApiStatus("Terhubung ke " + window.MealQC.apiBase() + ".");
+    });
+  }
 
   $$('input[name="q"]').forEach(r => r.addEventListener("change", hideCaptureError));
 
@@ -340,18 +418,60 @@
         <button class="btn ghost" data-close>Periksa lagi</button>
       </div>`, "Konfirmasi kirim bukti");
 
-    $("#confirm-capture").addEventListener("click", () => {
-      state.captures += 1;
-      save();
-      const id = "B-" + String(208 + state.captures - 1);
+    $("#confirm-capture").addEventListener("click", async () => {
+      const id = "B-" + String(208 + state.captures);
+      const useApi = photoFile && window.MealQC && window.MealQC.isConfigured();
+
+      // Tanpa berkas nyata atau tanpa API: tetap jalankan simulasi yang sudah ada.
+      if (!useApi) {
+        state.captures += 1;
+        save();
+        openSheet(`
+          <div class="success">
+            <span class="success-icon"><svg class="ic"><use href="#circle-check"/></svg></span>
+            <h2>Bukti terkirim</h2>
+            <p class="meta">#${id} · antrean sinkron · 2 bukti menunggu</p>
+            <p class="meta">Mode simulasi — tidak ada panggilan ke API.</p>
+            <button class="btn primary" data-close data-autofocus style="min-width:180px">Selesai</button>
+          </div>`, "Bukti terkirim");
+        addAudit(`Bukti #${id} diterima · foto ${q.value} + voice note · SDN 05 (simulasi)`, true);
+        return;
+      }
+
       openSheet(`
-        <div class="success">
-          <span class="success-icon"><svg class="ic"><use href="#circle-check"/></svg></span>
-          <h2>Bukti terkirim</h2>
-          <p class="meta">#${id} · antrean sinkron · 2 bukti menunggu</p>
-          <button class="btn primary" data-close data-autofocus style="min-width:180px">Selesai</button>
-        </div>`, "Bukti terkirim");
-      addAudit(`Bukti #${id} diterima · foto ${q.value} + voice note · SDN 05`, true);
+        <p class="eyebrow">Mengirim</p>
+        <h2>Menilai foto ompreng…</h2>
+        <p class="meta" role="status" aria-live="polite">Panggilan ke model bisa memakan beberapa detik.</p>`, "Mengirim bukti");
+
+      try {
+        const r = await window.MealQC.postPhoto(photoFile);
+        state.captures += 1;
+        save();
+        const evidence = (r.evidence || []).map(e => `<li>${escapeHtml(e)}</li>`).join("");
+        const tone = r.verdict === "PASS" ? "success" : (r.verdict === "FAIL" ? "danger" : "warn");
+        openSheet(`
+          <p class="eyebrow">Hasil F01 · nyata</p>
+          <h2>${escapeHtml(r.verdict || "tanpa verdict")}</h2>
+          <div class="summary">
+            <span><b>Confidence</b> · ${Number(r.confidence || 0).toFixed(2)}</span>
+            <span><b>Gate</b> · ${escapeHtml(r.gate || "-")}</span>
+            <span><b>Model</b> · ${escapeHtml(r.model || "-")}</span>
+            <span><b>Prompt</b> · ${escapeHtml(r.prompt_version || "-")}</span>
+            <span><b>ID</b> · ${escapeHtml(r.id || "-")}</span>
+          </div>
+          ${evidence ? `<p class="eyebrow">Evidence</p><ul class="meta">${evidence}</ul>`
+                     : `<p class="meta">Model tidak mengembalikan evidence — sesuai kontrak, hasil berstatus <b>${escapeHtml(r.gate || "needs_review")}</b> dan wajib diverifikasi petugas.</p>`}
+          <p class="meta"><b>Hasil AI bersifat advisory.</b> Verifikasi petugas sebelum dipakai sebagai dasar keputusan.</p>
+          <button class="btn primary" data-close data-autofocus style="min-width:180px">Selesai</button>`, "Hasil QC");
+        addAudit(`Bukti #${id} dinilai model · ${r.verdict} · gate ${r.gate} · SDN 05`, r.verdict === "PASS");
+      } catch (err) {
+        openSheet(`
+          <p class="eyebrow">Gagal</p>
+          <h2>Bukti tidak terkirim</h2>
+          <p class="meta">Alasan: <code>${escapeHtml(String(err.message || err))}</code></p>
+          <p class="meta">Bukti tetap tersimpan lokal. Coba lagi saat sinyal tersedia.</p>
+          <button class="btn primary" data-close data-autofocus style="min-width:180px">Tutup</button>`, "Gagal mengirim");
+      }
     });
   });
 

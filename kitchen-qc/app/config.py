@@ -85,6 +85,11 @@ if ESCALATION_DINAS_MIN <= ESCALATION_CRITICAL_MIN:
         f"ESCALATION_CRITICAL_MIN ({ESCALATION_CRITICAL_MIN})"
     )
 
+# CORS — prototipe statis (docs/inspiration/) dilayani dari origin lain.
+# Default kosong = middleware tidak dipasang. Isi daftar origin dipisah koma,
+# mis. "http://localhost:8033,https://mealqc.example".
+CORS_ORIGINS = [o.strip() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
+
 # --- API F01 (scaffold) ---
 QC_API_KEY = os.environ.get("QC_API_KEY", ADMIN_TOKEN)   # dev: dev-admin-token
 VISION_PROMPT_VERSION = os.environ.get("VISION_PROMPT_VERSION", "f01-v0")
