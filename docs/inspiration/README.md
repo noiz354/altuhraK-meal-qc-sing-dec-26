@@ -74,4 +74,4 @@ accent `#EA580C`, fg `#1E293B`, bg `#F8FAFC`, FAIL `#B91C1C`, hint `#64748B`.
 
 Chart.js (MIT), Lucide (ISC), Inter & JetBrains Mono (SIL OFL). Foto ompreng dihasilkan
 untuk demo (model image penyedia aivokey; sebelumnya Vultr) dan diberi label simulasi. Tiga potongan frame referensi
-berasal dari korpus internal `docs/raw`; jangan dipakai di materi publik.
+berasal dari korpus internal `docs/archive/raw`; jangan dipakai di materi publik.

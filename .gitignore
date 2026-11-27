@@ -26,13 +26,16 @@ dist/
 # Aset besar (AGENTS.md §3): cukup sampel kecil
 assets/
 
-# Media mentah — 266 MB, tidak perlu di repo
-docs/raw/*.zip
-docs/raw/*.pdf
-docs/raw/extracted/media/
-docs/raw/extracted/audio/
-docs/raw/extracted/sheets/
-docs/raw/extracted/pdf/
+# Media mentah di arsip — tidak perlu di repo (dipindah dari docs/raw ke docs/archive/raw)
+docs/archive/raw/*.zip
+docs/archive/raw/*.pdf
+docs/archive/raw/extracted/media/
+docs/archive/raw/extracted/audio/
+docs/archive/raw/extracted/sheets/**.jpg
+docs/archive/raw/extracted/sheets/**.jpeg
+docs/archive/raw/extracted/sheets/**.png
+docs/archive/raw/extracted/sheets/**.mp4
+docs/archive/raw/extracted/pdf/
 
 # Data riset mentah (bisa dibuat ulang dari skrip)
 docs/research/data/*.json

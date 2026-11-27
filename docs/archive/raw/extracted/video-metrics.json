@@ -1,0 +1,1556 @@
+[
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.31.32 PM.mp4",
+  "name": "8.31.32 PM",
+  "cluster": "landing",
+  "duration": 7.9,
+  "frames_2fps": 16,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#171c26",
+    "share": 12.2
+   },
+   {
+    "hex": "#e6e9eb",
+    "share": 5.6
+   },
+   {
+    "hex": "#9da4b0",
+    "share": 5.2
+   },
+   {
+    "hex": "#707683",
+    "share": 3.4
+   },
+   {
+    "hex": "#e7e9eb",
+    "share": 3.4
+   },
+   {
+    "hex": "#171b25",
+    "share": 3.1
+   }
+  ],
+  "text_p50": 9.0,
+  "text_p90": 19.0,
+  "peaks": [
+   7,
+   8,
+   6,
+   16
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.32.44 PM.mp4",
+  "name": "8.32.44 PM",
+  "cluster": "ecom",
+  "duration": 15.9,
+  "frames_2fps": 32,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#0d1013",
+    "share": 72.7
+   },
+   {
+    "hex": "#9f988e",
+    "share": 4.4
+   },
+   {
+    "hex": "#978d83",
+    "share": 4.1
+   },
+   {
+    "hex": "#918a80",
+    "share": 1.6
+   },
+   {
+    "hex": "#9b958a",
+    "share": 0.9
+   },
+   {
+    "hex": "#919591",
+    "share": 0.9
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 21.0,
+  "peaks": [
+   8,
+   11,
+   7,
+   10
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.32.59 PM.mp4",
+  "name": "8.32.59 PM",
+  "cluster": "ecom",
+  "duration": 17.2,
+  "frames_2fps": 34,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#bfbdc2",
+    "share": 12.1
+   },
+   {
+    "hex": "#2f2f30",
+    "share": 6.5
+   },
+   {
+    "hex": "#c1bfc4",
+    "share": 5.8
+   },
+   {
+    "hex": "#050505",
+    "share": 5.5
+   },
+   {
+    "hex": "#313131",
+    "share": 4.8
+   },
+   {
+    "hex": "#bab7bc",
+    "share": 4.6
+   }
+  ],
+  "text_p50": 8.0,
+  "text_p90": 22.0,
+  "peaks": [
+   7,
+   8,
+   6,
+   11
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.34.34 PM (1).mp4",
+  "name": "8.34.34 PM (1)",
+  "cluster": "ecom",
+  "duration": 18.6,
+  "frames_2fps": 37,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#e4e4e4",
+    "share": 36.7
+   },
+   {
+    "hex": "#f5f4f8",
+    "share": 3.0
+   },
+   {
+    "hex": "#f3f2f7",
+    "share": 2.8
+   },
+   {
+    "hex": "#e5e5e5",
+    "share": 2.6
+   },
+   {
+    "hex": "#f6f6f8",
+    "share": 2.3
+   },
+   {
+    "hex": "#e1e0e3",
+    "share": 2.1
+   }
+  ],
+  "text_p50": 8.0,
+  "text_p90": 22.0,
+  "peaks": [
+   8,
+   7,
+   6,
+   9
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.34.34 PM.mp4",
+  "name": "8.34.34 PM",
+  "cluster": "ecom",
+  "duration": 14.1,
+  "frames_2fps": 28,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#070123",
+    "share": 7.5
+   },
+   {
+    "hex": "#f7e6d9",
+    "share": 5.6
+   },
+   {
+    "hex": "#fef0e7",
+    "share": 4.4
+   },
+   {
+    "hex": "#d8cabb",
+    "share": 3.8
+   },
+   {
+    "hex": "#221448",
+    "share": 3.5
+   },
+   {
+    "hex": "#5d555e",
+    "share": 3.3
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 30.0,
+  "peaks": [
+   6,
+   11,
+   12,
+   7
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.34.35 PM.mp4",
+  "name": "8.34.35 PM",
+  "cluster": "ecom",
+  "duration": 6.5,
+  "frames_2fps": 13,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#e7e1dd",
+    "share": 20.7
+   },
+   {
+    "hex": "#e6e1dc",
+    "share": 6.9
+   },
+   {
+    "hex": "#e8e1dd",
+    "share": 6.3
+   },
+   {
+    "hex": "#f8f5f3",
+    "share": 5.8
+   },
+   {
+    "hex": "#e8e2dd",
+    "share": 3.9
+   },
+   {
+    "hex": "#f5f2ef",
+    "share": 3.6
+   }
+  ],
+  "text_p50": 9.0,
+  "text_p90": 24.0,
+  "peaks": [
+   9,
+   8,
+   7,
+   10
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.34.39 PM.mp4",
+  "name": "8.34.39 PM",
+  "cluster": "motion",
+  "duration": 9.5,
+  "frames_2fps": 19,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#e8e7e9",
+    "share": 14.4
+   },
+   {
+    "hex": "#e8e8e9",
+    "share": 7.0
+   },
+   {
+    "hex": "#e8e8ea",
+    "share": 5.7
+   },
+   {
+    "hex": "#e9e8ea",
+    "share": 5.3
+   },
+   {
+    "hex": "#cfd6d7",
+    "share": 4.4
+   },
+   {
+    "hex": "#0f0f1a",
+    "share": 2.6
+   }
+  ],
+  "text_p50": 8.0,
+  "text_p90": 21.0,
+  "peaks": [
+   6,
+   7,
+   9,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.35.05 PM.mp4",
+  "name": "8.35.05 PM",
+  "cluster": "prinsip",
+  "duration": 21.7,
+  "frames_2fps": 43,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#0f1a2c",
+    "share": 7.6
+   },
+   {
+    "hex": "#f0eee7",
+    "share": 5.4
+   },
+   {
+    "hex": "#dbdcdf",
+    "share": 3.8
+   },
+   {
+    "hex": "#f1f0ec",
+    "share": 3.2
+   },
+   {
+    "hex": "#eceae6",
+    "share": 3.0
+   },
+   {
+    "hex": "#e8e7e3",
+    "share": 2.5
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 25.0,
+  "peaks": [
+   9,
+   7,
+   10,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.35.13 PM.mp4",
+  "name": "8.35.13 PM",
+  "cluster": "dash",
+  "duration": 18.4,
+  "frames_2fps": 36,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#020202",
+    "share": 19.1
+   },
+   {
+    "hex": "#0a0a0a",
+    "share": 8.1
+   },
+   {
+    "hex": "#72816a",
+    "share": 2.0
+   },
+   {
+    "hex": "#2d3c28",
+    "share": 1.9
+   },
+   {
+    "hex": "#92a48b",
+    "share": 1.6
+   },
+   {
+    "hex": "#1e271a",
+    "share": 1.5
+   }
+  ],
+  "text_p50": 10.0,
+  "text_p90": 22.0,
+  "peaks": [
+   6,
+   7,
+   9,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.35.32 PM.mp4",
+  "name": "8.35.32 PM",
+  "cluster": "motion",
+  "duration": 9.7,
+  "frames_2fps": 19,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#000004",
+    "share": 5.2
+   },
+   {
+    "hex": "#00000c",
+    "share": 4.8
+   },
+   {
+    "hex": "#000003",
+    "share": 4.3
+   },
+   {
+    "hex": "#010016",
+    "share": 3.9
+   },
+   {
+    "hex": "#010017",
+    "share": 2.9
+   },
+   {
+    "hex": "#00000d",
+    "share": 2.8
+   }
+  ],
+  "text_p50": 13.0,
+  "text_p90": 19.0,
+  "peaks": [
+   15,
+   6,
+   16,
+   14
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.35.38 PM.mp4",
+  "name": "8.35.38 PM",
+  "cluster": "dash",
+  "duration": 16.4,
+  "frames_2fps": 33,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#1b1c1e",
+    "share": 15.2
+   },
+   {
+    "hex": "#1d1e20",
+    "share": 7.0
+   },
+   {
+    "hex": "#111113",
+    "share": 6.4
+   },
+   {
+    "hex": "#232426",
+    "share": 4.9
+   },
+   {
+    "hex": "#1e1e20",
+    "share": 2.9
+   },
+   {
+    "hex": "#65605d",
+    "share": 2.8
+   }
+  ],
+  "text_p50": 8.0,
+  "text_p90": 18.0,
+  "peaks": [
+   7,
+   6,
+   8,
+   9
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.35.39 PM (1).mp4",
+  "name": "8.35.39 PM (1)",
+  "cluster": "dash",
+  "duration": 8.7,
+  "frames_2fps": 17,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#ffffff",
+    "share": 17.6
+   },
+   {
+    "hex": "#e7e7e7",
+    "share": 11.1
+   },
+   {
+    "hex": "#e8e7e7",
+    "share": 5.7
+   },
+   {
+    "hex": "#020202",
+    "share": 4.8
+   },
+   {
+    "hex": "#fefefe",
+    "share": 4.8
+   },
+   {
+    "hex": "#e6e6e6",
+    "share": 4.5
+   }
+  ],
+  "text_p50": 9.0,
+  "text_p90": 16.0,
+  "peaks": [
+   7,
+   8,
+   9,
+   6
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.35.39 PM.mp4",
+  "name": "8.35.39 PM",
+  "cluster": "dash",
+  "duration": 10.5,
+  "frames_2fps": 21,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#ffffff",
+    "share": 14.0
+   },
+   {
+    "hex": "#fefefe",
+    "share": 7.3
+   },
+   {
+    "hex": "#ecebeb",
+    "share": 5.6
+   },
+   {
+    "hex": "#fffefe",
+    "share": 4.9
+   },
+   {
+    "hex": "#eae9e9",
+    "share": 4.1
+   },
+   {
+    "hex": "#ececec",
+    "share": 4.1
+   }
+  ],
+  "text_p50": 8.0,
+  "text_p90": 17.0,
+  "peaks": [
+   6,
+   7,
+   9,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.35.42 PM.mp4",
+  "name": "8.35.42 PM",
+  "cluster": "buang",
+  "duration": 49.6,
+  "frames_2fps": 99,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#211e20",
+    "share": 2.1
+   },
+   {
+    "hex": "#231f21",
+    "share": 1.9
+   },
+   {
+    "hex": "#231f22",
+    "share": 1.7
+   },
+   {
+    "hex": "#221e20",
+    "share": 1.7
+   },
+   {
+    "hex": "#242022",
+    "share": 1.4
+   },
+   {
+    "hex": "#221e21",
+    "share": 1.3
+   }
+  ],
+  "text_p50": 10.0,
+  "text_p90": 21.0,
+  "peaks": [
+   6,
+   7,
+   8,
+   9
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.05 PM.mp4",
+  "name": "8.36.05 PM",
+  "cluster": "galeri",
+  "duration": 8.3,
+  "frames_2fps": 17,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#ecebe7",
+    "share": 61.1
+   },
+   {
+    "hex": "#d9d8d5",
+    "share": 4.8
+   },
+   {
+    "hex": "#d7d6d3",
+    "share": 4.6
+   },
+   {
+    "hex": "#deddda",
+    "share": 3.8
+   },
+   {
+    "hex": "#d6d5d3",
+    "share": 3.4
+   },
+   {
+    "hex": "#454548",
+    "share": 3.1
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 21.0,
+  "peaks": [
+   6,
+   11,
+   8,
+   7
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.06 PM (1).mp4",
+  "name": "8.36.06 PM (1)",
+  "cluster": "galeri",
+  "duration": 8.0,
+  "frames_2fps": 16,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#f4f1e9",
+    "share": 4.7
+   },
+   {
+    "hex": "#f3f0e8",
+    "share": 3.5
+   },
+   {
+    "hex": "#ebe6e1",
+    "share": 3.1
+   },
+   {
+    "hex": "#faf7f5",
+    "share": 2.6
+   },
+   {
+    "hex": "#ede6e2",
+    "share": 2.1
+   },
+   {
+    "hex": "#f4f1e8",
+    "share": 2.0
+   }
+  ],
+  "text_p50": 12.0,
+  "text_p90": 25.0,
+  "peaks": [
+   10,
+   11,
+   13,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.06 PM (2).mp4",
+  "name": "8.36.06 PM (2)",
+  "cluster": "galeri",
+  "duration": 10.1,
+  "frames_2fps": 20,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#12111d",
+    "share": 34.1
+   },
+   {
+    "hex": "#13111d",
+    "share": 27.5
+   },
+   {
+    "hex": "#13111e",
+    "share": 5.7
+   },
+   {
+    "hex": "#1d1b2e",
+    "share": 4.0
+   },
+   {
+    "hex": "#1d1a2d",
+    "share": 3.0
+   },
+   {
+    "hex": "#1f202e",
+    "share": 2.8
+   }
+  ],
+  "text_p50": 13.0,
+  "text_p90": 42.0,
+  "peaks": [
+   13,
+   9,
+   10,
+   15
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.06 PM.mp4",
+  "name": "8.36.06 PM",
+  "cluster": "galeri",
+  "duration": 5.6,
+  "frames_2fps": 11,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#0a0b11",
+    "share": 23.5
+   },
+   {
+    "hex": "#13111d",
+    "share": 12.8
+   },
+   {
+    "hex": "#12101c",
+    "share": 9.9
+   },
+   {
+    "hex": "#13101d",
+    "share": 9.8
+   },
+   {
+    "hex": "#120f1d",
+    "share": 9.1
+   },
+   {
+    "hex": "#12101d",
+    "share": 4.9
+   }
+  ],
+  "text_p50": 12.0,
+  "text_p90": 24.0,
+  "peaks": [
+   11,
+   10,
+   12,
+   22
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.11 PM.mp4",
+  "name": "8.36.11 PM",
+  "cluster": "galeri",
+  "duration": 13.3,
+  "frames_2fps": 27,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#12101e",
+    "share": 28.6
+   },
+   {
+    "hex": "#13101f",
+    "share": 6.1
+   },
+   {
+    "hex": "#110f1d",
+    "share": 5.2
+   },
+   {
+    "hex": "#120f1d",
+    "share": 3.5
+   },
+   {
+    "hex": "#110f1c",
+    "share": 2.7
+   },
+   {
+    "hex": "#252139",
+    "share": 2.7
+   }
+  ],
+  "text_p50": 13.0,
+  "text_p90": 31.0,
+  "peaks": [
+   13,
+   9,
+   11,
+   12
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.12 PM (1).mp4",
+  "name": "8.36.12 PM (1)",
+  "cluster": "galeri",
+  "duration": 10.6,
+  "frames_2fps": 21,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#f2eee3",
+    "share": 82.8
+   },
+   {
+    "hex": "#e5dad2",
+    "share": 10.6
+   },
+   {
+    "hex": "#e5dbd2",
+    "share": 2.7
+   },
+   {
+    "hex": "#f3eee4",
+    "share": 1.6
+   },
+   {
+    "hex": "#f3efe5",
+    "share": 0.9
+   },
+   {
+    "hex": "#e6dbd2",
+    "share": 0.7
+   }
+  ],
+  "text_p50": 9.0,
+  "text_p90": 38.0,
+  "peaks": [
+   9,
+   8,
+   7,
+   10
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.12 PM (2).mp4",
+  "name": "8.36.12 PM (2)",
+  "cluster": "galeri",
+  "duration": 12.0,
+  "frames_2fps": 24,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#e6e2d7",
+    "share": 79.0
+   },
+   {
+    "hex": "#ddd9cd",
+    "share": 10.7
+   },
+   {
+    "hex": "#dcd9cd",
+    "share": 1.7
+   },
+   {
+    "hex": "#d6e2ce",
+    "share": 1.4
+   },
+   {
+    "hex": "#d5e2ce",
+    "share": 1.1
+   },
+   {
+    "hex": "#d7e2cf",
+    "share": 0.8
+   }
+  ],
+  "text_p50": 8.0,
+  "text_p90": 17.0,
+  "peaks": [
+   8,
+   7,
+   10,
+   6
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.12 PM.mp4",
+  "name": "8.36.12 PM",
+  "cluster": "galeri",
+  "duration": 7.3,
+  "frames_2fps": 15,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#ecebe7",
+    "share": 64.7
+   },
+   {
+    "hex": "#ebeae6",
+    "share": 18.2
+   },
+   {
+    "hex": "#e2e1dd",
+    "share": 5.4
+   },
+   {
+    "hex": "#e5e4e0",
+    "share": 5.1
+   },
+   {
+    "hex": "#e5e3e0",
+    "share": 3.7
+   },
+   {
+    "hex": "#d9d8d4",
+    "share": 1.8
+   }
+  ],
+  "text_p50": 14.0,
+  "text_p90": 16.0,
+  "peaks": [
+   15,
+   6,
+   7,
+   14
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.13 PM.mp4",
+  "name": "8.36.13 PM",
+  "cluster": "dash",
+  "duration": 10.0,
+  "frames_2fps": 20,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#000000",
+    "share": 35.4
+   },
+   {
+    "hex": "#fbeede",
+    "share": 12.0
+   },
+   {
+    "hex": "#f9ebdc",
+    "share": 6.1
+   },
+   {
+    "hex": "#f1decb",
+    "share": 5.2
+   },
+   {
+    "hex": "#faecdc",
+    "share": 3.2
+   },
+   {
+    "hex": "#f9ebdb",
+    "share": 3.0
+   }
+  ],
+  "text_p50": 9.0,
+  "text_p90": 21.0,
+  "peaks": [
+   6,
+   7,
+   13,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.14 PM.mp4",
+  "name": "8.36.14 PM",
+  "cluster": "ecom",
+  "duration": 18.8,
+  "frames_2fps": 37,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#333334",
+    "share": 7.0
+   },
+   {
+    "hex": "#323133",
+    "share": 3.6
+   },
+   {
+    "hex": "#0b0809",
+    "share": 2.7
+   },
+   {
+    "hex": "#0b070b",
+    "share": 2.0
+   },
+   {
+    "hex": "#302e2f",
+    "share": 1.2
+   },
+   {
+    "hex": "#201c22",
+    "share": 1.0
+   }
+  ],
+  "text_p50": 13.0,
+  "text_p90": 33.0,
+  "peaks": [
+   13,
+   6,
+   14,
+   12
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.15 PM.mp4",
+  "name": "8.36.15 PM",
+  "cluster": "landing",
+  "duration": 20.0,
+  "frames_2fps": 40,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#063a2e",
+    "share": 5.1
+   },
+   {
+    "hex": "#05392d",
+    "share": 4.0
+   },
+   {
+    "hex": "#06392d",
+    "share": 4.0
+   },
+   {
+    "hex": "#053a2d",
+    "share": 3.2
+   },
+   {
+    "hex": "#111417",
+    "share": 2.1
+   },
+   {
+    "hex": "#19181c",
+    "share": 2.0
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 32.9,
+  "peaks": [
+   8,
+   7,
+   6,
+   11
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.21 PM.mp4",
+  "name": "8.36.21 PM",
+  "cluster": "landing",
+  "duration": 9.8,
+  "frames_2fps": 20,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#1e191c",
+    "share": 3.5
+   },
+   {
+    "hex": "#1f181c",
+    "share": 3.4
+   },
+   {
+    "hex": "#053a2d",
+    "share": 3.4
+   },
+   {
+    "hex": "#063b2e",
+    "share": 2.9
+   },
+   {
+    "hex": "#0b131c",
+    "share": 2.4
+   },
+   {
+    "hex": "#b4b1af",
+    "share": 2.3
+   }
+  ],
+  "text_p50": 10.0,
+  "text_p90": 31.3,
+  "peaks": [
+   7,
+   6,
+   9,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.31 PM (1).mp4",
+  "name": "8.36.31 PM (1)",
+  "cluster": "landing",
+  "duration": 14.9,
+  "frames_2fps": 30,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#3b3735",
+    "share": 5.7
+   },
+   {
+    "hex": "#3d3938",
+    "share": 4.0
+   },
+   {
+    "hex": "#0a0608",
+    "share": 3.4
+   },
+   {
+    "hex": "#38322f",
+    "share": 3.0
+   },
+   {
+    "hex": "#382f2a",
+    "share": 2.8
+   },
+   {
+    "hex": "#3d3636",
+    "share": 2.7
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 31.0,
+  "peaks": [
+   6,
+   7,
+   31,
+   11
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.31 PM.mp4",
+  "name": "8.36.31 PM",
+  "cluster": "landing",
+  "duration": 98.8,
+  "frames_2fps": 197,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#ffffff",
+    "share": 2.5
+   },
+   {
+    "hex": "#84689c",
+    "share": 2.0
+   },
+   {
+    "hex": "#84699b",
+    "share": 1.4
+   },
+   {
+    "hex": "#fffefe",
+    "share": 1.0
+   },
+   {
+    "hex": "#85699d",
+    "share": 1.0
+   },
+   {
+    "hex": "#b38ccf",
+    "share": 0.9
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 34.0,
+  "peaks": [
+   7,
+   6,
+   8,
+   9
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.32 PM (1).mp4",
+  "name": "8.36.32 PM (1)",
+  "cluster": "dash",
+  "duration": 10.0,
+  "frames_2fps": 20,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#020103",
+    "share": 26.9
+   },
+   {
+    "hex": "#020202",
+    "share": 19.9
+   },
+   {
+    "hex": "#020102",
+    "share": 11.6
+   },
+   {
+    "hex": "#030104",
+    "share": 6.1
+   },
+   {
+    "hex": "#020104",
+    "share": 3.1
+   },
+   {
+    "hex": "#5e5551",
+    "share": 2.3
+   }
+  ],
+  "text_p50": 9.0,
+  "text_p90": 20.2,
+  "peaks": [
+   10,
+   9,
+   7,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.32 PM (2).mp4",
+  "name": "8.36.32 PM (2)",
+  "cluster": "dash",
+  "duration": 25.2,
+  "frames_2fps": 50,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#020204",
+    "share": 14.5
+   },
+   {
+    "hex": "#04060b",
+    "share": 5.9
+   },
+   {
+    "hex": "#05080d",
+    "share": 5.4
+   },
+   {
+    "hex": "#060910",
+    "share": 3.9
+   },
+   {
+    "hex": "#04050a",
+    "share": 2.6
+   },
+   {
+    "hex": "#06080e",
+    "share": 2.3
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 25.0,
+  "peaks": [
+   6,
+   7,
+   8,
+   12
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.32 PM.mp4",
+  "name": "8.36.32 PM",
+  "cluster": "landing",
+  "duration": 14.1,
+  "frames_2fps": 28,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#373430",
+    "share": 4.3
+   },
+   {
+    "hex": "#17120f",
+    "share": 4.0
+   },
+   {
+    "hex": "#0b0907",
+    "share": 3.8
+   },
+   {
+    "hex": "#383632",
+    "share": 3.4
+   },
+   {
+    "hex": "#ddcebb",
+    "share": 2.9
+   },
+   {
+    "hex": "#e7dccb",
+    "share": 2.8
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 29.0,
+  "peaks": [
+   6,
+   8,
+   9,
+   7
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.36.49 PM.mp4",
+  "name": "8.36.49 PM",
+  "cluster": "landing",
+  "duration": 24.7,
+  "frames_2fps": 49,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#e6ddce",
+    "share": 3.3
+   },
+   {
+    "hex": "#e6dcce",
+    "share": 2.7
+   },
+   {
+    "hex": "#26232c",
+    "share": 2.0
+   },
+   {
+    "hex": "#14141d",
+    "share": 1.6
+   },
+   {
+    "hex": "#bcb5ab",
+    "share": 1.4
+   },
+   {
+    "hex": "#b4aea3",
+    "share": 1.4
+   }
+  ],
+  "text_p50": 10.0,
+  "text_p90": 33.0,
+  "peaks": [
+   6,
+   7,
+   10,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.37.00 PM.mp4",
+  "name": "8.37.00 PM",
+  "cluster": "resource",
+  "duration": 32.6,
+  "frames_2fps": 65,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#060505",
+    "share": 2.0
+   },
+   {
+    "hex": "#2f2723",
+    "share": 1.1
+   },
+   {
+    "hex": "#22201d",
+    "share": 1.1
+   },
+   {
+    "hex": "#0d0a13",
+    "share": 0.9
+   },
+   {
+    "hex": "#2a221f",
+    "share": 0.9
+   },
+   {
+    "hex": "#191515",
+    "share": 0.8
+   }
+  ],
+  "text_p50": 13.0,
+  "text_p90": 33.0,
+  "peaks": [
+   7,
+   6,
+   11,
+   8
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.37.11 PM.mp4",
+  "name": "8.37.11 PM",
+  "cluster": "buang",
+  "duration": 50.2,
+  "frames_2fps": 100,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#000000",
+    "share": 58.9
+   },
+   {
+    "hex": "#160c0e",
+    "share": 0.8
+   },
+   {
+    "hex": "#d8d2d6",
+    "share": 0.8
+   },
+   {
+    "hex": "#150c0c",
+    "share": 0.6
+   },
+   {
+    "hex": "#282120",
+    "share": 0.5
+   },
+   {
+    "hex": "#b6a7a9",
+    "share": 0.5
+   }
+  ],
+  "text_p50": 11.0,
+  "text_p90": 34.7,
+  "peaks": [
+   6,
+   7,
+   8,
+   9
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.37.18 PM.mp4",
+  "name": "8.37.18 PM",
+  "cluster": "landing",
+  "duration": 7.1,
+  "frames_2fps": 14,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#16151b",
+    "share": 12.8
+   },
+   {
+    "hex": "#131418",
+    "share": 8.7
+   },
+   {
+    "hex": "#0f1014",
+    "share": 6.6
+   },
+   {
+    "hex": "#15151a",
+    "share": 4.2
+   },
+   {
+    "hex": "#121317",
+    "share": 3.4
+   },
+   {
+    "hex": "#101114",
+    "share": 2.5
+   }
+  ],
+  "text_p50": 13.0,
+  "text_p90": 45.0,
+  "peaks": [
+   8,
+   7,
+   6,
+   9
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.37.19 PM.mp4",
+  "name": "8.37.19 PM",
+  "cluster": "landing",
+  "duration": 30.6,
+  "frames_2fps": 61,
+  "silent": false,
+  "palette": [
+   {
+    "hex": "#fdfdfd",
+    "share": 14.9
+   },
+   {
+    "hex": "#f3f3f3",
+    "share": 10.8
+   },
+   {
+    "hex": "#f4f3f3",
+    "share": 6.7
+   },
+   {
+    "hex": "#eef1f0",
+    "share": 5.9
+   },
+   {
+    "hex": "#f4f3f4",
+    "share": 5.1
+   },
+   {
+    "hex": "#f6f5f6",
+    "share": 4.4
+   }
+  ],
+  "text_p50": 9.0,
+  "text_p90": 19.0,
+  "peaks": [
+   6,
+   7,
+   8,
+   15
+  ]
+ },
+ {
+  "video": "WhatsApp Video 2026-11-26 at 8.37.21 PM.mp4",
+  "name": "8.37.21 PM",
+  "cluster": "dash",
+  "duration": 12.7,
+  "frames_2fps": 25,
+  "silent": true,
+  "palette": [
+   {
+    "hex": "#050706",
+    "share": 21.4
+   },
+   {
+    "hex": "#27282a",
+    "share": 11.2
+   },
+   {
+    "hex": "#313133",
+    "share": 6.5
+   },
+   {
+    "hex": "#303133",
+    "share": 5.7
+   },
+   {
+    "hex": "#2f2f31",
+    "share": 3.7
+   },
+   {
+    "hex": "#292a2c",
+    "share": 3.5
+   }
+  ],
+  "text_p50": 8.0,
+  "text_p90": 15.0,
+  "peaks": [
+   8,
+   7,
+   6,
+   9
+  ]
+ }
+]

@@ -1,4 +1,4 @@
-# Analisa 37 Video `docs/raw` — Transkrip + Pola UI/UX
+# Analisa 37 Video `docs/archive/raw` — Transkrip + Pola UI/UX
 
 Diekstrak 27 Nov 2026 dari 3 ZIP WhatsApp (26 Nov, 20.31–20.37). Melanjutkan
 `RAW-SOURCES-STUDY-PLAN.md` Fase S3: **semua 37 video ditranskripsi**, bukan sampel.

@@ -1,6 +1,6 @@
 # AUDIT — Mindmap vs Dokumen vs Kode
 
-Tanggal: 2026-11-27 · Sumber: `docs/raw/mindmap-2026-11-27T04-04-39.pdf` (PNG setara: `mindmap-2026-11-27T04-27-53.png`)
+Tanggal: 2026-11-27 · Sumber: `docs/archive/raw/mindmap-2026-11-27T04-04-39.pdf` (PNG setara: `mindmap-2026-11-27T04-27-53.png`)
 
 ## 0. Verdict
 

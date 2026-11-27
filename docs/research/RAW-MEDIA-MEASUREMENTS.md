@@ -293,7 +293,7 @@ flowchart LR
 ## 6. Artefak & reproduksi
 
 ```
-docs/raw/extracted/
+docs/archive/raw/extracted/
   video-metrics.json        p50/p90, peaks, palet 6 warna, durasi, frame
   video-accents.json        aksen rata-rata per video UI
   contrast-report.json      40 aksen: vs latar, vs putih, putih di atasnya
@@ -316,7 +316,7 @@ docs/raw/extracted/
   sheets/typography-check-*.png  overlay validasi box kata
 ```
 
-Jalankan ulang: `python3 docs/raw/extracted/analyze_frames.py` (frame sumber di
+Jalankan ulang: `python3 docs/archive/raw/extracted/analyze_frames.py` (frame sumber di
 `/tmp/opencode/rawframes`, dibuat ulang dengan `ffmpeg -vf fps=2`). OCR butuh venv terpisah
 (`uv pip install rapidocr-onnxruntime`) — bukan dependency proyek.
 

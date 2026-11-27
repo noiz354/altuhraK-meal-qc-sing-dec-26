@@ -112,6 +112,6 @@ Sengaja tidak di-commit (lihat `.gitignore`), bisa dibuat ulang:
 | `.venv/` | 339 MB | `uv venv .venv && uv pip install ...` |
 | `node_modules/` | 944 MB | `npm install` |
 | `assets/` | 753 MB | media demo, tidak untuk repo |
-| `docs/raw/extracted/media` | 120 MB | ekstraksi ulang dari `docs/raw/*.zip` |
+| `docs/archive/raw/extracted/media` | 120 MB | ekstraksi ulang dari `docs/archive/raw/*.zip` |
 | `docs/diagrams/` | 24 MB | `./render-diagrams.sh` |
 | `.agents/skills/` | 8,6 MB | `npx skills install` (pin di `skills-lock.json`) |

@@ -1,6 +1,6 @@
 # RAW SOURCES — Hasil Ekstraksi & Rencana Studi
 
-Sumber: `docs/raw/` (3 ZIP WhatsApp, 2 PDF v1.1, 25 Nov 2026). Diekstrak 27 Nov 2026.
+Sumber: `docs/archive/raw/` (3 ZIP WhatsApp, 2 PDF v1.1, 25 Nov 2026). Diekstrak 27 Nov 2026.
 Tujuan dokumen ini: bahan mentah sudah bisa dibaca mesin/manusia, dan rencana mempelajarinya
 memakai skill agen yang tersedia — bukan menyalin ulang isinya.
 
@@ -33,7 +33,7 @@ memakai skill agen yang tersedia — bukan menyalin ulang isinya.
 ## 3. Artefak hasil ekstraksi
 
 ```
-docs/raw/extracted/
+docs/archive/raw/extracted/
   pdf/journey-ux-v1.1/{journey-ux-v1.1.md, pages/p01..p22.png}
   pdf/uiux-v1.1/{uiux-v1.1.md, pages/p01..p18.png}
   media/images/   43 JPEG
@@ -51,14 +51,14 @@ Reproduksi: `unzip -oq *.zip -d extracted/media/_incoming` → dedupe sha256 →
 | Fase | Skill | Pekerjaan | Output | Gate lulus |
 |---|---|---|---|---|
 | **S1 — Kuasai dokumen v1.1** | `pdf` + `verification-methodology` | Baca 40 halaman PNG berdampingan dengan teks; catat 11 aktor, 9 permukaan (D/W/S/K/O/P/M/A/N), 37 kode layar, aturan fondasi (sentuh 64/56/48/40 px, warna status + teks, angka 28/800) | Bagian "v1.1 delta" di `docs/archive/USER-JOURNEY-AND-UX.md` (jangan bikin file baru) | 37/37 kode layar punya baris tujuan; 11/11 aktor disebut; setiap klaim menunjuk halaman PDF |
-| **S2 — Triage 80 media** | `image-processing` (+ `vultr-inference-core` hanya bila perlu caption) | Pakai `sheets/` yang sudah ada; beri label tiap file: komponen / layout-navigasi / motion / tidak relevan; cocokkan ke kode layar atau token | `docs/raw/extracted/CATALOG.md` (tabel 80 baris) | 80/80 berlabel, 0 "unknown"; setiap pola yang mau diadopsi menunjuk file + komponen/token tujuan |
+| **S2 — Triage 80 media** | `image-processing` (+ `vultr-inference-core` hanya bila perlu caption) | Pakai `sheets/` yang sudah ada; beri label tiap file: komponen / layout-navigasi / motion / tidak relevan; cocokkan ke kode layar atau token | `docs/archive/raw/extracted/CATALOG.md` (tabel 80 baris) | 80/80 berlabel, 0 "unknown"; setiap pola yang mau diadopsi menunjuk file + komponen/token tujuan |
 | **S3 — Motion & audio** ✅ | `vultr-inference-media` | Selesai 27 Nov: 37/37 video ditranskripsi (`transcripts.json`, `TRANSCRIPTS.md`) + 4 frame/video; hasil & pola di `RAW-VIDEO-ANALYSIS.md` | `docs/research/RAW-VIDEO-ANALYSIS.md` | 10/37 berucap, 27 musik; 1 halusinasi ditandai |
 | **S4 — Sintesis ke desain** | `ponytail` (potong) + `shadcn` **hanya jika** pindah React | Pilih maks 5 pola yang layak; petakan ke token/komponen yang sudah ada di `DESIGN-SYSTEM-KITCHEN-QC.md`; perbarui `UI-DESIGN-PENPOT-KITCHEN-QC.md` | Edit 2 file itu, tanpa framework baru | Default tetap HTML+HTMX; tidak ada komponen yang tidak dipakai satu layar pun |
 | **S5 — Bukti akhir** | `verification-methodology` | `./render-diagrams.sh` (harus `gagal: 0`), hitung ulang 37 kode & 11 aktor, cek tautan | Baris bukti di dokumen yang diubah | Semua angka cocok dengan §1; diagram ter-render |
 
 ```mermaid
 flowchart TD
-  A["docs/raw diekstrak<br/>80 media + 40 hlm PDF"] --> B["S1 Kuasai PDF v1.1<br/>pdf + verification"]
+  A["docs/archive/raw diekstrak<br/>80 media + 40 hlm PDF"] --> B["S1 Kuasai PDF v1.1<br/>pdf + verification"]
   A --> C["S2 Triage media<br/>image-processing"]
   B --> D{"37 kode layar<br/>11 aktor lengkap?"}
   C --> E{"80/80 berlabel?"}
@@ -72,7 +72,7 @@ flowchart TD
 
 ## 5. Batasan yang mengikat
 
-- **Jangan commit `docs/raw/extracted/media/`** (117 MB video) — aturan aset besar di `AGENTS.md`.
+- **Jangan commit `docs/archive/raw/extracted/media/`** (117 MB video) — aturan aset besar di `AGENTS.md`.
 - **Jangan pakai media WhatsApp di demo/produk**: asal-usul tidak jelas, berisi wajah kreator dan
   karya pihak ketiga (YouTube, galeri komponen, iklan). Hanya referensi internal.
 - **Jangan menaikkan status fitur** di `MEAL-QC-INFERENCE.md` berdasarkan PDF: PDF adalah desain,

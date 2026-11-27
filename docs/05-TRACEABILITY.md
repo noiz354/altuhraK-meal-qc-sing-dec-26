@@ -161,7 +161,8 @@ Diisi setelah konsolidasi:
 | `docs/SKILLS-AND-VULTR-BUDGET.md` | `docs/research/` | riset |
 | `docs/RAW-*.md` | `docs/research/` | bukti pengukuran |
 | `docs/PROMPT-*.md` | `docs/research/prompts/` | prompt riset |
-| `docs/meal-qc-requirements.txt` | `docs/research/source/` | sumber mentah |
+| `docs/raw/` (mindmap, PDF/zip mentah, hasil ekstraksi) | `docs/archive/raw/` | arsip sumber mentah — baca untuk konteks, bukan sumber kebenaran desain |
+| `docs/PROMPT-MOCKUP-NO-API.md` | `docs/` (tetap) | prompt mockup tanpa API (kanonik, diperbarui §1A) |
 
 Aturan: dokumen di `archive/` **tidak boleh** dijadikan acuan baru; hanya bukti sejarah.
 
