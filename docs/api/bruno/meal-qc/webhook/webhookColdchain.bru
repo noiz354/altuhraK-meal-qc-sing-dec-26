@@ -1,7 +1,7 @@
 meta {
   name: Suhu rantai dingin dari perangkat
   type: http
-  seq: 17
+  seq: 22
 }
 
 post {
@@ -12,7 +12,7 @@ post {
 
 script:pre-request {
   const opId = "webhookColdchain";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = false;
   const isWebhook = true;
   const hasIdem = false;
@@ -50,7 +50,7 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `webhookColdchain`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 202, 401, 422.
 }
 

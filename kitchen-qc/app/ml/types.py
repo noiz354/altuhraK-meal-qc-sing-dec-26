@@ -75,3 +75,10 @@ class EvalReport:
     recall_at5: float
     mrr: float
     cases: int
+
+
+@dataclass(frozen=True)
+class EvalWithFaithfulness:
+    report: EvalReport
+    faithfulness: float          # 0..1, proporsi klaim didukung sitasi (F10 FR-3)
+    release_gate: str            # PASS | BLOCKED (MRR turun > 0,05 -> BLOCKED)

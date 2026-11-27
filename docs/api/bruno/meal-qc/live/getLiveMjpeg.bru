@@ -1,7 +1,7 @@
 meta {
   name: Proksi MJPEG (opsional, dibatasi 60 dtk)
   type: http
-  seq: 20
+  seq: 25
 }
 
 get {
@@ -12,7 +12,7 @@ get {
 
 script:pre-request {
   const opId = "getLiveMjpeg";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = false;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,7 +50,7 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `getLiveMjpeg`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401, 404, 409, 422, 501.
 }
 

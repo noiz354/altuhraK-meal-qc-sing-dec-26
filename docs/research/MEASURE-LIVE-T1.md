@@ -77,9 +77,50 @@ Dua koreksi yang dipicu data ini (bukan selera):
 
 ### 4.2 M1/M3/M4 — **BELUM DIUKUR** (butuh lokasi SPPG)
 
+> **Jujur (2026-11-28):** di workspace ini tidak ada perangkat SPPG nyata, tidak ada kamera
+> CCTV `QC_CAMERAS` yang terisi, dan tidak ada foto dapur lapangan (P4). Yang terukur di
+> bawah ini berasal dari **fixture di repo** (`kitchen-qc/tests/fixtures/real_kitchen.jpg`,
+> `real*.heic`, `bokeh.jpg`) — bukan foto SPPG. M1 (uplink lapangan), M3 (latency kamera
+> nyata), dan M4 (kuota 6 jam di SPPG nyata) tetap `OPEN-QUESTION (Q-F11-1/Q-F11-2)`.
+
 | SPPG | Lokasi | Waktu | Preset/operator | M1 uplink median (kbps) | M3 latency median (ms) | M4 kuota 6 jam (MB) |
 |---|---|---|---|---|---|---|
-| — | — | — | — | `OPEN-QUESTION (Q-F11-1)` | `OPEN-QUESTION (Q-F11-2 sisa)` | 78 (L2, aritmetika) |
+| (belum — butuh perangkat SPPG) | — | — | — | `OPEN-QUESTION (Q-F11-1)` | `OPEN-QUESTION (Q-F11-2 sisa)` | 78 (L2, aritmetika) |
+
+#### M1/M3/M4 protokol siap pakai (tanpa perangkat, bisa dijalankan saat ada kamera)
+
+```bash
+# M3 — latency kamera, 10 kali, tanpa menyimpan gambar (butuh QC_CAMERAS terisi)
+for i in $(seq 10); do
+  curl -sS -o /dev/null -w "%{time_total} %{size_download}\n" \
+    -H "X-Api-Key: $QC_API_KEY" "http://localhost:8000/v1/qc/live/cctv1.jpg"
+done
+# Median dari 10 baris = M3 median (ms). Simpan ke tabel §4.2, hapus gambar sementara.
+
+# M1 — uplink: unggah 1 frame berukuran diketahui, ukur durasi (di SPPG nyata)
+curl -sS -o /dev/null -w "upload_s=%{time_total}\n" \
+  -H "X-Api-Key: $QC_API_KEY" -F "file=@rung-640-70.jpg" \
+  http://localhost:8000/v1/qc/photos
+# uplink_kbps = (bytes * 8) / upload_s / 1000
+
+# M4 — kuota 6 jam = (est_bytes * 3600/interval_s * 6) / 1e6 MB di rung aktif
+# contoh L2: 72334 * 180 * 6 ≈ 78 MB (aritmetika; bukan hasil ukur)
+```
+
+#### Hasil ukur yang sudah bisa diverifikasi di workspace
+
+```bash
+.venv/bin/python scripts/measure_live_frame_sizes.py --check
+# L4 960px q60 median=72671 max=129874 budget=150000 87% OK
+# L3 640px q75 median=57887 max=80326 budget=96000 84% OK
+# L2 640px q70 median=51933 max=72334 budget=96000 75% OK
+# L1 480px q60 median=25081 max=33773 budget=48000 70% OK
+# L0a 320px q55 median=11847 max=13815 budget=24000 58% OK
+# 20 kasus -> docs/research/data/live-frame-sizes.json (exit 0)
+```
+
+> Batasan: fixture bukan SPPG lapangan (catatan `live-frame-sizes.json`: "bukan foto
+> SPPG lapangan"). Angka di atas adalah M2 saja.
 
 ## 5. Cara memutuskan setelah data ada
 

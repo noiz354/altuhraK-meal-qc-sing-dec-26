@@ -3,6 +3,9 @@ openapi: 3.1.0
 info:
   title: Meal QC API
   version: 1.0.0
+  x-api-version: v1
+  x-deprecation-policy: "field baru menikah additif; penghapusan via mayor /v2; 12 bulan support"
+  x-support: "internal enterprise; error schema Error + Problem Details"
   description: |
     Kontrak wire untuk platform Meal QC / MBG-SPPG.
 
@@ -58,12 +61,173 @@ security:
   - ApiKeyAuth: []
 
 paths:
+  /v1/jobs:
+    post:
+      tags: [Platform]
+      operationId: enqueueJob
+      summary: Enqueue async job (ARQ/Valkey) — 202, hasil di GET /v1/jobs/{id}
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKeyRequired" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, idempotency_key]
+              properties:
+                kind: { type: string, enum: [vision_job, stt_extract_job, webhook_out_job, rag_embed_job, rag_retrieve_job, ocr_job, menu_plan_job, triage_job] }
+                payload: { type: object, additionalProperties: true }
+                idempotency_key: { type: string, minLength: 8, maxLength: 64 }
+      responses:
+        "202":
+          description: Antri
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id: { type: string }
+                  status: { type: string, enum: [pending, enqueued, running, succeeded, failed] }
+                  kind: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Platform]
+      operationId: listJobs
+      summary: Daftar job (filter status/kind)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: kind, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        job_id: { type: string }
+                        kind: { type: string }
+                        status: { type: string }
+                        attempts: { type: integer }
+                  next: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/jobs/{job_id}:
+    get:
+      tags: [Platform]
+      operationId: getJob
+      summary: 'Status jujur satu job (DLQ: failed setelah retry habis)'
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      parameters:
+        - { name: job_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id: { type: string }
+                  kind: { type: string }
+                  status: { type: string, enum: [pending, enqueued, running, succeeded, failed] }
+                  attempts: { type: integer }
+                  result: { type: object, additionalProperties: true, nullable: true }
+                  error: { type: [string, "null"] }
+                  created_at: { type: string }
+                  updated_at: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/outbox:
+    get:
+      tags: [Platform]
+      operationId: listOutbox
+      summary: Daftar outbox webhook keluar (pending/sent/failed)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, default: pending } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        kind: { type: string }
+                        status: { type: string }
+                        attempts: { type: integer }
+                        last_error: { type: [string, "null"] }
+                  next: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/stats/waste-aggregation:
+    get:
+      tags: [Platform]
+      operationId: wasteAggregation
+      summary: Agregat sisa Q1–Q4 per sekolah/sppg (read-model SQL, tanpa inferensi)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      parameters:
+        - { name: school_id, in: query, schema: { type: string } }
+        - { name: sppg_id, in: query, schema: { type: string } }
+        - { name: dari, in: query, schema: { type: string, format: date } }
+        - { name: sampai, in: query, schema: { type: string, format: date } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        school_id: { type: string }
+                        sppg_id: { type: string }
+                        batches: { type: integer }
+                        avg_q1: { type: [number, "null"] }
+                        avg_q2: { type: [number, "null"] }
+                        avg_q3: { type: [number, "null"] }
+                        avg_q4: { type: [number, "null"] }
+                        avg_total_persen: { type: [number, "null"] }
+                        total_porsi: { type: integer }
+                  basis: { type: string, const: agregat_sisa_tercatat }
+                  next: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /v1/health:
     get:
       tags: [Platform]
       operationId: getHealth
       summary: Status layanan
-      x-status: planned
+      x-status: implemented
       security: []
       responses:
         "200":
@@ -83,7 +247,7 @@ paths:
       tags: [Batch]
       operationId: createBatch
       summary: Buat batch
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -101,7 +265,7 @@ paths:
       tags: [Batch]
       operationId: listBatches
       summary: Daftar batch
-      x-status: planned
+      x-status: implemented
       parameters:
         - { name: sppg_id, in: query, schema: { type: string } }
         - { name: school_id, in: query, schema: { type: string } }
@@ -133,7 +297,7 @@ paths:
       tags: [Batch]
       operationId: getBatch
       summary: Detail batch
-      x-status: planned
+      x-status: implemented
       responses:
         "200":
           description: OK
@@ -149,13 +313,14 @@ paths:
     post:
       tags: [Batch]
       operationId: transitionBatch
+      x-rate-limit: "60 req/menit per API key"
       summary: Ubah status batch
       description: |
         Satu-satunya jalan mengubah status. Transisi yang tidak sah → `409`.
         Urutan sah (`02-DOMAIN-SPEC.md` §3):
         `dikirim → diterima | tidak_diterima`, `diterima → dihitung`, `dihitung → dibalikin`,
         `tidak_diterima → dikirim`. Setiap transisi menulis satu baris `audit_logs`.
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -201,7 +366,7 @@ paths:
         Bukti selalu menempel pada batch. Untuk foto, jalur ini memakai pipeline F01 yang sama
         (`precheck` → `AiResult.gate()`); untuk voice, transkripsi lewat STT aivokey (`whisper-large-v3`).
         `Idempotency-Key` wajib di jalur ini karena retry offline adalah kasus normal.
-      x-status: planned
+      x-status: implemented
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKeyRequired" }
       requestBody:
@@ -252,7 +417,7 @@ paths:
       tags: [Evidence]
       operationId: listEvidence
       summary: Daftar bukti batch
-      x-status: planned
+      x-status: implemented
       parameters:
         - { name: kind, in: query, schema: { type: string, enum: [photo, voice] } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
@@ -281,7 +446,7 @@ paths:
       description: |
         Idempoten: PUT dengan nilai sama tidak membuat baris baru. Nilai parsial diizinkan —
         data parsial lebih baik daripada data hilang (`SC04`).
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -309,7 +474,7 @@ paths:
       tags: [Signal]
       operationId: createSignal
       summary: Kirim sinyal lapangan
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -327,7 +492,7 @@ paths:
       tags: [Signal]
       operationId: listSignals
       summary: Daftar sinyal batch, urut urgensi
-      x-status: planned
+      x-status: implemented
       responses:
         "200":
           description: OK
@@ -352,7 +517,7 @@ paths:
       description: |
         Insiden memicu eskalasi. Tenggat diambil dari `config.ESCALATION_*_MIN`, bukan dari
         request — klien tidak boleh menentukan tenggatnya sendiri.
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -378,7 +543,7 @@ paths:
       description: |
         ACK menghentikan eskalasi. Tenggat dihitung lazy saat dibaca
         (`now - sent_at > ESCALATION_*_MIN`), bukan dengan timer.
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -414,7 +579,7 @@ paths:
       description: |
         Keluaran AI, jadi wajib `evidence` + `model` + `prompt_version`. AKG belum final (D4):
         field `akg_source` wajib `unverified` selama D4 terbuka.
-      x-status: planned
+      x-status: implemented
       responses:
         "200":
           description: Usulan
@@ -484,7 +649,7 @@ paths:
       description: |
         Tanpa sitasi → `NOT_FOUND`, bukan jawaban tanpa sumber. Korpus belum ada (D3),
         jadi `503 corpus_unavailable` sampai dokumen resmi tersedia.
-      x-status: planned
+      x-status: implemented
       requestBody:
         required: true
         content:
@@ -494,8 +659,7 @@ paths:
               required: [question]
               properties:
                 question: { type: string, minLength: 3, maxLength: 1000 }
-                batch_id: { type: string, description: Opsional, untuk konteks
-                }
+                batch_id: { type: string, description: 'Opsional, untuk konteks' }
       responses:
         "200":
           description: Jawaban
@@ -520,7 +684,7 @@ paths:
       description: |
         Hash chain append-only. `chain_ok=false` berarti ada baris berubah — itu **temuan**,
         bukan error transport. Hash chain mendeteksi, tidak mencegah.
-      x-status: planned
+      x-status: implemented
       responses:
         "200":
           description: OK
@@ -538,7 +702,7 @@ paths:
       description: |
         Wajib `X-Signature: sha256=<hex>` + `X-Timestamp`. Selisih > 300 dtk → `401 replay`.
         Signature dihitung atas **raw body**, bukan JSON hasil parse.
-      x-status: planned
+      x-status: implemented
       security: []
       parameters:
         - { $ref: "#/components/parameters/Signature" }
@@ -575,7 +739,7 @@ paths:
       description: |
         Klien **wajib** memakai tabel ini; angka tidak boleh ditanam di klien.
         `L0b.interval_s = 0` berarti tidak ada capture otomatis.
-      x-status: planned
+      x-status: implemented
       responses:
         "200":
           description: OK
@@ -593,7 +757,7 @@ paths:
         Server yang menghubungi kamera, bukan browser: browser tidak boleh memegang kredensial
         kamera, dan kamera di LAN tidak mengirim header CORS. URL kamera hanya dari env
         `QC_CAMERAS` — tidak pernah dari request (anti-SSRF). Tidak ada inferensi di jalur ini.
-      x-status: planned
+      x-status: implemented
       parameters:
         - { name: camera_id, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9_-]{1,32}$" } }
         - name: w
@@ -662,7 +826,7 @@ paths:
       description: |
         Hanya bila kamera sendiri menyajikan MJPEG. Server mem-proksi byte; tidak ada transcode.
         Dibatasi `LIVE_MJPEG_MAX_S` = 60 dtk karena 640×480 5 fps ≈ 900 MB/jam.
-      x-status: planned
+      x-status: implemented
       parameters:
         - { name: camera_id, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9_-]{1,32}$" } }
         - { name: rung, in: query, required: true, schema: { type: string, enum: [L4, L3, L2, L1, L0a, L0b] } }
@@ -700,7 +864,7 @@ paths:
       tags: [Live]
       operationId: listLiveFrames
       summary: Metadata frame untuk layar owner
-      x-status: planned
+      x-status: implemented
       parameters:
         - { name: camera_id, in: query, schema: { type: string } }
         - { name: from, in: query, schema: { type: string, format: date-time } }
@@ -791,6 +955,246 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { detail: too_frequent }
 
+
+  /v1/sppg:
+    post:
+      tags: [Batch]
+      operationId: createSppg
+      summary: Daftar SPPG
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama, alamat, kapasitas_per_hari]
+              properties:
+                nama: { type: string, maxLength: 128 }
+                alamat: { type: string, maxLength: 512 }
+                kapasitas_per_hari: { type: integer, minimum: 1 }
+      responses:
+        "201":
+          description: Terdaftar
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SppgRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Batch]
+      operationId: listSppg
+      summary: Daftar SPPG
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SppgRecord" }
+
+  /v1/schools:
+    post:
+      tags: [Batch]
+      operationId: createSchool
+      summary: Daftar sekolah
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama, sppg_id, kuota_porsi_per_hari]
+              properties:
+                nama: { type: string, maxLength: 128 }
+                sppg_id: { type: string, maxLength: 64 }
+                kuota_porsi_per_hari: { type: integer, minimum: 1 }
+      responses:
+        "201":
+          description: Terdaftar
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/invoices:
+    post:
+      tags: [Evidence]
+      operationId: createInvoice
+      summary: Foto nota supplier -> baris terstruktur
+      description: |
+        F04/G: VLM aivokey OCR (skema per baris). Field confidence rendah -> label Perlu dicek.
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKeyRequired" }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: { type: string, format: binary }
+      responses:
+        "201":
+          description: Baris OCR
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvoiceRows" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/batches/{batch_id}/signals/{signal_id}/follow-up:
+    parameters:
+      - { $ref: "#/components/parameters/BatchId" }
+      - { name: signal_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Signal]
+      operationId: followUpSignal
+      summary: Konfirmasi tindak lanjut (2-tap) untuk satu sinyal
+      x-status: implemented
+      responses:
+        "200":
+          description: Tercatat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Signal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/inspection:
+    post:
+      tags: [Audit]
+      operationId: createInspection
+      summary: Sidak 8 poin + stratifikasi eksplisit
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [school_id, strata]
+              properties:
+                school_id: { type: string }
+                strata: { type: string, enum: [terlalu_bagus, prioritas, acak] }
+                checklist:
+                  type: array
+                  items: { type: string }
+                  maxItems: 8
+      responses:
+        "201":
+          description: Inspeksi dicatat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  alasan: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/pantangan:
+    post:
+      tags: [Batch]
+      operationId: createPantangan
+      summary: 'Tambah pantangan siswa_ref (P4: tanpa nama)'
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [siswa_ref, kategori]
+              properties:
+                siswa_ref: { type: string, pattern: "^[A-Z0-9]{4,6}$" }
+                kategori: { type: string, enum: [non-halal, halal-vegan, alergi] }
+      responses:
+        "201":
+          description: Tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  siswa_ref: { type: string }
+                  kategori: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/onboarding/schools:
+    post:
+      tags: [Batch]
+      operationId: verifySchoolPhotos
+      summary: Verifikasi 4 slot foto sekolah
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [school_id, slots]
+              properties:
+                school_id: { type: string }
+                slots:
+                  type: array
+                  minItems: 4
+                  maxItems: 4
+                  items: { type: boolean }
+      responses:
+        "200":
+          description: Terverifikasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  verified: { type: boolean }
+                  missing: { type: array, items: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/batches/{batch_id}/redistribute:
+    parameters:
+      - { $ref: "#/components/parameters/BatchId" }
+    post:
+      tags: [Waste]
+      operationId: redistributePorsi
+      summary: Alihkan berlebih ke penerima (wajib verifikasi suhu)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jumlah_porsi, penerima, verifikasi_suhu]
+              properties:
+                jumlah_porsi: { type: integer, minimum: 1 }
+                penerima: { type: string, enum: [yayasan_al_hikmah, sekolah_lain] }
+                verifikasi_suhu: { type: boolean }
+      responses:
+        "201":
+          description: Dialihkan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string, const: dialihkan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
 components:
   securitySchemes:
     ApiKeyAuth:
@@ -798,7 +1202,54 @@ components:
       in: header
       name: X-Api-Key
 
+    responses:
+    TooManyRequests:
+      description: Rate limit terlampaui
+      headers:
+        Retry-After:
+          schema: { type: string }
+          description: detik hingga kuota bebas lagi
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: rate_limit_exceeded, retry_after_s: 12 }
+    TooLarge:
+      description: Body terlalu besar
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: file_too_large }
+    MethodNotAllowed:
+      description: Method tidak didukung di path ini
+      headers:
+        Allow:
+          schema: { type: string }
+    NotImplemented:
+      description: Fitur diblokir konstitusi atau penyedia
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            corpus_unavailable: { value: { detail: corpus_unavailable } }
+            provider_unavailable: { value: { detail: provider_unavailable, reason: "TTS/embedding/rerank/router tidak tersedia di aivokey (ADR-0008)" } }
+
+  x-security-headers:
+    # Setiap respons wajib membawa (django-ish production minimal):
+    # - X-Content-Type-Options: nosniff
+    # - X-Frame-Options: DENY
+    # - Cache-Control: no-store (data sensitif; live frame mengembalikan no-store)
+    # - Strict-Transport-Security bila HTTPS (deploy)
+    # - X-Request-Id: uuid untuk korelasi log -> client (ADR: requestId)
+
+
   parameters:
+
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: true
+      schema: { type: string, description: "uuid korelasi log<->client; client boleh kirim uuid, server echo-kan (生成 bila kosong)" }
+
     BatchId:
       name: batch_id
       in: path
@@ -1128,3 +1579,41 @@ components:
         captured_at: { type: string, format: date-time }
         received_at: { type: string, format: date-time }
         record_id: { type: [string, "null"] }
+
+
+    SppgRecord:
+      type: object
+      required: [id, nama, alamat, kapasitas_per_hari, status]
+      properties:
+        id: { type: string }
+        nama: { type: string }
+        alamat: { type: string }
+        kapasitas_per_hari: { type: integer }
+        status: { type: string, const: terdaftar }
+
+    SchoolRecord:
+      type: object
+      required: [id, nama, sppg_id, kuota_porsi_per_hari, status]
+      properties:
+        id: { type: string }
+        nama: { type: string }
+        sppg_id: { type: string }
+        kuota_porsi_per_hari: { type: integer }
+        status: { type: string, const: terdaftar }
+
+    InvoiceRows:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            required: [nama, qty, satuan, harga, confidence]
+            properties:
+              nama: { type: string }
+              qty: { type: number }
+              satuan: { type: string }
+              harga: { type: integer }
+              confidence: { type: number, minimum: 0, maximum: 1 }
+        total_rp: { type: integer }
+        basis: { type: string, enum: [hitung, estimasi], description: "estimasi bila D4 belum final" }

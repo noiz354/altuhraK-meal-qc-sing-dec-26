@@ -1,7 +1,7 @@
 meta {
   name: Satu frame JPEG dari kamera
   type: http
-  seq: 19
+  seq: 24
 }
 
 get {
@@ -12,7 +12,7 @@ get {
 
 script:pre-request {
   const opId = "getLiveFrame";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = false;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,7 +50,7 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `getLiveFrame`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401, 404, 415, 422, 502, 503, 504.
 }
 

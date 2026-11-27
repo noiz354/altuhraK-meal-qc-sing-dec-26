@@ -28,7 +28,7 @@ services:
       POSTGRES_USER: mealqc
       POSTGRES_PASSWORD: mealqc-local-only
       POSTGRES_DB: mealqc
-    ports: ["5432:5432"]
+    ports: ["5434:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./scripts/db-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
@@ -61,6 +61,88 @@ services:
     ports: ["9999:9999"]
     restart: unless-stopped
 
+  # Meal QC API — service utama (profil default, bukan "ops")
+  meal-qc-api:
+    image: meal-qc:local
+    container_name: mealqc-api
+    command: ["python", "-m", "uvicorn", "app.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgres://mealqc:mealqc-local-only@postgres:5432/mealqc
+      VALKEY_HOST: valkey
+      VALKEY_PORT: "6379"
+      VALKEY_DB: "0"
+      POOL_AVAILABLE: "0"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4317
+      OTEL_SERVICE_NAME: meal-qc-api
+    ports: ["8022:8000"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/health')\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Worker ARQ — proses job (vision/stt/webhook/ocr/menu/triage)
+  worker:
+    image: meal-qc:local
+    container_name: mealqc-worker
+    command: ["python", "-m", "arq", "app.workers.settings.WorkerSettings"]
+    environment:
+      DATABASE_URL: postgres://mealqc:mealqc-local-only@postgres:5432/mealqc
+      VALKEY_HOST: valkey
+      VALKEY_PORT: "6379"
+      VALKEY_DB: "0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Monitoring: Prometheus (scrape /metrics), Grafana, Loki — profil "obs"
+  prometheus:
+    image: prom/prometheus:v3.6.0
+    container_name: mealqc-prometheus
+    profiles: ["obs"]
+    ports: ["9090:9090"]
+    volumes:
+      - ./grafana/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./grafana/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus-data:/prometheus
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus"]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: mealqc-grafana
+    profiles: ["obs"]
+    ports: ["3001:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: ["prometheus", "loki"]
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.3.2
+    container_name: mealqc-loki
+    profiles: ["obs"]
+    ports: ["3100:3100"]
+    command: "-config.file=/etc/loki/loki.yml"
+    volumes:
+      - ./grafana/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+
   # Coolify — profil "ops". Coolify sendiri mengelola Docker host, jadi ini
   # hanya untuk mencoba UI-nya. Deploy sungguhan butuh VPS, bukan WSL lokal.
   coolify:
@@ -91,3 +173,6 @@ services:
 volumes:
   pgdata:
   coolify-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:

@@ -1,5 +1,5 @@
-import sqlite3
-
+import psycopg
+import psycopg.errors
 import pytest
 
 from app.store import connect, save_result, verify_chain
@@ -20,23 +20,28 @@ def test_chain_verifies_after_two_saves():
 def test_audit_rejects_update():
     conn = connect()
     _save(conn)
-    with pytest.raises(sqlite3.IntegrityError):
-        conn.execute("UPDATE audit_logs SET event='tamper'")
-    conn.rollback()
-
+    try:
+        with conn.cursor() as cur:
+            cur.execute("UPDATE audit_logs SET event='tamper'")
+        raise AssertionError("harusnya RaiseException (audit immutable)")
+    except psycopg.errors.RaiseException:
+        pass
 
 def test_audit_rejects_delete():
     conn = connect()
     _save(conn)
-    with pytest.raises(sqlite3.IntegrityError):
-        conn.execute("DELETE FROM audit_logs")
-    conn.rollback()
-
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM audit_logs")
+        raise AssertionError("harusnya RaiseException (audit immutable)")
+    except psycopg.errors.RaiseException:
+        pass
 
 def test_chain_detects_handcrafted_bad_row():
     conn = connect()
     _save(conn)
-    conn.execute("INSERT INTO audit_logs(record_id,event,prev_hash,row_hash,created_at) "
-                 "VALUES ('x','evil',?,'deadbeef','2026-01-01')", ("0" * 64,))
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO audit_logs(record_id,event,prev_hash,row_hash,created_at) "
+                    "VALUES (%s,%s,%s,%s,%s)", ("x", "evil", "0" * 64, "deadbeef", "2026-01-01"))
     conn.commit()
     assert verify_chain(conn) is False

@@ -44,6 +44,7 @@ Tidak ada linter/typecheck/CI. Jangan menambah `ruff`/`alembic`/`pytest-cov` tan
 
 ## 3. Batasan keras
 
+- **Port DB wajib 5432 di dalam container.** Dari host, container `mealqc-postgres` dipetakan ke **5434** (`docker-compose.yml:31` `5434:5432`) karena host postgres 16 mengikat 5432. `DATABASE_URL` host = `postgresql://mealqc:mealqc-local-only@127.0.0.1:5434/mealqc`. Di dalam jaringan Docker (`postgres:5432`), URL internal tetap 5432. **Dilarang** pakai port 5433 — DB 5433 tidak punya extension `vector`, `mealqc` di sana bukan superuser, dan `CREATE EXTENSION vector` ditolak (`InsufficientPrivilege`). Semua test dan `docker compose` harus lewat port 5434 dari host (5432 di dalam container).
 - **P1 — satu provider inferensi:** semua model lewat **aivokey** `https://api.aivokey.dev/v1` (`app/config.py`, ADR-0008). Dilarang model lokal, Anthropic, Bedrock, atau provider lain.
   **aivokey tidak punya embedding/rerank/TTS/decision router** — fitur yang butuh itu (F02, F03 FR-2, F10) **diblokir penyedia**, jangan dialihkan ke model lokal.
 - **P2 — secret hanya dari env.** `.env` tidak ada di folder ini; mulai dari `.env.example`. `KC_ENV=production` membuat `import config` gagal bila secret kosong/lemah (fail-closed).
@@ -226,6 +227,47 @@ Tanpa baris di md, klaim “selesai” tidak sah. Contoh pertama: `2026-11-27-ya
 3. Ambang suhu/rantai dingin (D12) dan AKG per porsi (D4/D11).
 4. Korpus SOP/halal (D3) — belum ada dokumen sumber.
 5. Arti "2 ORANG" di braindump: ukuran tim atau peran (belum terkonfirmasi).
+
+## 8A. Keputusan arsitektur (layered modular monolith — bukan clean/hex)
+
+Diputuskan **2026-11-28** (sesi observability + Valkey + F11 live).
+
+### Bentuknya sekarang
+
+| Lapisan | Isi | Contoh nyata |
+|---|---|---|
+| `app/api.py` | 30+ endpoint FastAPI + middleware (rate limit, metrics, CORS) | `qc_photo`, `get_batch`, `get_live_frame` |
+| `app/config.py` | **Semua env satu tempat**, dibaca sekali saat import; fail-closed bila kosong | `DATABASE_URL`, `RATE_LIMIT_*`, `VALKEY_*`, `QC_CAMERAS`, `CACHE_*`, `OTEL_*` |
+| `app/store.py` | Persistensi PostgreSQL (tabel + audit hash-chain + `live_frames`/`invoices`/`incidents`/`redistributions`) | `create_batch`, `put_waste`, `purge_live_frames` |
+| `app/ml/m1..m9` | Logika ML/aturan terisolasi dari HTTP | `m1.precheck`, `m9_live_ladder.choose_rung` |
+| `app/adapters/` | Adaptor provider aivokey (vision/STT chat) | `aivokey_vision`, `aivokey_stt` |
+| `app/api_layar/` | State machine batch + rate limiter (Redis/Valkey) | `BatchStateMachine`, `RateLimiter` |
+| `app/cache.py` + `app/metrics.py` + `app/otlp.py` | Cache Valkey (`live:policy`, `batch:*`), metrics Prometheus (`http_requests_total`, histogram), trace OTLP | `ValkeyCache`, `MetricsRegistry` |
+| `app/workers/` | ARQ task (8 fungsi) + `WorkerSettings` (max_jobs=4, retry 3x) | `vision_job`, `stt_extract_job` |
+| `app/coldchain/`, `app/sop/` | Webhook coldchain + SOP retriever (BM25) | `verify`, `search` |
+
+### Kenapa bukan clean architecture / hex
+
+- Tidak ada **port/adapter** terpisah: domain tidak diisolasi dari infra — `store.py` langsung `psycopg`, `config.py` dibaca saat import (test ubah env harus spawn subprocess).
+- `api.py` satu file raksasa (~700 baris) mencampur HTTP + validasi + DB + cache + metrics. Clean arch akan memecah jadi `routers/`, `services/`, `repositories/`, `schemas/`.
+- Tidak ada **use-case boundary**: logika bisnis `m1..m9` tidak diisolasi dari framework (FastAPI/pydantic di `api.py`).
+
+### Kenapa layered monolith adalah pilihan yang benar untuk fase ini
+
+- Tim 1 slot + 140 test + hackathon ~1 slot: clean arch menambah lapisan tanpa membayar biaya kerumitan yang belum ada (1 proses, 1 Postgres, 1 Valkey).
+- Yang **sudah dipisah** (baru dicicil dari 2026-11-28): `cache.py` (Valkey), `metrics.py` (Prometheus), `otlp.py` (OTLP), `m9_live_ladder.py` (rung). Pola ini membuat idempotency/cache/metrics bisa dites tanpa HTTP.
+- Satu-satunya yang **jangan** diubah sembarangan: `config.py` tetap satu pintu env; jangan baca env di tempat lain.
+
+### Kapan naik ke clean architecture (pemicu eksplisit)
+
+1. `api.py` > 1.500 baris atau > 50 endpoint → pecah jadi `routers/`.
+2. Ada 2+ instance API (rate limit/cache harus shared — sudah ke Valkey; berikutnya `store` harus pakai connection pool, bukan `psycopg.connect` per request).
+3. Menambah provider kedua (selain aivokey, P1) → wajib port/adapter untuk `adapters/`.
+
+### Yang sudah di luar kode (konfig, bukan hardcode)
+
+Semua nilai operasional sekarang dari env — jangan taruh di `api.py`:
+`RATE_LIMIT_PER_MINUTE/WINDOW_S`, `VALKEY_HOST/PORT/DB`, `CACHE_ENABLED/TTL_*`, `OTEL_*`, `MAX_UPLOAD_MB/AUDIO_SECONDS`, `HMAC_TOLERANCE_S`, `ALLOWED_*_EXTS`, `LIVE_*`, `QC_CAMERAS`, `ESCALATION_*`. Daftar lengkap di `config.example.env` dan `.env.example`.
 
 ## 9. Sebelum submit
 

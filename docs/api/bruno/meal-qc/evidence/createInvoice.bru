@@ -1,0 +1,59 @@
+meta {
+  name: Foto nota supplier -> baris terstruktur
+  type: http
+  seq: 31
+}
+
+post {
+  url: {{baseUrl}}/v1/invoices
+  body: multipartForm
+  auth: inherit
+}
+
+script:pre-request {
+  const opId = "createInvoice";
+  const contractStatus = "implemented";
+  const needsBatch = false;
+  const isWebhook = false;
+  const hasIdem = true;
+  // --- auth: satu sumber, dari environment ---
+  if (!isWebhook) {
+    const key = bru.getEnvVar('apiKey');
+    if (!key) throw new Error(opId + ': env apiKey kosong');
+    req.setHeader('X-Api-Key', key);
+  }
+  // --- idempotency: jangan biarkan klien membuat key baru saat retry ---
+  if (hasIdem) {
+    const idem = bru.getEnvVar('idempotencyKey');
+    if (!idem) throw new Error(opId + ': env idempotencyKey kosong');
+    req.setHeader('Idempotency-Key', idem);
+  }
+  // --- path var: batch adalah resource akar (ADR-0006) ---
+  if (needsBatch && !bru.getEnvVar('batchId')) {
+    throw new Error(opId + ': env batchId kosong');
+  }
+  if (contractStatus === 'planned') {
+    console.log('[planned] ' + opId + ': endpoint belum ada di kode, 404 wajar');
+  }
+}
+
+script:post-response {
+  const opId = "createInvoice";
+  const allowed = [201, 401];
+  const got = res.getStatus();
+  // Kontrak: status harus salah satu yang didokumentasikan di openapi.yaml
+  if (!allowed.includes(got)) {
+    throw new Error(opId + ': status ' + got + ' tidak ada di kontrak; diizinkan ' + allowed.join(', '));
+  }
+  console.log(opId + ': ' + got + ' (kontrak: ' + allowed.join(', ') + ')');
+}
+
+docs {
+  Kontrak: `docs/api/openapi.yaml` — `createInvoice`.
+  Status implementasi: **implemented**.
+  Status yang diizinkan: 201, 401.
+}
+
+body:multipart-form {
+  photo: 
+}

@@ -1,7 +1,7 @@
 meta {
   name: Kirim sinyal lapangan
   type: http
-  seq: 10
+  seq: 15
 }
 
 post {
@@ -12,7 +12,7 @@ post {
 
 script:pre-request {
   const opId = "createSignal";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = true;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,7 +50,7 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `createSignal`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 201, 401, 404.
 }
 

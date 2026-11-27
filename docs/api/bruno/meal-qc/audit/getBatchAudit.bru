@@ -1,7 +1,7 @@
 meta {
   name: Rantai audit batch
   type: http
-  seq: 16
+  seq: 21
 }
 
 get {
@@ -12,7 +12,7 @@ get {
 
 script:pre-request {
   const opId = "getBatchAudit";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = true;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,6 +50,6 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `getBatchAudit`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401, 404.
 }

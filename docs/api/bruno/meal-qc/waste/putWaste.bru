@@ -1,7 +1,7 @@
 meta {
   name: Catat sisa Q1–Q4
   type: http
-  seq: 8
+  seq: 13
 }
 
 put {
@@ -12,7 +12,7 @@ put {
 
 script:pre-request {
   const opId = "putWaste";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = true;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,7 +50,7 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `putWaste`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401, 404, 409.
 }
 

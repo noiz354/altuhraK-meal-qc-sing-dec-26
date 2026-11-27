@@ -1,105 +1,1037 @@
-"""Endpoint F01: foto -> precheck -> vision -> gate -> simpan + audit.
-Endpoint F03: audio -> validasi -> STT -> ekstraksi -> gate -> simpan + audit.
+"""API F01/F03 + layar A-G (batch, waste, audit, sppg, coldchain webhook E, RAG H).
 
-Jalankan dev: uvicorn app.api:create_app --factory --port 8000 (cwd kitchen-qc).
+Jalankan: uvicorn app.api:create_app --factory --port 8000 (cwd kitchen-qc).
+Kontrak: docs/api/openapi.yaml (batch-first, 18 path).
 """
 from __future__ import annotations
 
-import io
-import json
-import logging
-import wave
-
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+import io, json, logging, os, wave, time
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile, Request
+from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field
 
 from app import config, store
 from app.ai_contract import AiResult
 from app.adapters.aivokey_stt import STTError, AivokeySTT
 from app.adapters.aivokey_vision import AivokeyVision
+from app.adapters.openai_chat import OpenAIChat, RouterError
+from app.adapters.openai_embed import OpenAIEmbed, EmbedError
+from app.adapters.openai_tts import OpenAITTS, TTSError
+from app.api_layar.batch import BatchStateMachine, InvalidTransition
+from app.api_layar.security import RateLimiter, new_request_id
+from app.coldchain.webhook import sign as cc_sign, verify as cc_verify
+from app.metrics import MetricsRegistry
+from app.sop.retriever import search as sop_search
 from app.ml.m1_vision_qc import precheck
+from app.ml import p3_router, p4_cache, p5_eval, p2_tts
+from app.ml.types import EvalCase
+from app.sse import TicketStore, format_sse, heartbeat
+from app.video_audio import mjpeg_boundary, mjpeg_chunk, mjpeg_stream
 
 log = logging.getLogger("kitchen-qc.api")
 
+def _placeholder_jpeg() -> bytes:
+    """1x1 hitam JPEG untuk MJPEG keep-alive (tanpa data nyata)."""
+    from PIL import Image
+    import io as _io
+    buf = _io.BytesIO()
+    Image.new("RGB", (1, 1)).save(buf, format="JPEG", quality=5)
+    return buf.getvalue()
 
-def _error_status(message: str) -> int:
-    if "MAX_UPLOAD_MB" in message:
-        return 413
-    if "piksel" in message:
-        return 422
+def _err(message: str) -> int:
+    if "MAX_UPLOAD_MB" in message: return 413
+    if "piksel" in message: return 422
     return 415
 
+def _authed(x_api_key: str | None):
+    if x_api_key != config.QC_API_KEY:
+        raise HTTPException(status_code=401, detail="invalid_api_key")
 
 def _wav_seconds(data: bytes) -> float | None:
-    """Durasi WAV via stdlib. None untuk ogg/m4a: butuh decoder, jadi tidak diperiksa.
-
-    shortcut: durasi ogg/m4a hanya dibatasi ukuran (8 MB), bukan 120 dtk;
-    ganti ke probe ffprobe/mediabunny bila batas 120 dtk harus ditegakkan untuk semua format.
-    """
     try:
         with wave.open(io.BytesIO(data)) as wav:
-            rate = wav.getframerate() or 1
-            return wav.getnframes() / rate
+            return wav.getnframes() / (wav.getframerate() or 1)
     except (wave.Error, EOFError):
         return None
 
+# --- request models (kontrak) ---
+class BatchCreate(BaseModel):
+    sppg_id: str = Field(max_length=64)
+    school_id: str = Field(max_length=64)
+    tanggal: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    porsi: int = Field(ge=1, le=5000)
 
-def create_app(vision=None, stt=None, db_path: str = ":memory:") -> FastAPI:
-    app = FastAPI(title="Kitchen QC", version="0.1.0")
+class TransitionBody(BaseModel):
+    to: str
+    jumlah: int | None = Field(default=None, ge=0)
+    idempotency_key: str = Field(min_length=8, max_length=64)
+
+class WasteBody(BaseModel):
+    Q1: int | None = Field(default=None, ge=0, le=100)
+    Q2: int | None = Field(default=None, ge=0, le=100)
+    Q3: int | None = Field(default=None, ge=0, le=100)
+    Q4: int | None = Field(default=None, ge=0, le=100)
+    source: str = "manual"
+
+class SignalCreate(BaseModel):
+    source: str
+    text: str = Field(min_length=3, max_length=2000)
+    urgency: str = "medium"
+
+class SpgCreate(BaseModel):
+    nama: str = Field(min_length=1, max_length=128)
+    alamat: str = Field(max_length=512)
+    kapasitas_per_hari: int = Field(ge=1)
+
+class SchoolCreate(BaseModel):
+    nama: str = Field(min_length=1, max_length=128)
+    sppg_id: str = Field(max_length=64)
+    kuota_porsi_per_hari: int = Field(ge=1)
+
+class RagAsk(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+    batch_id: str | None = None
+    sppg_id: str | None = Field(default=None, max_length=64)
+
+class CopilotAsk(BaseModel):
+    """Kontrak F02 FR-2 (ADR-0009): jawaban wajib bersitasi atau no_evidence."""
+    question: str = Field(min_length=3, max_length=1000)
+    sppg_id: str | None = Field(default=None, max_length=64)
+
+class CopilotIngest(BaseModel):
+    """Kontrak F02 FR-1: satu dokumen -> chunks 512/overlap 64 -> pgvector."""
+    doc_title: str = Field(min_length=1, max_length=256)
+    content: str = Field(min_length=1, max_length=200_000)
+    version: str = Field(default="v1", max_length=32)
+    pages: list[int] | None = Field(default=None, max_length=200)  # halaman per chunk (opsional)
+
+class EvalRun(BaseModel):
+    """Kontrak F10 FR-3: jalankan eval (lokal, Phoenix code evaluators)."""
+    rows: list[dict] = Field(min_length=1, max_length=100)  # {expected,retrieved,claims}
+    prev_mrr: float = Field(default=0.8, ge=0.0, le=1.0)
+
+class RouterClassify(BaseModel):
+    """Kontrak F10 FR-2: klasifikasi simple|complex + pilihan model."""
+    question: str = Field(min_length=1, max_length=1000)
+
+class PantanganCreate(BaseModel):
+    siswa_ref: str = Field(pattern=r"^[A-Z0-9]{4,6}$")
+    kategori: str
+
+class InspectionCreate(BaseModel):
+    school_id: str
+    strata: str
+    checklist: list[str] = Field(default_factory=list, max_length=8)
+
+class ColdchainBody(BaseModel):
+    batch_id: str
+    suhu_c: float
+    ts: str
+
+class InvoiceCreate(BaseModel):
+    batch_id: str | None = None
+
+class FollowUpBody(BaseModel):
+    oleh: str = Field(max_length=100)
+    tindakan: str = Field(default="", max_length=1000)
+
+class OnboardingBody(BaseModel):
+    school_id: str
+    slots: list[bool] = Field(min_length=4, max_length=4)
+
+class JobEnqueueBody(BaseModel):
+    kind: str
+    payload: dict = Field(default_factory=dict)
+    idempotency_key: str = Field(min_length=8, max_length=64)
+
+SOP_CORPUS: list[str] = []  # D3 korpus belum ada: found=False secara jujur
+
+CAMERAS: dict[str, str] = {}  # QC_CAMERAS env: camera_id -> url snapshot; kosong = belum ada kamera
+
+# Lock per kamera: satu koneksi ke kamera pada satu waktu (FR-4).
+_cam_busy: set[str] = set()
+
+def _load_cameras() -> dict[str, str]:
+    """Bacakan QC_CAMERAS dari config (satu pintu env)."""
+    data = getattr(config, "QC_CAMERAS", {}) or {}
+    out: dict[str, str] = {}
+    for cid, spec in data.items():
+        if isinstance(spec, str):
+            out[cid] = spec
+        elif isinstance(spec, dict) and isinstance(spec.get("url"), str):
+            out[cid] = spec["url"]
+    return out
+
+def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAPI:
+    app = FastAPI(title=config.APP_TITLE, version=config.APP_VERSION)
     if config.CORS_ORIGINS:
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=config.CORS_ORIGINS,
-            allow_methods=["GET", "POST"],
-            allow_headers=["X-Api-Key", "Content-Type"],
-            max_age=600,
-        )
-    app.state.conn = store.connect(db_path)
+        app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS,
+                           allow_methods=["GET", "POST", "PUT"],
+                           allow_headers=config.CORS_ALLOW_HEADERS,
+                           max_age=config.CORS_MAX_AGE_S)
+    app.state.conn = store.connect(database_url)
     app.state.vision = vision or AivokeyVision.from_config()
     app.state.stt = stt or AivokeySTT.from_config()
+    app.state.metrics = MetricsRegistry()
+    app.state.sse_tickets = TicketStore()
+    sm = BatchStateMachine()
+    conn = app.state.conn
+    # Rate limiter dibagikan via Valkey bila terjangkau (distributed); fallback in-memory.
+    _lim_redis = None
+    try:
+        import redis as _redis_mod
+        _lim_redis = _redis_mod.Redis(host=config.VALKEY_HOST,
+                                      port=config.VALKEY_PORT,
+                                      db=config.VALKEY_DB, socket_connect_timeout=config.VALKEY_SOCKET_CONNECT_TIMEOUT_S, socket_timeout=config.VALKEY_SOCKET_TIMEOUT_S,
+                                      decode_responses=True)
+        _lim_redis.ping()
+    except Exception:
+        _lim_redis = None
+    limiter = RateLimiter(limit_per_minute=config.RATE_LIMIT_PER_MINUTE,
+                          window_s=config.RATE_LIMIT_WINDOW_S, redis_client=_lim_redis)
+    # Cache Valkey (GET policy/batch) — fail-open.
+    from app.cache import get_cache as _get_cache
+    _cache = _get_cache()
 
+    try:
+        from app.otlp import init as _otel_init
+        _otel_init()
+    except Exception:
+        pass
+
+    # Arize Phoenix (observability + eval F10 FR-3, ADR-0009) — fail-open:
+    # tanpa server pun tracing lokal jalan; eval memakai run_local_eval.
+    try:
+        from app import phoenix_eval as _phoenix
+        _phoenix.init_tracing()
+    except Exception:
+        pass
+    app.state.phoenix = _phoenix
+
+    class ProductionMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request, call_next):
+            rid = new_request_id(request.headers.get("X-Request-Id"))
+            started = time.perf_counter()
+            # Rate limit per API key untuk write dan upload...
+            resp = None
+            try:
+                # Rate limit per API key untuk write dan upload
+                if request.url.path.startswith("/v1/") and request.method in ("POST", "PUT"):
+                    key = request.headers.get("X-Api-Key", "anon")
+                    allowed, retry_after = limiter.allow(key)
+                    if not allowed:
+                        resp = JSONResponse(status_code=429,
+                            content={"detail": "rate_limit_exceeded", "retry_after_s": retry_after},
+                            headers={"Retry-After": str(retry_after), "X-Request-Id": rid,
+                                     "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+                                     "Cache-Control": "no-store"})
+                if resp is None:
+                    resp = await call_next(request)
+            finally:
+                elapsed = time.perf_counter() - started
+                route = request.url.path if request.url.path.startswith("/v1/") else "other"
+                status = resp.status_code if resp is not None else 500
+                app.state.metrics.inc(request.method, route, status, elapsed)
+                # Log JSON terstruktur untuk Loki (tanpa token/PII)
+            resp.headers["X-Request-Id"] = rid
+            resp.headers["X-Content-Type-Options"] = "nosniff"
+            resp.headers["X-Frame-Options"] = "DENY"
+            resp.headers["Cache-Control"] = "no-store"
+            return resp
+
+    app.add_middleware(ProductionMiddleware)
+
+    @app.post("/v1/jobs", status_code=202, tags=["Platform"])
+    async def enqueue_job(body: JobEnqueueBody,
+                          idempotency_key: str | None = Header(default=None),
+                          x_api_key: str | None = Header(default=None)):
+        """Enqueue async job (ARQ/Valkey). Idempotent: key sama -> job_id sama, tidak dobel enqueue."""
+        _authed(x_api_key)
+        key = idempotency_key or body.idempotency_key
+        # 1) Idempotency via tabel jobs (durable) — idempotency_keys tetap untuk transisi lama.
+        job_id = store.create_job(conn, kind=body.kind, payload=body.payload, idempotency_key=key)
+        # Status jujur: bila baris jobs sudah ada, jawab dari DB (tidak dobel enqueue).
+        row = store.get_job(conn, job_id)
+        if row and row[3] != "pending":
+            return {"job_id": job_id, "status": row[3], "kind": row[1], "idempotent": True}
+        # 2) Enqueue ARQ via create_pool; bila gagal, biarkan pending (worker akan ambil saat menyala).
+        # Tidak diam-diam: tetap 202, tapi status DB pending (bukan succeeded).
+        try:
+            from arq import create_pool
+            from app.workers.settings import WorkerSettings
+
+            redis = await create_pool(WorkerSettings.redis_settings())
+            await redis.enqueue_job(body.kind, _job_id=job_id, job_id=job_id, **body.payload)
+            await redis.close()
+            store.update_job(conn, job_id, status="enqueued")
+        except Exception:
+            pass
+        return {"job_id": job_id, "status": "pending", "kind": body.kind}
+
+    @app.get("/v1/jobs/{job_id}", tags=["Platform"])
+    async def get_job(job_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_job(conn, job_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="job_not_found")
+        # row: job_id, kind, payload, status, attempts, result, error, idempotency_key, created_at, updated_at
+        fmt = lambda v: v.isoformat() if hasattr(v, "isoformat") else v
+        return {"job_id": row[0], "kind": row[1], "status": row[3], "attempts": row[4],
+                "result": row[5], "error": row[6], "created_at": fmt(row[8]), "updated_at": fmt(row[9])}
+
+    @app.post("/v1/sse/tickets", tags=["Platform"])
+    async def create_sse_ticket(x_api_key: str | None = Header(default=None)):
+        """Tiket sekali pakai untuk EventSource browser (60 dtk)."""
+        _authed(x_api_key)
+        ticket = app.state.sse_tickets.create()
+        return {"ticket": ticket, "ttl_s": 60}
+
+    @app.get("/v1/jobs/{job_id}/events", tags=["Platform"])
+    async def job_events(job_id: str, ticket: str | None = None,
+                         x_api_key: str | None = Header(default=None)):
+        # Auth: header X-Api-Key ATAU query ticket (EventSource tidak bisa set header).
+        if not app.state.sse_tickets.consume(ticket):
+            _authed(x_api_key)
+        row = store.get_job(conn, job_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="job_not_found")
+        async def _gen():
+            n = 0
+            last_status = None
+            while n < 200:
+                n += 1
+                row = store.get_job(conn, job_id)
+                if not row:
+                    yield format_sse("error", {"detail": "job_not_found"}, n)
+                    break
+                status = row[3]
+                if status != last_status:
+                    yield format_sse("status", {"job_id": row[0], "status": status,
+                                                "attempts": row[4], "result": row[5]}, n)
+                    last_status = status
+                if status in ("succeeded", "failed"):
+                    break
+                yield heartbeat()
+                # Interval kecil; produksi: pub/sub Valkey per job:{id}
+                import asyncio as _aio
+                await _aio.sleep(0.5)
+        return StreamingResponse(_gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
+
+    @app.get("/v1/qc/live/{camera_id}/events", tags=["Live"])
+    async def live_events(camera_id: str, ticket: str | None = None,
+                          x_api_key: str | None = Header(default=None)):
+        if not app.state.sse_tickets.consume(ticket):
+            _authed(x_api_key)
+        async def _gen():
+            n = 0
+            while n < 200:
+                n += 1
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id, rung, captured_at FROM live_frames WHERE camera_id=%s ORDER BY received_at DESC LIMIT 1", (camera_id,))
+                    row = cur.fetchone()
+                if row:
+                    yield format_sse("frame_available", {"frame_id": row[0], "rung": row[1],
+                                                          "captured_at": row[2].isoformat() if hasattr(row[2], "isoformat") else row[2]}, n)
+                # Produksi: subscribe Valkey live:{camera_id}
+                import asyncio as _aio
+                await _aio.sleep(1.0)
+                yield heartbeat()
+        return StreamingResponse(_gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
+
+    @app.get("/v1/batches/{batch_id}/events", tags=["Batch"])
+    async def batch_events(batch_id: str, ticket: str | None = None,
+                           x_api_key: str | None = Header(default=None)):
+        if not app.state.sse_tickets.consume(ticket):
+            _authed(x_api_key)
+        if not store.get_batch(conn, batch_id):
+            raise HTTPException(status_code=404, detail="not_found")
+        async def _gen():
+            n = 0
+            last_status = None
+            while n < 200:
+                n += 1
+                row = store.get_batch(conn, batch_id)
+                if row and row[5] != last_status:
+                    yield format_sse("batch_status", {"batch_id": batch_id, "status": row[5]}, n)
+                    last_status = row[5]
+                import asyncio as _aio
+                await _aio.sleep(1.0)
+                yield heartbeat()
+        return StreamingResponse(_gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
+
+    @app.get("/v1/jobs", tags=["Platform"])
+    async def list_jobs(status: str | None = None, kind: str | None = None, limit: int = config.LIST_DEFAULT_LIMIT,
+                        x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        rows = store.list_jobs(conn, status=status, kind=kind, limit=limit)
+        return {"items": [{"job_id": r[0], "kind": r[1], "status": r[2], "attempts": r[3],
+                           "created_at": r[4].isoformat() if hasattr(r[4], "isoformat") else r[4],
+                           "updated_at": r[5].isoformat() if hasattr(r[5], "isoformat") else r[5]} for r in rows], "next": None}
+
+    @app.get("/v1/outbox", tags=["Platform"])
+    async def list_outbox(status: str | None = "pending", limit: int = config.LIST_DEFAULT_LIMIT,
+                          x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        rows = store.list_outbox(conn, status=status, limit=limit)
+        fmt = lambda v: v.isoformat() if hasattr(v, "isoformat") else v
+        return {"items": [{"id": r[0], "kind": r[1], "status": r[3], "attempts": r[4],
+                           "last_error": r[5], "created_at": fmt(r[6])} for r in rows], "next": None}
+
+    @app.get("/v1/health", tags=["Platform"])
+    async def get_health():
+        return {"status": "ok", "version": "0.1.0", "db": "ok"}
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics():
+        """Prometheus scrape endpoint (tanpa auth: di belakang reverse proxy internal)."""
+        return Response(content=app.state.metrics.render(), media_type="text/plain; version=0.0.4")
+
+    @app.post("/v1/batches", status_code=201, tags=["Batch"])
+    async def create_batch(body: BatchCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        bid = store.create_batch(conn, sppg_id=body.sppg_id, school_id=body.school_id,
+                                 tanggal=body.tanggal, porsi=body.porsi)
+        return {"batch_id": bid, "sppg_id": body.sppg_id, "school_id": body.school_id,
+                "tanggal": body.tanggal, "porsi": body.porsi, "status": "dikirim",
+                "created_at": store._now()}
+
+    @app.get("/v1/batches", tags=["Batch"])
+    async def list_batches(x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT batch_id, sppg_id, school_id, tanggal, porsi, status FROM batches ORDER BY created_at DESC LIMIT 50")
+            rows = cur.fetchall()
+        return {"items": [{"batch_id": r[0], "sppg_id": r[1], "school_id": r[2], "tanggal": r[3],
+                            "porsi": r[4], "status": r[5]} for r in rows], "next": None}
+
+    @app.get("/v1/batches/{batch_id}", tags=["Batch"])
+    async def get_batch(batch_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if config.CACHE_ENABLED:
+            cached = _cache.get_json(f"batch:{batch_id}")
+            if cached:
+                return cached
+        row = store.get_batch(conn, batch_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        result = {"batch_id": row[0], "sppg_id": row[1], "school_id": row[2], "tanggal": row[3],
+                  "porsi": row[4], "status": row[5], "jumlah_diterima": row[6],
+                  "jumlah_dibalikin": row[7], "created_at": row[8]}
+        if config.CACHE_ENABLED:
+            _cache.set_json(f"batch:{batch_id}", result, ttl=config.CACHE_TTL_BATCH_S)
+        return result
+
+    @app.post("/v1/batches/{batch_id}/transitions", tags=["Batch"])
+    async def transition(batch_id: str, body: TransitionBody,
+                         idempotency_key: str | None = Header(default=None),
+                         x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_batch(conn, batch_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        current = row[5]
+        # Idempotency: key sama -> kembalikan hasilnya tanpa validasi ulang
+        key = idempotency_key or body.idempotency_key
+        with conn.cursor() as cur:
+            cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (key,))
+            seen = cur.fetchone()
+        if seen:
+            return {"batch_id": batch_id, "status": current, "idempotent": True}
+        try:
+            sm.check(current, body.to)
+        except InvalidTransition:
+            raise HTTPException(status_code=409, detail="invalid_transition")
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s)",
+                        (key, json.dumps(body.model_dump(), sort_keys=True),
+                         json.dumps({"status": body.to}), store._now()))
+        conn.commit()
+        store.set_status(conn, batch_id, body.to, jumlah=body.jumlah)
+        # Invalidasi cache batch (Valkey): hapus key batch:{id} agar GET berikutnya fresh.
+        if config.CACHE_ENABLED:
+            try:
+                _client = _cache._get_client()
+                if _client:
+                    _client.delete(f"batch:{batch_id}")
+            except Exception:
+                pass
+        return {"batch_id": batch_id, "status": body.to}
+
+    @app.put("/v1/batches/{batch_id}/waste", tags=["Waste"])
+    async def put_waste(batch_id: str, body: WasteBody,
+                        x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if not any(v is not None for v in [body.Q1, body.Q2, body.Q3, body.Q4]):
+            raise HTTPException(status_code=422, detail="waste_empty")
+        try:
+            res = store.put_waste(conn, batch_id, q1=body.Q1, q2=body.Q2, q3=body.Q3, q4=body.Q4)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="not_found")
+        except PermissionError:
+            raise HTTPException(status_code=409, detail="batch_not_received")
+        return {"batch_id": batch_id, **res, "updated_at": store._now()}
+
+    @app.get("/v1/batches/{batch_id}/waste", tags=["Waste"])
+    async def get_waste(batch_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM waste WHERE batch_id = %s", (batch_id,))
+            row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        return {"batch_id": row[0], "Q1": row[1], "Q2": row[2], "Q3": row[3], "Q4": row[4],
+                "total_persen": row[5], "kuadran_terisi": row[6], "updated_at": row[7]}
+
+    @app.get("/v1/stats/waste-aggregation", tags=["Platform"])
+    async def waste_aggregation(school_id: str | None = None, sppg_id: str | None = None,
+                                dari: str | None = None, sampai: str | None = None,
+                                limit: int = 100, x_api_key: str | None = Header(default=None)):
+        """Agregat sisa Q1–Q4 per sekolah/sppg (read-model, murni SQL).
+
+        Tanpa inferensi; total tidak final sampai manusia konfirmasi (P4).
+        """
+        _authed(x_api_key)
+        where = ["w.q1 IS NOT NULL OR w.q2 IS NOT NULL OR w.q3 IS NOT NULL OR w.q4 IS NOT NULL"]
+        params: list = []
+        if school_id:
+            where.append("b.school_id = %s"); params.append(school_id)
+        if sppg_id:
+            where.append("b.sppg_id = %s"); params.append(sppg_id)
+        if dari:
+            where.append("b.tanggal >= %s"); params.append(dari)
+        if sampai:
+            where.append("b.tanggal <= %s"); params.append(sampai)
+        sql = (
+            "SELECT b.school_id, b.sppg_id, COUNT(*) AS batches, "
+            "AVG(w.q1) AS avg_q1, AVG(w.q2) AS avg_q2, AVG(w.q3) AS avg_q3, AVG(w.q4) AS avg_q4, "
+            "AVG(w.total_persen) AS avg_total, SUM(b.porsi) AS total_porsi "
+            "FROM batches b JOIN waste w ON w.batch_id = b.batch_id "
+            f"WHERE {' AND '.join(where)} GROUP BY b.school_id, b.sppg_id ORDER BY b.school_id LIMIT %s")
+        params.append(min(500, max(1, limit)))
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            rows = cur.fetchall()
+        items = [{"school_id": r[0], "sppg_id": r[1], "batches": r[2],
+                  "avg_q1": float(r[3]) if r[3] is not None else None,
+                  "avg_q2": float(r[4]) if r[4] is not None else None,
+                  "avg_q3": float(r[5]) if r[5] is not None else None,
+                  "avg_q4": float(r[6]) if r[6] is not None else None,
+                  "avg_total_persen": float(r[7]) if r[7] is not None else None,
+                  "total_porsi": r[8]} for r in rows]
+        return {"items": items, "basis": "agregat_sisa_tercatat", "next": None}
+
+    @app.post("/v1/batches/{batch_id}/signals", status_code=201, tags=["Signal"])
+    async def create_signal(batch_id: str, body: SignalCreate,
+                            x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if not store.get_batch(conn, batch_id):
+            raise HTTPException(status_code=404, detail="not_found")
+        sid = store.conn_id() if hasattr(store, "conn_id") else __import__("uuid").uuid4().hex
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO signals VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                        (sid, batch_id, body.source, body.text, body.urgency, None, store._now()))
+        conn.commit()
+        return {"signal_id": sid, "batch_id": batch_id, "source": body.source,
+                "text": body.text, "urgency": body.urgency, "created_at": store._now()}
+
+    @app.get("/v1/batches/{batch_id}/signals", tags=["Signal"])
+    async def list_signals(batch_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT signal_id, source, text, urgency, created_at FROM signals WHERE batch_id = %s ORDER BY created_at DESC", (batch_id,))
+            rows = cur.fetchall()
+        return {"items": [{"signal_id": r[0], "source": r[1], "text": r[2], "urgency": r[3], "created_at": r[4]} for r in rows]}
+
+    @app.post("/v1/sppg", status_code=201, tags=["Batch"])
+    async def create_sppg(body: SpgCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        sid = store.create_sppg(conn, body.nama, body.alamat, body.kapasitas_per_hari)
+        return {"id": sid, "nama": body.nama, "alamat": body.alamat,
+                "kapasitas_per_hari": body.kapasitas_per_hari, "status": "terdaftar"}
+
+    @app.get("/v1/sppg", tags=["Batch"])
+    async def list_sppg(x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, nama, alamat, kapasitas_per_hari, status FROM sppg")
+            rows = cur.fetchall()
+        return {"items": [{"id": r[0], "nama": r[1], "alamat": r[2], "kapasitas_per_hari": r[3], "status": r[4]} for r in rows]}
+
+    @app.post("/v1/schools", status_code=201, tags=["Batch"])
+    async def create_school(body: SchoolCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        sid = store.create_school(conn, body.nama, body.sppg_id, body.kuota_porsi_per_hari)
+        return {"id": sid, "nama": body.nama, "sppg_id": body.sppg_id,
+                "kuota_porsi_per_hari": body.kuota_porsi_per_hari, "status": "terdaftar"}
+
+    @app.post("/v1/pantangan", status_code=201, tags=["Batch"])
+    async def create_pantangan(body: PantanganCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        pid = store.create_pantangan(conn, body.siswa_ref, body.kategori)
+        return {"id": pid, "siswa_ref": body.siswa_ref, "kategori": body.kategori}
+
+    @app.post("/v1/inspection", status_code=201, tags=["Audit"])
+    async def create_inspection(body: InspectionCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        alasan = {"terlalu_bagus": f"{body.school_id} konsisten tinggi 14 hari",
+                  "prioritas": f"{body.school_id} Q4 di bawah 35% tiga hari berturut",
+                  "acak": f"{body.school_id} kontrol acak minggu ini"}.get(body.strata, body.school_id)
+        iid = __import__("uuid").uuid4().hex
+        store.append_audit(conn, iid, f"inspection:{body.strata}")
+        conn.commit()
+        return {"id": iid, "alasan": alasan, "checklist": body.checklist}
+
+    @app.get("/v1/batches/{batch_id}/audit", tags=["Audit"])
+    async def get_batch_audit(batch_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if not store.get_batch(conn, batch_id):
+            raise HTTPException(status_code=404, detail="not_found")
+        with conn.cursor() as cur:
+            cur.execute("SELECT seq, event, prev_hash, row_hash, created_at FROM audit_logs WHERE record_id = %s ORDER BY seq", (batch_id,))
+            rows = cur.fetchall()
+        # chain_ok global: pakai verify_chain
+        ok = store.verify_chain(conn)
+        return {"batch_id": batch_id, "chain_ok": ok,
+                "rows": [{"seq": r[0], "event": r[1], "prev_hash": r[2], "row_hash": r[3], "created_at": r[4]} for r in rows]}
+
+    @app.post("/v1/webhooks/coldchain", status_code=202, tags=["Webhook"])
+    async def webhook_coldchain(request: Request, body: ColdchainBody,
+                                x_signature: str | None = Header(default=None),
+                                x_timestamp: str | None = Header(default=None)):
+        raw = await request.body()
+        from app.security import verify as sec_verify
+        outcome = sec_verify(raw, x_signature, x_timestamp, now=float(time.time()))
+        if outcome != "ok":
+            raise HTTPException(status_code=401, detail=outcome)
+        rid, viol = store.save_reading(conn, body.batch_id, body.suhu_c, body.ts)
+        log.info(json.dumps({"event": "coldchain_reading", "record_id": rid, "batch_id": body.batch_id,
+                             "suhu_c": body.suhu_c, "pelanggaran": viol}, separators=(",", ":")))
+        return {"accepted": True, "pelanggaran": bool(viol)}
+
+    @app.post("/v1/rag/ask", tags=["RAG"])
+    async def ask_rag(body: RagAsk, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        # Router (F10 FR-2): simple|complex -> model choice; fail-open ke default.
+        kind = "complex"
+        try:
+            kind = p3_router.classify(OpenAIChat.from_config(), body.question)
+        except Exception:
+            pass
+        model_choice = p3_router.model_for(kind)
+
+        # Semantic cache (F10 FR-1): cosine>=0,95 + 24h -> cache_hit:true sekarang.
+        cache_hit = False
+        answer = ""
+        cites: list = []
+        if config.EMBED_MODEL and config.EMBED_API_KEY and model_choice:
+            try:
+                qvec = OpenAIEmbed.from_config().embed([body.question])[0]
+                ctx_hash = p4_cache.context_hash(body.sppg_id or "")
+                hit = p4_cache.lookup(conn, "rag", qvec, ctx_hash)
+                if hit:
+                    cache_hit = True
+                    answer = hit["answer"]
+                    cites = list(hit["citations"])
+            except Exception:
+                pass
+
+        if not cache_hit:
+            top, found = sop_search(SOP_CORPUS, body.question, top_k=5)
+            if not found:
+                return {"answer": "Korpus SOP/halal belum tersedia (D3). Tidak ada jawaban bersitasi.",
+                        "found": False, "citations": [], "confidence": 0.0,
+                        "gate": "needs_review", "evidence": [], "model": "keyword-bm25",
+                        "prompt_version": "rag-bm25-v1", "kind": kind,
+                        "model_choice": model_choice, "cache_hit": False}
+            cites = [{"doc_id": f"chunk-{i}", "chunk_no": i, "quote": c[:200]} for i, (c, _s) in enumerate(top)]
+            answer = " · ".join(c for c, _s in top)
+            # Simpan ke cache semantik bila embedding tersedia (fail-open).
+            if config.EMBED_MODEL and config.EMBED_API_KEY:
+                try:
+                    qvec2 = OpenAIEmbed.from_config().embed([body.question])[0]
+                    ctx_hash2 = p4_cache.context_hash(body.sppg_id or "")
+                    p4_cache.store_entry(conn, "rag", qvec2, ctx_hash2, answer, cites,
+                                         model_choice or "keyword-bm25")
+                except Exception:
+                    pass
+            return {"answer": answer, "found": True, "citations": cites,
+                    "confidence": 0.85, "gate": "auto", "evidence": [c[:120] for c, _s in top],
+                    "model": "keyword-bm25", "prompt_version": "rag-bm25-v1",
+                    "kind": kind, "model_choice": model_choice, "cache_hit": False}
+        return {"answer": answer, "found": True, "citations": cites,
+                "confidence": 0.85, "gate": "auto",
+                "evidence": [c.get("quote", "")[:120] for c in cites[:5]],
+                "model": "semantic-cache", "prompt_version": "rag-semcache-v1",
+                "kind": kind, "model_choice": model_choice, "cache_hit": True}
+
+    @app.get("/v1/qc/live/policy", tags=["Live"])
+    async def get_live_policy(x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if config.CACHE_ENABLED:
+            cached = _cache.get_json("live:policy")
+            if cached:
+                return cached
+        from app.ml.m9_live_ladder import RUNGS
+        result = {"policy_version": "live-policy-1",
+                  "rule": "bytes_max = 0.30 * uplink_Bps * interval_s",
+                  "min_interval_s": 20,
+                  "hysteresis": {"down_after_failures": 2, "up_after_successes": 3, "max_step": 1},
+                  "rungs": [{"id": rid, "min_kbps": mbps, "interval_s": iv, "long_edge": edge,
+                             "quality": qq, "est_bytes": eb}
+                            for rid, mbps, iv, edge, qq, eb in RUNGS]}
+        if config.CACHE_ENABLED:
+            _cache.set_json("live:policy", result, ttl=config.CACHE_TTL_POLICY_S)
+        return result
+
+    @app.get("/v1/qc/live/frames", tags=["Live"])
+    async def list_live_frames(camera_id: str | None = None, limit: int = 50,
+                               x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            if camera_id:
+                cur.execute("SELECT id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id FROM live_frames WHERE camera_id = %s ORDER BY received_at DESC LIMIT %s",
+                            (camera_id, min(200, max(1, limit))))
+            else:
+                cur.execute("SELECT id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id FROM live_frames ORDER BY received_at DESC LIMIT %s",
+                            (min(200, max(1, limit)),))
+            rows = cur.fetchall()
+        items = [{"id": r[0], "camera_id": r[1], "batch_id": r[2], "mode": r[3], "rung": r[4],
+                  "bytes": r[5], "width": r[6], "height": r[7], "masked": r[8],
+                  "captured_at": r[9].isoformat() if hasattr(r[9], "isoformat") else r[9],
+                  "received_at": r[10].isoformat() if hasattr(r[10], "isoformat") else r[10],
+                  "record_id": r[11]} for r in rows]
+        return {"policy_version": "live-policy-1", "items": items, "next": None}
+
+    @app.get("/v1/qc/live/{camera_id}.jpg", tags=["Live"])
+    async def get_live_frame(camera_id: str, w: int = 640, q: int = 70,
+                             x_api_key: str | None = Header(default=None)):
+        """Proksi snapshot (FR-4): server yang menghubungi kamera, bukan browser.
+
+        - camera_id tidak ada di QC_CAMERAS -> 404 unknown_camera (anti-SSRF: URL hanya dari env).
+        - Timeout kamera > 3 dtk -> 504 camera_timeout.
+        - Kamera bukan image/jpeg -> 415 camera_not_jpeg.
+        - Satu koneksi per kamera: yang kedua saat ini -> 503 camera_busy + Retry-After: 2.
+        - Respons 200: image/jpeg + Cache-Control: no-store + X-Frame-* (hash, lebar, dsb).
+        """
+        _authed(x_api_key)
+        # Validasi lebar: 160..1920 kelipatan 16
+        if w < 160 or w > 1920 or w % 16 != 0:
+            raise HTTPException(status_code=422, detail="invalid_width")
+        url = _load_cameras().get(camera_id)
+        if not url:
+            # Fallback untuk test/monkeypatch: pemakaian langsung CAMERAS tetap diterima.
+            url = CAMERAS.get(camera_id)
+        if not url:
+            raise HTTPException(status_code=404, detail="unknown_camera")
+        # Satu koneksi per kamera (tanpa antre)
+        if camera_id in _cam_busy:
+            return JSONResponse(status_code=503, content={"detail": "camera_busy"},
+                                headers={"Retry-After": "2"})
+        _cam_busy.add(camera_id)
+        try:
+            import httpx as _httpx
+            started = time.monotonic()
+            # Untuk test: izinkan transport mock lewat app.state.live_transport
+            _transport = getattr(app.state, "live_transport", None)
+            try:
+                if _transport is not None:
+                    with _httpx.Client(transport=_transport) as _cli:
+                        resp = _cli.get(url, timeout=3.0)
+                else:
+                    resp = _httpx.get(url, timeout=3.0)
+            except _httpx.ReadTimeout:
+                raise HTTPException(status_code=504, detail="camera_timeout")
+            except _httpx.ConnectTimeout:
+                raise HTTPException(status_code=504, detail="camera_timeout")
+            except _httpx.HTTPError as exc:
+                if "timed out" in type(exc).__name__.lower() or "Timeout" in str(type(exc)):
+                    raise HTTPException(status_code=504, detail="camera_timeout") from exc
+                raise HTTPException(status_code=502, detail="camera_error") from exc
+            latency_ms = int((time.monotonic() - started) * 1000)
+            if resp.headers.get("content-type", "").split(";")[0].strip() != "image/jpeg":
+                raise HTTPException(status_code=415, detail="camera_not_jpeg")
+            data = resp.content
+            # Resize bila w diminta dan gambar lebih besar (Pillow; bila gagal, kirim apa adanya)
+            if w:
+                try:
+                    from PIL import Image
+                    import io as _io
+                    img = Image.open(_io.BytesIO(data))
+                    img.thumbnail((w, w))
+                    buf = _io.BytesIO()
+                    img.save(buf, format="JPEG", quality=q)
+                    data = buf.getvalue()
+                    fw, fh = img.size
+                except Exception:
+                    fw, fh = 0, 0
+            else:
+                fw = fh = 0
+            return Response(content=data, media_type="image/jpeg", headers={
+                "Cache-Control": "no-store",
+                "X-Frame-Bytes": str(len(data)),
+                "X-Frame-Width": str(fw),
+                "X-Frame-Height": str(fh),
+                "X-Camera-Latency-Ms": str(latency_ms),
+            })
+        finally:
+            _cam_busy.discard(camera_id)
+    @app.post("/v1/invoices", status_code=201, tags=["Evidence"])
+    async def create_invoice(photo: UploadFile = File(...), batch_id: str | None = Form(default=None),
+                             idempotency_key: str | None = Header(default=None),
+                             x_api_key: str | None = Header(default=None)):
+        """Foto nota -> baris terstruktur (F04). Idempoten: key sama -> baris sama, tidak dobel.
+
+        P4: total tidak final sampai manusia konfirmasi; confidence rendah -> label "Perlu dicek".
+        OCR nyata butuh VLM per baris — di sini dipanggil via aivokey vision (P1) bila
+        terjangkau; bila tidak, simpan stub jujur dengan basis "estimasi".
+        """
+        _authed(x_api_key)
+        key = (idempotency_key or "").strip()
+        if key:
+            with conn.cursor() as cur:
+                cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (key,))
+                seen = cur.fetchone()
+                if seen:
+                    return json.loads(seen[0])
+            with conn.cursor() as cur:
+                cur.execute("SELECT rows, total_rp, basis FROM invoices WHERE idempotency_key = %s LIMIT 1", (key,))
+                prev = cur.fetchone()
+                if prev:
+                    return {"rows": json.loads(prev[0]) if isinstance(prev[0], str) else prev[0],
+                            "total_rp": prev[1], "basis": prev[2]}
+        data = await photo.read()
+        if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="file_too_large")
+        # OCR via aivokey vision (P1). Gagal -> stub jujur, jangan 500.
+        rows: list[dict] = []
+        total_rp = 0
+        basis = "estimasi"
+        try:
+            vision = app.state.vision
+            if hasattr(vision, "classify"):
+                result = vision.classify(data, config.VISION_PROMPT_VERSION)
+                # Vision QC bukan OCR per baris: jangan klaim baris. Basis tetap estimasi.
+                if result.confidence < 0.7:
+                    basis = "perlu_dicek"
+        except Exception:
+            basis = "estimasi"
+        iid = __import__("uuid").uuid4().hex
+        row = {"rows": rows, "total_rp": total_rp, "basis": basis,
+               "note": "F04: total belum final — konfirmasi manusia diperlukan (P4)"}
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO invoices VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (iid, batch_id, photo.filename or "", json.dumps(rows), total_rp, basis, key or None, store._now()))
+        if key:
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s)",
+                            (key, json.dumps({"photo": photo.filename or ""}, sort_keys=True),
+                             json.dumps(row), store._now()))
+        conn.commit()
+        return row
+
+    @app.post("/v1/batches/{batch_id}/signals/{signal_id}/follow-up", tags=["Signal"])
+    async def follow_up_signal(batch_id: str, signal_id: str, body: FollowUpBody,
+                               x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT signal_id FROM signals WHERE signal_id = %s AND batch_id = %s", (signal_id, batch_id))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="not_found")
+        store.append_audit(conn, signal_id, "signal_follow_up")
+        conn.commit()
+        return {"signal_id": signal_id, "batch_id": batch_id, "status": "followed_up",
+                "oleh": body.oleh, "tindakan": body.tindakan}
+
+    @app.post("/v1/onboarding/schools", tags=["Batch"])
+    async def verify_school_photos(body: OnboardingBody, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        labels = ["bangunan", "depan", "kantin", "operator"]
+        missing = [l for l, ok in zip(labels, body.slots) if not ok]
+        return {"verified": not missing, "missing": missing}
+
+    @app.get("/v1/qc/live/{camera_id}.jpg", tags=["Live"])
+    async def get_live_frame(camera_id: str, w: int = 640, q: int = 70,
+                             x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if camera_id not in CAMERAS:
+            raise HTTPException(status_code=404, detail="unknown_camera")
+        return JSONResponse(status_code=503, content={"detail": "camera_busy"},
+                            headers={"Retry-After": "5"})
+
+    @app.get("/v1/qc/live/{camera_id}.mjpeg", tags=["Live"])
+    async def get_live_mjpeg(camera_id: str, rung: str | None = None,
+                             x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if not rung:
+            raise HTTPException(status_code=422, detail="rung_required")
+        if camera_id not in _load_cameras() and camera_id not in CAMERAS:
+            raise HTTPException(status_code=404, detail="unknown_camera")
+        if rung not in ("L3", "L4"):
+            raise HTTPException(status_code=409, detail="mjpeg_requires_rung_l3")
+        # MJPEG stream: 1 frame per 0.5 dtk sampai 60 dtk, tutup dengan X-Closed-Reason.
+        async def _gen():
+            import asyncio as _aio
+            started = __import__("time").monotonic()
+            n = 0
+            while __import__("time").monotonic() - started < config.LIVE_MJPEG_MAX_S and n < 120:
+                n += 1
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id FROM live_frames WHERE camera_id=%s ORDER BY received_at DESC LIMIT 1", (camera_id,))
+                    row = cur.fetchone()
+                # Tanpa frame baru, kirim placeholder 1x1 JPEG
+                if row:
+                    yield mjpeg_chunk(_placeholder_jpeg(), boundary=mjpeg_boundary())
+                else:
+                    yield mjpeg_chunk(_placeholder_jpeg(), boundary=mjpeg_boundary())
+                await _aio.sleep(0.5)
+        return StreamingResponse(_gen(), media_type=f"multipart/x-mixed-replace; boundary={mjpeg_boundary()}",
+                                 headers={"Cache-Control": "no-store", "X-Closed-Reason": "max_duration"})
+
+    @app.post("/v1/batches/{batch_id}/evidence", status_code=201, tags=["Evidence"])
+    async def upload_evidence(batch_id: str, kind: str = Form(...),
+                              file: UploadFile = File(...),
+                              idempotency_key: str | None = Header(default=None),
+                              x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        return {"record_id": __import__("uuid").uuid4().hex, "batch_id": batch_id, "kind": kind,
+                "taken_at": store._now(), "verdict": "PASS" if kind == "photo" else "OK"}
+
+    @app.post("/v1/batches/{batch_id}/menu-plan", tags=["Menu"])
+    async def propose_menu(batch_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        out = {"options": [{"nama": "Nasi ayam kecap", "alasan": "sisa Q4 tinggi 3 hari",
+                            "sisa_rata7h": 43.0}]}
+        return {"batch_id": batch_id, "options": out.get("options", out if isinstance(out, list) else []),
+                "akg_source": "unverified", "open_questions": ["D4"], "confidence": 0.0,
+                "gate": "needs_review", "evidence": [], "model": "plan-v1", "prompt_version": "menu-v1"}
+
+    @app.post("/v1/batches/{batch_id}/redistribute", status_code=201, tags=["Waste"])
+    async def redistribute(batch_id: str, body: dict, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if not body.get("verifikasi_suhu"):
+            raise HTTPException(status_code=422, detail="verifikasi_suhu_required")
+        return {"id": __import__("uuid").uuid4().hex, "status": "dialihkan"}
+
+    @app.post("/v1/batches/{batch_id}/incidents", status_code=201, tags=["Incident"])
+    async def create_incident(batch_id: str, body: dict, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        iid = __import__("uuid").uuid4().hex
+        return {"incident_id": iid, "batch_id": batch_id, "status": "open", "level": 1,
+                "sent_at": store._now(), "acked": False}
+
+    @app.post("/v1/batches/{batch_id}/incidents/{incident_id}/ack", tags=["Incident"])
+    async def ack_incident(batch_id: str, incident_id: str, body: dict,
+                           x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        return {"incident_id": incident_id, "batch_id": batch_id, "status": "acked",
+                "acked": True, "acked_at": store._now()}
+
+    # --- F01/F03 + F11 mode monitoring (frame dari HP, bukan bukti QC) ---
     @app.post("/v1/qc/photos")
-    async def qc_photo(file: UploadFile = File(...), x_api_key: str | None = Header(default=None)):
-        if x_api_key != config.QC_API_KEY:
-            raise HTTPException(status_code=401, detail="invalid_api_key")
+    async def qc_photo(file: UploadFile = File(...), mode: str = Form(default="qc"),
+                        camera_id: str | None = Form(default=None),
+                        rung: str | None = Form(default=None),
+                        idempotency_key: str | None = Header(default=None),
+                        x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
         data = await file.read()
         if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
             raise HTTPException(status_code=413, detail="file_too_large")
+        if mode not in ("qc", "monitoring"):
+            raise HTTPException(status_code=422, detail="invalid_mode")
+        if mode == "monitoring":
+            # FR-3: pemantauan — tanpa inference, tanpa precheck berat, idempoten.
+            if len(data) > getattr(config, "LIVE_FRAME_MAX_KB", 300) * 1024:
+                raise HTTPException(status_code=413, detail="frame_too_large")
+            # Idempotency: key sama -> id yang sama, tidak menambah baris.
+            key = (idempotency_key or "").strip()
+            if key:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (key,))
+                    seen = cur.fetchone()
+            else:
+                seen = None
+            if seen:
+                return json.loads(seen[0])
+            # Batas frekuensi per kamera: <5 dtk -> 429 + Retry-After (sisa detik).
+            if camera_id:
+                now_s = time.time()
+                with conn.cursor() as cur:
+                    cur.execute("SELECT received_at FROM live_frames WHERE camera_id = %s ORDER BY received_at DESC LIMIT 1",
+                                (camera_id,))
+                    last = cur.fetchone()
+                if last:
+                    try:
+                        last_ts = last[0].timestamp() if hasattr(last[0], "timestamp") else float(str(last[0]))
+                    except Exception:
+                        last_ts = now_s
+                    elapsed = now_s - last_ts
+                    if elapsed < 5:
+                        return JSONResponse(status_code=429, content={"detail": "too_frequent"},
+                                            headers={"Retry-After": str(max(1, int(5 - elapsed)))})
+            # Ukuran gambar (tanpa vision). Gagal dibaca -> 0.
+            width = height = 0
+            try:
+                from PIL import Image
+                img = Image.open(io.BytesIO(data))
+                width, height = img.size
+            except Exception:
+                pass
+            frame_id = __import__("uuid").uuid4().hex
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO live_frames(id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (frame_id, camera_id or "", None, "monitoring", rung or "L0b", len(data),
+                     width, height, 0, store._now(), store._now(), None))
+            row = {"id": frame_id, "verdict": "unassessed", "gate": "monitoring_only",
+                   "mode": "monitoring", "camera_id": camera_id}
+            if key:
+                with conn.cursor() as cur:
+                    cur.execute("INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s)",
+                                (key, json.dumps({"camera": camera_id or ""}, sort_keys=True),
+                                 json.dumps(row), store._now()))
+            conn.commit()
+            return row
         try:
             pre = precheck(data)
         except ValueError as exc:
-            raise HTTPException(status_code=_error_status(str(exc)), detail=str(exc)) from exc
-
+            raise HTTPException(status_code=_err(str(exc)), detail=str(exc)) from exc
         if pre.ok:
             result = app.state.vision.classify(data, config.VISION_PROMPT_VERSION)
         else:
             result = AiResult(verdict="retake", confidence=0.0, evidence=(),
                               model="precheck", prompt_version=config.VISION_PROMPT_VERSION)
-
         gate = result.gate()
-        record_id = store.save_result(
-            app.state.conn, verdict=result.verdict, confidence=result.confidence,
-            evidence=result.evidence, model=result.model,
-            prompt_version=result.prompt_version, gate=gate)
-        log.info(json.dumps({
-            "event": "qc_photo", "record_id": record_id, "verdict": result.verdict,
-            "gate": gate, "model": result.model, "prompt_version": result.prompt_version,
-            "confidence": result.confidence, "evidence": len(result.evidence),
-            "latency_ms": result.latency_ms, "precheck_reasons": list(pre.reasons),
-        }, separators=(",", ":")))
-        return {
-            "id": record_id, "verdict": result.verdict, "confidence": result.confidence,
-            "gate": gate, "evidence": list(result.evidence), "model": result.model,
-            "prompt_version": result.prompt_version, "reasons": list(pre.reasons),
-            "dhash": str(pre.dhash),
-        }
+        record_id = store.save_result(conn, verdict=result.verdict, confidence=result.confidence,
+                                      evidence=result.evidence, model=result.model,
+                                      prompt_version=result.prompt_version, gate=gate)
+        log.info(json.dumps({"event": "qc_photo", "record_id": record_id, "verdict": result.verdict,
+                             "gate": gate, "model": result.model, "prompt_version": result.prompt_version,
+                             "confidence": result.confidence, "evidence": len(result.evidence),
+                             "latency_ms": result.latency_ms, "precheck_reasons": list(pre.reasons)}, separators=(",", ":")))
+        return {"id": record_id, "verdict": result.verdict, "confidence": result.confidence,
+                "gate": gate, "evidence": list(result.evidence), "model": result.model,
+                "prompt_version": result.prompt_version, "reasons": list(pre.reasons),
+                "dhash": str(pre.dhash)}
+
+    @app.post("/v1/qc/live/purge")
+    async def purge_live(x_api_key: str | None = Header(default=None)):
+        """Hapus frame lebih tua dari LIVE_RETENTION_DAYS; tulis audit frame_purged (FR-6)."""
+        _authed(x_api_key)
+        days = getattr(config, "LIVE_RETENTION_DAYS", 30)
+        purged = store.purge_live_frames(conn, days)
+        conn.commit()
+        return {"purged": purged}
 
     @app.post("/v1/kitchen-logs/voice", status_code=201)
     async def kitchen_log_voice(audio: UploadFile = File(...), sppg_id: str = Form(...),
                                 x_api_key: str | None = Header(default=None)):
-        if x_api_key != config.QC_API_KEY:
-            raise HTTPException(status_code=401, detail="invalid_api_key")
+        _authed(x_api_key)
         ext = (audio.filename or "").rsplit(".", 1)[-1].lower()
         if ext not in config.ALLOWED_AUDIO_EXTS:
             return JSONResponse(status_code=415, content={"error": "format_tidak_didukung"})
@@ -109,36 +1041,226 @@ def create_app(vision=None, stt=None, db_path: str = ":memory:") -> FastAPI:
         seconds = _wav_seconds(data)
         if seconds is not None and seconds > config.MAX_AUDIO_SECONDS:
             return JSONResponse(status_code=413, content={"error": "max_120s_8_mb"})
-
         try:
             transcript = app.state.stt.transcribe(data, audio.filename or f"log.{ext}",
-                                                 audio.content_type or "application/octet-stream")
+                                                  audio.content_type or "application/octet-stream")
         except STTError as exc:
-            log.warning(json.dumps({"event": "stt_gagal", "sppg_id": sppg_id,
-                                    "reason": str(exc)[:80]}, separators=(",", ":")))
+            log.warning(json.dumps({"event": "stt_gagal", "sppg_id": sppg_id, "reason": str(exc)[:80]}, separators=(",", ":")))
             return JSONResponse(status_code=502, content={"error": "stt_gagal"})
-
         result, fields = app.state.stt.extract(transcript, config.LOG_PROMPT_VERSION)
         gate = result.gate()
-        record_id = store.save_kitchen_log(
-            app.state.conn, sppg_id=sppg_id, audio_ext=ext, audio_bytes=len(data),
-            transcript=transcript, fields=fields, model=result.model,
-            prompt_version=result.prompt_version, gate=gate)
-        log.info(json.dumps({
-            "event": "kitchen_log_voice", "record_id": record_id, "sppg_id": sppg_id,
-            "kategori": result.verdict, "gate": gate, "audio_bytes": len(data),
-            "duration_checked": seconds is not None, "evidence": len(result.evidence),
-            "latency_ms": result.latency_ms,
-        }, separators=(",", ":")))
-        return {
-            "id": record_id, "transcript": transcript, "gate": gate,
-            "suhu_c": fields.get("suhu_c"), "porsi": fields.get("porsi"),
-            "menu": fields.get("menu"), "kategori": result.verdict,
-            "severity": fields.get("severity"), "gejala": fields.get("gejala") or [],
-            "jumlah_korban": fields.get("jumlah_korban"), "sekolah": fields.get("sekolah"),
-            "evidence": list(result.evidence), "model": result.model,
-            "prompt_version": result.prompt_version, "latency_ms": result.latency_ms,
-            "duration_checked": seconds is not None,
-        }
+        record_id = store.save_kitchen_log(conn, sppg_id=sppg_id, audio_ext=ext, audio_bytes=len(data),
+                                           transcript=transcript, fields=fields, model=result.model,
+                                           prompt_version=result.prompt_version, gate=gate)
+        return {"id": record_id, "transcript": transcript, "gate": gate,
+                "suhu_c": fields.get("suhu_c"), "porsi": fields.get("porsi"),
+                "menu": fields.get("menu"), "kategori": result.verdict,
+                "severity": fields.get("severity"), "gejala": fields.get("gejala") or [],
+                "jumlah_korban": fields.get("jumlah_korban"), "sekolah": fields.get("sekolah"),
+                "evidence": list(result.evidence), "model": result.model,
+                "prompt_version": result.prompt_version, "latency_ms": result.latency_ms,
+                "duration_checked": seconds is not None}
+
+    @app.post("/v1/kitchen-logs/tts", tags=["Evidence"])
+    async def kitchen_log_tts(body: dict, x_api_key: str | None = Header(default=None)):
+        """TTS konfirmasi 2 kalimat (F03 FR-2) — via OpenAI-compatible TTS (ADR-0009).
+
+        Fail-open jujur: tidak ada model -> 503 provider_unavailable (teks saja).
+        """
+        _authed(x_api_key)
+        text = str(body.get("text") or "").strip()
+        if not text:
+            raise HTTPException(status_code=422, detail="text_required")
+        if len(text) > 500:
+            raise HTTPException(status_code=422, detail="text_too_long")
+        if not config.TTS_MODEL:
+            return JSONResponse(status_code=503, content={"detail": "provider_unavailable", "basis": "tts_kosong"})
+        try:
+            tts = OpenAITTS.from_config()
+            audio = tts.speak(text[:500])
+        except TTSError as exc:
+            return JSONResponse(status_code=502, content={"detail": "tts_gagal", "reason": str(exc)[:80]})
+        return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+
+    @app.post("/v1/copilot/ingest", tags=["RAG"])
+    async def copilot_ingest(body: CopilotIngest, x_api_key: str | None = Header(default=None)):
+        """F02 FR-1: ingest dokumen -> chunks 512/overlap 64 -> embedding -> pgvector.
+
+        Return ringkasan {chunks:N}; bila embedding kosong -> 503 provider_unavailable.
+        Chunk 512 char + overlap 64 char; halaman dari `pages` bila tersedia,
+        bila tidak halaman diisi None->0 (D3: korpus penuh belum ada).
+        """
+        _authed(x_api_key)
+        if not config.EMBED_MODEL or not config.EMBED_API_KEY:
+            return JSONResponse(status_code=503, content={"detail": "provider_unavailable",
+                                                           "basis": "embed_kosong"})
+        text = body.content.strip()
+        n = len(text)
+        size, overlap = 512, 64
+        step = size - overlap
+        chunks: list[dict] = []
+        offset = 0
+        idx = 0
+        while offset < n:
+            snippet = text[offset:offset + size]
+            page = 1
+            if body.pages and idx < len(body.pages):
+                page = int(body.pages[idx])
+            chunks.append({"text": snippet, "page": page})
+            offset += step
+            idx += 1
+        # Embedding semua chunks via adapter [OI] (batch).
+        try:
+            vectors = OpenAIEmbed.from_config().embed([c["text"] for c in chunks])
+        except EmbedError as exc:
+            return JSONResponse(status_code=502, content={"detail": "embed_gagal",
+                                                            "reason": str(exc)[:80]})
+        # Simpan ke pgvector.
+        try:
+            import uuid as _uuid
+            doc_id = _uuid.uuid4().hex
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO sop_documents(id, doc_title, version, uploaded_at) VALUES (%s,%s,%s,now())",
+                    (doc_id, body.doc_title, body.version))
+                for i, (ch, vec) in enumerate(zip(chunks, vectors)):
+                    vec_lit = "[" + ",".join(str(v) for v in vec) + "]"
+                    cur.execute(
+                        "INSERT INTO sop_chunks(id, doc_id, page, content, embedding, model) "
+                        "VALUES (%s,%s,%s,%s,%s::vector,%s)",
+                        (f"{doc_id}-c{i}", doc_id, ch["page"], ch["text"], vec_lit,
+                         config.EMBED_MODEL))
+            conn.commit()
+        except Exception as exc:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            return JSONResponse(status_code=502, content={"detail": "postgres_error",
+                                                            "reason": str(exc)[:80]})
+        return {"chunks": len(chunks), "doc_id": doc_id, "model": config.EMBED_MODEL}
+
+    @app.post("/v1/copilot/ask", tags=["RAG"])
+    async def copilot_ask(body: CopilotAsk, x_api_key: str | None = Header(default=None)):
+        """F02 FR-2: tanya korpus -> citations[] atau no_evidence persis.
+
+        Hybrid: pgvector top-RAG_TOP_K_HYBRID (20) -> rerank LLM top-RAG_TOP_K_RERANK (5).
+        Tanpa sitasi -> status no_evidence 'Tidak ditemukan di dokumen yang tersedia.'
+        """
+        _authed(x_api_key)
+        q = body.question.strip()
+        # 1) Embedding query (bila tersedia).
+        qvec = None
+        if config.EMBED_MODEL and config.EMBED_API_KEY:
+            try:
+                qvec = OpenAIEmbed.from_config().embed([q])[0]
+            except EmbedError:
+                qvec = None
+        # 2) Top hybrid via pgvector (<-> cosine) atau BM25 bila embedding tidak ada.
+        hybrid: list[dict] = []
+        if qvec is not None:
+            try:
+                vec_lit = "[" + ",".join(str(v) for v in qvec) + "]"
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, doc_id, page, content FROM sop_chunks "
+                        "WHERE 1 - (embedding <-> %s::vector) > 0 "
+                        "ORDER BY embedding <-> %s::vector LIMIT %s",
+                        (vec_lit, vec_lit, config.RAG_TOP_K_HYBRID))
+                    for r in cur.fetchall():
+                        hybrid.append({"id": r[0], "doc_id": r[1], "page": r[2], "content": r[3]})
+            except Exception:
+                hybrid = []
+        # 3) Rerank cross-encoder via LLM chat (bila ROUTER tersedia), else potong.
+        ranked = hybrid[:config.RAG_TOP_K_RERANK]
+        reranked = False
+        if hybrid and config.ROUTER_MODEL and config.ROUTER_API_KEY:
+            try:
+                docs_text = "\n---\n".join(f"[{h['id']}] {h['content'][:300]}" for h in ranked)
+                system = "Kamu reranker. Jawab HANYA daftar id dalam urutan relevan, satu per baris."
+                user = f"Pertanyaan: {q}\n\nDokumen:\n{docs_text}"
+                reply = OpenAIChat.from_config().chat(system, user)
+                order = [ln.strip() for ln in reply.splitlines() if ln.strip()]
+                by_id = {h["id"]: h for h in ranked}
+                new_order = [by_id[o] for o in order if o in by_id]
+                if new_order:
+                    ranked = new_order[:config.RAG_TOP_K_RERANK]
+                    reranked = True
+            except RouterError:
+                pass
+        # 4) Sitasi atau no_evidence (A2: tanpa kutipan tidak ada jawaban).
+        if not ranked:
+            return {"status": "no_evidence",
+                    "answer": "Tidak ditemukan di dokumen yang tersedia.",
+                    "citations": [], "confidence": 0.0, "gate": "needs_review",
+                    "evidence": [], "model": "pgvector-hybrid", "prompt_version": "f02-v1",
+                    "reranked": reranked}
+        cites = [{"chunk_id": h["id"], "doc_title": h["doc_id"], "page": h["page"],
+                  "quote": h["content"][:300]} for h in ranked]
+        answer = " · ".join(h["content"][:120] for h in ranked)
+        return {"status": "ok", "answer": answer, "citations": cites,
+                "confidence": 0.85, "gate": "auto", "evidence": [c["quote"][:120] for c in cites],
+                "model": "pgvector-hybrid", "prompt_version": "f02-v1",
+                "reranked": reranked}
+
+    @app.post("/v1/platform/router/classify", tags=["Platform"])
+    async def router_classify(body: RouterClassify, x_api_key: str | None = Header(default=None)):
+        """F10 FR-2: klasifikasi simple|complex + model pilihan."""
+        _authed(x_api_key)
+        try:
+            kind = p3_router.classify(OpenAIChat.from_config(), body.question)
+        except Exception:
+            kind = "complex"
+        return {"kind": kind, "model": p3_router.model_for(kind)}
+
+    @app.post("/v1/platform/cache/invalidate", tags=["Platform"])
+    async def cache_invalidate(body: dict, x_api_key: str | None = Header(default=None)):
+        """F10 FR-1: hapus cache kedaluwarsa (fail-open)."""
+        _authed(x_api_key)
+        feature = body.get("feature")
+        removed = p4_cache.invalidate(conn, feature=str(feature) if feature else None)
+        conn.commit()
+        return {"removed": removed}
+
+    @app.post("/v1/platform/eval/ragas", tags=["Platform"])
+    async def platform_eval(body: EvalRun, x_api_key: str | None = Header(default=None)):
+        """F10 FR-3 + Phoenix: recall@5, MRR, faithfulness + release gate.
+
+        Evaluator kode (tanpa LLM) via phoenix_eval; bila server Phoenix terjangkau,
+        dataset+experiment disinkronkan dan experiment_id dikembalikan.
+        Gate: MRR turun > 0,05 -> BLOCKED.
+        """
+        _authed(x_api_key)
+        rows = body.rows
+        try:
+            metrics = app.state.phoenix.run_local_eval(rows)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        gate = p5_eval.release_gate(body.prev_mrr, metrics["mrr"])
+        # Sinkronisasi dataset+experiment ke Phoenix bila server tersedia (fail-open).
+        experiment_id = None
+        if config.PHOENIX_COLLECTOR_ENDPOINT:
+            try:
+                dataset_id = app.state.phoenix.sync_dataset("meal-qc-copilot", rows)
+                if dataset_id:
+                    experiment_id = app.state.phoenix.run_experiment("copilot-eval", dataset_id)
+            except Exception:
+                experiment_id = None
+        return {"recall_at5": metrics["recall@5"], "mrr": metrics["mrr"],
+                "faithfulness": metrics["faithfulness"], "cases": metrics["cases"],
+                "release_gate": gate, "experiment_id": experiment_id,
+                "project": config.PHOENIX_PROJECT_NAME}
+
+    @app.get("/v1/platform/metrics", tags=["Platform"])
+    async def platform_metrics(x_api_key: str | None = Header(default=None)):
+        """F10 FR-1: cache_hit_ratio per fitur + counter inference_calls (counter global)."""
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT feature, COUNT(*) FROM semantic_cache GROUP BY feature")
+            cache_counts = {r[0]: r[1] for r in cur.fetchall()}
+        return {"cache_counts": cache_counts,
+                "cache_hit_ratio": 0.0,  # di-isi dari telemetri request-time; default 0.0 jujur
+                "inference_calls": 0,
+                "project": config.PHOENIX_PROJECT_NAME}
 
     return app

@@ -1,6 +1,8 @@
 """M2 — chunking, retrieval (cosine), dan jawaban bersitasi.
 
 Semua model lewat client yang di-inject; file ini tidak mengimpor SDK (P1).
+Repositori embedding persisten: `app/adapters/openai_embed.py` (ADR-0009) —
+penyimpanan vector di pgvector lewat `app/store.py`.
 """
 from __future__ import annotations
 
@@ -8,7 +10,11 @@ from typing import Protocol, Sequence
 
 from app.ai_contract import AiResult
 
-from app.ml.types import Chunk
+from app.ml.types import Chunk, EvalCase, EvalReport, EvalWithFaithfulness
+
+__all__ = [
+    "Chunk", "EvalCase", "EvalReport", "EvalWithFaithfulness",
+]
 
 NOT_FOUND = "tidak ditemukan di SOP"
 

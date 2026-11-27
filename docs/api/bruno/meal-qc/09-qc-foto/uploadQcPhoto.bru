@@ -1,0 +1,63 @@
+meta {
+  name: Upload foto QC (jalur F01, sudah berjalan)
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{baseUrl}}/v1/qc/photos
+  body: multipartForm
+  auth: inherit
+}
+
+script:pre-request {
+  const opId = "uploadQcPhoto";
+  const contractStatus = "implemented";
+  const needsBatch = false;
+  const isWebhook = false;
+  const hasIdem = false;
+  // --- auth: satu sumber, dari environment ---
+  if (!isWebhook) {
+    const key = bru.getEnvVar('apiKey');
+    if (!key) throw new Error(opId + ': env apiKey kosong');
+    req.setHeader('X-Api-Key', key);
+  }
+  // --- idempotency: jangan biarkan klien membuat key baru saat retry ---
+  if (hasIdem) {
+    const idem = bru.getEnvVar('idempotencyKey');
+    if (!idem) throw new Error(opId + ': env idempotencyKey kosong');
+    req.setHeader('Idempotency-Key', idem);
+  }
+  // --- path var: batch adalah resource akar (ADR-0006) ---
+  if (needsBatch && !bru.getEnvVar('batchId')) {
+    throw new Error(opId + ': env batchId kosong');
+  }
+  if (contractStatus === 'planned') {
+    console.log('[planned] ' + opId + ': endpoint belum ada di kode, 404 wajar');
+  }
+}
+
+script:post-response {
+  const opId = "uploadQcPhoto";
+  const allowed = [200, 401, 413, 415, 422, 429];
+  const got = res.getStatus();
+  // Kontrak: status harus salah satu yang didokumentasikan di openapi.yaml
+  if (!allowed.includes(got)) {
+    throw new Error(opId + ': status ' + got + ' tidak ada di kontrak; diizinkan ' + allowed.join(', '));
+  }
+  console.log(opId + ': ' + got + ' (kontrak: ' + allowed.join(', ') + ')');
+}
+
+docs {
+  Kontrak: `docs/api/openapi.yaml` — `uploadQcPhoto`.
+  Status implementasi: **implemented**.
+  Status yang diizinkan: 200, 401, 413, 415, 422, 429.
+}
+
+body:multipart-form {
+  file: @file()
+  batch_id: 
+  camera_id: 
+  mode: 
+  captured_at: 
+}

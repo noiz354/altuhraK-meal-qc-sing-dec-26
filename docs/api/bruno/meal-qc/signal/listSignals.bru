@@ -1,7 +1,7 @@
 meta {
   name: Daftar sinyal batch, urut urgensi
   type: http
-  seq: 9
+  seq: 14
 }
 
 get {
@@ -12,7 +12,7 @@ get {
 
 script:pre-request {
   const opId = "listSignals";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = true;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,6 +50,6 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `listSignals`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401.
 }

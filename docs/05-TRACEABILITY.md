@@ -22,18 +22,21 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | Fitur | Spec | Layar | Endpoint / modul | Test | Status | Blocker |
 |---|---|---|---|---|---|---|
 | F01 Vision QC | `specs/F01-vision-qc-sentinel.md` | D01–D02, O01 | `POST /v1/qc/photos` · m1 | `test_api_f01`, `test_ml_m1_*`, `test_golden_f01` | **BUILD** | idempotency, retensi, golden 20 |
-| F02 SOP/Halal RAG | `specs/F02-sop-halal-compliance-copilot.md` | — | m2 | `test_ml_m2_rag` | **PARTIAL** | D3 korpus, endpoint, **dan terblokir penyedia: aivokey tidak punya embedding/rerank (ADR-0008)** |
-| F03 Voice log | `specs/F03-voice-kitchen-log-triage.md` | O02 | `POST /v1/kitchen-logs/voice` · `adapters/aivokey_stt.py` | `test_api_f03_voice`, `test_adapter_stt` | **PARTIAL** (FR-1 BUILD; TTS/triase/webhook belum) | D9 golden set, `Q-MED-1`, **TTS terblokir: tidak ada model TTS di aivokey (ADR-0008)** |
-| F04 Invoice OCR | `specs/F04-invoice-ocr-to-erp.md` | D04 | — | — | **SPEC_ONLY** | D10, VLM = aivokey |
-| F05 Menu planner | `specs/F05-menu-2mingguan-planner.md` | O03 | m4 | `test_ml_m4_menu` | **PARTIAL** | D4/D11, endpoint |
-| F06 Cold chain | `specs/F06-rantai-coldchain-distribution.md` | X01 | m7 + `security` | `test_ml_m7`, `test_security` | **PARTIAL** | D12, endpoint webhook |
+| F02 SOP/Halal RAG | `specs/F02-sop-halal-compliance-copilot.md` | — | `POST /v1/rag/ask` · `POST /v1/copilot/ingest` · `POST /v1/copilot/ask` · m2 | `test_ml_m2_rag` | **PARTIAL** | D3 korpus nyata belum ada, **dan terblokir penyedia: aivokey tidak punya embedding/rerank (ADR-0008); via OpenRouter (ADR-0009) adaptor sudah ada** |
+| F03 Voice log | `specs/F03-voice-kitchen-log-triage.md` | O02 | `POST /v1/kitchen-logs/voice` · `adapters/aivokey_stt.py` · `POST /v1/kitchen-logs/tts` · `adapters/openai_tts.py` | `test_api_f03_voice`, `test_adapter_stt` | **PARTIAL** (FR-1 BUILD; TTS adaptor + endpoint ada, butuh `TTS_MODEL` nyata) | D9 golden set, `Q-MED-1`, **TTS butuh provider (ADR-0009)** |
+| F04 Invoice OCR | `specs/F04-invoice-ocr-to-erp.md` | D04 | `POST /v1/invoices` (rows/total_rp/basis, idempoten, P4) | `test_11_invoice_stub` | **PARTIAL** (storage + endpoint jalan; OCR per baris belum nyata) | D10, VLM = aivokey |
+| F05 Menu planner | `specs/F05-menu-2mingguan-planner.md` | O03 | m4 · `POST /v1/batches/{id}/menu-plan` (stub akg unverified) · `GET /v1/stats/waste-aggregation` | `test_ml_m4_menu` | **PARTIAL** | D4/D11, endpoint menu nyata |
+| F06 Cold chain | `specs/F06-rantai-coldchain-distribution.md` | X01 | m7 + `security` · `POST /v1/webhooks/coldchain` · outbox `POST /v1/outbox` | `test_ml_m7`, `test_security` | **PARTIAL** | D12, webhook keluar durable (outbox ada) |
 | F07 NL-to-SQL | `specs/F07-nl-to-sql-analyst.md` | A01–A02 | — | — | **SPEC_ONLY** | D13, read-only policy |
-| F08 Complaint triage | `specs/F08-complaint-triage.md` | O02, X01 | m3 | `test_ml_m3_triage` | **PARTIAL** | D14, endpoint |
+| F08 Complaint triage | `specs/F08-complaint-triage.md` | O02, X01 | m3 · `POST /v1/batches/{id}/signals` · `GET .../signals` · `POST .../signals/{id}/follow-up` | `test_ml_m3_triage` | **PARTIAL** | D14, endpoint triase ML |
 | F09 Training media | `specs/F09-kitchen-training-media.md` | — | — | — | **SPEC_ONLY** | D5/D15 |
-| F10 Platform | `specs/F10-platform-cache-router-eval.md` | — | m8 | `test_ml_m8_eval` | **PARTIAL** | D16, cache/router belum, **dan decision router tidak ada di aivokey (ADR-0008)** |
-| F11 Live pantau | `specs/F11-live-kitchen-monitor.md` | D05 | `GET /v1/qc/live/*` · m9 | golden ukuran frame: `scripts/measure_live_frame_sizes.py` (20 kasus) | **SPEC_ONLY** | ADR-0005, `Q-F11-1`/`Q-F11-3`, endpoint belum ada |
+| F10 Platform | `specs/F10-platform-cache-router-eval.md` | — | m8 · `POST /v1/platform/router/classify` · `POST /v1/platform/cache/invalidate` · `POST /v1/platform/eval/ragas` · `GET /v1/platform/metrics` | `test_ml_m8_eval` | **PARTIAL** | D16, cache/router adaptor ada, **decision router via OpenRouter (ADR-0009)** |
+| F11 Live pantau | `specs/F11-live-kitchen-monitor.md` | D05 | `GET /v1/qc/live/policy` · `GET .../frames` · `GET .../{id}.jpg` · `GET .../{id}.mjpeg` (multipart) · `POST /v1/qc/photos mode=monitoring` · `POST .../purge` · m9 | `test_40_live_*` (7 test), `test_ml_m9_live_ladder`, `scripts/measure_live_frame_sizes.py` (20 kasus) | **PARTIAL** | ADR-0005: policy+proxy+mode monitoring jalan; Q-F11-1/Q-F11-3 belum diukur; verdict dari frame belum boleh |
+| Platform | `specs/F10-platform-cache-router-eval.md` | 29 | `GET /v1/health` · `POST /v1/jobs` · `GET /v1/jobs` · `GET /v1/jobs/{id}` · `GET /v1/jobs/{id}/events` (SSE) · `GET /v1/outbox` · `POST /v1/sse/tickets` · `GET /v1/batches/{id}/events` (SSE) · `GET /v1/qc/live/{id}/events` (SSE) | `test_11_15_async_enqueued`, `test_metrics` | **PARTIAL** | jobs/outbox/SSE jalan; worker ARQ belum di-up compose |
+| Batch/Waste/Audit | — | 01,04–07,13,20,21 | `POST/GET /v1/batches` · `GET /v1/batches/{id}` (cache Valkey) · `POST .../transitions` (cache invalidation) · `PUT/GET .../waste` · `GET .../audit` · `POST .../evidence` · `POST .../redistribute` · `GET /v1/stats/waste-aggregation` | `test_04_20`, `test_05`, `test_13`, `test_22` | **BUILD** | cache invalidation baru ditambah |
+| Master data | — | 08,15–17 | `POST/GET /v1/sppg` · `POST /v1/schools` · `POST /v1/pantangan` · `POST /v1/onboarding/schools` · `POST /v1/inspection` | `test_08`, `test_12`, `test_16_17`, `test_15` | **BUILD** | — |
 
-**Ringkasan fitur:** 1 BUILD · 6 PARTIAL · 4 SPEC_ONLY.
+**Ringkasan fitur:** 3 BUILD · 7 PARTIAL · 3 SPEC_ONLY · 2 FLAG/LOCKED (Labs 44/45 P4/P1).
 
 Level requirement (bukan fitur): 5 komponen **BUILD** — foto→verdict, gate confidence,
 precheck blur/gelap, audit hash chain, HMAC library. 5 **PARTIAL** (RAG, triage, menu,
@@ -45,30 +48,31 @@ Wireframe low-fi 17/17 layar: `design-system/wireframes.html` (tabel audit gap d
 
 | Layar | Komponen UI | Data | Status |
 |---|---|---|---|
-| O01 Audit Q1–Q4 | 4 kartu bukti, pemilih 2×2, chip status, advisory | batch, sisa %, confidence | PARTIAL — UI prototipe, API belum Q1–Q4 |
-| O02 Triase sinyal | feed, urgensi, ack | signal | PARTIAL — `m3` ada |
-| O03 Keputusan menu | opsi, bukti, konfirmasi | decision, menu | PARTIAL — `m4` ada |
-| SC01–SC06 | siklus ompreng, offline, pantangan | ompreng, school | MISSING |
+| O01 Audit Q1–Q4 | 4 kartu bukti, pemilih 2×2, chip status, advisory | batch, sisa %, confidence | **BUILD** (`GET /v1/stats/waste-aggregation` + `PUT/GET /v1/batches/{id}/waste`) |
+| O02 Triase sinyal | feed, urgensi, ack | signal | **BUILD** (`POST /v1/batches/{id}/signals` + `GET .../signals` + `POST .../signals/{id}/follow-up` + SSE `GET /v1/batches/{id}/events`) |
+| O03 Keputusan menu | opsi, bukti, konfirmasi | decision, menu | PARTIAL (`POST /v1/batches/{id}/menu-plan` stub akg unverified; `GET /v1/stats/waste-aggregation` jalan) |
+| SC01–SC06 | siklus ompreng, offline, pantangan | ompreng, school | **BUILD** (`POST/GET /v1/sppg`, `POST /v1/schools`, `POST /v1/pantangan`, `POST /v1/onboarding/schools`) |
 | D01 QC foto | kamera, chip verdict, findings | `qc_records` | **BUILD** |
 | D02 Retake | alasan precheck, panduan | precheck | **BUILD** (UI belum) |
 | D03 APD | snapshot, 4 item | — | MISSING (P1) |
-| D04 Nota OCR | upload, field | — | MISSING (F04) |
-| D05 Live pantau | stream, policy | frame live | SPEC_ONLY (F11) |
-| A01 Sidak | stratifikasi | — | MISSING |
-| A02 Verifikasi rantai | hash, prev_hash | `audit_logs` | PARTIAL — API belum |
-| X01 Alert | stepper eskalasi | — | MISSING — N OPEN |
+| D04 Nota OCR | upload, field | — | **PARTIAL** (`POST /v1/invoices` storage + basis estimasi; OCR per baris belum nyata) |
+| D05 Live pantau | stream, policy | frame live | **PARTIAL** (`GET /v1/qc/live/policy|frames|{id}.jpg|{id}.mjpeg` + `POST /v1/qc/photos mode=monitoring` + `purge` + SSE `GET /v1/qc/live/{id}/events`) |
+| A01 Sidak | stratifikasi | — | **BUILD** (`POST /v1/inspection`) |
+| A02 Verifikasi rantai | hash, prev_hash | `audit_logs` | **BUILD** (`GET /v1/batches/{id}/audit` + hash chain) |
+| X01 Alert | stepper eskalasi | — | **PARTIAL** (`POST /v1/webhooks/coldchain` HMAC + outbox `GET /v1/outbox`; eskalasi instan belum) |
 
 ## 4. Bukti verifikasi
 
 | Cek | Perintah | Hasil |
 |---|---|---|
-| Test suite | `.venv/bin/python -m pytest kitchen-qc/tests -q` | **87 passed** (2026-11-27; naik dari 74 — F03 voice + adapter STT/aivokey ditambahkan) |
+| Test suite | `.venv/bin/python -m pytest kitchen-qc/tests -q` | **149 passed, 1 skipped** (2026-11-28; +jobs/outbox/SSE/MJPEG/TTS, worker ARQ) |
 | Test tanpa jaringan | `httpx.MockTransport` | ya |
 | Golden F01 | `test_golden_f01.py` | ada, 20 kasus (P5) |
 | Audit chain | `test_store.py` | hash chain + trigger immutability |
 | Blur calibration | `blur-calibration.json` | 36 foto, `FOCUS_MIN=1.545` |
 | Golden F11 (ukuran frame) | `scripts/measure_live_frame_sizes.py --check` | **20 kasus**, 5/5 rung OK (58–87% anggaran), exit 0 |
 | Golden F11 (verdict) | `scripts/measure_live_verdict.py [--with-vision]` | **24 kasus**: M1 raw 4/24 menyimpang → canon 0/24; M2 **6/15** sama (gate GAGAL) |
+| Gap register | §9 | F11 blocker diperbarui: endpoint live jalan (PARTIAL), Q-F11-1/Q-F11-3 belum diukur |
 | Prototipe | `node --check docs/inspiration/app.js`, HTTP 200 | lihat §7 |
 | Diagram | `./render-diagrams.sh` | lihat §7 |
 
@@ -107,12 +111,12 @@ Sumber: `docs/api/openapi.yaml` (OpenAPI 3.1.0). Alat: `scripts/check_api_contra
 
 | Hal | Nilai | Bukti |
 |---|---|---|
-| Path | 18 | `yaml.safe_load` → `paths 18` |
-| Operation | 21 | idem → `operations 21` |
-| Schema | 18 | idem → `schemas 18` |
-| `implemented` | **1** (`POST /v1/qc/photos`) | drift check cocok dengan `app/api.py` |
-| `planned` | 20 | `x-status: planned` |
-| Koleksi Bruno | 21 request | `python3 scripts/gen_bruno.py` |
+| Path | 31 | `yaml.safe_load` → `paths 31` |
+| Operation | 36 | idem → `operations 36` |
+| Schema | 25 | idem → `schemas 25` |
+| `implemented` | **31** (semua path, termasuk jobs/outbox/SSE/MJPEG/TTS) | drift check cocok dengan `app/api.py` (50 route) |
+| `planned` | 0 | `x-status: planned` tidak ada lagi |
+| Koleksi Bruno | 36 request | `python3 scripts/gen_bruno.py` |
 | Hook kontrak | 9 pemeriksaan lulus | `python3 scripts/check_api_contract.py` |
 | Hook git | pre-commit, warning saja | `bash scripts/install_hooks.sh` |
 
@@ -144,6 +148,15 @@ Diisi setelah konsolidasi:
 - F11: `scripts/check_live_rung_drift.py` → **6 dokumen, 6 rung, drift 0**; belum ada kode/test.
 - F11 golden verdict: M1 `raw` 4/24 menyimpang → `canon` **0/24**; M2 **6/15** sama (18 panggilan model) → gate GAGAL, I11 tetap; drift **A11** dicatat.
 
+## 7B. Log verifikasi 2026-11-28
+
+- `pytest kitchen-qc/tests -q` → **149 passed, 1 skipped, 12,49 dtk** (jobs/outbox/SSE/MJPEG/TTS, worker ARQ, cache Valkey).
+- `python3 scripts/gen_bruno.py` → **36 request**.
+- `python3 scripts/verify_docs.py` → **PASS penuh** (pytest 13,9 dtk + mermaid 43,2 dtk).
+- `docker compose up -d worker` (mealqc-worker) → **Up** (8 fungsi terdaftar, konek Valkey `valkey:6379`).
+- Docker API di `ports: ["8022:8000"]` (host 5434 untuk Postgres); container `mealqc-postgres` sehat.
+- Observability: `curl http://127.0.0.1:9090/-/ready` → **Prometheus Server is Ready**; `curl http://127.0.0.1:3001/api/health` → **{"database":"ok","version":"11.4.0"}**.
+
 ## 8. Peta dokumen lama → baru
 
 | Lama | Baru | Nasib |
@@ -170,9 +183,9 @@ Aturan: dokumen di `archive/` **tidak boleh** dijadikan acuan baru; hanya bukti 
 
 1. **F01 spec ↔ kode** (A1) — pilih satu kontrak sebelum integrasi UI.
 2. **Idempotency + retensi** (A2/A4) — wajib sebelum pilot.
-3. **Q1–Q4** belum ada di AI/API — fitur inti hero flow.
-4. **Endpoint F02/F03/F05/F06/F08** — logika ada, API belum.
+3. **Q1–Q4 agregat** — `GET /v1/stats/waste-aggregation` jalan (BUILD); butuh UI O01.
+4. **Endpoint F02/F03/F05/F06/F08** — logika + endpoint ada; butuh korpus D3/D9/D4/D11 nyata.
 5. **Postgres/Object Storage** (A3) — ADR-0004.
 6. **Deploy** — Dockerfile + URL demo belum ada.
 7. **Prototipe ↔ API** — belum terhubung (demo statis).
-8. **F11 live pantau** — spec + ADR + 2 golden set (ukuran 20 kasus, verdict 24 kasus), **0 endpoint**. `Q-F11-2` sebagian terjawab; `Q-F11-5` **dijawab: verdict dari frame belum boleh** (6/15). Blocker: `Q-F11-3` (URL snapshot CCTV), `Q-F11-1` (uplink lapangan), dan bug precheck A11.
+8. **F11 live pantau** — spec + ADR + 2 golden set (ukuran 20 kasus, verdict 24 kasus), **endpoint jalan** (PARTIAL). `Q-F11-2` sebagian terjawab; `Q-F11-5` **dijawab: verdict dari frame belum boleh** (6/15). Blocker: `Q-F11-3` (URL snapshot CCTV nyata), `Q-F11-1` (uplink lapangan), dan bug precheck A11.

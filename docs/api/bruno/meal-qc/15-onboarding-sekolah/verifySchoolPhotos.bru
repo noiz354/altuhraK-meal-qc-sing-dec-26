@@ -1,0 +1,17 @@
+meta {
+  name: verifySchoolPhotos (layar 15 onboarding-sekolah)
+  type: http
+}
+
+script:pre-request {
+  const opId = "verifySchoolPhotos";
+  const key = bru.getEnvVar('apiKey');
+  if (!key) throw new Error(opId + ': env apiKey kosong');
+  req.setHeader('X-Api-Key', key);
+  if (!bru.getEnvVar('batchId')) console.log('[info] batchId kosong - sebagian layar perlu batch nyata');
+}
+
+script:post-response {
+  const opId = "verifySchoolPhotos";
+  console.log(opId + ': ' + res.getStatus());
+}

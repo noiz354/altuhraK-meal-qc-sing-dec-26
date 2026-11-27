@@ -1,0 +1,17 @@
+meta {
+  name: createPantangan (layar 08 pantangan-siswa)
+  type: http
+}
+
+script:pre-request {
+  const opId = "createPantangan";
+  const key = bru.getEnvVar('apiKey');
+  if (!key) throw new Error(opId + ': env apiKey kosong');
+  req.setHeader('X-Api-Key', key);
+  if (!bru.getEnvVar('batchId')) console.log('[info] batchId kosong - sebagian layar perlu batch nyata');
+}
+
+script:post-response {
+  const opId = "createPantangan";
+  console.log(opId + ': ' + res.getStatus());
+}

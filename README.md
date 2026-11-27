@@ -37,6 +37,36 @@ python3 scripts/verify_docs.py
 
 Endpoint butuh header `X-Api-Key` (dev: `dev-admin-token`).
 
+## Query ke Postgres (port wajib 5432)
+
+`DATABASE_URL` wajib `postgresql://mealqc:mealqc-local-only@127.0.0.1:5432/mealqc`
+(container `mealqc-postgres` pgvector). **Dilarang 5433** — DB 5433 tidak punya
+extension `vector` dan `mealqc` di sana bukan superuser (`CREATE EXTENSION` ditolak).
+
+Cara query dari host:
+
+```bash
+# 1) Langsung ke container (elskap psql, tanpa password host)
+docker exec -it mealqc-postgres psql -U mealqc -d mealqc
+
+# sekali jalan
+docker exec mealqc-postgres psql -U mealqc -d mealqc -c "SELECT current_database();"
+
+# 2) Python (psycopg) — lewat TCP host
+python3 -c "import psycopg; psycopg.connect('postgresql://mealqc:mealqc-local-only@127.0.0.1:5432/mealqc', autocommit=True)"
+
+# 3) Pytest
+env DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5432/mealqc \
+  .venv/bin/python -m pytest kitchen-qc/tests -q
+```
+
+Container Postgres harus **Running** (`docker ps --filter name=mealqc-postgres`).
+Bila tidak ada, jalankan dulu:
+
+```bash
+docker compose up -d postgres
+```
+
 ## Docker
 
 ```bash

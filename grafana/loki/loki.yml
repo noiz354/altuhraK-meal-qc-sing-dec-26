@@ -1,0 +1,11 @@
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+
+loki:
+  retention_store: filesystem
+  retention_period: 24h
+
+compactor:
+  retention_enabled: true

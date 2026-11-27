@@ -1,0 +1,17 @@
+meta {
+  name: redistributePorsi (layar 22 pengalihan-berlebih)
+  type: http
+}
+
+script:pre-request {
+  const opId = "redistributePorsi";
+  const key = bru.getEnvVar('apiKey');
+  if (!key) throw new Error(opId + ': env apiKey kosong');
+  req.setHeader('X-Api-Key', key);
+  if (!bru.getEnvVar('batchId')) console.log('[info] batchId kosong - sebagian layar perlu batch nyata');
+}
+
+script:post-response {
+  const opId = "redistributePorsi";
+  console.log(opId + ': ' + res.getStatus());
+}

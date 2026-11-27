@@ -1,7 +1,7 @@
 meta {
   name: Metadata frame untuk layar owner
   type: http
-  seq: 21
+  seq: 26
 }
 
 get {
@@ -12,7 +12,7 @@ get {
 
 script:pre-request {
   const opId = "listLiveFrames";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = false;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,6 +50,6 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `listLiveFrames`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401, 422.
 }

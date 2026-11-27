@@ -1,7 +1,7 @@
 meta {
   name: Konfirmasi tindak lanjut (ACK)
   type: http
-  seq: 12
+  seq: 17
 }
 
 post {
@@ -12,7 +12,7 @@ post {
 
 script:pre-request {
   const opId = "ackIncident";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = true;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,7 +50,7 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `ackIncident`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401, 404, 409.
 }
 

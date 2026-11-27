@@ -1,0 +1,17 @@
+meta {
+  name: createSchool (layar 18 rute-pasok)
+  type: http
+}
+
+script:pre-request {
+  const opId = "createSchool";
+  const key = bru.getEnvVar('apiKey');
+  if (!key) throw new Error(opId + ': env apiKey kosong');
+  req.setHeader('X-Api-Key', key);
+  if (!bru.getEnvVar('batchId')) console.log('[info] batchId kosong - sebagian layar perlu batch nyata');
+}
+
+script:post-response {
+  const opId = "createSchool";
+  console.log(opId + ': ' + res.getStatus());
+}

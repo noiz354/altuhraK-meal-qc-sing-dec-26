@@ -40,6 +40,6 @@ def test_ai_gate_needs_evidence_and_confidence():
 
 def test_production_fails_closed_without_secrets():
     r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0,'kitchen-qc'); import app.config"],
-                       env={"KC_ENV": "production", "PATH": "/usr/bin:/bin"},
+                       env={"KC_ENV": "production", "DATABASE_URL": "postgresql://u:p@127.0.0.1:5432/none", "PATH": "/usr/bin:/bin"},
                        capture_output=True, text=True, cwd=".")
     assert r.returncode != 0 and "production" in r.stderr

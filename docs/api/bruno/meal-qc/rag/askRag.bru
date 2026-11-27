@@ -1,7 +1,7 @@
 meta {
   name: Tanya SOP/halal, jawaban bersitasi
   type: http
-  seq: 15
+  seq: 20
 }
 
 post {
@@ -12,7 +12,7 @@ post {
 
 script:pre-request {
   const opId = "askRag";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = false;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,7 +50,7 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `askRag`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401, 503.
 }
 

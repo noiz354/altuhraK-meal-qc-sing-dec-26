@@ -1,7 +1,7 @@
 meta {
   name: Unggah bukti (foto/voice)
   type: http
-  seq: 7
+  seq: 12
 }
 
 post {
@@ -12,7 +12,7 @@ post {
 
 script:pre-request {
   const opId = "uploadEvidence";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = true;
   const isWebhook = false;
   const hasIdem = true;
@@ -50,7 +50,7 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `uploadEvidence`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 201, 401, 404, 409, 413, 415.
 }
 

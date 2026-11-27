@@ -1,0 +1,263 @@
+"""E2E backend A-G per kontrak openapi.yaml (45 fitur)."""
+from fastapi.testclient import TestClient
+from app import config
+from app.api import create_app
+
+def _c(client):
+    return {"X-Api-Key": config.QC_API_KEY}
+
+def _batch(client):
+    r = client.post("/v1/batches", headers=_c(client), json={
+        "sppg_id": "SPPG-001", "school_id": "SCH-001", "tanggal": "2026-11-28", "porsi": 310})
+    assert r.status_code == 201, r.text
+    return r.json()["batch_id"]
+
+def test_04_20_batch_lifecycle():
+    c = TestClient(create_app())
+    bid = _batch(c)
+    r = c.get(f"/v1/batches/{bid}", headers=_c(c))
+    assert r.status_code == 200 and r.json()["status"] == "dikirim"
+    r = c.post(f"/v1/batches/{bid}/transitions", headers={**_c(c), "Idempotency-Key": "idem-0001"},
+               json={"to": "diterima", "jumlah": 278, "idempotency_key": "idem-0001"})
+    assert r.status_code == 200 and r.json()["status"] == "diterima"
+    # idempotency replay: tidak dobel
+    r2 = c.post(f"/v1/batches/{bid}/transitions", headers={**_c(c), "Idempotency-Key": "idem-0001"},
+               json={"to": "diterima", "jumlah": 278, "idempotency_key": "idem-0001"})
+    assert r2.status_code == 200
+    rows = c.get(f"/v1/batches/{bid}", headers=_c(c)).json()
+    assert rows["jumlah_diterima"] == 278
+
+def test_invalid_transition_409():
+    c = TestClient(create_app())
+    bid = _batch(c)
+    r = c.post(f"/v1/batches/{bid}/transitions", headers={**_c(c), "Idempotency-Key": "idem-0002"},
+               json={"to": "dibalikkan", "idempotency_key": "idem-0002"})
+    assert r.status_code == 409 and r.json()["detail"] == "invalid_transition"
+
+def test_05_waste_requires_received():
+    c = TestClient(create_app())
+    bid = _batch(c)
+    r = c.put(f"/v1/batches/{bid}/waste", headers=_c(c), json={"Q1": 25, "Q2": 10})
+    assert r.status_code == 409 and r.json()["detail"] == "batch_not_received"
+    c.post(f"/v1/batches/{bid}/transitions", headers={**_c(c), "Idempotency-Key": "k1-00000001"},
+           json={"to": "diterima", "idempotency_key": "k1-00000001"})
+    r = c.put(f"/v1/batches/{bid}/waste", headers=_c(c), json={"Q1": 25, "Q2": 10})
+    assert r.status_code == 200 and r.json()["kuadran_terisi"] == 2 and r.json()["total_persen"] == 17.5
+
+def test_13_audit_chain_ok():
+    c = TestClient(create_app())
+    bid = _batch(c)
+    c.post(f"/v1/batches/{bid}/transitions", headers={**_c(c), "Idempotency-Key": "k2-00000001"},
+           json={"to": "diterima", "idempotency_key": "k2-00000001"})
+    r = c.get(f"/v1/batches/{bid}/audit", headers=_c(c))
+    assert r.status_code == 200 and r.json()["chain_ok"] is True and len(r.json()["rows"]) >= 1
+
+def test_14_coldchain_hmac():
+    import json as _j
+    from app.security import sign
+    c = TestClient(create_app())
+    raw = _j.dumps({"batch_id": "b-any", "suhu_c": 9.0, "ts": "2026-11-28T00:00:00Z"}).encode()
+    sig, ts = sign(config.WEBHOOK_SECRET, raw)
+    r = c.post("/v1/webhooks/coldchain", content=raw,
+               headers={"Content-Type": "application/json", "X-Signature": sig, "X-Timestamp": str(ts)})
+    assert r.status_code == 202 and r.json()["pelanggaran"] is True
+    # replay: timestamp lama -> 401
+    r2 = c.post("/v1/webhooks/coldchain", content=raw,
+               headers={"Content-Type": "application/json", "X-Signature": sig, "X-Timestamp": "1"})
+    assert r2.status_code == 401
+    # signature salah -> 401
+    r3 = c.post("/v1/webhooks/coldchain", content=raw,
+               headers={"Content-Type": "application/json", "X-Signature": "sha256=" + "0"*64, "X-Timestamp": str(ts)})
+    assert r3.status_code == 401
+
+def test_26_rag_empty_is_found_false():
+    c = TestClient(create_app())
+    r = c.post("/v1/rag/ask", headers=_c(c), json={"question": "apakah ayam harus halal?"})
+    assert r.status_code == 200 and r.json()["found"] is False
+    assert r.json()["gate"] == "needs_review"
+
+def test_16_17_sppg_school():
+    c = TestClient(create_app())
+    r = c.post("/v1/sppg", headers=_c(c), json={"nama": "SPPG Kebayoran", "alamat": "Jl 1", "kapasitas_per_hari": 500})
+    assert r.status_code == 201 and r.json()["status"] == "terdaftar"
+    sid = r.json()["id"]
+    r = c.post("/v1/schools", headers=_c(c), json={"nama": "SDN 09", "sppg_id": sid, "kuota_porsi_per_hari": 180})
+    assert r.status_code == 201
+
+def test_08_pantangan_rejects_bad_ref():
+    c = TestClient(create_app())
+    r = c.post("/v1/pantangan", headers=_c(c), json={"siswa_ref": "ab", "kategori": "alergi"})
+    assert r.status_code == 422
+    r = c.post("/v1/pantangan", headers=_c(c), json={"siswa_ref": "A7F2", "kategori": "alergi"})
+    assert r.status_code == 201 and r.json()["siswa_ref"] == "A7F2"
+
+def test_12_inspection_alasan_explicit():
+    c = TestClient(create_app())
+    r = c.post("/v1/inspection", headers=_c(c), json={"school_id": "SDN 05", "strata": "prioritas", "checklist": ["Kebersihan area"]})
+    assert r.status_code == 201 and "Q4 di bawah 35%" in r.json()["alasan"]
+
+def test_02_signal_create_and_list():
+    c = TestClient(create_app())
+    bid = _batch(c)
+    r = c.post(f"/v1/batches/{bid}/signals", headers=_c(c), json={"source": "sekolah", "text": "lauk asin", "urgency": "high"})
+    assert r.status_code == 201
+    r = c.get(f"/v1/batches/{bid}/signals", headers=_c(c))
+    assert r.status_code == 200 and len(r.json()["items"]) == 1
+
+def test_22_redistribute_requires_suhu():
+    c = TestClient(create_app())
+    bid = _batch(c)
+    r = c.post(f"/v1/batches/{bid}/redistribute", headers=_c(c), json={"jumlah_porsi": 40, "penerima": "yayasan_al_hikmah", "verifikasi_suhu": False})
+    assert r.status_code == 422
+    r = c.post(f"/v1/batches/{bid}/redistribute", headers=_c(c), json={"jumlah_porsi": 40, "penerima": "yayasan_al_hikmah", "verifikasi_suhu": True})
+    assert r.status_code == 201 and r.json()["status"] == "dialihkan"
+
+def test_40_live_policy():
+    c = TestClient(create_app())
+    r = c.get("/v1/qc/live/policy", headers=_c(c))
+    assert r.status_code == 200 and r.json()["policy_version"] == "live-policy-1"
+    assert any(x["id"] == "L2" for x in r.json()["rungs"])
+
+def test_01_menu_plan_unverified():
+    c = TestClient(create_app())
+    bid = _batch(c)
+    r = c.post(f"/v1/batches/{bid}/menu-plan", headers=_c(c))
+    assert r.status_code == 200 and r.json()["akg_source"] == "unverified"
+    assert "D4" in r.json()["open_questions"]
+
+def test_missing_api_key_401():
+    c = TestClient(create_app())
+    assert c.get("/v1/batches").status_code == 401
+
+def test_11_invoice_stub():
+    c = TestClient(create_app())
+    r = c.post("/v1/invoices", headers={**_c(c), "Idempotency-Key": "inv-00000001"},
+               files={"photo": ("nota.jpg", b"datafake", "image/jpeg")})
+    assert r.status_code == 201, r.text
+    # basis bisa "estimasi" atau "perlu_dicek" tergantung confidence vision
+    assert r.json()["basis"] in ("estimasi", "perlu_dicek") and r.json()["total_rp"] == 0
+    # idempotent replay
+    r2 = c.post("/v1/invoices", headers={**_c(c), "Idempotency-Key": "inv-00000001"},
+                files={"photo": ("nota.jpg", b"datafake", "image/jpeg")})
+    assert r2.status_code == 201
+
+def test_02_follow_up():
+    c = TestClient(create_app())
+    bid = _batch(c)
+    r = c.post(f"/v1/batches/{bid}/signals", headers=_c(c), json={"source": "sekolah", "text": "lauk", "urgency": "high"})
+    sid = r.json()["signal_id"]
+    r = c.post(f"/v1/batches/{bid}/signals/{sid}/follow-up", headers=_c(c), json={"oleh": "owner", "tindakan": "tinjau"})
+    assert r.status_code == 200 and r.json()["status"] == "followed_up"
+    r = c.post(f"/v1/batches/{bid}/signals/unknown/follow-up", headers=_c(c), json={"oleh": "owner"})
+    assert r.status_code == 404
+
+def test_15_verify_school_photos():
+    c = TestClient(create_app())
+    r = c.post("/v1/onboarding/schools", headers=_c(c), json={"school_id": "SCH-1", "slots": [True, True, False, False]})
+    assert r.status_code == 200 and r.json()["verified"] is False
+    assert r.json()["missing"] == ["kantin", "operator"]
+    r = c.post("/v1/onboarding/schools", headers=_c(c), json={"school_id": "SCH-1", "slots": [True, True, True, True]})
+    assert r.json()["verified"] is True
+
+def test_40_live_frame_mjpeg():
+    c = TestClient(create_app())
+    r = c.get("/v1/qc/live/cctv1.jpg", headers=_c(c))
+    assert r.status_code == 404 and r.json()["detail"] == "unknown_camera"
+    r = c.get("/v1/qc/live/cctv1.mjpeg", headers=_c(c))
+    assert r.status_code == 422 and r.json()["detail"] == "rung_required"
+
+def _fake_jpeg() -> bytes:
+    import io as _io
+    from PIL import Image
+    buf = _io.BytesIO()
+    Image.new("RGB", (640, 480), color=(200, 50, 50)).save(buf, format="JPEG")
+    return buf.getvalue()
+
+def test_40_live_proxy_ok(monkeypatch):
+    import httpx
+    import app.api as _api
+    app = create_app()
+    monkeypatch.setattr(_api, "CAMERAS", {"cctv1": "http://cam1/snapshot"})
+    app.state.live_transport = httpx.MockTransport(lambda r: httpx.Response(200, content=_fake_jpeg(), headers={"content-type": "image/jpeg"}))
+    c = TestClient(app)
+    r = c.get("/v1/qc/live/cctv1.jpg", headers=_c(c), params={"w": 320, "q": 70})
+    assert r.status_code == 200, r.text
+    assert r.headers.get("content-type", "").startswith("image/jpeg")
+    assert r.headers.get("Cache-Control") == "no-store"
+    assert int(r.headers.get("X-Frame-Bytes", "0")) > 0
+    assert int(r.headers.get("X-Frame-Width", "0")) == 320
+
+def test_40_live_proxy_not_jpeg(monkeypatch):
+    import httpx
+    import app.api as _api
+    app = create_app()
+    monkeypatch.setattr(_api, "CAMERAS", {"cctv1": "http://cam1/snapshot"})
+    app.state.live_transport = httpx.MockTransport(lambda r: httpx.Response(200, content=b"<html>", headers={"content-type": "text/html"}))
+    c = TestClient(app)
+    r = c.get("/v1/qc/live/cctv1.jpg", headers=_c(c))
+    assert r.status_code == 415 and r.json()["detail"] == "camera_not_jpeg"
+
+def test_40_live_proxy_timeout(monkeypatch):
+    import httpx
+    import app.api as _api
+    def _boom(request):
+        raise httpx.ReadTimeout("slow", request=request)
+    app = create_app()
+    monkeypatch.setattr(_api, "CAMERAS", {"cctv1": "http://cam1/snapshot"})
+    app.state.live_transport = httpx.MockTransport(_boom)
+    c = TestClient(app)
+    r = c.get("/v1/qc/live/cctv1.jpg", headers=_c(c))
+    assert r.status_code == 504 and r.json()["detail"] == "camera_timeout"
+
+def test_40_live_invalid_width():
+    c = TestClient(create_app())
+    r = c.get("/v1/qc/live/cctv1.jpg", headers=_c(c), params={"w": 999})
+    assert r.status_code == 422 and r.json()["detail"] == "invalid_width"
+
+def test_11_15_async_enqueued():
+    c = TestClient(create_app())
+    r = c.post("/v1/jobs", headers=_c(c), json={"kind": "vision_job", "payload": {}, "idempotency_key": "job-00000001"})
+    assert r.status_code == 202 and r.json()["status"] in ("pending", "enqueued")
+    jid = r.json()["job_id"]
+    r = c.get(f"/v1/jobs/{jid}", headers=_c(c))
+    assert r.status_code == 200
+    assert r.json()["status"] in ("pending", "enqueued", "running", "succeeded")
+
+def test_40_live_monitoring_no_vision():
+    """FR-3: mode=monitoring tidak memanggil vision, idempoten, gate monitoring_only."""
+    c = TestClient(create_app())
+    files = {"file": ("frame.jpg", b"small-monitor-frame-bytes", "image/jpeg")}
+    r = c.post("/v1/qc/photos", headers=_c(c),
+               files=files, data={"mode": "monitoring", "camera_id": "cctv1", "rung": "L2"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["verdict"] == "unassessed" and j["gate"] == "monitoring_only"
+    assert j["mode"] == "monitoring" and j["camera_id"] == "cctv1"
+
+def test_40_live_monitoring_idempotent():
+    c = TestClient(create_app())
+    files = {"file": ("frame.jpg", b"small-monitor-frame-bytes-2", "image/jpeg")}
+    r = c.post("/v1/qc/photos", headers={**_c(c), "Idempotency-Key": "mon-00000001"},
+               files=files, data={"mode": "monitoring", "camera_id": "cctv2"})
+    assert r.status_code == 200
+    fid = r.json()["id"]
+    r2 = c.post("/v1/qc/photos", headers={**_c(c), "Idempotency-Key": "mon-00000001"},
+                files=files, data={"mode": "monitoring", "camera_id": "cctv2"})
+    assert r2.json()["id"] == fid
+
+def test_40_live_invalid_mode():
+    c = TestClient(create_app())
+    r = c.post("/v1/qc/photos", headers=_c(c),
+               files={"file": ("frame.jpg", b"x", "image/jpeg")}, data={"mode": "bogus"})
+    assert r.status_code == 422 and r.json()["detail"] == "invalid_mode"
+
+def test_40_live_purge_and_frames_list():
+    c = TestClient(create_app())
+    files = {"file": ("frame.jpg", b"frame-for-list", "image/jpeg")}
+    r = c.post("/v1/qc/photos", headers=_c(c), files=files,
+               data={"mode": "monitoring", "camera_id": "cctv3"})
+    assert r.status_code == 200
+    r = c.get("/v1/qc/live/frames", headers=_c(c), params={"camera_id": "cctv3"})
+    assert r.status_code == 200 and len(r.json()["items"]) >= 1
+    r = c.post("/v1/qc/live/purge", headers=_c(c))
+    assert r.status_code == 200 and r.json()["purged"] >= 0

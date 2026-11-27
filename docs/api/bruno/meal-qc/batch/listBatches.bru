@@ -1,7 +1,7 @@
 meta {
   name: Daftar batch
   type: http
-  seq: 2
+  seq: 7
 }
 
 get {
@@ -12,7 +12,7 @@ get {
 
 script:pre-request {
   const opId = "listBatches";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = false;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,6 +50,6 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `listBatches`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401.
 }

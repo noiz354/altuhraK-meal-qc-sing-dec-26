@@ -1,7 +1,7 @@
 meta {
   name: Tabel rung + aturan anggaran
   type: http
-  seq: 18
+  seq: 23
 }
 
 get {
@@ -12,7 +12,7 @@ get {
 
 script:pre-request {
   const opId = "getLivePolicy";
-  const contractStatus = "planned";
+  const contractStatus = "implemented";
   const needsBatch = false;
   const isWebhook = false;
   const hasIdem = false;
@@ -50,6 +50,6 @@ script:post-response {
 
 docs {
   Kontrak: `docs/api/openapi.yaml` — `getLivePolicy`.
-  Status implementasi: **planned**.
+  Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401.
 }
