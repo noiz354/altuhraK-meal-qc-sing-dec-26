@@ -1,13 +1,12 @@
 # Normalisasi line ending — repo dikerjakan di WSL + Windows.
 * text=auto eol=lf
-
 # Biner: jangan diubah git
 *.png binary
 *.jpg binary
 *.jpeg binary
 *.heic binary
-*.pdf binary
-*.zip binary
+*.pdf filter=lfs diff=lfs merge=lfs -text
+*.zip filter=lfs diff=lfs merge=lfs -text
 *.mp3 binary
 *.mp4 binary
 *.woff2 binary
