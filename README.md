@@ -1,0 +1,90 @@
+# Meal QC / MBG-SPPG
+
+Platform QC makanan sekolah untuk AI Builder Cup '26. Hero flow: **Kitchen Owner** menilai
+sisa ompreng Q1–Q4 + sinyal lapangan → memutuskan revisi menu, pengalihan sisa, atau tindak
+lanjut insiden.
+
+## Kondisi hari ini (terverifikasi 2026-11-27)
+
+| Hal | Nilai |
+|---|---|
+| Test | **87 lulus** (`.venv/bin/python -m pytest kitchen-qc/tests -q`) |
+| Endpoint | 2: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03) |
+| Kode | `kitchen-qc/app/` ≈ 1.040 baris |
+| Kontrak API | `docs/api/openapi.yaml` — 18 path, 22 operation, 19 schema |
+| UI | prototipe statis `docs/inspiration/`; desain kanonik `docs/design-system/` |
+| Deploy | **belum ada** Dockerfile, belum ada URL demo |
+| Status fitur | 1 BUILD · 6 PARTIAL · 4 SPEC_ONLY (`docs/05-TRACEABILITY.md`) |
+
+## Mulai cepat
+
+```bash
+# 1. Dependensi Python (venv sudah ada di .venv)
+uv pip install --python .venv/bin/python -r kitchen-qc/requirements.txt
+
+# 2. Secret — salin lalu isi
+cp .env.example .env        # .env TIDAK di-commit
+
+# 3. Test
+.venv/bin/python -m pytest kitchen-qc/tests -q
+
+# 4. Server dev
+cd kitchen-qc && ../.venv/bin/python -m uvicorn app.api:create_app --factory --port 8000
+
+# 5. Verifikasi menyeluruh (dokumen + link + spec + work log + pytest + mermaid)
+python3 scripts/verify_docs.py
+```
+
+Endpoint butuh header `X-Api-Key` (dev: `dev-admin-token`).
+
+## Peta repo
+
+```
+kitchen-qc/app/            api.py, config.py, ai_contract.py, security.py, store.py
+kitchen-qc/app/adapters/   vultr_vision.py, vultr_stt.py
+kitchen-qc/app/ml/         m1..m8 (precheck, rag, triage, menu, forecast, risk, coldchain, eval)
+kitchen-qc/tests/          87 test
+docs/00..06-*.md           SDD: konstitusi, produk, domain, arsitektur, UX, traceability, proses
+docs/api/                  openapi.yaml (kontrak) + bruno/ (22 request, dibuat generator)
+docs/specs/                F01–F11 + SEQUENCES
+docs/adr/                  ADR-0001..0006 (keputusan yang mengikat)
+docs/design-system/        token, layar, mockup
+docs/research/             riset + pengukuran + prompt
+docs/work/                 work log per tugas
+docs/inspiration/          prototipe statis
+scripts/                   generator, hook kontrak, hook git, verifikasi dokumen
+```
+
+## Aturan yang mengikat
+
+Baca `AGENTS.md` §3 (batasan keras) sebelum menulis kode:
+
+- **P1** — semua inferensi lewat Vultr Serverless Inference. Tidak ada model lokal.
+- **P2** — secret hanya dari env; `KC_ENV=production` gagal-closed bila secret kosong.
+- **P3** — webhook wajib HMAC + anti-replay 300 dtk.
+- **P4** — output AI advisory; tanpa `evidence` → `needs_review`. Tanpa nama/wajah siswa.
+- **Jangan tambah framework** tanpa diminta — 87 test bergantung pada FastAPI murni.
+
+## Alat bantu
+
+| Alat | Perintah | Fungsi |
+|---|---|---|
+| Kontrak API | `python3 scripts/check_api_contract.py` | spec + drift kode + koleksi Bruno |
+| Bruno | `npx bru run docs/api/bruno/meal-qc --env local` | 22 request, pre/post hook per request |
+| Regenerate Bruno | `python3 scripts/gen_bruno.py` | OpenAPI → `.bru` (jangan edit manual) |
+| Verifikasi dokumen | `python3 scripts/verify_docs.py` | penuh; `--fast` melewati pytest/mermaid |
+| Render diagram | `./render-diagrams.sh` | mermaid → `docs/diagrams/` (di-ignore) |
+| Git hook | `bash scripts/install_hooks.sh` | pre-commit **warning saja** |
+
+## Yang tidak ada di repo ini
+
+Sengaja tidak di-commit (lihat `.gitignore`), bisa dibuat ulang:
+
+| Hal | Ukuran | Cara dapatkan |
+|---|---|---|
+| `.venv/` | 339 MB | `uv venv .venv && uv pip install ...` |
+| `node_modules/` | 944 MB | `npm install` |
+| `assets/` | 753 MB | media demo, tidak untuk repo |
+| `docs/raw/extracted/media` | 120 MB | ekstraksi ulang dari `docs/raw/*.zip` |
+| `docs/diagrams/` | 24 MB | `./render-diagrams.sh` |
+| `.agents/skills/` | 8,6 MB | `npx skills install` (pin di `skills-lock.json`) |

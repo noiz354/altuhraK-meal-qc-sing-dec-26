@@ -1,0 +1,142 @@
+"""Kontrak prototipe statis — fitur Labs yang tidak punya test JS sendiri.
+
+Tujuannya menangkap regresi yang lolos `node --check`: flag tanpa toggle, modul
+yang dimuat di top-level (melanggar "OFF = 0 byte"), encoder WAV yang berubah
+header, dan pola `async` pada fungsi pabrik yang membuat cleanup() gagal.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+INSP = ROOT / "docs" / "inspiration"
+HTML = (INSP / "index.html").read_text()
+APP = (INSP / "app.js").read_text()
+REGISTRY = (ROOT / "docs" / "FEATURE-FLAGS.md").read_text()
+
+
+def _registry_flags() -> set[str]:
+    """Flag yang wajib punya toggle: baris registry tanpa '—'/'belum' di kolom demo."""
+    keys = set()
+    for line in REGISTRY.splitlines():
+        m = re.match(r"\| `([a-z_]+)` \|", line)
+        if not m:
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        demo = cells[4] if len(cells) > 4 else ""
+        if "LOCKED" in line or demo.startswith("—") or "belum" in demo.lower():
+            continue
+        keys.add(m.group(1))
+    return keys
+
+
+def _toggles() -> set[str]:
+    return set(re.findall(r'data-flag-toggle="([a-z_]+)"', HTML))
+
+
+def test_every_lab_flag_has_a_toggle():
+    assert sorted(_registry_flags() - _toggles()) == []
+
+
+def test_every_toggle_is_registered_and_in_defaults():
+    assert sorted(_toggles() - _registry_flags()) == []
+    block = re.search(r"const FLAG_DEFAULTS = \{(.*?)\};", APP, re.S).group(1)
+    defaults = set(re.findall(r"([a-z_]+):\s*(?:true|false)", block))
+    assert sorted(_toggles() - defaults) == []
+
+
+@pytest.mark.parametrize("flag", ["kitchen3d", "voice_note", "incident_clip"])
+def test_feature_modules_are_lazy_loaded(flag):
+    # OFF = 0 byte: modul hanya boleh masuk lewat import() di dalam handler.
+    assert f'<script src="kitchen-3d.js">' not in HTML
+    assert f'<script src="media-capture.js">' not in HTML
+    assert 'import("./kitchen-3d.js")' in APP
+    assert 'import("./media-capture.js")' in APP
+    assert re.search(rf'data-flag-toggle="{flag}"', HTML)
+
+
+def test_3d_module_contract():
+    js = (INSP / "kitchen-3d.js").read_text()
+    assert "export function mount" in js
+    assert "setAnimationLoop(null)" in js           # GPU tidak merender setelah ditutup
+    assert "forceContextLoss" in js
+    assert "controls.dispose()" in js
+    assert "prefers-reduced-motion" in js           # Q4: hormati preferensi gerak
+    assert "±6" not in js and "> 6" in js           # klik tidak boleh menangkap drag orbit
+
+
+def test_media_module_contract():
+    js = (INSP / "media-capture.js").read_text()
+    for name in ("export function mount", "export function wavBlob",
+                 "export async function putClip", "export async function countClips"):
+        assert name in js
+    # Regresi: pabrik async membuat pemanggil menerima Promise, bukan fungsi cleanup.
+    assert not re.search(r"^async function (audio|video)Recorder\(", js, re.M)
+    assert "MAX_AUDIO_S = 120" in js
+    assert "MAX_CLIP_MS = 30000" in js
+    assert "video/webm" in js                       # format klip yang benar-benar bisa diputar Chrome
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node tidak tersedia")
+def test_wav_encoder_writes_valid_riff_header():
+    script = (
+        "import { wavBlob } from './docs/inspiration/media-capture.js';"
+        "const b = wavBlob(new Float32Array([0, 0.5, -0.5, 1]), 16000);"
+        "const u = new Uint8Array(await b.arrayBuffer());"
+        "const d = new DataView(u.buffer);"
+        "console.log(JSON.stringify({size: b.size, type: b.type,"
+        "riff: String.fromCharCode(...u.slice(0,4)),"
+        "rate: d.getUint32(24,true), ch: d.getUint16(22,true),"
+        "bits: d.getUint16(34,true), dataLen: d.getUint32(40,true)}));"
+    )
+    out = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
+                         capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0, out.stderr
+    body = json.loads(out.stdout)
+    assert body == {"size": 52, "type": "audio/wav", "riff": "RIFF", "rate": 16000,
+                    "ch": 1, "bits": 16, "dataLen": 8}
+
+
+def test_passkey_lock_contract():
+    """P5 di yang-dilewati.md: regresi 'kunci tidak muncul / tidak bisa dibuka'."""
+    assert 'id="dapur-lock"' in HTML
+    assert 'id="biometric-btn"' in HTML and 'id="pin-unlock"' in HTML
+    assert 'lock.hidden = !(flags.passkey_login && !passkeyUnlocked)' in APP
+    assert 'passkey_login: false' in APP
+    assert '$("#biometric-btn").addEventListener' in APP
+
+
+def test_every_registry_row_names_its_test():
+    """Aturan AGENTS.md §3A.6: fitur Lab tanpa nama test = klaim tanpa bukti."""
+    missing = []
+    for line in REGISTRY.splitlines():
+        m = re.match(r"\| `([a-z_]+)` \|", line)
+        if not m or "LOCKED" in line:
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 7 or not cells[6] or cells[6].startswith("—"):
+            missing.append(m.group(1))
+    assert missing == []
+
+
+def test_wireframe_covers_every_screen_with_ac():
+    """Kontrak wireframe: satu kartu per layar yang punya AC, tanpa layar karangan.
+
+    Menangkap dua regresi: (a) layar baru ditulis di file AC tapi tidak digambar,
+    (b) kartu layar dibuat tanpa AC (nomor layar yang terlihat resmi padahal usulan).
+    """
+    ac = (ROOT / "docs" / "design-system" / "01-FITUR-DAN-LAYAR.md").read_text()
+    screens_with_ac = set(re.findall(r"^### ([A-Z]{1,2}\d{2}) — ", ac, re.M))
+    html = (ROOT / "docs" / "design-system" / "wireframes.html").read_text()
+    drawn = set(re.findall(r'<article class="card" id="([A-Z]{1,2}\d{2})"', html))
+    assert screens_with_ac, "file AC tidak memuat heading layar"
+    assert drawn == screens_with_ac, {
+        "digambar_tapi_tanpa_ac": sorted(drawn - screens_with_ac),
+        "punya_ac_tapi_belum_digambar": sorted(screens_with_ac - drawn),
+    }

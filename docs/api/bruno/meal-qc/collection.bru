@@ -1,0 +1,12 @@
+script:pre-request {
+  // Level koleksi: jalan sebelum script per-request.
+  const base = bru.getEnvVar('baseUrl');
+  if (!base) throw new Error('env baseUrl kosong');
+}
+
+script:post-response {
+  // Level koleksi: dipakai untuk hal yang berlaku di semua request.
+  // Assertion per-endpoint ada di masing-masing .bru (dibuat generator).
+  const ms = res.getResponseTime();
+  if (ms > 20000) console.log('[lambat] ' + ms + ' ms');
+}

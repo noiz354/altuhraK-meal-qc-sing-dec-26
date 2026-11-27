@@ -1,0 +1,173 @@
+{
+ "sharp": [
+  {
+   "file": "035_cozy-coffee-shop-interior-with-warm-lighting.jpg",
+   "focus": 2.457
+  },
+  {
+   "file": "036_cozy-coffee-shop-interior-with-customers.jpg",
+   "focus": 9.277
+  },
+  {
+   "file": "037_gray-and-brown-coffee-shop-interior-indonesia.jpg",
+   "focus": 16.017
+  },
+  {
+   "file": "038_rustic-industrial-cafe-interior-design.jpg",
+   "focus": 11.212
+  },
+  {
+   "file": "039_modern-coffee-shop-interior-with-menu.jpg",
+   "focus": 11.757
+  },
+  {
+   "file": "040_barista-crafting-espresso-in-cozy-cafe-setting.jpg",
+   "focus": 6.339
+  },
+  {
+   "file": "041_high-end-espresso-machine-in-jakarta-cafe.jpg",
+   "focus": 16.676
+  },
+  {
+   "file": "042_barista-making-espresso-in-tokyo-cafe.jpg",
+   "focus": 8.234
+  },
+  {
+   "file": "043_customers-at-the-coffee-shop-counter.jpg",
+   "focus": 10.034
+  },
+  {
+   "file": "044_barista-serving-customer-at-modern-coffee-shop.jpg",
+   "focus": 6.275
+  },
+  {
+   "file": "050_file-cafe-pondok-ijo-142400-jpg.jpg",
+   "focus": 21.921
+  },
+  {
+   "file": "051_steam-filled-kitchen-with-chef-at-work.jpg",
+   "focus": 4.224
+  },
+  {
+   "file": "052_traditional-steam-cooking-in-rustic-kitchen.jpg",
+   "focus": 3.065
+  },
+  {
+   "file": "053_kitchen-restaurant-stacked-dishes.jpg",
+   "focus": 23.693
+  },
+  {
+   "file": "054_chef-cooking-on-a-gas-stove-in-kitchen.jpg",
+   "focus": 3.41
+  },
+  {
+   "file": "055_chef-stirring-ingredients-on-a-stove-in-modern-kitchen.jpg",
+   "focus": 13.367
+  },
+  {
+   "file": "056_chef-preparing-food-in-a-professional-kitchen.jpg",
+   "focus": 5.334
+  },
+  {
+   "file": "060_file-kitchen-in-indonesia-jpg.jpg",
+   "focus": 9.862
+  },
+  {
+   "file": "061_file-modern-kitchen-jpg.jpg",
+   "focus": 15.242
+  },
+  {
+   "file": "062_crowded-city-street-with-diverse-group-of-people.jpg",
+   "focus": 13.86
+  },
+  {
+   "file": "063_bustling-city-street-with-tram-and-crowd.jpg",
+   "focus": 16.383
+  },
+  {
+   "file": "064_bustling-street-market-in-urban-center.jpg",
+   "focus": 23.951
+  },
+  {
+   "file": "065_bustling-street-market-in-southeast-asia.jpg",
+   "focus": 17.665
+  },
+  {
+   "file": "066_bustling-market-scene-in-jakarta.jpg",
+   "focus": 7.884
+  },
+  {
+   "file": "067_urban-street-scene-with-traffic-light-and-pedestrians.jpg",
+   "focus": 15.749
+  },
+  {
+   "file": "068_urban-street-scene-with-traffic-and-pedestrians.jpg",
+   "focus": 18.988
+  },
+  {
+   "file": "069_vibrant-outdoor-market-street-with-lively-crowd.jpg",
+   "focus": 48.524
+  },
+  {
+   "file": "075_file-dsc-6248-a-crowded-city-street-at-night-jpg.jpg",
+   "skipped": "file melebihi MAX_UPLOAD_MB"
+  },
+  {
+   "file": "076_file-city-urban-crowd-cityscape-tourist-uk-1060732-jpg.jpg",
+   "focus": 7.632
+  },
+  {
+   "file": "077_rural-village-with-lush-rice-fields-and-houses.jpg",
+   "focus": 13.802
+  },
+  {
+   "file": "078_traditional-rice-field-in-purwakarta-indonesia.jpg",
+   "focus": 30.845
+  },
+  {
+   "file": "079_scenic-rural-farm-with-mountain-backdrop.jpg",
+   "focus": 16.123
+  },
+  {
+   "file": "080_idyllic-rural-village-and-farm-landscape-view.jpg",
+   "focus": 24.01
+  },
+  {
+   "file": "081_serene-countryside-with-rice-fields-and-blue-skies.jpg",
+   "focus": 15.98
+  },
+  {
+   "file": "082_traditional-rice-farming-in-rural-indonesia.jpg",
+   "focus": 9.899
+  },
+  {
+   "file": "086_file-lembah-persawahan-taluak-lintau-2024-jpg.jpg",
+   "focus": 8.309
+  },
+  {
+   "file": "087_file-bongha-village-rice-field-jpg.jpg",
+   "focus": 22.634
+  }
+ ],
+ "blur": [
+  {
+   "file": "110_modern-cafe-interior-with-motion-blur.jpg",
+   "excluded": true
+  },
+  {
+   "file": "111_bokeh-photography-of-city-lights-during-night-time.jpg",
+   "focus": 0.971
+  },
+  {
+   "file": "112_nighttime-urban-bokeh-lights-on-city-street.jpg",
+   "focus": 0.605
+  }
+ ],
+ "excluded": [
+  "110_modern-cafe-interior-with-motion-blur.jpg"
+ ],
+ "sharp_min": 2.457,
+ "blur_max": 0.971,
+ "threshold": 1.545,
+ "margin": 2.53
+}

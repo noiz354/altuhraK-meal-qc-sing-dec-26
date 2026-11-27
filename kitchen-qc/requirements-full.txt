@@ -1,0 +1,56 @@
+# Tech stack lengkap — 30 kandidat dari docs/research/TECH-STACK-30-KANDIDAT.md
+#
+# DUA BAGIAN:
+#   [TERKUNCI]  = pin yang sudah lulus 74 test. JANGAN diubah tanpa menjalankan test.
+#   [TAMBAHAN]  = dipasang atas permintaan pemilik produk. Tidak dipakai kode hari ini.
+#
+# Pasang:  uv pip install --python .venv/bin/python -r kitchen-qc/requirements-full.txt
+# Verifikasi: .venv/bin/python -m pytest kitchen-qc/tests -q
+
+# --- [TERKUNCI] 7 paket yang berjalan ---
+fastapi==0.163.1
+uvicorn==0.54.0
+python-multipart==0.0.34
+httpx==0.28.1
+pillow==13.0.0
+pillow-heif==1.8.1
+pytest==9.2.0
+
+# --- [TAMBAHAN] dipakai sekarang ---
+slowapi==0.1.10            # rate limit upload (belum disambungkan ke api.py)
+structlog==26.1.0          # log terstruktur (api.py masih json.dumps manual)
+
+# --- [TAMBAHAN] queue & worker ---
+celery==5.7.0
+arq==0.28.0
+redis==5.3.1               # arq 0.28 butuh redis<6; 8.2.0 tidak bisa dipakai bersama
+dramatiq==2.2.1
+huey==3.5.4
+apscheduler==3.11.3
+
+# --- [TAMBAHAN] database & migrasi ---
+sqlalchemy==2.1.9
+alembic==1.20.1
+psycopg[binary]==3.3.9
+pgvector==0.5.1
+
+# --- [TAMBAHAN] auth & keamanan ---
+pyjwt==2.15.1
+
+# --- [TAMBAHAN] observability ---
+sentry-sdk==3.0.1
+prometheus-client==0.26.0
+orjson==3.13.0
+tenacity==9.1.2            # pydantic-ai 2.76 -> google-genai -> tenacity<9.2.0
+
+# --- [TAMBAHAN] ekspor dokumen ---
+weasyprint==70.0           # butuh lib cairo/pango di sistem
+openpyxl==3.1.5
+
+# --- [TAMBAHAN] agen & validasi ---
+pydantic-ai==2.76.0
+pydantic-settings==2.16.3
+
+# Catatan: Valkey, Postgres+pgvector, Coolify adalah server, bukan paket pip.
+# Lihat docker-compose.yml di root repo.
+# Supabase Auth (GoTrue) juga server — lihat docker-compose.yml (profil "auth").

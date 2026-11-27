@@ -1,0 +1,51 @@
+# Secret — jangan pernah di-commit (P2)
+.env
+*.env
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.db-journal
+media/
+
+# Skill pihak ketiga: dipulihkan dengan `npx skills install`
+# (pinned di skills-lock.json). Jangan di-commit.
+.agents/skills/
+.claude/skills/
+
+# Node — ~950 MB, jangan masuk repo
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+
+# Aset besar (AGENTS.md §3): cukup sampel kecil
+assets/
+
+# Media mentah — 266 MB, tidak perlu di repo
+docs/raw/*.zip
+docs/raw/*.pdf
+docs/raw/extracted/media/
+docs/raw/extracted/audio/
+docs/raw/extracted/sheets/
+docs/raw/extracted/pdf/
+
+# Data riset mentah (bisa dibuat ulang dari skrip)
+docs/research/data/*.json
+
+# Diagram: SVG dibuat ulang oleh ./render-diagrams.sh
+docs/diagrams/
+
+# OS / Windows
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
+
+# Editor
+.idea/
+.vscode/
+*.swp

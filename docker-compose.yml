@@ -1,0 +1,93 @@
+# Tech stack server — Valkey, Postgres+pgvector, Supabase Auth, Coolify
+#
+# Docker daemon TIDAK aktif di mesin ini saat dipasang (Docker Desktop WSL mati),
+# jadi file ini disiapkan tapi belum pernah dijalankan. Verifikasi:
+#   docker compose up -d valkey postgres
+#   docker compose --profile auth up -d supabase-auth
+#   docker compose --profile ops up -d coolify
+#
+# Semua kredensial di bawah HANYA untuk lokal. Jangan dipakai di produksi.
+
+services:
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: mealqc-valkey
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: mealqc-postgres
+    environment:
+      POSTGRES_USER: mealqc
+      POSTGRES_PASSWORD: mealqc-local-only
+      POSTGRES_DB: mealqc
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/db-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mealqc -d mealqc"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Supabase Auth (GoTrue) — profil "auth", butuh postgres di atas.
+  supabase-auth:
+    image: supabase/gotrue:v2.177.0
+    container_name: mealqc-gotrue
+    profiles: ["auth"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: http://localhost:9999
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://mealqc:mealqc-local-only@postgres:5432/mealqc?search_path=auth
+      GOTRUE_SITE_URL: http://localhost:3000
+      GOTRUE_JWT_SECRET: local-jwt-secret-change-me
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+    ports: ["9999:9999"]
+    restart: unless-stopped
+
+  # Coolify — profil "ops". Coolify sendiri mengelola Docker host, jadi ini
+  # hanya untuk mencoba UI-nya. Deploy sungguhan butuh VPS, bukan WSL lokal.
+  coolify:
+    image: ghcr.io/coollabsio/coolify:latest
+    container_name: mealqc-coolify
+    profiles: ["ops"]
+    environment:
+      APP_ID: mealqc
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: mealqc
+      DB_USERNAME: mealqc
+      DB_PASSWORD: mealqc-local-only
+      REDIS_HOST: valkey
+      REDIS_PORT: 6379
+      QUEUE_CONNECTION: redis
+    ports: ["8001:8080"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - coolify-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  coolify-data:

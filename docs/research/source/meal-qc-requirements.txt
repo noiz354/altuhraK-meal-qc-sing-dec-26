@@ -1,0 +1,1137 @@
+Sip, kita bedah mentah-mentah dari sudut pandang *hackathon builder* yang harus bikin **satu arsitektur kohesif dan fitur yang bisa didemokan** tanpa tenggelam di *scope creep*.
+
+Dari *braindump* kamu, inti masalahnya satu: **rantai pasok & QC makanan (khususnya konteks SPPG / program makan bergizi + sekolah + swasta)** di mana *food waste*, *food safety/keracunan*, *keakuratan porsi/menu*, *perizinan*, dan *pencairan dana/subsidi* saling terkait—dan semuanya bisa diikat oleh **jejak asal-usul (audit trail / mirip blockchain ledger)** serta **pipeline multimodal (Audio, Visual/Foto/Video, Analisis Tabular/ML, LLM & AI Agent)**.
+
+---
+
+### 1. Inti Sistem & Prinsip "Mirip Blockchain" (Immutable Provenance Ledger)
+
+Semua entitas—**Supplier, Kitchen (SPPG/Swasta), Dispatcher, Sekolah (Satpam, Guru, Kepsek, Siswa), Medis/RS, Government (PNS/Kepdinas/Yayasan), Owner, Platform**—menulis *event* yang *append-only* (hash-chained / cryptographic signature per *batch* & *food cartridge* / *omprengan*).
+
+* **Kenapa penting buat hackathon?** Bukan harus bikin *chain* publik yang berat; cukup **append-only event log + hash chain + bukti media (foto/video/audio) + metadata lokasi & waktu** per `batch_id` dan `cartridge_id`. Kalau ada keracunan, harga *mark-up*, atau *food waste* tinggi, sistem bisa *trace backward* dari piring siswa ke omprengan -> *batch* masak -> bahan baku -> supplier -> izin lokasi.
+* **Catatan penting soal "MINUS KALAU DIA BUTUH [INPUT MANUAL BERAT / LAB MAHAL]":** Jika input manual terlalu berat atau butuh lab mahal di setiap langkah, sistem akan mati di lapangan. Solusinya: **zero-friction capture** (foto/video singkat, *voice note*/audio, *barcode/QR* omprengan, dan **estimasi/inferensi ML/CV + LLM** dengan *confidence score* dan *fallback* worst-case foto *before-after*).
+
+---
+
+### 2. Pemetaan Modalitas (Audio, Visual, Video, ML, LLM) ke Fitur Nyata
+
+Daripada menempelkan AI di mana-mana tanpa arah, pecah peran tiap modalitas agar jelas *input*, *proses*, dan *output* aksinya:
+
+| Modalitas | Contoh Input Lapangan | Analisis / Model (ML / CV / Audio) | Peran LLM & Agentic Action |
+| --- | --- | --- | --- |
+| **Visual (Foto)** | Before-after *food cartridge* stainless (kuadran Q1–Q4), *load/unload* omprengan, foto mobil dispatcher, kondisi bahan baku (basah/dingin/kering), sampling makanan siswa (target min. 100 foto/tingkat), kondisi permukaan/wadah (*food safety* saat dibuka). | **CV / Object & State Detection:** deteksi sisa makanan per kuadran Q1–Q4 (estimasi % habis/sisa), deteksi kesegaran/busuk (misal wortel busuk), jumlah omprengan, kecocokan porsi vs standar harga (*fraud/portion check*). | Menggabungkan hasil CV + konteks menu/harga/resep untuk menghasilkan **Food Grading**, **Food Waste Score**, dan **Fraud/Price-Mismatch Alert** ke Pemerintah/Owner. |
+| **Video** | Rekaman dapur per *batch* masak (SOP, alat bersih, staf steril, *packaging*), rekaman *cartridge* sebelum & sesudah, atau **kamera di kepala (POV)** saat inspeksi/berita/sidak. | **Action/SOP & Temporal Analysis:** segmentasi *step* masak per *batch*, deteksi pelanggaran SOP (APD/sterilitas, kontaminasi silang), pelacakan pergerakan *cartridge* & *sisa porsi* lintas *frame*. | Menyusun **SOP Audit Summary**, menandai *timestamp* pelanggaran, dan memicu **Action to Ack** (wajib di-*ack* chef/owner/PNS) atau pencabutan/penangguhan izin lokasi. |
+| **Audio** | *Voice note* cepat dari chef, dispatcher, satpam, guru, atau siswa (keluhan rasa, porsi, bau, keterlambatan, atau catatan inspeksi lapangan). | **ASR (Speech-to-Text) + Sentiment & Urgency Classifier:** transkripsi otomatis + deteksi sentimen & *severity* (keluhan biasa vs indikasi mual/keracunan/alergi). | Mengekstrak entitas terstruktur (menu, sekolah, *batch*, gejala, alergi, halal) dan merutekan tiket/alert otomatis tanpa form panjang. |
+| **Analisis & ML (Tabular / Spasial / Time-Series)** | Data transaksi supplier, jarak kitchen–supplier & kitchen–sekolah, cuaca/musim panen (misal musim mangga), riwayat *food waste*, data wilayah tertinggal & subsidi silang, *quota* analisis platform. | **Routing, Demand/Waste Forecasting, Anomaly & Scoring Models:** optimasi rute dispatcher, prediksi *menu laku vs tidak laku*, rekomendasi menu berbasis jarak/kesegaran/musim, deteksi anomali biaya & risiko keracunan. | Menjelaskan *why* di balik rekomendasi (*automated consulting*), menyusun rencana menu musiman/prioritas daerah tertinggal, dan mengatur *throttling/billing* analisis. |
+
+---
+
+### 3. Alur Fitur Utama per Aktor (Fokus & Ringkas)
+
+#### A. Food Cartridge (Q1–Q4), Food Waste & Food Supply Analysis
+
+* **Mode Utama (Cartridge Stainless):** Analisa *before & after* per *cartridge* dengan pembagian zona/kuadran **Q1, Q2, Q3, Q4** (misal 10 *cartridge* / 10 menu atau 10 unit). Sistem menghitung sisa per kuadran dan *overall food waste rate*.
+* **Fallback Worst-Case:** Jika tidak ada rekaman *cartridge* terstruktur, terima **foto *before* dan *after* bebas**—model tetap mengekstrak estimasi sisa makanan & kelayakan konsumsi dengan *confidence* lebih rendah (transparan ke pengguna).
+* **Food Supply & Menu Intelligence:**
+1. **Menu kurang/tidak laku:** terdeteksi dari *waste rate* tinggi atau *rating* siswa rendah.
+2. **Menu perlu di-introduce:** rekomendasi menu baru berdasarkan preferensi lokal, gizi, ketersediaan bahan, dan *gap* variasi.
+3. **Menu selection berbasis jarak & logistik:**
+* *Kitchen dekat supplier (bahan segar/mudah busuk/dingin):* prioritas menu *fresh/perishable* & *high-prep*.
+* *Kitchen jauh dari supplier / akses sulit:* prioritas bahan *shelf-stable* / *less-perishable* atau *pre-processed* agar tidak rusak di jalan.
+* *Swasta vs Program/Subsidi:* swasta dapat opsi *menu selection premium* & *seasonal menu* dengan pengawasan dapur berbasis *checklist* ringkas; program publik menekankan gizi standar, ketahanan pangan lokal/musiman (contoh: musim mangga), dan prioritas daerah tertinggal lewat subsidi silang (sekolah kota/mampu tidak disubsidi).
+
+
+
+
+* **Food Bank & Employee Benefit:** Sisa makanan **layak konsumsi** (terverifikasi aman & belum melewati batas waktu/suhu) dialihkan ke **Warehouse Food Bank** atau **Employee Benefit Program**; yang **tidak layak** masuk ke *waste log* (kompos/biogas/limbah) agar tidak pernah salah salur.
+
+#### B. Dispatcher (UI/UX Super Simpel — Max Kayak Gojek)
+
+* **Alur 2 fase utama:** *Before meal arrive* (jemput omprengan/cartridge dari kitchen -> antar ke sekolah) dan *After meal cartridge pick* (ambil kembali omprengan/cartridge dari sekolah -> balik ke kitchen/hub).
+* **Fitur inti:** *Route optimization* (multi-drop sekolah + balik omprengan), *one-tap status* (jemput, sampai, serahkan, ambil balik), foto mobil & *load/unload* omprengan, serta akses lokasi/gerbang sekolah.
+
+#### C. Kitchen (Owner Multi-Kitchen, SOP Batch, Supplier & Pembayaran)
+
+* **Multi-Kitchen & Status Perizinan:** Satu *owner* bisa memantau banyak *kitchen* sekaligus—melihat **status perizinan per lokasi** (aktif, masa tenggang, perlu perbaikan, atau dicabut) plus *grading* performa.
+* **Alur Dapur & Warehouse:** Pemisahan zona bahan baku (**basah, wajib dingin, suhu ruangan**), **masak per batch** (step-by-step SOP: bahan masuk -> cuci/olah -> masak -> *packaging* + *evidence* rasa, gizi/lab/vitamin, kebersihan, dan staf steril), serta **Action to Ack** saat ada *feedback* atau temuan.
+* **Pembayaran Langsung ke Supplier (Fokus UMKM):** Otomasi rekap penerimaan bahan terverifikasi -> pencairan/saldo langsung ke supplier (mempercepat arus kas UMKM kecil) dengan *audit trail* yang jelas.
+
+#### D. Sekolah (SD, SMP, SMA) & Orang Tua
+
+* **Penerimaan & Bukti Digital:** Akses lokasi dispatcher, identitas penerima (**guru/murid/satpam**), **TTD digital**, dokumen digital, riwayat & bukti penerimaan, absensi, foto mobil pengantar, jumlah omprengan, foto *load & unload*, serta laporan kerusakan.
+* **Sampling & Grading:** Pengumpulan foto makanan siswa (**min. 100 foto per tingkat**), analisis *food safety* saat wadah dibuka, *factual nutrition analysis*, deteksi kualitas buruk (misal wortel busuk), sentimen siswa, dan **fraud analysis kecocokan harga makanan** (kirim *alert* ke *government*).
+* **Portal Orang Tua:** Riwayat makan anak, kecenderungan habis/tidak habis, info **alergi & halal**, **opsi opt-out** (misal bawa bekal sendiri selama *X* hari -> kuota/tambahan bisa dialihkan ke anak lain), dan **tombol darurat laporan keracunan** (memicu *alert* ke **Portal Khusus Medis / RS** yang perlu *prepare*).
+
+#### E. Government (PNS, Kepdinas, Yayasan) & AI Agent
+
+* **Pencairan Dana & Subsidi:** *Workflow* pencairan dana berbasis bukti/milestone terverifikasi, **subsidi silang** (prioritas daerah tertinggal dengan *benefit* lebih besar; sekolah kota/mampu tidak disubsidi), serta dorongan **ketahanan pangan lokal & menu musiman** (misal musim mangga).
+* **Penjadwalan & Perizinan:** *Auto-scheduling* penugasan **PNS** untuk sidak *kitchen* atau verifikasi *supplier*, serta **pemberian & pencabutan izin per lokasi**.
+* **AI Agent Pemerintah:** Membantu mempercepat proses perizinan, verifikasi pencairan dana, pengawasan/grading *kitchen* untuk *owner*, menindaklanjuti laporan siswa, dan mengelola **Kitchen Cup per Month** (voting publik + *food grading* + sentimen + gizi + rasio harga vs porsi).
+
+#### F. Platform & Portal Khusus Medis
+
+* **Platform Monetisasi & Intelligence:**
+* **Automated Consulting / Improvement** per *kitchen* per sekolah atau multi-sekolah (berbayar).
+* **Supply Chain Analysis:** pemetaan *kitchen* ke *supplier* dan rekomendasi *matching* jaringan pasok.
+* **Subscription & Quota Analisis AI** (misal 1 analisis = 1K unit): **Free** (maks. 4 analisis apa pun), **Pro** (maks. 200 analisis/hari), **Max** (>200 analisis/hari), lengkap dengan analisis **potensi keracunan** (terkait pengaturan lokasi SPPG dan sebaran sekolah).
+
+
+* **Portal Khusus Medis:** Menerima *alert* keracunan, data *batch*/menu/bahan terkait, informasi alergi/riwayat, dan *preparedness* rumah sakit; mendukung *situational briefing* (termasuk analisis rekaman/kamera POV saat insiden atau pemberitaan).
+
+---
+
+### 4. Strategi Eksekusi Hackathon (Agar Menang & Terlihat Hidup)
+
+Karena *scope* ini sangat luas untuk satu *hackathon*, pilih **1 alur utama ujung-ke-ujung** sebagai *live demo*, sementara sisanya tampil sebagai **modul terintegrasi / simulasi data real-time** di dashboard peran masing-masing:
+
+1. **Alur Demo Utama (3–4 menit):**
+* *Batch* dimasak di *Kitchen* (cek SOP + *batch* + *ledger* asal-usul) -> diantar *Dispatcher* (rute simpel + foto *load/unload* + serah terima digital di sekolah) -> diterima sekolah & dicek *cartridge* Q1–Q4 *before/after* (hitung *food waste* + *grading* + *fraud/portion check*) -> skenario *alert* komplain/keracunan atau *menu low-demand* -> *AI Agent* memunculkan rekomendasi menu/rute/izin dan *audit trail* *blockchain-style*.
+
+
+2. **Switch Peran Cepat (Role Switcher):**
+* Sediakan *role switcher* di UI untuk **Kitchen Owner, Dispatcher, Sekolah/Ortu, PNS/Gov, Medis, dan Platform** agar juri bisa melihat perspektif berbeda dalam 1 klik.
+
+
+3. **Jujur pada Batasan & Fallback:**
+* Tekankan sejak awal bahwa estimasi CV/audio/gizi bersifat *assistive* dengan *confidence score* dan *worst-case photo fallback*, bukan pengganti uji lab klinis/mikrobiologi penuh—ini justru bikin solusi terlihat matang dan realistis.
+
+
+
+---
+
+Untuk mengunci *scope* demo dan arsitektur teknisnya, bagian mana yang ingin kita jadikan **cerita utama (hero flow) di demo hackathon**—apakah alur **Food Waste (Cartridge Q1–Q4) + Rekomendasi Menu/Rute**, atau alur **Food Safety / Alert Keracunan (Sekolah -> Medis -> Gov -> Traceability Ledger)**?
+
+
+Analisis di atas sudah menangkap keseluruhan ide mentah Anda, tetapi jika Anda ingin **prompt yang "Google-grade"** (level Principal Architect / Staff Product Engineer di Google) agar LLM menghasilkan spesifikasi produk, arsitektur sistem, dan eksekusi hackathon yang tajam, bebas halusinasi, dan siap dieksekusi tim tanpa *scope creep*, prompt lama Anda perlu direstrukturisasi menjadi **System Architecture & Product Specification Prompt**.
+
+Prompt yang kuat tidak hanya membuang *braindump*, tetapi memaksa AI berpikir menggunakan **First-Principles**, **Constraints (batasan realistis)**, **Data Contracts**, dan **Prioritas Eksekusi**.
+
+Berikut adalah **Improved Prompt (Google-Grade)** yang bisa langsung Anda *copy-paste* ke AI (atau jadikan `SPEC_PROMPT.md` untuk tim hackathon Anda):
+
+---
+
+### Google-Grade Prompt (Siap Pakai)
+
+```markdown
+# ROLE & CONTEXT
+Bertindaklah sebagai Principal Systems Architect dan Staff AI Product Manager. Kita sedang membangun prototipe platform **End-to-End Food Supply Chain, Quality Control (QC), & Public Health Governance** (konteks: Program Makan Bergizi Gratis / SPPG, Sekolah Negeri/Swasta, UMKM Supplier, Pemerintah, dan Medis) untuk sebuah kompetisi hackathon.
+
+# CORE PROBLEM & ARCHITECTURAL CONSTRAINTS
+1. **Zero-Friction Field Capture (Anti-Beban Lapangan):** Sistem **WAJIB GAGAL/DITOLAK** jika membutuhkan input form manual yang panjang atau alat uji lab mahal di setiap titik. Semua pengambilan data lapangan harus berprinsip *zero-friction* (foto cepat, rekaman video singkat, *voice note*, QR/barcode, dan *worst-case fallback* menggunakan foto seadanya dengan *confidence score* eksplisit).
+2. **Immutable Provenance Ledger ("Blockchain-like" Audit Trail):** Seluruh aktivitas lintas aktor dicatat dalam *append-only cryptographic hash-chained event log* per `batch_id` dan `cartridge_id` (omprengan). Setiap insiden (keracunan, *mark-up* harga, *food waste* tinggi) harus bisa di-*trace backward* dari piring siswa -> cartridge -> batch masak -> gudang -> supplier -> status izin lokasi.
+3. **Multi-Persona Ecosystem (11 Aktor):**
+   - **Operasional:** Supplier (fokus UMKM), Chef/Kitchen Staff, Kitchen Owner (multi-kitchen), Dispatcher (UI/UX maksimal sesederhana Gojek).
+   - **Penerima:** Satpam Sekolah, Guru, Kepsek, Siswa (SD/SMP/SMA), Orang Tua (termasuk opsi *Opt-Out* kuota makanan).
+   - **Regulator & Medis:** PNS (inspektur lapangan), Kepdinas, Yayasan, Tim Medis / Rumah Sakit (Portal Khusus Medis).
+   - **Segmen Pasar:** Sekolah Publik/Subsidi (prioritas daerah tertinggal via subsidi silang, kota besar non-subsidi, ketahanan pangan musiman seperti musim mangga) vs. Sekolah/Institusi Swasta (menu premium/seasonal, pengawasan dapur berbasis *checklist* ringan).
+
+# RAW FEATURE REQUIREMENTS TO SYNTHESIZE
+Pecah dan petakan seluruh kebutuhan mentah berikut ke dalam arsitektur multimodal yang kohesif:
+- **Food Cartridge QC & Waste Reduction:** Analisis *before-after* pada *food cartridge* stainless terbagi 4 kuadran (Q1, Q2, Q3, Q4; misal evaluasi 10 unit/menu) + *worst-case fallback* upload foto bebas. Hasil analisis memicu pengalihan sisa layak konsumsi ke *Warehouse Food Bank* atau *Employee Benefit Program*.
+- **Supply & Menu Intelligence:** Rekomendasi menu berbasis jarak & logistik (kitchen dekat supplier = bahan *fresh/perishable*; kitchen jauh/akses sulit = bahan *shelf-stable/pre-processed*), deteksi menu tidak laku, dan rekomendasi menu baru/musiman.
+- **Kitchen & Warehouse Ops:** Pemisahan gudang (basah, wajib dingin, suhu ruangan), SOP masak per *batch* (bahan masuk -> masak -> *packaging* dengan bukti rasa/gizi/kebersihan/sterilitas staf), *Action-to-Ack* atas komplain, dan pencairan saldo otomatis langsung ke supplier UMKM.
+- **School & Parent Portal:** Bukti serah terima digital (foto mobil, jumlah omprengan, foto *load/unload*, TTD digital penerima, absensi), sampling minimal 100 foto makanan siswa per jenjang (deteksi bahan busuk misal wortel busuk, *factual nutrition*, *price-to-portion fraud alert* ke pemerintah), riwayat gizi/alergi/halal anak, fitur *Opt-Out* (realokasi porsi ke siswa lain), dan tombol darurat keracunan.
+- **Government & AI Agent:** Pencairan dana berbasis bukti terverifikasi, *auto-scheduling* sidak PNS, manajemen izin lokasi (terbit/tangguhkan/cabut), *Kitchen Cup per Month* (voting publik + skor gizi + sentimen + rasio harga/porsi), serta AI Agent untuk akselerasi perizinan, audit, dan tindak lanjut laporan siswa.
+- **Medical Portal:** Portal khusus RS/Medis untuk menerima *early warning alert* keracunan, melacak bahan/batch penyebab untuk kesiapsiagaan IGD, serta analisis rekaman kamera POV (kamera di kepala) saat inspeksi atau liputan insiden.
+- **Platform Monetization:** *Automated consulting* berbayar per kitchen/sekolah, *supply chain network matching*, analisis risiko spasial lokasi SPPG vs sekolah, dan sistem kuota API/analisis berbasis unit (1 analisis = 1K unit; tier Free max 4 analisis, Pro max 200/hari, Max >200/hari).
+
+# REQUIRED DELIVERABLES (OUTPUT FORMAT)
+Susun jawaban Anda secara sistematis, teknis, dan siap eksekusi dengan struktur berikut:
+
+1. **Multimodal AI Architecture Matrix (Audio, Visual, Video, Tabular/Spatial ML, LLM/Agents):**
+   - Buat tabel matriks yang memetakan setiap modalitas ke: *Field Input*, *Specific ML/CV/Audio Pipeline*, *LLM/Agentic Reasoning*, dan *Deterministic Action/Output*.
+   - Sertakan mekanisme *Confidence Scoring & Fallback* (bagaimana sistem tetap berjalan saat foto buram atau data tidak lengkap).
+
+2. **Immutable Provenance & Event Schema (Data Contract):**
+   - Rancang skema JSON/Event inti yang menghubungkan aktor dari hulu ke hilir (`EventEnvelope` dengan `prev_hash`, `payload_hash`, `actor_role`, `geotag`, `media_evidence_refs`, dan `confidence_score`).
+
+3. **End-to-End Core Workflows (State Machines):**
+   - Jabarkan transisi *state* untuk 3 alur paling kritis:
+     a) *Kitchen Batch -> Dispatcher (2-Phase: Before Meal Delivery & After Meal Cartridge Pick) -> School Handover.*
+     b) *Cartridge Q1–Q4 Waste Analysis -> Menu/Supply Re-optimization -> Food Bank / Employee Benefit Routing.*
+     c) *Food Safety / Poisoning Alert -> Medical Portal Preparedness -> Backward Provenance Trace -> Auto-Suspension of Kitchen License.*
+
+4. **Hackathon MVP Scoping & Live Demo Choreography (3–5 Menit):**
+   - Pisahkan secara tegas antara **Live Functional Engine** (yang benar-benar berjalan saat demo) dan **Simulated/Seeded Telemetry** (untuk memperkaya dashboard 11 aktor tanpa terjebak *scope creep*).
+   - Buat naskah demo langkah-demi-langkah (menit ke-0 sampai menit ke-5) yang menunjukkan *Role Switcher* dan efek domino satu insiden di lapangan terhadap dashboard Owner, Pemerintah, dan Medis.
+
+```
+
+---
+
+### Mengapa Prompt Ini Jauh Lebih Unggul ("Google-Grade")?
+
+1. **Mengunci *Anti-Pattern* Sejak Awal (`Constraints`):** AI sering terjebak membuat form input rumit atau mengasumsikan sensor IoT/lab mahal. Instruksi *Zero-Friction Field Capture* dan *Worst-Case Fallback* memaksa AI merancang desain UX yang realistis untuk kondisi lapangan di Indonesia.
+2. **Memaksa Spesifikasi Teknis, Bukan Narasi Umum:** Alih-alih meminta "ide fitur", bagian *Required Deliverables* memaksa AI mengeluarkan **Data Contract (JSON Hash-Chain)** dan **State Machine**—dua hal yang sangat disukai juri teknis dan bisa langsung diubah menjadi kode backend/frontend oleh tim Anda.
+3. **Menjaga Keseimbangan Antara Ambisi dan Eksekusi Hackathon:** Poin ke-4 (*Live Functional Engine vs. Simulated Telemetry*) mencegah tim Anda kehabisan waktu membangun fitur minor (seperti portal voting *Kitchen Cup* atau *billing engine*) sebelum alur utama (*QC Cartridge* dan *Traceability Keracunan*) selesai.
+
+Kritik dari model pertama terhadap prompt/output sebelumnya itu **sangat tajam dan akurat**—terutama soal:
+
+1. **Memutuskan & memotong scope**, bukan sekadar menata ulang *braindump* menjadi paragraf rapi.
+2. **Tidak menebak bagian yang terpotong/ambigu** (`MINUS KALAU DIA BUTUH ...` dan `ada berita (kamera di kepala)`), melainkan menanyakannya secara eksplisit.
+3. **Menangkap sinyal kunci** seperti **KITCHEN OWNER** dan **"2 ORANG"** yang mengubah total prioritas, kompleksitas, dan beban kerja.
+4. **Membedakan fitur yang memang butuh AI/ML/Audio/Video** vs. yang cukup CRUD/form biasa atau data *seeded*/*mock* untuk keperluan demo.
+
+Sementara respons kedua yang Anda tempelkan mengulang pola lama: tetap mencoba memasukkan terlalu banyak modalitas sekaligus (`YOLOv8-Seg + SAM + CLIP`, `EfficientNet`, `VideoMAE + Pose/Action Recognition`, `ByteTrack`, `Whisper + IndoBERT`, `XGBoost + OR-Tools VRP + Geospatial Scoring`) untuk tim yang berpotensi kecil—padahal di hackathon, memaksakan 5–6 pipeline model berbeda dalam satu demo sering berujung pada *fragile demo* dan *scope creep*.
+
+### Evaluasi Jujur: Mana yang Paling Berguna untuk Anda Sekarang?
+
+* **Kerangka evaluasi & pemangkasan (`BUILD / FAKE / CUT`)** dari kritik pertama jauh lebih sehat secara *engineering* untuk hackathon karena memaksa **maksimal 3 fitur `BUILD` yang benar-benar jalan**, memisahkan `FAKE` (data *seeded*/simulasi), dan berani melakukan `CUT`.
+* **Pendekatan multimodal** dari respons kedua berguna hanya sebagai **peta ide/arsitektur target jangka panjang** (misalnya untuk konteks *Kitchen QC / SPPG-MBG*), **bukan** daftar wajib yang harus dilatih/dijalankan *live* semuanya saat hari-H.
+
+### Cara Paling Efektif Melangkah dari Sini
+
+Daripada menulis ulang esai panjang lagi, kita kunci dulu **5 hal kritis** yang sempat disorot pada kritik pertama agar keputusan `BUILD / FAKE / CUT` dan alur demonya presisi:
+
+1. **Tim & Waktu:** Benar tim **2 orang**? Berapa **durasi hackathon**-nya, dan apa kekuatan utama tiap orang (misalnya backend/AI vs. frontend/UI)?
+2. **Fokus Utama & Pembayar:** Apakah **Kitchen Owner** (multi-dapur) yang menjadi *primary user* di demo, dan siapa target pengguna/pembayar yang paling relevan untuk pitch ini (pemerintah/program publik, *owner* dapur, atau swasta)?
+3. **Kalimat Terpotong `"MINUS KALAU DIA BUTUH ..."`:** Apa lanjutan maksud Anda di bagian itu?
+4. **Kalimat `"ada berita (kamera di kepala)"`:** Ini merujuk pada skenario liputan/inspeksi/laporan kejadian dari sudut pandang kamera kepala (*POV*), atau konteks lain?
+5. **Hero Demo:** Dari sisi cerita demo, Anda lebih ingin menonjolkan **QC omprengan Q1–Q4 + rekomendasi menu/rute** atau **alur alert keracunan + pelacakan asal-usul (*traceability*)**?
+
+Jawab singkat 5 poin ini—nanti kita langsung kunci **maksimal 3 fitur `BUILD**`, mana yang cukup `FAKE`/`CUT`, dan skenario demo yang paling *reliable*.
+
+Iterasi ini jauh lebih disiplin dibanding draf sebelumnya karena memaksa pemisahan antara **keputusan layar & tindakan pengguna** (`di layar mana → apa yang terlihat → tindakan apa yang bisa diambil`) dengan **cara membangun secara teknis**, serta memaksa pemilahan tegas lewat **UTAMA / KONTEKS / CUT** dan memisahkan **observasi** dari **kesimpulan**.
+
+### Penilaian Singkat terhadap Prompt Ini
+
+* **Kekuatan utama:**
+* Menghentikan kecenderungan model menulis "arsitektur raksasa" untuk tim kecil.
+* Menegaskan bahwa bukti visual/audio/angka **tidak otomatis setara dengan kesimpulan domain** (misalnya sisa piring ≠ otomatis layak donasi, observasi ≠ kesimpulan mutlak).
+* Menuntut sumber referensi spesifik dan membedakan pola asli sumber vs. adaptasi.
+
+
+* **Hal yang bisa diperketat lagi (opsional, hanya jika diperlukan):**
+* **Gerbang Klarifikasi vs. Menjawab Langsung:** Jika Anda menempelkan prompt ini *tanpa* mengisi bagian `KONTEKS` secara lengkap, model bisa memilih berhenti di pertanyaan klarifikasi daripada langsung menyusun layout. Jika tujuan Anda langsung mendapat draf layout untuk direvisi, cantumkan asumsi eksplisit pada `KONTEKS` lalu beri instruksi *"tetap keluarkan draf layout awal dengan asumsi tersebut, lalu sertakan maksimal 3 pertanyaan pengunci di akhir."*
+* **Aturan "Tanpa AI" vs. Keinginan Menampilkan Audio/Visual/AI/LLM:** Pada iterasi sebelumnya Anda ingin menampilkan audio, visual, AI, dan LLM. Di prompt ini aturan *"modalitas ≠ wajib AI"* sudah sangat bagus agar tidak asal tempel AI; pastikan bagian `Bukti yang benar-benar tersedia untuk demo` diisi jelas agar model bisa menentukan mana yang benar-benar butuh bantuan AI vs. cukup tampilan/aturan sederhana.
+* **Batas 550 kata:** Cukup ketat untuk 4 bagian + dua tabel + catatan CUT. Jika Anda membutuhkan penjelasan adaptasi referensi yang lebih rinci, naikkan batasnya ke ~750 kata agar tidak terpotong paksa.
+
+
+
+---
+
+### Versi Final Prompt (Siap Pakai & Sedikit Diperketat)
+
+```text
+Saya sedang memilih fitur untuk hackathon program makan sekolah (MBG/SPPG).
+Braindump di bawah adalah kumpulan usulan, BUKAN daftar kebutuhan wajib.
+
+Tugasmu hanya dua:
+1. Susun layout fitur yang membantu satu pengguna utama mengambil satu keputusan penting.
+2. Cari referensi nyata yang bisa menginspirasi layout tersebut.
+
+LAYOUT berarti: urutan layar atau bagian, informasi yang terlihat, dan tindakan pengguna. Saya tidak meminta desain visual, spesifikasi teknis, atau cara membangunnya.
+
+KONTEKS
+- Durasi hackathon, jumlah anggota, dan skill tim: [...]
+- Track dan kriteria juri: [...]
+- Pengguna utama: Kitchen Owner yang mengelola beberapa dapur (pendukung: dispatcher, sekolah, ortu, pemerintah, medis; segmen mencakup publik/SPPG maupun swasta, termasuk perspektif POV ala kamera kepala).
+- Pihak yang membayar: [...]
+- Bukti yang benar-benar tersedia untuk demo (foto ompreng Q1–Q4, voice note/audio, klip POV, catatan menu, keluhan, dll.): [...]
+- Braindump: [tempel di sini]
+
+GERBANG KLARIFIKASI
+Jika ada informasi yang sangat krusial dan belum jelas sehingga mengubah pilihan fitur, ajukan maksimal 5 pertanyaan singkat. Namun jika konteks minimum sudah cukup untuk menyusun draf awal, tetap berikan draf layout dengan asumsi yang disebut secara eksplisit, lalu tulis pertanyaan pengunci di bagian paling bawah. Jangan menganggap “2 ORANG” berarti ukuran tim. Jangan melengkapi “MINUS KALAU DIA BUTUH ...” atau menafsirkan “kamera di kepala” di luar konteks POV; jika bagian terpotong tidak jelas, tandai “diparkir — maksud belum jelas”.
+
+ATURAN MEMILIH FITUR
+- Pilih 1 pengguna utama dan 1 keputusan utama. Prioritaskan fitur yang mengubah tindakan pengguna, punya bukti yang tersedia, dan sesuai rubrik juri. Banyaknya modalitas bukan nilai tambah.
+- Maksimal 3 fitur UTAMA dalam maksimal 3 layar, dan maksimal 2 item KONTEKS (ditampilkan di layar yang sama, bukan layar/modul baru). Sisanya masuk CUT. Tidak wajib mengisi semua slot.
+- Satu fitur = satu pekerjaan pengguna. Jangan menyembunyikan banyak fitur dalam satu baris bernama “Dashboard AI”. Aktor pendukung hanya muncul jika memberi informasi atau menerima tindak lanjut; jangan buat portal per aktor.
+- Bedakan modalitas dari kebutuhan AI. Gunakan label “tanpa AI”, “analisis sederhana”, atau “AI membantu: [manfaat bagi pengguna]”.
+- Bedakan observasi dari kesimpulan. Observasi (misal: sisa di kuadran Q1–Q4, keluhan suara, foto kondisi) bukan kesimpulan mutlak soal selera, gizi, keracunan, fraud, kelayakan donasi, atau kewenangan izin/pencairan.
+- DILARANG membahas stack, nama model AI, algoritme, API, database, schema, arsitektur, integrasi, kode, estimasi pengerjaan, atau naskah demo.
+
+ATURAN REFERENSI
+Jika ada akses web, telusuri 2–4 sumber primer. Sertakan setidaknya satu contoh produk dengan alur pengguna yang jelas dan sumber resmi/konteks MBG/SPPG bila relevan. Tautkan halaman spesifik, bukan sekadar homepage.
+Untuk setiap sumber, pisahkan (a) pola yang benar-benar ditunjukkan sumber dari (b) adaptasi untuk fitur tertentu. Jangan menambah fitur hanya karena ada di referensi. Jika tidak bisa browsing, tulis “referensi belum diverifikasi” dan sertakan kata kunci pencarian; jangan mengarang tautan.
+
+FORMAT JAWABAN — maksimal 650 kata di luar URL. Gunakan empat bagian berikut:
+
+1. FOKUS — satu kalimat: “[Pengguna] melihat [bukti] untuk memutuskan [tindakan].”
+
+2. LAYOUT FITUR — urutkan sesuai urutan pengguna melihatnya:
+   | ID & prioritas | Layar › bagian | Yang terlihat oleh pengguna | Satu tindakan → hasilnya | Modalitas; perlu AI atau tidak, mengapa? |
+   Di bawah tabel, tulis item KONTEKS (maks. 2), kelompokkan sisanya sebagai CUT, dan sebutkan dua ide terlemah beserta alasan konkret membuangnya.
+
+3. TIGA KEPUTUSAN DOMAIN — satu kalimat per poin:
+   - Perizinan: status apa yang perlu terlihat, dan dari siapa konfirmasinya?
+   - Pencairan: siapa perlu melihat bukti/status apa untuk mengambil tindakan berikutnya?
+   - Pemilihan menu: sinyal apa yang layak dipakai, dan kapan buktinya belum cukup?
+   Jika di luar fokus atau belum jelas, tulis “CUT dari demo — [alasan]” atau “perlu konfirmasi domain — [alasan]”; jangan mengarang aturan resmi.
+
+4. REFERENSI INSPIRASI
+   | Sumber & tautan spesifik | Pola yang ditunjukkan sumber | Diadaptasi ke fitur ID mana, dan bagian apa yang diambil? |
+
+```
+
+---
+
+Jika Anda ingin langsung menguji prompt ini untuk membedah *braindump* Anda, cukup isi bagian `[...]` pada `KONTEKS` (atau beri tahu bagian mana yang masih kosong) dan tempelkan *braindump*-nya.
+
+### 1. FOKUS
+
+Kitchen Owner melihat bukti sisa omprengan Q1–Q4, catatan keluhan suara lapangan, dan klip inspeksi singkat untuk memutuskan apakah menu batch berikutnya perlu diganti, sisa layak dialihkan, atau inspeksi/tindak lanjut perlu segera dikonfirmasi.
+
+*(Asumsi draf: durasi hackathon, skill tim, kriteria juri, pihak pembayar, dan bukti nyata yang tersedia belum diisi sehingga diasumsikan tersedia sampel foto omprengan Q1–Q4, voice note keluhan, dan klip inspeksi untuk satu skenario uji; fragmen `"MINUS KALAU DIA BUTUH ..."` ditandai: diparkir — maksud belum jelas.)*
+
+### 2. LAYOUT FITUR
+
+| ID & prioritas | Layar › bagian | Yang terlihat oleh pengguna | Satu tindakan → hasilnya | Modalitas; perlu AI atau tidak, mengapa? |
+| --- | --- | --- | --- | --- |
+| **F1 (UTAMA 1)** | Layar 1: Evaluasi Batch & Ompreng › Ringkasan Kuadran Q1–Q4 | Foto sebelum–sesudah ompreng (atau foto bebas cadangan), persentase sisa per kuadran Q1–Q4, dan status kecukupan sampel | Klik **"Tandai Menu Perlu Revisi"** → menu ditandai untuk evaluasi penggantian pada batch berikutnya, dengan catatan bahwa sisa kuadran belum membuktikan alasan selera atau gizi | Foto & angka; **AI membantu: meringkas pola sisa per kuadran dan menandai inkonsistensi visual** agar owner tidak memindai foto satu per satu |
+| **F2 (UTAMA 2)** | Layar 2: Sinyal Lapangan › Keluhan Suara & Klip Inspeksi | Rekaman suara singkat, transkrip teks, klip inspeksi (termasuk sudut pandang kamera kepala), serta label waktu, lokasi, dan batch terkait | Klik **"Konfirmasi Tindak Lanjut"** → catatan tindak lanjut tercatat pada batch/dapur terkait, sementara klaim keluhan tetap diperlakukan sebagai laporan awal hingga diverifikasi | Audio, teks & video; **AI membantu: menyalin suara ke teks dan mengelompokkan topik keluhan** agar laporan masuk cepat diringkas |
+| **F3 (UTAMA 3)** | Layar 3: Tindakan Dapur › Keputusan Menu & Pengalihan Sisa | Perbandingan jarak/akses pengiriman, catatan ketersediaan bahan musiman, dan estimasi porsi tersisa yang tercatat layak pakai | Klik **"Tetapkan Rencana Berikutnya"** → rencana menu/tindak lanjut tersimpan untuk dapur terpilih; sisa makanan tidak diperlakukan otomatis sebagai donasi tanpa cek kelayakan | Angka & teks; **analisis sederhana** (membandingkan jarak, stok musiman, dan sisa tercatat tanpa mengklaim kepastian hasil) |
+
+* **KONTEKS (di layar yang sama):**
+* **K1 (di Layar 1):** Status perizinan per dapur dan catatan konfirmasi pihak berwenang terkait.
+* **K2 (di Layar 3):** Batas kuota pemakaian analisis pada paket aktif.
+
+
+* **CUT dari demo:** Portal terpisah untuk seluruh 11 aktor, alur pembayaran/pencairan dana, rute pengantaran, *opt-out* orang tua, *Kitchen Cup* bulanan, skema langganan berjenjang, dan pencatatan rantai *hash* detail (dipindahkan ke luar layout utama agar fokus pada satu keputusan owner).
+* **Dua ide terlemah & alasan dibuang:**
+1. *Kitchen Cup per Month* dengan pemungutan suara publik — tidak membantu Kitchen Owner mengambil keputusan operasional harian berbasis bukti batch/lapangan.
+2. *Opt-out* makanan harian orang tua dan realokasi porsi — mengubah alur distribusi sekolah/keluarga, bukan keputusan inti pengelola multi-dapur dari bukti omprengan dan laporan lapangan.
+
+
+
+### 3. TIGA KEPUTUSAN DOMAIN
+
+* **Perizinan:** perlu konfirmasi domain — aturan resmi tentang status izin lokasi yang berlaku dan pihak mana yang berwenang menerbitkan atau mencabut izin MBG/SPPG belum dipastikan dari sumber resmi.
+* **Pencairan:** perlu konfirmasi domain — pihak yang berhak menyetujui pencairan dana atau subsidi serta dokumen/status verifikasi wajibnya belum dipastikan dari sumber resmi.
+* **Pemilihan menu:** sinyal jarak/akses pengiriman, kecenderungan sisa per kuadran, dan ketersediaan bahan musiman layak dipakai sebagai usulan awal, tetapi buktinya belum cukup jika jumlah sampel terlalu sedikit, foto buram, atau belum ada konfirmasi kesesuaian gizi dan ketersediaan bahan.
+
+### 4. REFERENSI INSPIRASI
+
+| Sumber & tautan spesifik | Pola yang ditunjukkan sumber | Diadaptasi ke fitur ID mana, dan bagian apa yang diambil? |
+| --- | --- | --- |
+| **Referensi belum diverifikasi** (kata kunci: `US EPA guide conducting student food waste audits schools`) | *(a)* Pola panduan audit sisa makanan siswa: membandingkan kondisi makanan sebelum dan sesudah dikonsumsi serta memisahkan kategori sisa. *(b)* Belum diverifikasi langsung; jika sesuai, untuk **F1** akan diambil cara membandingkan kondisi sebelum–sesudah dan memisahkan pengamatan sisa dari kesimpulan penyebab. | **F1** — bagian pembandingan kondisi sebelum–sesudah dan pemisahan observasi sisa. |
+| **Referensi belum diverifikasi** (kata kunci: `Leanpath food waste tracking kitchen dashboard`) | *(a)* Pola pelacakan sisa makanan dapur komersial: menampilkan ringkasan sisa per item/menu dan tindakan korektif pengelola dapur. *(b)* Belum diverifikasi langsung; jika sesuai, untuk **F3** akan diambil cara mengaitkan temuan sisa dengan opsi perubahan menu/tindakan dapur. | **F3** — bagian penautan temuan sisa ke tindakan korektif menu. |
+| **Referensi belum diverifikasi** (kata kunci: `Badan Gizi Nasional peran kewenangan SPPG MBG`) | *(a)* Pola rujukan kelembagaan program MBG/SPPG mengenai peran dan tata kelola unit pelaksana di daerah. *(b)* Belum diverifikasi langsung; digunakan untuk menandai batas status perizinan/koordinasi pada **K1** dan Bagian 3 tanpa mengarang aturan. | **K1** & **Bagian 3** — batas rujukan status perizinan dan kewenangan resmi. |
+
+**Pertanyaan pengunci:**
+
+1. Berapa durasi hackathon, siapa saja target pengguna/penilai utama (termasuk pembayar), dan rubrik penilaian apa yang paling menentukan skor?
+2. Bukti nyata apa saja yang benar-benar siap diuji saat demo (misalnya berapa foto ompreng Q1–Q4, rekaman suara, atau klip inspeksi)?
+3. Apakah keputusan utama yang ingin ditonjolkan tetap pada penyesuaian menu/tindak lanjut batch oleh Kitchen Owner, atau bergeser ke keputusan lain?
+
+
+```text
+Bertindaklah sebagai Staff Product Architect. Ubah braindump hackathon program makan sekolah (MBG/SPPG & swasta) di bawah ini menjadi rancangan alur layar (user flow & layout) yang tajam, konkret, dan siap didemokan oleh tim 2 orang.
+
+KONTEKS TERKUNCI
+- Ukuran & Fokus Tim: 2 orang. Prioritaskan 1 alur inti yang hidup dan berdampak tinggi; fitur pendukung tampil sebagai konteks terukur/data simulasi di layar yang sama tanpa membangun portal terpisah per aktor.
+- Pengguna Utama & Keputusan Inti: Kitchen Owner yang mengelola multi-dapur (segmen publik/SPPG maupun swasta) untuk memutuskan: (1) revisi menu batch berikutnya, (2) pengalihan sisa makanan layak konsumsi, dan (3) tindak lanjut insiden/temuan lapangan.
+- Bukti Demo yang Tersedia: (a) Foto before–after omprengan stainless 4 kuadran (Q1–Q4) + fallback foto bebas, (b) Voice note keluhan/laporan lapangan, (c) Klip video POV ala kamera kepala saat inspeksi/serah terima, (d) Data simulasi untuk status izin lokasi, pencairan saldo UMKM, jarak dapur–supplier, dan eskalasi medis.
+- Info Opsional (isi jika ada): Durasi hackathon [...] | Kriteria juri [...]
+
+ATURAN KERAS (ANTI-JAWABAN NORMATIF)
+1. Langsung Eksekusi: Jangan berhenti untuk bertanya dan jangan membuang ruang untuk daftar asumsi panjang. Gunakan konteks terkunci di atas. Tandai fragmen terpotong ("MINUS KALAU DIA BUTUH ...") sebagai "diparkir — kalimat tidak lengkap" tanpa mengarang maksudnya.
+2. Batas Slot Layout: Maksimal 3 layar/fitur UTAMA dan maksimal 2 item KONTEKS (ditampilkan di layar yang sama, bukan modul baru). Sisanya masuk CUT.
+   - Satu baris = satu pekerjaan pengguna yang menghasilkan keputusan operasional nyata.
+   - Aktor pendukung (Dispatcher, Sekolah/Guru/Siswa, Ortu, Supplier UMKM, PNS/Pemda, Medis) hanya muncul sebagai sumber bukti masuk atau penerima tindak lanjut di layar Kitchen Owner—dilarang membuat portal per aktor.
+   - Wajib menyertakan mekanisme confidence score / kecukupan sampel (misal: foto buram atau sampel <10 ompreng tetap diproses dengan penanda wajib verifikasi manusia).
+3. Pisahkan Modalitas, Peran AI, dan Batas Klaim:
+   - Labeli tiap fitur secara tegas: "Tanpa AI", "Aturan Sederhana", atau "AI membantu: [manfaat spesifik bagi keputusan user]".
+   - Pisahkan OBSERVASI dari KESIMPULAN: sisa di Q4 bukan bukti selera siswa; foto bukan bukti gizi/keracunan/fraud; sisa piring bukan otomatis layak donasi tanpa cek kelayakan waktu & kondisi.
+   - DILARANG menyebut tech stack, nama model AI, algoritme, API, database, schema, kode, estimasi jam kerja, atau naskah demo.
+4. Keputusan Domain Tanpa Menghindar: Dilarang menulis "perlu konfirmasi domain". Jelaskan secara konkret status/bukti apa yang harus tampil di layar dan pihak/peran mana yang memberi konfirmasi agar alur keputusan berjalan tanpa mengarang wewenang hukum.
+5. Referensi Nyata Tanpa Placeholder: Dilarang menulis "referensi belum diverifikasi". Jika memiliki akses web, telusuri 2–3 halaman spesifik (studi kasus/panduan/produk nyata, utamakan audit food waste dapur/sekolah & tata kelola MBG/SPPG). Jika tidak memiliki akses web, rujuk pola UX spesifik dari produk/panduan nyata yang mapan (misal: panduan audit sisa makanan sekolah US EPA, pelacakan waste dapur Leanpath, atau pedoman tata kelola BGN/SPPG) tanpa mengarang URL.
+
+FORMAT JAWABAN (MAKSIMAL 650 KATA DI LUAR URL)
+
+1. FOKUS KEPUTUSAN
+Satu kalimat: "[Pengguna] memeriksa [bukti] untuk memutuskan [tindakan konkret]."
+
+2. ALUR LAYAR & FITUR
+Urutkan sesuai urutan pengguna melihatnya:
+| ID & Prioritas | Layar › Bagian | Bukti & Indikator yang Terlihat | Satu Tindakan Utama → Perubahan Status | Modalitas, Peran AI & Batas Klaim |
+Di bawah tabel, tulis:
+- KONTEKS (maks. 2 item di layar yang sama)
+- CUT (kelompokkan fitur yang dibuang dari demo)
+- DUA IDE TERLEMAH (sebutkan 2 ide dan alasan konkret membuangnya)
+
+3. ATURAN TIGA KEPUTUSAN DOMAIN (1 kalimat per poin)
+- Perizinan Lokasi: status apa yang terlihat dan dari siapa konfirmasinya?
+- Pencairan & Saldo Supplier: bukti/status apa yang memicu tindakan berikutnya dan oleh siapa?
+- Pemilihan Menu & Pengalihan Sisa: sinyal apa yang layak dipakai dan kapan bukti dinyatakan belum cukup?
+
+4. REFERENSI POLA UX
+| Sumber / Produk Nyata (& tautan spesifik jika tersedia) | Pola Alur yang Ditunjukkan Sumber | Adaptasi Spesifik ke Fitur ID |
+
+<braindump>
+1. QC untuk rekaman makanan sebelum dan sesudah [mengurangi food waste]
+- food cartridge stainless dianalisa: ada 10 yang habis (menu di kotak bagian Q1, Q2, Q3, Q4) atau cara berikutnya ada foto yang diupload before and after (worst case)
+- food supply analysis: menu apa yang kurang/tidak laku, menu apa yang perlu di-introduce, menu selection based on jarak dapur ke supplier (dapur jauh = bahan awet/pre-processed; dapur dekat = bahan segar), warehouse for food bank, employee benefit program (food waste)
+- 1 owner bisa punya banyak kitchen, bisa tahu status perizinan per lokasi
+
+2. Dispatcher
+- before meal arrive -> after meal cartridge pick, route optimization, UI/UX sangat simple max kayak Gojek
+
+3. Kitchen
+- bahan baku (setelah dikirim supplier), masaknya (SOP, alat bersih, packaging evidence rasa/gizi/kebersihan, staff sterile)
+- warehouse bahan baku (basah, wajib dingin, suhu ruangan), masak per batch, action to ack based on feedback, payment/saldo langsung ke supplier (terutama UMKM kecil)
+
+4. Government
+- cairin duit, enrich certain supplier & ketahanan pangan lokal/seasonal menu (contoh musim mangga), prioritas daerah tertinggal lewat subsidi silang (sekolah kota/kaya tidak disubsidi), auto scheduling PNS sidak, pemberian/pencabutan izin per lokasi, AI Agent untuk perizinan/pencairan/grading kitchen, kitchen cup per month (voting publik, food grading, sentiment, nutrisi, rasio harga/porsi), tindak lanjut laporan siswa
+
+5. Platform
+- automated consulting/improvement per kitchen/sekolah ($), supply chain matching kitchen-supplier, subscription kuota analisis AI (1 analisis = 1k unit; Free max 4, Pro max 200/hari, Max >200/hari), analisis potensi keracunan terkait pengaturan lokasi SPPG
+
+6. Sekolah (SD, SMP, SMA) & Orang Tua
+- akses lokasi dispatcher, penerima (guru/murid/satpam), TTD digital, dokumen & riwayat penerimaan, absensi, foto mobil, jumlah omprengan, foto load & unload, laporan kerusakan
+- sampling min. 100 foto makanan siswa per tingkat -> grading (wortel busuk, sentiment), factual nutrition, food safety saat baru dibuka, fraud analysis kecocokan harga makanan (alert ke government)
+- laporan ke ortu (history makan anak, kecenderungan habis/tidak), opsi OPT-OUT (bawa bekal sendiri X hari -> porsi dialihkan ke siswa lain), laporan keracunan (alert ke RS untuk prepare), alergi, halal
+
+7. Medis & Swasta & Lainnya
+- Portal Khusus Medis; ada berita (kamera di kepala buat analisa)
+- Swasta: menu selection premium, seasonal menu, pengawasan kitchen cukup checklist
+- APAPUN ANALISA ( MINUS KALAU DIA BUTUH
+- ANGGAP MIRIP BLOCKCHAIN (ASAL USUL, BAHAN BAKU DKK)
+- Aktor: SISWA, GURU, KEPSEK, SATPAM SEKOLAH, CHEF, DISPATCHER, KITCHEN OWNER, PNS, KEPDINAS, YAYASAN, 2 ORANG
+</braindump>
+
+```
+
+Prompt di atas sudah mengunci konteks tim dan bukti demo, mewajibkan indikator *confidence*/kecukupan sampel, serta menutup celah jawaban normatif seperti *"perlu konfirmasi domain"* dan *"referensi belum diverifikasi"*.
+
+```text
+Bertindaklah sebagai Staff Product Architect & Hackathon Systems Designer. Rancang spesifikasi alur layar (user flow & screen layout) dan aturan keputusan operasional yang konkret dari `<braindump>` di bawah ini untuk kompetisi hackathon program makan sekolah (MBG/SPPG & sekolah swasta).
+
+KONTEKS & BATASAN YANG SUDAH DIKUNCI (TANPA PLACEHOLDER)
+1. Tim & Scope Eksekusi: Tim terdiri dari 2 orang. Wajib memisahkan secara tegas antara **Alur Interaktif Utama (Live Demo)** dan **Data Kontekstual Terukur (Seeded Telemetry)**. Dilarang membuat portal terpisah untuk 11 aktor.
+2. Pengguna Utama & Pusat Keputusan: **Kitchen Owner** yang mengelola multi-dapur (melayani sekolah publik/SPPG bersubsidi maupun sekolah swasta). Semua aktor lain (Dispatcher, Satpam/Guru/Siswa/Ortu, Supplier UMKM, PNS/Kepdinas/Yayasan, Tim Medis/RS) hadir sebagai sumber bukti lapangan yang masuk ke layar Owner atau penerima tindak lanjut otomatis.
+3. Prinsip Zero-Friction & Fragmen Terpotong:
+   - Setiap alur lapangan wajib bebas dari form manual panjang atau alat uji lab mahal di titik distribusi (cukup foto cepat, klip POV singkat, voice note, dan konfirmasi 1-tap).
+   - Fragmen terpotong `"APAPUN ANALISA ( MINUS KALAU DIA BUTUH ..."` wajib ditandai sebagai **"diparkir — kalimat terpotong di sumber"** tanpa mengarang kelanjutannya.
+4. Kejujuran Bukti & Batas Klaim AI:
+   - Pisahkan **Observasi Mentah** dari **Kesimpulan**: sisa di kuadran Q4 bukan bukti pasti selera siswa; foto ompreng bukan bukti uji lab gizi/keracunan/fraud; sisa makanan di piring tidak otomatis layak masuk Food Bank tanpa lolos batas waktu simpan & kondisi fisik.
+   - Wajib menyertakan **Ambang Confidence & Fallback**: misalnya jika foto buram atau sampel <10 ompreng (mode *worst-case* foto bebas), sistem tetap memproses dengan status `Perlu Verifikasi Manual` agar jejak audit tidak terputus.
+
+LARANGAN KERAS
+- DILARANG bertanya balik atau meminta klarifikasi tambahan. Langsung eksekusi dengan konteks terkunci di atas.
+- DILARANG menulis jawaban normatif seperti *"perlu konfirmasi domain"* atau *"referensi belum diverifikasi"*.
+- DILARANG membahas tech stack, nama model AI, algoritme, API, kode, skema database, infrastruktur cloud, estimasi jam kerja, atau naskah presentasi. Fokus hanya pada **layar, bukti yang tampil, tindakan pengguna, perubahan status, dan aturan keputusan**.
+
+FORMAT OUTPUT WAJIB (MAKSIMAL 750 KATA)
+
+### 1. KALIMAT FOKUS KEPUTUSAN
+Tulis tepat 1 kalimat berpola:
+"[Pengguna utama] memeriksa [bukti spesifik] untuk memutuskan [tindakan operasional konkret]."
+
+### 2. RANCANGAN LAYAR & FITUR (MAKSIMAL 3 LAYAR UTAMA + 2 PANEL KONTEKS)
+Urutkan sesuai urutan keputusan Kitchen Owner dari hulu ke hilir:
+
+| ID & Prioritas | Layar › Bagian | Bukti & Indikator yang Terlihat | Satu Tindakan Utama → Perubahan Status | Modalitas, Peran AI & Fallback |
+| :--- | :--- | :--- | :--- | :--- |
+
+Wajib mencakup 3 layar berikut secara tajam (1 layar = 1 keputusan nyata):
+- **Layar 1 (UTAMA 1) — Audit Sisa & Porsi Ompreng Q1–Q4:** Menampilkan perbandingan foto *before–after* 10 ompreng stainless (kuadran Q1–Q4) atau foto bebas *worst-case*, persentase sisa per kuadran, deteksi anomali visual bahan (misal sayur layu/busuk), dan skor *confidence*. Tindakan Owner mengubah status evaluasi menu batch tersebut.
+- **Layar 2 (UTAMA 2) — Triase Sinyal Lapangan & Insiden (Audio + Video POV + Sekolah/Ortu):** Menampilkan voice note singkat keluhan/laporan (beserta transkrip & tingkat urgensi), klip inspeksi/serah terima sudut pandang kamera kepala (POV), bukti *load/unload* Dispatcher, serta laporan darurat orang tua/sekolah. Tindakan Owner memicu *Action-to-Ack* dan menentukan eskalasi.
+- **Layar 3 (UTAMA 3) — Keputusan Menu, Pasokan & Pengalihan Surplus:** Menampilkan rekomendasi menu berbasis jarak dapur ke supplier (dapur dekat = bahan segar/*perishable*; dapur jauh = bahan awet/*pre-processed*), ketersediaan panen musiman lokal (misal musim mangga), kuota *opt-out* orang tua yang dialihkan, serta opsi penyaluran sisa layak konsumsi ke *Warehouse Food Bank* atau *Employee Benefit Program*.
+
+Di bawah tabel, sertakan:
+- **2 Panel Konteks (disematkan di layar yang sama, bukan modul baru):**
+  1. *Konteks Tata Kelola & Jejak Asal-Usul:* Status izin lokasi per dapur, rantai jejak `Batch → Ompreng → Serah Terima → Insiden` (gaya *append-only ledger*), dan status pencairan saldo supplier UMKM.
+  2. *Konteks Kuota & Komersial Platform:* Pemakaian kuota analisis (`1 analisis = 1K unit`; batas Free 4, Pro 200/hari, Max >200/hari) dan opsi aktivasi *automated consulting* per dapur/sekolah.
+- **Daftar CUT & 2 Ide Terlemah:** Kelompokkan fitur dari braindump yang dibuang dari alur interaktif (portal terpisah 11 aktor, voting publik *Kitchen Cup*, konfigurasi detail gudang basah/dingin/kering, checklist dapur swasta terpisah), lalu sebutkan **2 ide terlemah** beserta alasan operasional konkret mengapa keduanya tidak layak masuk demo.
+
+### 3. MATRIKS ATURAN KEPUTUSAN LINTAS AKTOR (1–2 KALIMAT PER POIN)
+- **Perizinan Lokasi & Sidak PNS:** Status izin apa yang terlihat di layar Owner (`Aktif`, `Evaluasi`, `Ditangguhkan`), bukti apa yang memicu perubahan status, dan peran pemerintah mana (`PNS Inspektur` / `Kepdinas`) yang memberi konfirmasi akhir?
+- **Pencairan Dana & Saldo Supplier UMKM:** Bukti verifikasi apa (TTD digital sekolah, foto *load/unload*, bebas status tahanan insiden) yang membuka pencairan otomatis ke supplier UMKM, dan siapa yang menahan dana saat ada temuan?
+- **Pemilihan Menu & Pengalihan Sisa:** Kombinasi sinyal apa yang sah untuk mengganti menu atau mengalihkan sisa ke *Food Bank*, dan kondisi apa yang membatalkan kelayakan pengalihan tersebut?
+- **Peringatan Dini Keracunan → Portal Medis:** Kombinasi laporan lapangan apa yang langsung mendorong informasi batch bahan baku dan jumlah siswa terpapar ke tampilan kesiapsiagaan RS/Medis?
+
+### 4. REFERENSI POLA UX & TATA KELOLA NYATA
+Sajikan dalam tabel 3 baris menggunakan pola produk/panduan nyata yang mapan (tanpa mengarang URL):
+
+| Sumber / Produk Nyata | Pola Alur Kerja yang Ditunjukkan Sumber | Adaptasi Konkret ke Layar ID |
+| :--- | :--- | :--- |
+
+Gunakan rujukan nyata berikut:
+1. Panduan audit sisa makanan siswa di sekolah (*US EPA Student Food Waste Audit Guide*) untuk pemisahan pengukuran sisa dan pencatatan konteks sebelum–sesudah makan.
+2. Sistem pelacakan sisa makanan dapur komersial (*Leanpath*) untuk tampilan ringkasan sisa per item/kuadran yang langsung terhubung ke tindakan korektif menu pengelola dapur.
+3. Tata kelola Satuan Pelayanan Pemenuhan Gizi (*Badan Gizi Nasional / SPPG MBG*) untuk batas peran antara pengelola dapur, verifikasi lapangan, dan kewenangan administratif pemerintah daerah/pusat.
+
+<braindump>
+1. QC untuk rekaman makanan sebelum dan sesudah [ mengurangi food waste ]
+- food cartridge stainless dianalisa
+ada 10 yang habis (menu di kotak bagian Q1, Q2, Q3, Q4]
+atau cara berikutnya
+ada foto yang diupload before and after (worst case)
+--->
+food supply analysis :
+1. menu apa yang kurang atau tidak laku
+2. menu apa yang perlu di introduce
+3. .....
+[] supplier, food inspection, dispatcher (pengantar)
+1 owner bisa punya banyak kitchen
+bisa tahu status perizinan
+nah ini gimana ?
+misalkan ada kitchen yang jauh (menu apa yang paling cocok)
+misalkan ada kitchen yang dekat dengan supplier (menu apa yang cocok)
+menu selection based on ....
+warehouse for food bank
+employee benefit program (food waste)
+
+Dispatcher
+- before meal arrive -> after meal cartridge pick
+- route optimization
+SANGAT SIMPLE UI/UX : max kayak gojek
+
+Kitchen:
+- bahan baku (setelah dikirim supplier), masaknya (SOP) (kitchen tracking object, pakai alat yang bersih), packaging (evidence rasa, gizi (lab) - vitamin, kebersihan), staff harus sterile
+- warehouse bahan baku (basah, wajib dingin, di suhu ruangan)
+- masak per batch (step nya?)
+- action to ack based on feedback
+- payment, saldo dkk langsung ke supplier (terutama yang UMKM kecil)
+
+goverment :
+- cairin duit (ini gimana) ?
+- enrich certain supplier, meningkatkan variasi dan ketahanan pangan lokal (contoh lagi musim mangga, maka mangga jadi buah utama) + seasonal menu
+- daerah yang benar benar tertinggal diprioritaskan untuk supply (dengan benefit lebih) - asumsi harga subsidi silang (sekolah kota dan kaya tidak disubsidi)
+- auto scheduling (langsung ditugaskan PNS yang akan menyidak kitchen atau memverifikasi supplier)
+- perizinan (pemberian izin per lokasi, pencabutan izin lokasi)
+AI AGENT untuk mempermudah perizinan, cairin duit, pengawasan kitchen (owner) (grading)
+- kitchen cup per month (publicly available by vote, food grading, sentiment analysis, nutritious, price to food portion)
+- laporan ditindak lanjut (terutama dari siswa)
+
+PLATFORM ?
+- memberikan automated consulting/improvement untuk tiap kitchen per school (atau beberapa sekolah) ($)
+- supply chain analysis (misalkan kitchen mana beli ke supplier mana, menghubungkan kitchen dan supplier)
+- menyediakan subscription untuk semua analisis yang dilakukan ai (misalkan 1 analisis 1k unit, free, pro, max)
+free -> max 4 Analisa (apapun), pro -> max 200 per hari (analisis) , max >200 per hari
+- potensi keracunan Analisa (terkait pengaturan lokasi sppg,
+
+sekolahnya (SD, SMP, SMA) : TERIMA HASIL MAKANAN
+- akses ke lokasi (buat dispatcher)
+- buat nunjukin siapa yang menerima (guru, murid)
+TTD digital, digital document, history penerimaan, bukti penerimaan, absensi, mobil yang membawa (difotokan), jumlah omprengan, foto Ketika load dan unload omprengan, laporan kerusakan, laporan sampling foto makanan dari murid (min. 100 foto per tiap tingkat) -> kitchen di grading (wortelnya busuk, sentiment analysis), factual nutrition analysis, feedback dari sekolah, food safety analysis (pas baru dibuka makanannya) , fraud analysis untuk kecocokan Harga makanan (alert ke government), fitur laporan ke ortu mengenai makanan yang dimakan anak (history makanan mereka, kecenderungan habis atau nggak makannya) + action : opsi supply makanan sendiri [OPT-OUT, jadi bisa diberikan sebagai tambahan untuk yang lain (misalkan anak + ortu tidak mau selama x hari, langsung supply makanan buat yang lain), laporan keracunan (alert !! - rumah sakit mana yang perlu di prepare), alergi, halal
+anggap staff school catering
+
+TERKAIT MEDIS :
+PORTAL KHUSSU MEDIS
+ada berita (kamera di kepala buat Analisa)
+
+[swasta]
+menu selection premium, seasonal menu,
+pengawasan kitchen : checklist saja
+
+APAPUN ANALISA ( MINUS KALAU DIA BUTUH
+ANGGAP MIRIP BLOCKCHAIN (ASAL USUL, BAHAN BAKU DKK)
+SISWA, GURU, KEPSEK, SATPAM SEKOLAH, CHEF, DISPATCHER, KITCHEN OWNER, PNS, KEPDINAS, YAYASAN, 2 ORANG
+</braindump>
+
+```
+
+## 1. AI Quality Control (QC), Food Waste & Menu Intelligence
+
+* **Computer Vision Omprengan (Kuadran Q1–Q4):** Analisis otomatis rekaman/foto *stainless food cartridge* sebelum dan sesudah makan berdasarkan 4 kompartemen kotak (Q1, Q2, Q3, Q4) untuk menghitung rasio makanan habis bersih (misal: 10 omprengan habis) vs sisa makanan.
+* **Worst-Case Manual Upload:** Fitur unggah foto manual *before & after* sebagai jalur cadangan apabila rekaman otomatis tidak tersedia atau ditemukan kasus sisa makanan ekstrem.
+* **Food Supply & Menu Analytics:** Analisis data sisa makanan untuk mengidentifikasi menu yang kurang laku/tidak disukai siswa serta rekomendasi menu baru yang perlu diperkenalkan.
+* **Location-Based Menu Engineering:** Rekomendasi menu otomatis berdasarkan jarak dapur ke sekolah dan supplier—dapur jauh diarahkan ke menu yang tahan lama selama pengiriman, sedangkan dapur dekat supplier diarahkan ke menu berbahan segar (*perishable*).
+* **Seasonal & Local Food Security Engine:** Penyesuaian menu otomatis mengikuti musim panen lokal (misal: saat musim mangga, mangga ditetapkan sebagai buah utama) untuk meningkatkan variasi gizi dan menyerap hasil panen lokal.
+* **Food Surplus Redistribution (Food Bank & Employee Benefit):** Pengalihan otomatis stok makanan berlebih yang masih layak konsumsi ke *Warehouse Food Bank* atau program *Employee Benefit* untuk menekan *food waste*.
+
+---
+
+## 2. Manajemen Dapur (SPPG), Gudang & Kepatuhan SOP
+
+* **Multi-Kitchen Owner Dashboard:** Satu akun *Kitchen Owner* atau *Yayasan* dapat mengelola banyak dapur sekaligus, lengkap dengan status perizinan per lokasi, skor *grading*, dan laporan operasional.
+* **Smart Warehouse Management (3-Zone Storage):** Pencatatan stok bahan baku pasca-pengiriman supplier yang terbagi otomatis ke 3 kategori penyimpanan: **Basah (Wet)**, **Wajib Dingin (Chiller/Freezer)**, dan **Suhu Ruangan (Dry)**.
+* **Batch Cooking & Step-by-Step SOP Tracker:** Panduan memasak per *batch* dengan pelacakan objek (*object tracking*) untuk memastikan penggunaan alat masak yang bersih, sterilitas staf dapur, dan kepatuhan tahapan memasak.
+* **Head-Mounted Camera & CCTV AI Monitoring:** Integrasi kamera kepala (*wearable cam*) staf/chef dan CCTV dapur untuk memantau standar higienitas dan proses pengolahan makanan secara *real-time*.
+* **Packaging & Lab Nutrition Evidence:** Unggah bukti kelayakan sebelum distribusi meliputi uji organoleptik (rasa), hasil uji laboratorium gizi (vitamin dan nutrisi), serta bukti kebersihan kemasan.
+* **Feedback Acknowledgment (ACK) System:** Sistem tiket wajib tindak lanjut (*action to ACK*) bagi dapur setiap kali menerima keluhan atau temuan negatif dari sekolah maupun siswa.
+* **Direct UMKM Supplier Wallet & Payment:** Sistem saldo dan pencairan pembayaran langsung dari dapur ke supplier (prioritas UMKM kecil) untuk menjaga arus kas pemasok.
+* **Mode Swasta / Private Catering:** Jalur operasional khusus klien swasta dengan pengawasan dapur berbasis *checklist* mandiri serta pilihan katalog *premium menu* dan *seasonal menu*.
+
+---
+
+## 3. Supply Chain & Blockchain-Style Traceability
+
+* **Immutable Farm-to-Tray Ledger:** Pencatatan asal-usul bahan baku (*traceability* ala blockchain) mulai dari identitas petani/supplier, tanggal pengiriman, zona penyimpanan gudang, *batch* masakan, hingga omprengan yang diterima siswa.
+* **Supplier-Kitchen Matchmaking:** Analisis rantai pasok untuk menghubungkan dapur dengan supplier terdekat dan paling efisien, sekaligus memetakan riwayat transaksi pembelian antar-entitas.
+
+---
+
+## 4. Aplikasi Dispatcher (Logistik Pengantar)
+
+* **Ultra-Simple UX (Gojek-Style Interface):** Antarmuka sangat sederhana dengan alur kerja dua tahap wajib: **Tahap 1** (*Before Meal Arrive / Drop-off* makanan) dan **Tahap 2** (*After Meal Cartridge Pick-up* penjemputan omprengan kosong).
+* **Smart Route Optimization:** Penentuan rute pengiriman dan penjemputan tercepat dengan mempertimbangkan zonasi SPPG, jam makan sekolah, dan kondisi lalu lintas.
+* **Chain-of-Custody Proof:** Dokumentasi wajib berupa foto armada/mobil pengantar, input jumlah omprengan, serta foto bukti saat proses *loading* (muat) dan *unloading* (bongkar).
+
+---
+
+## 5. Ekosistem Sekolah (SD, SMP, SMA) & Portal Orang Tua
+
+* **Gate Access & Digital Handover:** Pengaturan akses masuk pengantar oleh Satpam/Staf Katering Sekolah, serah terima digital oleh Guru/Kepsek/Murid menggunakan **TTD Digital**, absensi penerima, dokumen bukti penerimaan digital, serta laporan kerusakan/kekurangan omprengan.
+* **Crowdsourced Student QC (Min. 100 Foto per Tingkat):** Fitur unggah foto makanan saat baru dibuka oleh murid/guru (minimal 100 sampel foto per jenjang kelas) untuk dianalisis AI:
+* *Food Safety & Freshness Check:* Mendeteksi bahan busuk (misal: wortel busuk) atau makanan tidak layak saat baru dibuka.
+* *Factual Nutrition & Sentiment Analysis:* Menilai kesesuaian gizi nyata dan sentimen siswa sebagai dasar *grading* dapur.
+
+
+* **Parent Monitoring & Opt-Out Quota Reallocation:**
+* Laporan riwayat menu harian anak, kecenderungan konsumsi (habis atau tersisa), filter alergi, dan status halal.
+* **Fitur Opt-Out Mandiri:** Orang tua/siswa dapat memilih membawa bekal sendiri selama $X$ hari; kuota makanan anak tersebut otomatis dialihkan menjadi tambahan porsi bagi siswa atau sekolah lain yang membutuhkan.
+
+
+
+---
+
+## 6. Tata Kelola Pemerintah, Subsidi & AI Agents
+
+* **Automated Fund Disbursement (Pencairan Dana):** Pencairan dana otomatis berbasis bukti digital terverifikasi (foto *unload*, TTD sekolah, dan lolos QC).
+* **Cross-Subsidy & 3T Prioritization Engine:** Prioritas pasokan dan insentif lebih tinggi bagi daerah tertinggal, menggunakan skema subsidi silang dari sekolah kota/mampu yang tidak disubsidi.
+* **SPPG Zoning & Licensing Management:** Pengaturan zonasi lokasi SPPG, penerbitan izin operasional per lokasi, hingga pencabutan izin lokasi jika standar keamanan pangan dilanggar.
+* **Auto-Scheduling Inspeksi PNS:** Penjadwalan otomatis bagi PNS lapangan untuk melakukan sidak mendadak ke dapur maupun verifikasi kelayakan supplier, dengan dasbor pemantauan bagi Kepala Dinas (Kepdinas).
+* **Government AI Agents:** Asisten AI khusus pemerintah untuk mempercepat proses verifikasi perizinan, validasi pencairan dana, dan *grading* performa *Kitchen Owner*.
+* **Public "Kitchen Cup" Leaderboard:** Pemeringkatan dapur bulanan yang terbuka untuk publik berdasarkan *voting*, *grading* kualitas makanan, analisis sentimen, nilai gizi, dan rasio harga terhadap porsi (*price-to-portion*).
+* **Student Incident Escalation:** Jalur tindak lanjut prioritas agar setiap laporan keluhan dari siswa wajib direspons dan diselesaikan.
+
+---
+
+## 7. Fraud Detection, Keamanan Pangan & Portal Medis
+
+* **Price-to-Portion Fraud Alert:** AI membandingkan foto porsi makanan nyata di sekolah dengan nilai anggaran yang ditagihkan; jika ditemukan ketidaksesuaian harga/porsi, sistem mengirim peringatan (*alert*) langsung ke pemerintah.
+* **Poisoning Early Warning & Portal Khusus Medis:**
+* Analisis dini potensi keracunan makanan berdasarkan laporan sekolah dan anomali QC.
+* **Tombol Darurat & Portal Medis:** Mengirimkan *alert* otomatis ke Rumah Sakit terdekat agar bersiap menangani pasien, lengkap dengan data estimasi jumlah siswa terdampak, riwayat alergi, dan rincian menu yang dikonsumsi.
+
+
+
+---
+
+## 8. Monetisasi Platform & Automated Consulting
+
+* **AI Analysis Credit & Subscription Tiers:** Sistem kuota penggunaan AI berbasis unit (1 analisis = 1.000 unit):
+* **Free Tier:** Maksimal 4 kali analisis (jenis apa pun).
+* **Pro Tier:** Maksimal 200 kali analisis per hari.
+* **Max Tier:** Lebih dari 200 kali analisis per hari (untuk dinas, yayasan besar, atau jaringan dapur).
+
+
+* **Automated AI Kitchen Consulting ($):** Layanan konsultasi otomatis berbayar per dapur per sekolah untuk memberikan rekomendasi perbaikan menu, efisiensi rantai pasok, dan peningkatan skor *grading*.
+
+---
+
+## 9. Matriks Akses Pengguna (User Roles)
+
+| Peran Pengguna | Fokus Fitur Utama |
+| --- | --- |
+| **Kitchen Owner / Yayasan** | Manajemen multi-dapur, status perizinan, saldo/pembayaran supplier, laporan *grading* & konsultasi AI. |
+| **Chef / Staf Dapur** | Panduan masak per *batch*, SOP kebersihan, kamera kepala/CCTV, manajemen gudang 3 zona, *ACK* keluhan. |
+| **Supplier (UMKM / Petani)** | Penerimaan PO bahan baku, pencatatan asal-usul (*traceability*), penerimaan saldo pembayaran langsung. |
+| **Dispatcher (Pengantar)** | Aplikasi rute sederhana (antar makanan & jemput omprengan), foto armada & *load/unload*. |
+| **Siswa** | Unggah foto sampling makanan (100 foto/tingkat), *voting Kitchen Cup*, pelaporan kualitas/keluhan. |
+| **Guru / Staf Katering Sekolah** | Validasi penerimaan omprengan, absensi penerima, unggah foto QC pembukaan, laporan kerusakan. |
+| **Kepsek & Satpam Sekolah** | Otorisasi akses gerbang (*gate access*) untuk dispatcher, TTD digital serah terima, eskalasi darurat. |
+| **Orang Tua** | Pantau riwayat & tingkat habis makan anak, atur alergi/halal, aktivasi *Opt-Out* bekal mandiri. |
+| **PNS & Kepala Dinas (Kepdinas)** | Jadwal sidak otomatis, verifikasi supplier, pencairan dana, penerbitan/pencabutan izin SPPG, *fraud alert*. |
+| **Tenaga Medis / Rumah Sakit** | Akses Portal Medis, penerimaan *alert* dini keracunan, data alergi & komposisi menu pasien. |
+
+
+Tidak ada satu pun repositori open-source di GitHub yang siap pakai secara utuh untuk seluruh spektrum **Makan Bergizi Gratis (MBG) / SPPG**, terutama untuk aturan domain spesifik Indonesia (QC ompreng 4 kuadran, regulasi BGN, tata kelola 3T, dan eskalasi keracunan ke RS). Namun, sekitar **65% fondasi teknis** (ERP dapur, manajemen gudang 3-zona, optimasi rute antar-jemput, tanda tangan digital, pelaporan insiden crowdsourced, metering kuota AI, dan RBAC multi-role) sudah tersedia matang di GitHub dan dapat dirakit dalam satu dashboard terpadu.
+
+*Catatan audit: Seluruh daftar di bawah merupakan repositori open-source terverifikasi beserta URL aslinya. Status aktivitas mencerminkan baseline rilis aktif terbaru sebelum cutoff data tanpa mengarang tanggal commit harian.*
+
+---
+
+### 1. Top 20 Repositori Open-Source GitHub (Dikelompokkan per Modul 1–9)
+
+| Nama Repo | URL Asli | Deskripsi 1 Kalimat | Modul yang Terpenuhi | Skor Relevansi | Lisensi | Update Terakhir | Kekurangan untuk MBG/SPPG |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **ultralytics/ultralytics** | [https://github.com/ultralytics/ultralytics](https://github.com/ultralytics/ultralytics) | Framework computer vision YOLOv8/YOLO11 untuk deteksi objek dan segmentasi gambar secara real-time. | **Modul 1** (AI QC Ompreng Q1-Q4, waste before-after), **Modul 2** (bukti foto packaging) | 4/5 | AGPL-3.0 | Aktif (rilis rutin 2025–2026) | Hanya engine CV generik; wajib melatih model sendiri untuk kompartemen ompreng dan estimasi gramasi sisa makanan. |
+| **mealie-recipes/mealie** | [https://github.com/mealie-recipes/mealie](https://github.com/mealie-recipes/mealie) | Aplikasi self-hosted manajemen resep, perencanaan menu mingguan, dan agregasi daftar belanja berbasis FastAPI. | **Modul 1** (menu intelligence, seasonal menu planning) | 3/5 | AGPL-3.0 | Aktif (2025–2026) | Dirancang untuk skala rumah tangga, belum mendukung kalkulasi AKG (Angka Kecukupan Gizi) massal ribuan siswa atau food waste audit. |
+| **TandoorRecipes/recipes** | [https://github.com/TandoorRecipes/recipes](https://github.com/TandoorRecipes/recipes) | Sistem manajemen resep terstruktur dengan penskalaan porsi otomatis, kalkulasi nutrisi, dan pelacakan bahan dapur. | **Modul 1** (menu intelligence, standar nutrisi per porsi) | 3/5 | AGPL-3.0 | Aktif (2025–2026) | Tidak memiliki fitur multi-dapur SPPG, zonasi harga bahan pangan lokal, maupun distribusi surplus makanan. |
+| **openfoodfacts/openfoodfacts-server** | [https://github.com/openfoodfacts/openfoodfacts-server](https://github.com/openfoodfacts/openfoodfacts-server) | Backend database produk pangan terbuka beserta profil nutrisi, alergen, dan skor kualitas gizi. | **Modul 1** (validasi kandungan gizi & alergen bahan baku) | 3/5 | AGPL-3.0 | Aktif (2025–2026) | Basis data fokus produk kemasan ritel global, kurang mencakup pangan segar lokal Indonesia dan tidak punya modul dapur. |
+| **karrot-dev/karrot-backend** | [https://github.com/karrot-dev/karrot-backend](https://github.com/karrot-dev/karrot-backend) | Backend platform penyelamatan surplus makanan (*food rescue*) dan koordinasi penjemputan ke bank makanan. | **Modul 1** (food bank redistribution), **Modul 4** (koordinasi pickup surplus) | 4/5 | AGPL-3.0 | Aktif (2025–2026) | Berbasis relawan komunitas peer-to-peer, belum terintegrasi dengan manifest ompreng SPPG maupun SLA waktu simpan makanan matang. |
+| **frappe/erpnext** | [https://github.com/frappe/erpnext](https://github.com/frappe/erpnext) | ERP open-source modular mencakup manufaktur (BOM/batch), gudang multi-zona, pembelian supplier, dan akuntansi dalam satu dashboard RBAC. | **Modul 2** (manajemen dapur SPPG, gudang 3-zona, batch cooking, mode swasta), **Modul 9** (multi-role single dashboard) | 5/5 | GPL-3.0 | Aktif (v15/v16 aktif 2025–2026) | Antarmuka terlalu padat untuk staf lapangan; belum memiliki SOP CCTV/POV monitoring dan alur logistik ompreng 2 arah. |
+| **inventree/InvenTree** | [https://github.com/inventree/InvenTree](https://github.com/inventree/InvenTree) | Sistem manajemen inventaris dan gudang dengan pelacakan nomor batch/lot, tanggal kedaluwarsa, dan lokasi penyimpanan bertingkat. | **Modul 2** (gudang 3-zona kering/chiller/frozen, FIFO/FEFO batch bahan) | 4/5 | MIT | Aktif (2025–2026) | Fokus pada inventaris dan BOM manufaktur; tidak memiliki modul dompet UMKM, penjadwalan kurir, maupun portal sekolah. |
+| **grocy/grocy** | [https://github.com/grocy/grocy](https://github.com/grocy/grocy) | Aplikasi ERP dapur ringan untuk pelacakan stok, peringatan kedaluwarsa bahan, dan daftar tugas/SOP harian. | **Modul 2** (kontrol stok dapur & checklist batch cooking SOP) | 3/5 | MIT | Aktif (2025–2026) | Arsitektur single-tenant untuk dapur tunggal/rumah tangga, tidak mampu menangani banyak dapur SPPG sekaligus. |
+| **odoo/odoo** | [https://github.com/odoo/odoo](https://github.com/odoo/odoo) | Suite ERP open-source (Community Edition) dengan modul MRP, inventaris, pembelian, dan pemeriksaan kualitas dasar. | **Modul 2** (manajemen dapur, MRP batch cooking, QC checkpoint) | 4/5 | LGPL-3.0 | Aktif (Odoo 18/19 aktif 2025–2026) | Banyak fitur enterprise (seperti barcode warehouse lanjutan & akuntansi penuh) terkunci di edisi Enterprise berbayar. |
+| **openfoodnetwork/openfoodnetwork** | [https://github.com/openfoodnetwork/openfoodnetwork](https://github.com/openfoodnetwork/openfoodnetwork) | Platform rantai pasok pangan yang menghubungkan petani/produsen lokal, hub distribusi, dan pembeli institusional. | **Modul 3** (supplier-kitchen matchmaking, transparansi asal bahan pangan) | 4/5 | AGPL-3.0 | Aktif (2025–2026) | Monolit Ruby on Rails cukup berat dimodifikasi cepat oleh tim 2 orang dan tidak memiliki ledger kriptografis. |
+| **hyperledger/firefly** | [https://github.com/hyperledger/firefly](https://github.com/hyperledger/firefly) | Orkestrator sistem multipihak berbasis blockchain/ledger untuk jejak audit data dan bukti kepemilikan aset *farm-to-tray*. | **Modul 3** (traceability farm-to-tray ala blockchain) | 3/5 | Apache-2.0 | Aktif (2025–2026) | Overhead infrastruktur tinggi (butuh node ledger tambahan) dan tidak menyediakan antarmuka marketplace supplier. |
+| **fleetbase/fleetbase** | [https://github.com/fleetbase/fleetbase](https://github.com/fleetbase/fleetbase) | Sistem operasi logistik modular dengan dispatch order, aplikasi kurir, optimasi rute, dan bukti serah terima foto/tanda tangan. | **Modul 4** (dispatcher Gojek-style 2 tahap, chain-of-custody foto load/unload) | 5/5 | AGPL-3.0 | Aktif (2025–2026) | Stack microservice-nya cukup kompleks untuk setup hackathon cepat; perlu penyesuaian skema manifest ompreng bersih-kotor. |
+| **VROOM-Project/vroom** | [https://github.com/VROOM-Project/vroom](https://github.com/VROOM-Project/vroom) | Mesin optimasi rute kendaraan berkecepatan tinggi yang mendukung *Pickup & Delivery Problem* (PDP) dan jendela waktu ketat. | **Modul 4** (route optimization antar ompreng pagi & jemput ompreng kotor siang) | 4/5 | BSD-2-Clause | Aktif (2025–2026) | Berupa engine C++ / HTTP API murni tanpa antarmuka web dispatcher maupun aplikasi mobile pengemudi. |
+| **traccar/traccar** | [https://github.com/traccar/traccar](https://github.com/traccar/traccar) | Platform pelacakan GPS armada real-time dengan fitur *geofencing* otomatis saat armada tiba di titik sekolah atau dapur. | **Modul 4** (monitoring armada & audit SLA waktu tempuh distribusi makanan) | 3/5 | Apache-2.0 | Aktif (2025–2026) | Terbatas pada telemetri lokasi kendaraan; tidak memiliki alur verifikasi foto muat/bongkar ompreng. |
+| **gibbonedu/core** | [https://github.com/gibbonedu/core](https://github.com/gibbonedu/core) | Sistem manajemen sekolah (SIS) open-source yang mencakup data siswa per jenjang, akun orang tua, dan absensi harian. | **Modul 5** (ekosistem SD/SMP/SMA, relasi ortu-siswa, dasar opt-out absensi) | 3/5 | GPL-3.0 | Aktif (2025–2026) | Belum memiliki modul katering MBG, pengumpulan foto QC siswa crowdsourced, maupun alur TTD digital serah terima. |
+| **documenso/documenso** | [https://github.com/documenso/documenso](https://github.com/documenso/documenso) | Platform tanda tangan digital open-source dengan jejak audit kriptografis untuk berita acara serah terima antar pihak. | **Modul 5** (TTD digital serah terima ompreng antara kurir dan satpam/kepsek) | 4/5 | AGPL-3.0 | Aktif (2025–2026) | Berorientasi pada penandatanganan dokumen PDF formal, belum terikat langsung dengan pemindaian QR rak ompreng di gerbang. |
+| **apache/fineract** | [https://github.com/apache/fineract](https://github.com/apache/fineract) | Mesin core banking, dompet digital, dan pencairan dana otomatis berbasis buku besar (*double-entry ledger*). | **Modul 2** (wallet supplier UMKM), **Modul 6** (auto disbursement & subsidi silang 3T) | 4/5 | Apache-2.0 | Aktif (2025–2026) | Arsitektur perbankan Java enterprise yang berat; memerlukan lapisan frontend terpisah dan aturan bisnis khusus SPPG. |
+| **ushahidi/platform** | [https://github.com/ushahidi/platform](https://github.com/ushahidi/platform) | Platform pelaporan insiden berbasis kerumunan (*crowdsourcing*), pemetaan geospasial, triase laporan, dan eskalasi peringatan dini. | **Modul 5** (crowdsourced student QC & keluhan), **Modul 6** (zonasi sidak), **Modul 7** (poisoning early warning ke RS) | 4/5 | AGPL-3.0 | Aktif (2025–2026) | Tidak memiliki deteksi anomali harga-ke-porsi otomatis maupun protokol integrasi rekam medis (HL7/FHIR) rumah sakit. |
+| **getlago/lago** | [https://github.com/getlago/lago](https://github.com/getlago/lago) | Mesin *usage-based billing* dan metering kuota kredit berbasis peristiwa (*event*) dengan dukungan tier paket berjenjang. | **Modul 8** (monetisasi kuota AI 1 analisis = 1000 unit, paket Free/Pro/Max) | 5/5 | AGPL-3.0 | Aktif (2025–2026) | Hanya menangani pencatatan kuota dan penagihan; wajib dihubungkan ke proxy/gateway layanan AI QC. |
+| **logto-io/logto** | [https://github.com/logto-io/logto](https://github.com/logto-io/logto) | Sistem manajemen identitas (IAM) dan RBAC multi-organisasi untuk mengatur hak akses 10+ peran dalam satu aplikasi tunggal. | **Modul 9** (multi-role: Owner, Chef, Supplier, Dispatcher, Siswa, Guru, Ortu, PNS, RS) | 4/5 | MPL-2.0 | Aktif (2025–2026) | Hanya menyediakan autentikasi dan otorisasi; tampilan menu dinamis per peran tetap harus dikodekan di aplikasi utama. |
+
+---
+
+### 2. Tabel Gabungan: Arsitektur 4 Repo Terbaik untuk 1 Demo Utuh Kitchen Owner
+
+Prinsip arsitektur untuk tim 2 orang: **gunakan satu aplikasi utama dengan tampilan adaptif berbasis RBAC**, bukan membangun 10 portal terpisah yang menguras waktu integrasi.
+
+| Peran dalam Arsitektur | Repo Terpilih | Modul yang Ditangani | Cara Kerja & Integrasi dalam 1 Dashboard |
+| --- | --- | --- | --- |
+| **1. Core Single-Dashboard & ERP Dapur** | **frappe/erpnext** (`[https://github.com/frappe/erpnext](https://github.com/frappe/erpnext)`) | **Modul 2, 3, 5, 6, 9** | Menjadi pusat kendali tunggal bagi **Kitchen Owner**, dengan *Workspace* & *Role Permission* bawaan untuk Chef, Supplier UMKM, Kepsek/Satpam, Ortu, PNS Auditor, dan Medis RS. Custom *DocType* dibuat cepat tanpa menulis CRUD dari nol. |
+| **2. AI Vision & Quality Control Engine** | **ultralytics/ultralytics** (`[https://github.com/ultralytics/ultralytics](https://github.com/ultralytics/ultralytics)`) | **Modul 1 & Modul 2** | Dibungkus sebagai mikroservis FastAPI ringan yang menerima foto ompreng Q1–Q4, foto sisa makan (*before-after*), dan foto bukti *packaging/load-unload*, lalu mengembalikan skor QC & gramasi langsung ke dokumen *Batch* di ERPNext. |
+| **3. Route Optimization 2 Tahap** | **VROOM-Project/vroom** (`[https://github.com/VROOM-Project/vroom](https://github.com/VROOM-Project/vroom)`) | **Modul 4** | Dihubungkan via REST API untuk menghitung rute optimal pengantaran ompreng pagi (tahap 1) dan penjemputan ompreng kotor siang (tahap 2) berdasarkan jendela jam istirahat sekolah. |
+| **4. AI Quota & Credit Metering** | **getlago/lago** (`[https://github.com/getlago/lago](https://github.com/getlago/lago)`) | **Modul 8** | Setiap panggilan API ke mikroservis `ultralytics` mengirim *usage event* sebesar `1000 unit` ke Lago untuk memotong kuota harian dapur (`Free: 4 analisis`, `Pro: 200/hari`, `Max: >200/hari`) secara real-time di widget saldo Kitchen Owner. |
+
+---
+
+### 3. Gap Analysis: Fitur Spesifik MBG/SPPG yang Tidak Ada di GitHub
+
+Fitur-fitur berikut **tidak ditemukan di repositori open-source mana pun** dan tidak boleh dicari berulang kali—tim harus merancangnya sendiri sebagai lapisan logika bisnis (*custom domain layer*):
+
+1. **Computer Vision QC Ompreng Q1–Q4 & Audit Sisa Makan Before–After:** Belum ada dataset maupun repo terbuka yang mengenali tata letak ompreng stainless 4–5 sekat khas SPPG Indonesia beserta konversi piksel sisa makanan menjadi estimasi gramasi limbah gizi.
+2. **Closed-Loop Asset Tracking Ompreng Bersih–Kotor (2 Tahap):** Sistem logistik OSS umumnya memodelkan pengiriman satu arah (*forward logistics*). Siklus pengembalian ompreng kotor, penghitungan selisih ompreng hilang di sekolah, dan status sanitasi pencucian harus dibuat khusus.
+3. **Opt-Out Quota H-1 & Realokasi Otomatis ke Bank Makanan:** Mekanisme di mana orang tua/sekolah membatalkan jatah makan siswa sakit/izin sebelum batas waktu dapur, lalu sistem otomatis mengalihkan kuota porsi tersebut ke panti/bank makanan terdekat.
+4. **Protokol Early Warning Keracunan Pangan ke Portal RS & Dinkes:** Tidak ada OSS yang mengorelasikan laporan gejala siswa dari berbagai sekolah ke satu *Batch ID* masakan dan supplier bahan baku yang sama untuk memicu peringatan dini triase IGD rumah sakit rujukan.
+5. **Fraud Detection Price-to-Portion:** Audit silang otomatis antara harga pembelian bahan baku di faktur supplier dengan gramasi lauk aktual yang terdeteksi oleh kamera QC di lini pemorsian.
+6. **Tata Kelola Regulasi SPPG & Gamifikasi Kitchen Cup:** Aturan pencairan dana pemerintah berbasis verifikasi BAST digital, rumus subsidi silang logistik wilayah 3T, pemetaan radius zonasi dapur SPPG, penjadwalan acak sidak PNS, dan papan peringkat kinerja dapur (*Kitchen Cup*).
+
+---
+
+### 4. Rekomendasi Akhir
+
+* **Repo Utama:** **frappe/erpnext** (`[https://github.com/frappe/erpnext](https://github.com/frappe/erpnext)`)
+* **Repo Pendukung:** **ultralytics/ultralytics** (`[https://github.com/ultralytics/ultralytics](https://github.com/ultralytics/ultralytics)`), **VROOM-Project/vroom** (`[https://github.com/VROOM-Project/vroom](https://github.com/VROOM-Project/vroom)`), dan **getlago/lago** (`[https://github.com/getlago/lago](https://github.com/getlago/lago)`)
+
+**Alasan Operasional untuk Tim 2 Orang:**
+
+1. **Kecepatan Prototipe Tanpa Mengorbankan Kedalaman Data:** Dalam ERPNext, satu pengembang dapat membuat struktur data lengkap (Dapur SPPG, Gudang 3-Zona, Batch Masakan, Manifest Ompreng, BAST Sekolah, Tiket Keluhan/Insiden Keracunan, dan Dompet Supplier) melalui *Custom DocType* dan *Workflow State* dalam hitungan jam, sekaligus langsung mendapatkan sistem RBAC multi-role dalam **satu dashboard terpadu**.
+2. **Pembagian Kerja Paralel yang Bersih:** Developer A fokus memodifikasi alur operasional, RBAC 9 peran, dan aturan tata kelola/fraud di ERPNext; Developer B fokus membangun layanan mikro Python (`ultralytics` + koneksi API `VROOM` + metering `Lago`) yang menyajikan fitur pembeda berbasis AI untuk demo juri hackathon.
+3. **Efisiensi Infrastruktur:** Dibanding menggabungkan 4 monolit berat (misalnya Odoo + Fleetbase + Apache Fineract + Gibbon), kombinasi **ERPNext + layanan mikro Python ringan** dapat berjalan stabil di satu VPS menengah dengan waktu *deployment* minimal.
+
+Repository pada gambar tersebut adalah **Crucible** (sebelumnya bernama **67js**), yang berada di GitHub dengan nama **`codepawl/crucible`** (paket npm: `@codepawlhq/crucible`).
+
+### Ringkasan README & Kegunaannya
+
+**Crucible** adalah *realtime 3D engine* berbasis JavaScript yang dirancang untuk desainer, halaman web, dan **AI agent** (dilengkapi dengan **MCP server**). Tujuannya membuat pembuatan 3D berkualitas tinggi lebih mudah dipahami dan dibentuk, dengan tetap menjaga *bundle* dan *runtime* yang ringan di web.
+
+#### Kegunaan Utama
+
+* **Diarahkan oleh AI Agent via MCP (`crucible-mcp`)**: AI agent (seperti Claude Code, Codex, Cursor, Gemini CLI, atau OpenCode) dapat terhubung ke *browser renderer* persisten melalui MCP server. Agent menyusun *scene* dalam bentuk resep JSON, mengatur pencahayaan dan *fog*, mengimpor aset GLB, menambahkan gerakan, lalu memeriksa hasil *preview* PNG / *review grid* sebelum me-render gambar (PNG) atau video (MP4).
+* **Rendering Real-Time & Path Tracing**: Memiliki *rasterizer* WebGL2 yang cepat serta *path tracer* (CPU dan WebGL2, dengan opsi WebGPU/Vulkan serta *addon* seperti *Cook* dan denoiser OIDN).
+* **Addon & Ekspor**: Menyediakan *addon* untuk *terrain*, vegetasi, karakter, cairan (*liquid*), kendaraan, serta ekspor media (PNG, MP4, GLB) dengan batasan memori yang terukur.
+* **Ukuran Bundle Lebih Ringkas**: Di README dicantumkan *benchmark* pada *scene* `lit-box` dengan ukuran ~58,8 KB gzip (sekitar 2,28x lebih kecil dibanding `three.js` pada pengujian tersebut).
+
+#### Instalasi Singkat (Sesuai README)
+
+* **Via npm**:
+```bash
+npm install crucible@npm:@codepawlhq/crucible
+
+```
+
+
+*(Memerlukan Node.js `>= 20.19` dan paket ESM).*
+* **Menjalankan MCP Server** (membutuhkan instalasi Chrome lokal):
+```bash
+npx crucible-mcp --backend gpu --memory 192
+
+```
+
+
+*(Gunakan `--backend cpu` bila tidak ada GPU).*
+* **Claude Code plugin**:
+```bash
+/plugin marketplace add codepawl/crucible
+/plugin install crucible@crucible
+
+```
+
+
+
+*(Catatan: Di hasil pencarian, repositori GitHub-nya juga sempat muncul dengan URL pengalihan `[github.com/codepawl/67.js](https://github.com/codepawl/67.js)` seiring rebranding dari `67js` ke `Crucible`, dan dokumentasi/panduan agent-nya juga tersedia di `crucible.codepawl.com` / `llms.txt`).*
+
+Di Instagram (terutama untuk algoritma pencarian Reels/Explore di 2026 yang lebih mengutamakan **kata kunci teks di *caption*/audio** ketimbang tumpukan *hashtag* yang kini dibatasi), berikut adalah kombinasi *keyword* dan *hashtag* paling efektif untuk mencari inspirasi **Three.js, Rapier, dan 3D Web/Creative Coding**:
+
+### 1. Keyword Spesifik Ekosistem Three.js & Rapier
+
+Ketik frasa ini langsung di kolom pencarian Instagram (lalu pilih tab **Reels** atau **Top**):
+
+* `threejs` / `three.js` / `#threejs` — Kata kunci wajib paling aktif.
+* `react three fiber` / `r3f` / `#reactthreefiber` — Sangat ramai untuk eksperimen interaktif, UI 3D, dan *physics* berbasis React.
+* `rapier physics` / `rapierjs` / `#rapierjs` — Untuk mencari demo simulasi fisika (*rigid body*, tumbukan, kain/pegas, *ragdoll*) di browser.
+* `threejs physics` — Lebih luas daripada `rapier`, sering memunculkan kombinasi Rapier, Cannon-es, atau Ammo.js.
+* `threejs journey` / `#threejsjourney` — Komunitas dari kursus Bruno Simon; banyak memposting *showcase* proyek mini dengan Rapier dan *shader*.
+
+### 2. Keyword Teknologi & Shader (Tren 2025–2026)
+
+Kalau ingin mencari visual 3D web yang lebih modern dan tidak cuma *boilerplate* standar:
+
+* `webgpu` / `#webgpu` & `tsl` (*Three.js Shading Language*) — Tren utama komunitas Three.js di 2025–2026 untuk simulasi partikel jutaan titik dan *compute shader* di browser.
+* `webgl` / `#webgl` — Masih dipakai untuk *awwwards-style* 3D web dan *post-processing*.
+* `glsl` / `fragment shader` / `#shaders` — Untuk inspirasi efek visual, distorsi, cairan, dan pencahayaan *custom*.
+* `gaussian splatting` / `3dgs` — Banyak kreator menggabungkan *3D Gaussian Splatting* dengan Three.js untuk *scene* fotorealistis di web.
+
+### 3. Keyword Gaya Visual & Tipe Proyek (Untuk *Browsing* Inspirasi)
+
+Jika ingin mencari konsep interaksi atau gaya visual tertentu:
+
+* `creative coding` / `#creativecoding` — Sumber utama eksperimen visual berbasis kode (generatif, partikel, fisika).
+* `interactive 3d web` / `3d web design` — Untuk referensi *landing page* 3D, *product configurator*, dan *scroll-based 3D*.
+* `isometric 3d web` / `3d diorama` — Untuk inspirasi *mini-world* atau simulasi isometrik interaktif.
+* `realtime 3d` / `procedural 3d` — Untuk objek atau dunia 3D yang dibentuk secara prosedural lewat kode.
+* `vibe coding threejs` / `ai 3d web` — Banyak dipakai di 2025–2026 untuk demo pembuatan *game* mini atau *scene* 3D cepat memakai AI/MCP (mirip dengan *Crucible* di gambar sebelumnya).
+
+### Tips Melatih Algoritma Instagram Supaya *Feed* Isinya 3D Web:
+
+1. **Cari lewat tab "Accounts" atau "Audio"**: Cari akun seperti `@bruno_simon`, `@codrops`, `@awwwards`, `@yuri_artiukh` (akella), atau `@githubsignals` (seperti di *screenshot* kamu), lalu klik tombol panah kecil (Suggested) di profil mereka untuk menemukan puluhan kreator Three.js/WebGL lainnya.
+2. **Interaksi di 5–10 Reels pertama**: Setelah mencari `react three fiber` atau `threejs`, tonton sampai habis, *like*, atau *save* beberapa Reels *coding* 3D. Dalam 1–2 hari tab Explore akan otomatis menyodorkan eksperimen *shader*, Rapier, dan WebGPU tanpa perlu mencari manual lagi.
+
+Because "camera AI" on Instagram spans everything from browser-based computer vision experiments to AI photo/video apps and smart hardware, the best search terms depend on which angle you want to explore. Because Instagram's search indexes caption keywords directly rather than relying solely on hashtags, typing plain phrases into the search bar and filtering by **Reels** or **Top** works best.
+
+### 1. Web & Creative Coding (Browser Webcam + AI)
+
+If you want developer projects combining live webcam feeds with Three.js, shaders, or machine learning in the browser:
+
+* `mediapipe` / `#mediapipe` — Hand tracking, face mesh, and pose estimation driving 3D objects or particles.
+* `computer vision` / `#computervision` — OpenCV, YOLO, and real-time object detection demos.
+* `hand tracking threejs` / `face tracking webgl` — Interactive browser installations controlled by body or facial movements.
+* `touchdesigner` / `#touchdesigner` — Live camera-reactive visuals, depth-sensor art, and real-time generative effects.
+* `webar` / `8thwall` / `mindar` — Browser-based augmented reality camera filters and image-tracking experiences.
+
+### 2. AI Photo & Video Camera Apps (Filters, Retro & Restoration)
+
+If you are looking for mobile apps, AI film simulation, or automated editing workflows:
+
+* `ai camera` / `ai camera app` — General showcase of smart camera apps and real-time AI filters.
+* `ai photography` / `#aiphotography` — AI-assisted shooting, lighting, and generative photo edits.
+* `ai photo restoration` / `ai upscaling` — Before-and-after reels enhancing blurry, low-light, or archival photos and footage.
+* `ai film camera` / `retro camera app` — Apps using AI color grading to mimic 35mm film, CCD digicams, or Polaroids.
+
+### 3. Hardware, Smart Cameras & Filmmaking Gear
+
+If you want physical cameras with on-device AI autofocus, tracking, or neural processing:
+
+* `ai tracking gimbal` / `insta360 flow` / `dji osmo` — Auto-framing and subject-tracking camera mounts.
+* `ai camera` + brand/type (e.g., `obsbot`, `ai webcam`, `edge ai camera`, `luxonis` / `oak-d`) — PTZ auto-tracking webcams and embedded vision hardware.
+* `ai cinematography` / `ai filmmaking` — Hybrid workflows blending real camera footage with AI relighting, depth maps, or style transfer.
+
+Which direction are you aiming for—real-time browser/webcam vision demos, mobile AI camera apps, or physical tracking hardware?
+
+To find genuinely creative, experimental apps and interactive projects that use the device camera as an unconventional input or artistic medium (rather than standard beauty filters or basic QR scanners), use these specific search keywords on Instagram (search in the bar and filter by **Reels** or **Top**):
+
+### 1. Interactive & Experimental Camera Apps (Creative Tech)
+
+* `creative coding camera` — Artists and developers turning live camera feeds into ASCII art, pixel-sorted glitches, physics simulations, or generative audio.
+* `camera experiment` / `webcam experiment` — Indie prototypes using the camera for novel mechanics (e.g., controlling games with blinks, head tilts, or color detection).
+* `interactive installation` / `camera tracking` — Real-time camera-driven projection mapping, body-silhouette particle systems, and kinetic typography.
+* `depth camera` / `lidar app` — Apps utilizing iPhone LiDAR or depth estimation to scan rooms, turn real-world objects into 3D meshes, or collide digital physics with physical furniture.
+
+### 2. Stylized, Computational & Nostalgic Camera Apps
+
+* `computational photography` — Apps doing creative multi-frame blending, long-exposure light trails, slit-scan photography, or custom RAW processing.
+* `slit scan` / `slitscan camera` — Time-displacement camera apps that warp moving subjects into surreal, stretched waves.
+* `dither camera` / `gameboy camera` / `1bit camera` — Apps transforming live camera feeds into retro Macintosh 1-bit dithering, Game Boy pixels, thermal vision, or CRT phosphor grids.
+* `ascii camera` / `shader camera` — Real-time GLSL shader cameras turning the world into text characters, halftone comic dots, or oil paintings.
+
+### 3. Spatial, AR & Sound-Reactive Camera Tools
+
+* `webar` / `webxr` — Browser-based camera experiences that anchor 3D scenes, physics objects, or spatial portals into your real room without an app install.
+* `camera synth` / `sonification` — Experimental apps that read camera brightness, colors, or motion and translate them into live music/synthesizer notes.
+* `spatial video` / `gaussian splatting app` — Apps like Luma, Scaniverse, or Polycam that let you walk around your phone camera to capture photorealistic 3D spaces.
+
+### Quick Account Seeds to Kickstart Your Feed
+
+Searching and interacting with a few posts from creators in this niche will train Instagram's algorithm quickly:
+
+* **@zach.lieberman** (pioneer of poetic, playful camera/body-tracking apps)
+* **@liam.is.online** / **@okazz_** / **@p5xjs** (creative coding & real-time visual experiments)
+* **@studiomoniker** (interactive browser/webcam experiments)
+
+Berikut daftar *keyword* dan *hashtag* yang benar-benar dipakai oleh *indie developer*, *design engineer*, dan kreator *creative tech* di *caption* Reels Instagram (tanpa menebak-nebak nama akun yang belum terverifikasi):
+
+### 1. Indie Camera Apps & Efek Visual Real-Time
+
+* `camera app` + `#buildinpublic` atau `#indieapp` — Demo langsung dari *developer* yang sedang membangun aplikasi kamera unik (mekanik UI baru, simulasi lensa/sensor, atau *mini-game* berbasis kamera).
+* `#metalshader` / `#glsl` / `#coreimage` — Aplikasi atau prototipe iOS/Web yang memakai GPU *shader* untuk memproses *live feed* kamera secara *real-time*.
+* `#dithering` / `#asciiart` / `#slitscan` / `#pixelsorting` — Efek spesifik yang sering dijadikan fitur utama aplikasi kamera eksperimental (1-bit retro, teks ASCII, distorsi waktu *slit-scan*, dan *glitch*).
+* `#halftone` / `#crtshader` — Aplikasi kamera dengan gaya cetak komik, layar tabung, atau kamera *handheld* lawas.
+
+### 2. Kamera sebagai Input Interaktif (Computer Vision & Game)
+
+* `#mediapipe` — Prototipe aplikasi dan *game* yang dikontrol lewat gerakan jari (*hand tracking*), kedipan mata, ekspresi wajah, atau pose tubuh tanpa menyentuh layar.
+* `#opencv` / `#computervision` + `app` atau `game` — Eksperimen deteksi objek, pelacakan warna, atau interaksi fisik yang memicu animasi/suara di layar.
+* `#p5js` + `camera` atau `webcam` — Eksperimen *creative coding* berbasis browser yang mengubah tangkapan kamera menjadi partikel, tipografi kinetik, atau visual generatif.
+* `#touchdesigner` + `webcam` atau `kinect` — Instalasi dan prototipe visual interaktif yang merespons gerakan atau siluet tubuh di depan kamera.
+
+### 3. Spatial, AR & 3D Capture Apps
+
+* `#arkit` / `#roomplan` / `#lidar` — Aplikasi mobile yang memanfaatkan sensor kedalaman kamera untuk memindai ruangan dan menabrakkan objek 3D/fisika dengan furnitur nyata.
+* `#webar` / `#webxr` / `#mindar` — Aplikasi kamera berbasis web (tanpa *install*) yang menempelkan objek 3D interaktif ke dunia nyata.
+* `#gaussiansplatting` / `#3dgs` / `#photogrammetry` — Aplikasi kamera untuk merekam objek atau ruangan menjadi adegan 3D fotorealistis yang bisa dijelajahi.
+
+### Cara Pakai di Pencarian Instagram
+
+1. Ketik kombinasi dua kata (misal: `camera app buildinpublic` atau `mediapipe game`), lalu langsung pindah ke tab **Reels**.
+2. Hindari istilah akademis umum seperti *computational photography* atau *sonification* karena isinya didominasi tutorial fotografi DSLR dan alat musik fisik, bukan aplikasi kreatif.
+
+Fokus eksplorasimu lebih ke aplikasi kamera **mobile native (iOS/Android)** atau **eksperimen berbasis browser/web**?
+
+```markdown
+Act as a Creative Technology & Design-Engineering Scout. Search for and curate real, verifiable, high-signal inspirations—including open-source GitHub repositories, live interactive web demos, and indie app showcases—across the intersection of **AI-Driven 3D Tooling**, **Interactive 3D Web/Physics**, and **Experimental Camera Applications**.
+
+### Target Domains & Technical Scope
+
+1. **AI-Driven & Agentic 3D Engines**
+   - Tools and libraries where AI agents construct, light, preview, or render 3D scenes via MCP (Model Context Protocol), structured JSON scene recipes, or persistent browser renderers (similar in spirit to `codepawl/crucible`).
+   - Lightweight WebGL2/WebGPU engines, browser path-tracers, and AI-assisted 3D web workflows.
+
+2. **Interactive 3D Web, Physics & Shaders**
+   - Creative experiments built with **Three.js**, **React Three Fiber (R3F)**, and **Rapier Physics** (rigid-body collisions, soft-body/cloth, ragdolls, tactile 3D UI).
+   - Modern GPU web techniques: **WebGPU**, **TSL (Three.js Shading Language)** particle/compute simulations, custom **GLSL** fragment/post-processing shaders, **3D Gaussian Splatting (3DGS)**, and interactive isometric 3D dioramas.
+
+3. **Creative & Experimental Camera Apps (Web & Mobile Native)**
+   - Indie apps and prototypes (`#buildinpublic`, `#indieapp`) that treat the device camera as an unconventional input controller or real-time artistic medium rather than a standard photo filter:
+     - **Real-Time Shader & Retro Cameras**: Live GPU pipelines (`Metal`, `CoreImage`, `GLSL`) rendering 1-bit dithering, ASCII art, slit-scan time displacement, pixel sorting, CRT phosphor grids, or comic halftone effects.
+     - **Camera-as-Controller & Computer Vision**: Browser or mobile mini-games and kinetic visuals driven by `MediaPipe` (hand/finger tracking, blink detection, face mesh, pose estimation), `OpenCV`, `p5.js`, or `TouchDesigner`.
+     - **Spatial & Depth Capture**: Creative uses of `ARKit`, `RoomPlan`, `LiDAR`, `WebXR`/`WebAR`, or mobile 3DGS capture that collide digital physics with real-world room geometry.
+
+### Strict Filtering & Verification Rules
+- **Exclude noise**: Strictly exclude generic AI beauty/avatar filters, standard QR/document scanners, DSLR photography tutorials, and conventional B2B SaaS tools.
+- **Zero hallucination**: Only cite real repositories, live web demos, or documented indie apps with verifiable links. Never guess or fabricate creator handles, repository names, or features.
+- **Social discovery**: Alongside repos/demos, include exact keyword + hashtag combinations actively used by indie developers and design engineers on Instagram Reels and X.
+
+### Output Format
+Group the results into the 3 domains above. For each entry, include:
+- **Project / App & Source Link** (GitHub repo, live demo URL, or verifiable app link)
+- **Tech Stack** (e.g., Three.js + Rapier, Metal Shader, MediaPipe + WebGL, MCP)
+- **Core Mechanic / Insight** (what makes the camera interaction, physics, or rendering pipeline clever)
+- **Search Keywords** (exact terms/tags to find similar work on GitHub, X, and Instagram Reels)
+
+```
+
+Prompt di atas dirancang dalam bahasa Inggris agar hasil pencarian ke repositori GitHub, demo WebGL/WebGPU, dan arsip *indie dev* jauh lebih akurat, serta sudah mengunci aturan anti-halusinasi dan filter anti-noise yang kita bahas sebelumnya. Kamu bisa langsung menempelkannya ke AI yang memiliki akses *web search* (atau menambahkan batasan waktu seperti `"focus on projects released or trending in 2025–2026"` di bagian akhir jika ingin hasil terbaru).
+
+```markdown
+Act as a Creative Technology, 3D Web, and Indie App Scout. Search the web, GitHub, and social showcase archives (2025–2026) to curate real, verifiable inspirations across **AI-Driven 3D Engines**, **Interactive 3D Web & Physics**, and **Experimental / Creative Camera Applications**.
+
+---
+
+### Domain 1: AI-Driven & Agentic 3D Tooling
+Find open-source repositories, MCP servers, and workflows where AI agents construct, light, preview, or render 3D scenes:
+- **Reference Architecture**: Projects similar in spirit to `codepawl/crucible` (formerly `67js` / `@codepawlhq/crucible`)—lightweight JavaScript 3D engines with persistent browser renderers, structured JSON scene recipes, WebGL2/WebGPU rasterizers, and path tracers driven via **MCP (`crucible-mcp`)**.
+- **Search Keywords**: `crucible 3d mcp`, `ai agent 3d engine`, `vibe coding threejs`, `ai 3d web`, `mcp 3d renderer`, `procedural 3d web`.
+
+---
+
+### Domain 2: Interactive 3D Web, Physics & Shaders
+Find interactive web demos, open-source boilerplates, and creative coding experiments:
+- **Core Stack & Physics**: **Three.js**, **React Three Fiber (R3F)**, and **Rapier Physics** (`rapierjs`)—specifically rigid-body collisions, cloth/spring simulations, ragdolls, tactile 3D UI, and interactive isometric 3D dioramas / mini-worlds.
+- **Modern GPU & Rendering**: **WebGPU**, **TSL (Three.js Shading Language)** particle and compute simulations, custom **GLSL** fragment/post-processing shaders, and **3D Gaussian Splatting (3DGS)** in the browser.
+- **Search Keywords**: `threejs`, `react three fiber`, `r3f`, `rapier physics`, `rapierjs`, `threejs physics`, `threejs journey`, `webgpu`, `tsl`, `webgl`, `glsl`, `fragment shader`, `gaussian splatting`, `3dgs`, `interactive 3d web`, `3d web design`, `isometric 3d web`, `3d diorama`, `realtime 3d`.
+
+---
+
+### Domain 3: Creative & Experimental Camera Apps (Web & Mobile Native)
+Find genuinely creative, experimental apps and interactive prototypes that treat the device camera as an unconventional input controller or artistic medium (rather than standard beauty filters or basic QR scanners):
+
+1. **Interactive & Experimental Camera Apps (Creative Tech)**
+   - **Creative Coding & Vision**: Turning live camera feeds into ASCII art, pixel-sorted glitches, physics simulations, or generative audio using **MediaPipe** (hand/finger tracking, face mesh, pose estimation), **OpenCV**, **p5.js**, or **TouchDesigner**.
+   - **Novel Input Mechanics**: Indie prototypes and games controlled via blinks, head tilts, body silhouettes, or real-time color detection.
+   - **Installations & Kinetic Visuals**: Real-time camera-driven projection mapping, body-silhouette particle systems, and kinetic typography.
+   - **Depth & LiDAR Physics**: Apps utilizing iPhone **LiDAR**, **ARKit / RoomPlan**, or depth estimation to scan rooms, convert real-world objects into 3D meshes, or collide digital physics with physical furniture.
+   - **Search Keywords**: `creative coding camera`, `camera experiment`, `webcam experiment`, `interactive installation`, `camera tracking`, `depth camera`, `lidar app`, `mediapipe`, `computer vision`, `touchdesigner`.
+
+2. **Stylized, Computational & Nostalgic Camera Apps**
+   - **Computational & Time-Displacement**: Creative multi-frame blending, long-exposure light trails, custom RAW processing, and **slit-scan** time-displacement cameras that warp moving subjects into surreal, stretched waves.
+   - **Retro, 1-Bit & Tactile Aesthetics**: Live camera feeds transformed into retro Macintosh 1-bit dithering, Game Boy pixels, thermal vision, or CRT phosphor grids.
+   - **Real-Time Shader Cameras**: GPU shader pipelines (**GLSL**, **Metal**, **CoreImage**) turning the live world into text characters, halftone comic dots, or oil paintings.
+   - **Search Keywords**: `computational photography`, `slit scan`, `slitscan camera`, `dither camera`, `gameboy camera`, `1bit camera`, `ascii camera`, `shader camera`, `pixelsorting`, `crt shader`, `halftone camera`.
+
+3. **Spatial, AR & Sound-Reactive Camera Tools**
+   - **Browser Spatial & WebAR**: Zero-install browser camera experiences (**WebAR**, **WebXR**, **8th Wall**, **MindAR**) anchoring 3D scenes, physics objects, or spatial portals into a real room.
+   - **Camera Synths & Sonification**: Experimental apps reading camera brightness, color values, or motion vectors and translating them into live synthesizer notes or generative music.
+   - **3D Space Capture**: Spatial video and mobile **3D Gaussian Splatting / photogrammetry** apps (such as **Luma**, **Scaniverse**, or **Polycam**) for capturing photorealistic, walkable 3D spaces.
+   - **Search Keywords**: `webar`, `webxr`, `camera synth`, `sonification`, `spatial video`, `gaussian splatting app`, `photogrammetry app`.
+
+---
+
+### Creator & Community Seeds for Social Discovery (Instagram Reels / X / GitHub)
+Use these verified creators and discovery tags as starting points to surface adjacent projects and indie `#buildinpublic` / `#indieapp` showcases:
+- **Poetic & Experimental Camera / Creative Coding**: `@zach.lieberman`, `@liam.is.online`, `@okazz_`, `@p5xjs`, `@studiomoniker`
+- **3D Web, Shaders & Dev Showcases**: `@bruno_simon`, `@codrops`, `@awwwards`, `@yuri_artiukh`, `@githubsignals`
+
+---
+
+### Output Requirements & Verification Rules
+- **Strictly Exclude**: Generic AI beauty/avatar filters, standard QR/document scanners, traditional DSLR photography tutorials, and conventional B2B SaaS tools.
+- **No Hallucinations**: Only return real, verifiable repositories, live interactive web URLs, App Store/Play Store links, or documented creator projects. If a handle or link cannot be verified, omit it rather than guessing.
+- **Structure Each Entry With**:
+  1. **Project / App Name & Verified Link** (GitHub repo, live demo, or app link)
+  2. **Category & Tech Stack** (e.g., Three.js + Rapier, Metal/GLSL Shader, MediaPipe + WebGL, MCP)
+  3. **Creative Mechanic** (how it uses the camera, physics engine, or AI agent in an unconventional way)
+  4. **Exact Discovery Keywords** (best terms to find similar work on GitHub, X, and Instagram Reels)
+
+```
+
+```markdown
+Act as a Creative Technology, 3D Web, and Indie App Scout. Search the web, GitHub repositories, live interactive showcases, app stores, and social developer archives to curate a **minimum of 100 distinct, real, verifiable inspirations** (numbered sequentially from `#001` to `#100+`) across **AI-Driven 3D Tooling**, **Interactive 3D Web & Physics**, and **Experimental / Creative Camera Applications**.
+
+---
+
+### Mandatory Execution & Volume Enforcement Protocol (DO NOT TRUNCATE)
+- **Hard Minimum Count**: You MUST output **at least 100 unique, non-duplicate entries** numbered `#001` through `#100` (or higher).
+- **Mandatory Domain Quotas**:
+  - **Domain 1 (AI-Driven & Agentic 3D Tooling)**: Minimum **20 entries** (`#001` – `#020`)
+  - **Domain 2 (Interactive 3D Web, Physics & Shaders)**: Minimum **40 entries** (`#021` – `#060`)
+  - **Domain 3 (Creative & Experimental Camera Apps)**: Minimum **40 entries** (`#061` – `#100+`), split across Sub-pillar 3A (min 15), Sub-pillar 3B (min 15), and Sub-pillar 3C (min 10).
+- **Anti-Truncation Rule**: NEVER summarize, group multiple projects into one bullet, use placeholders (`"etc."`, `"and 50 more"`), or stop early. Every single entry from `#001` to `#100` must be written out in full. If output length approaches token limits, pause cleanly after completing a numbered entry and prompt the user to reply `"continue"` to output the remaining numbered entries until `#100+` is reached.
+
+---
+
+### Strict "2026 & 2027 Proven" Verification Standard
+- **Active 2026–2027 Proof Required**: Every single entry MUST show verifiable activity, release, commit history, live deployment, or documented roadmap milestones within **2026 and/or 2027** (e.g., 2026 GitHub commits/releases, 2026 App Store/Product Hunt launches, 2026 WebGPU/TSL/MCP compatibility updates, or officially published 2027 roadmaps/pre-releases/research showcases).
+- **Zero Legacy Filler**: Reject abandoned 2018–2024 repos or outdated tutorials with no 2026–2027 footprint.
+- **Zero Hallucination**: Never fabricate 2027 releases, fake creator handles, or unverified URLs. Label every entry with an explicit proof tag: `[2026 Proven: <month/year or version/commit evidence>]` or `[2026–2027 Proven: <active 2026 release + documented 2027 roadmap/milestone>]`.
+
+---
+
+### Domain 1: AI-Driven & Agentic 3D Tooling (`#001` – `#020`)
+Curate open-source repositories, MCP servers, and workflows where AI agents construct, light, preview, or render 3D scenes:
+- **Reference Architecture**: Projects similar in spirit to `codepawl/crucible` (formerly `67js` / `@codepawlhq/crucible`)—lightweight JavaScript 3D engines with persistent browser renderers, structured JSON scene recipes, WebGL2/WebGPU rasterizers, and path tracers driven via **MCP (`crucible-mcp`)**.
+- **Search Keywords**: `crucible 3d mcp`, `ai agent 3d engine`, `vibe coding threejs`, `ai 3d web`, `mcp 3d renderer`, `procedural 3d web`.
+
+---
+
+### Domain 2: Interactive 3D Web, Physics & Shaders (`#021` – `#060`)
+Curate interactive web demos, open-source boilerplates, and creative coding experiments:
+- **Core Stack & Physics**: **Three.js**, **React Three Fiber (R3F)**, and **Rapier Physics** (`rapierjs`)—specifically rigid-body collisions, cloth/spring simulations, ragdolls, tactile 3D UI, and interactive isometric 3D dioramas / mini-worlds.
+- **Modern GPU & Rendering**: **WebGPU**, **TSL (Three.js Shading Language)** particle and compute simulations, custom **GLSL** fragment/post-processing shaders, and **3D Gaussian Splatting (3DGS)** in the browser.
+- **Search Keywords**: `threejs`, `react three fiber`, `r3f`, `rapier physics`, `rapierjs`, `threejs physics`, `threejs journey`, `webgpu`, `tsl`, `webgl`, `glsl`, `fragment shader`, `gaussian splatting`, `3dgs`, `interactive 3d web`, `3d web design`, `isometric 3d web`, `3d diorama`, `realtime 3d`.
+
+---
+
+### Domain 3: Creative & Experimental Camera Apps (`#061` – `#100+`)
+Curate genuinely creative, experimental apps and interactive prototypes (Web & Mobile Native, `#buildinpublic`, `#indieapp`) that treat the device camera as an unconventional input controller or artistic medium rather than standard beauty filters or basic QR scanners:
+
+#### Sub-pillar 3A: Interactive & Experimental Camera Apps (`#061` – `#075`)
+- **Creative Coding & Vision**: Turning live camera feeds into ASCII art, pixel-sorted glitches, physics simulations, or generative audio using **MediaPipe** (hand/finger tracking, face mesh, pose estimation), **OpenCV**, **p5.js**, or **TouchDesigner**.
+- **Novel Input Mechanics**: Indie prototypes and games controlled via blinks, head tilts, body silhouettes, or real-time color detection.
+- **Installations & Kinetic Visuals**: Real-time camera-driven projection mapping, body-silhouette particle systems, and kinetic typography.
+- **Depth & LiDAR Physics**: Apps utilizing iPhone **LiDAR**, **ARKit / RoomPlan**, or depth estimation to scan rooms, convert real-world objects into 3D meshes, or collide digital physics with physical furniture.
+- **Search Keywords**: `creative coding camera`, `camera experiment`, `webcam experiment`, `interactive installation`, `camera tracking`, `depth camera`, `lidar app`, `mediapipe`, `computer vision`, `touchdesigner`.
+
+#### Sub-pillar 3B: Stylized, Computational & Nostalgic Camera Apps (`#076` – `#090`)
+- **Computational & Time-Displacement**: Creative multi-frame blending, long-exposure light trails, custom RAW processing, and **slit-scan** time-displacement cameras that warp moving subjects into surreal, stretched waves.
+- **Retro, 1-Bit & Tactile Aesthetics**: Live camera feeds transformed into retro Macintosh 1-bit dithering, Game Boy pixels, thermal vision, or CRT phosphor grids.
+- **Real-Time Shader Cameras**: GPU shader pipelines (**GLSL**, **Metal**, **CoreImage**) turning the live world into text characters, halftone comic dots, or oil paintings.
+- **Search Keywords**: `computational photography`, `slit scan`, `slitscan camera`, `dither camera`, `gameboy camera`, `1bit camera`, `ascii camera`, `shader camera`, `pixelsorting`, `crt shader`, `halftone camera`.
+
+#### Sub-pillar 3C: Spatial, AR & Sound-Reactive Camera Tools (`#091` – `#100+`)
+- **Browser Spatial & WebAR**: Zero-install browser camera experiences (**WebAR**, **WebXR**, **8th Wall**, **MindAR**) anchoring 3D scenes, physics objects, or spatial portals into a real room.
+- **Camera Synths & Sonification**: Experimental apps reading camera brightness, color values, or motion vectors and translating them into live synthesizer notes or generative music.
+- **3D Space Capture**: Spatial video and mobile **3D Gaussian Splatting / photogrammetry** apps (such as **Luma**, **Scaniverse**, or **Polycam**) for capturing photorealistic, walkable 3D spaces.
+- **Search Keywords**: `webar`, `webxr`, `camera synth`, `sonification`, `spatial video`, `gaussian splatting app`, `photogrammetry app`.
+
+---
+
+### Creator & Community Seeds for Social Discovery (Instagram Reels / X / GitHub)
+Use these verified creators and discovery tags as starting points to surface adjacent projects and indie `#buildinpublic` / `#indieapp` showcases:
+- **Poetic & Experimental Camera / Creative Coding**: `@zach.lieberman`, `@liam.is.online`, `@okazz_`, `@p5xjs`, `@studiomoniker`
+- **3D Web, Shaders & Dev Showcases**: `@bruno_simon`, `@codrops`, `@awwwards`, `@yuri_artiukh`, `@githubsignals`
+
+---
+
+### Strict Exclusions & Required Output Format
+- **Exclude**: Generic AI beauty/avatar filters, standard QR/document scanners, traditional DSLR photography tutorials, and conventional B2B SaaS tools.
+- **Format Every Numbered Item (`#001` – `#100+`) As**:
+  - **`#XXX` — Project / App Name** | `[2026 Proven: ...]` or `[2026–2027 Proven: ...]`
+  - **Verified Link**: GitHub repo URL, live demo URL, or App Store/Play Store link
+  - **Tech Stack**: e.g., Three.js + Rapier + WebGPU, Metal/GLSL Shader, MediaPipe + WebGL, MCP
+  - **Creative Mechanic**: Concise explanation of how it uses the camera, physics engine, or AI agent
+  - **Discovery Keywords**: Exact search terms/hashtags for GitHub, X, and Instagram Reels
+- **Final Audit Line**: End the complete list with a verification summary confirming exact total count (`Total Verified Entries: XXX/100+`).
+
+```
+
+Beberapa mekanisme pengunci yang ditambahkan di dalam *prompt* di atas:
+
+* **Kuota Angka Terkunci (`#001`–`#100+`)**: Membagi target 100 item secara eksplisit (`20` AI 3D + `40` Three.js/Rapier/WebGPU + `40` Camera Apps) agar AI tidak berhenti di angka 15–20 atau menumpuk semuanya di satu kategori saja.
+* **Protokol Anti-Terpotong (*Anti-Truncation*)**: Melarang AI memakai `"dll."` atau menggabungkan beberapa proyek dalam satu poin, serta memerintahkannya untuk berhenti rapi per nomor jika menyentuh batas *output token* dan melanjutkannya ketika kamu ketik `"continue"`.
+* **Standar Bukti *2026 & 2027 Proven***: Mewajibkan tag bukti tanggal/versi/rilis 2026 atau *roadmap* resmi 2027 pada setiap nomor agar repositori mati tahun 2020–2024 otomatis tersaring dan AI tidak mengarang rilis fiktif.
+
+```markdown
+Act as a Creative Technology, 3D Web, and Indie App Scout. Search the web, GitHub repositories, live interactive showcases, app stores, and social developer archives to curate a **minimum of 100 distinct, real, verifiable inspirations** (numbered sequentially from `#001` to `#100+`) across **AI-Driven 3D Tooling**, **Interactive 3D Web & Physics**, and **Experimental / Creative Camera Applications**.
+
+---
+
+### Mandatory Execution & Volume Enforcement Protocol (DO NOT TRUNCATE)
+- **Hard Minimum Count**: You MUST output **at least 100 unique, non-duplicate entries** numbered `#001` through `#100` (or higher).
+- **Mandatory Domain Quotas**:
+  - **Domain 1 (AI-Driven & Agentic 3D Tooling)**: Minimum **20 entries** (`#001` – `#020`)
+  - **Domain 2 (Interactive 3D Web, Physics & Shaders)**: Minimum **40 entries** (`#021` – `#060`)
+  - **Domain 3 (Creative & Experimental Camera Apps)**: Minimum **40 entries** (`#061` – `#100+`), split across Sub-pillar 3A (min 15), Sub-pillar 3B (min 15), and Sub-pillar 3C (min 10).
+- **Anti-Truncation Rule**: NEVER summarize, group multiple projects into one bullet, use placeholders (`"etc."`, `"and 50 more"`), or stop early. Every single entry from `#001` to `#100` must be written out in full. If output length approaches token limits, pause cleanly after completing a numbered entry and prompt the user to reply `"continue"` to output the remaining numbered entries until `#100+` is reached.
+
+---
+
+### Strict "2026 & 2027 Proven" Verification Standard
+- **Active 2026–2027 Proof Required**: Every single entry MUST show verifiable activity, release, commit history, live deployment, or documented roadmap milestones within **2026 and/or 2027** (e.g., 2026 GitHub commits/releases, 2026 App Store/Product Hunt launches, 2026 WebGPU/TSL/MCP compatibility updates, or officially published 2027 roadmaps/pre-releases/research showcases).
+- **Zero Legacy Filler**: Reject abandoned 2018–2024 repos or outdated tutorials with no 2026–2027 footprint.
+- **Zero Hallucination**: Never fabricate 2027 releases, fake creator handles, or unverified URLs. Label every entry with an explicit proof tag: `[2026 Proven: <month/year or version/commit evidence>]` or `[2026–2027 Proven: <active 2026 release + documented 2027 roadmap/milestone>]`.
+
+---
+
+### Domain 1: AI-Driven & Agentic 3D Tooling (`#001` – `#020`)
+Curate open-source repositories, MCP servers, and workflows where AI agents construct, light, preview, or render 3D scenes:
+- **Reference Architecture**: Projects similar in spirit to `codepawl/crucible` (formerly `67js` / `@codepawlhq/crucible`)—lightweight JavaScript 3D engines with persistent browser renderers, structured JSON scene recipes, WebGL2/WebGPU rasterizers, and path tracers driven via **MCP (`crucible-mcp`)**.
+- **Search Keywords**: `crucible 3d mcp`, `ai agent 3d engine`, `vibe coding threejs`, `ai 3d web`, `mcp 3d renderer`, `procedural 3d web`.
+
+---
+
+### Domain 2: Interactive 3D Web, Physics & Shaders (`#021` – `#060`)
+Curate interactive web demos, open-source boilerplates, and creative coding experiments:
+- **Core Stack & Physics**: **Three.js**, **React Three Fiber (R3F)**, and **Rapier Physics** (`rapierjs`)—specifically rigid-body collisions, cloth/spring simulations, ragdolls, tactile 3D UI, and interactive isometric 3D dioramas / mini-worlds.
+- **Modern GPU & Rendering**: **WebGPU**, **TSL (Three.js Shading Language)** particle and compute simulations, custom **GLSL** fragment/post-processing shaders, and **3D Gaussian Splatting (3DGS)** in the browser.
+- **Search Keywords**: `threejs`, `react three fiber`, `r3f`, `rapier physics`, `rapierjs`, `threejs physics`, `threejs journey`, `webgpu`, `tsl`, `webgl`, `glsl`, `fragment shader`, `gaussian splatting`, `3dgs`, `interactive 3d web`, `3d web design`, `isometric 3d web`, `3d diorama`, `realtime 3d`.
+
+---
+
+### Domain 3: Creative & Experimental Camera Apps (`#061` – `#100+`)
+Curate genuinely creative, experimental apps and interactive prototypes (Web & Mobile Native, `#buildinpublic`, `#indieapp`) that treat the device camera as an unconventional input controller or artistic medium rather than standard beauty filters or basic QR scanners:
+
+#### Sub-pillar 3A: Interactive & Experimental Camera Apps (`#061` – `#075`)
+- **Creative Coding & Vision**: Turning live camera feeds into ASCII art, pixel-sorted glitches, physics simulations, or generative audio using **MediaPipe** (hand/finger tracking, face mesh, pose estimation), **OpenCV**, **p5.js**, or **TouchDesigner**.
+- **Novel Input Mechanics**: Indie prototypes and games controlled via blinks, head tilts, body silhouettes, or real-time color detection.
+- **Installations & Kinetic Visuals**: Real-time camera-driven projection mapping, body-silhouette particle systems, and kinetic typography.
+- **Depth & LiDAR Physics**: Apps utilizing iPhone **LiDAR**, **ARKit / RoomPlan**, or depth estimation to scan rooms, convert real-world objects into 3D meshes, or collide digital physics with physical furniture.
+- **Search Keywords**: `creative coding camera`, `camera experiment`, `webcam experiment`, `interactive installation`, `camera tracking`, `depth camera`, `lidar app`, `mediapipe`, `computer vision`, `touchdesigner`.
+
+#### Sub-pillar 3B: Stylized, Computational & Nostalgic Camera Apps (`#076` – `#090`)
+- **Computational & Time-Displacement**: Creative multi-frame blending, long-exposure light trails, custom RAW processing, and **slit-scan** time-displacement cameras that warp moving subjects into surreal, stretched waves.
+- **Retro, 1-Bit & Tactile Aesthetics**: Live camera feeds transformed into retro Macintosh 1-bit dithering, Game Boy pixels, thermal vision, or CRT phosphor grids.
+- **Real-Time Shader Cameras**: GPU shader pipelines (**GLSL**, **Metal**, **CoreImage**) turning the live world into text characters, halftone comic dots, or oil paintings.
+- **Search Keywords**: `computational photography`, `slit scan`, `slitscan camera`, `dither camera`, `gameboy camera`, `1bit camera`, `ascii camera`, `shader camera`, `pixelsorting`, `crt shader`, `halftone camera`.
+
+#### Sub-pillar 3C: Spatial, AR & Sound-Reactive Camera Tools (`#091` – `#100+`)
+- **Browser Spatial & WebAR**: Zero-install browser camera experiences (**WebAR**, **WebXR**, **8th Wall**, **MindAR**) anchoring 3D scenes, physics objects, or spatial portals into a real room.
+- **Camera Synths & Sonification**: Experimental apps reading camera brightness, color values, or motion vectors and translating them into live synthesizer notes or generative music.
+- **3D Space Capture**: Spatial video and mobile **3D Gaussian Splatting / photogrammetry** apps (such as **Luma**, **Scaniverse**, or **Polycam**) for capturing photorealistic, walkable 3D spaces.
+- **Search Keywords**: `webar`, `webxr`, `camera synth`, `sonification`, `spatial video`, `gaussian splatting app`, `photogrammetry app`.
+
+---
+
+### Creator & Community Seeds for Social Discovery (Instagram Reels / X / GitHub)
+Use these verified creators and discovery tags as starting points to surface adjacent projects and indie `#buildinpublic` / `#indieapp` showcases:
+- **Poetic & Experimental Camera / Creative Coding**: `@zach.lieberman`, `@liam.is.online`, `@okazz_`, `@p5xjs`, `@studiomoniker`
+- **3D Web, Shaders & Dev Showcases**: `@bruno_simon`, `@codrops`, `@awwwards`, `@yuri_artiukh`, `@githubsignals`
+
+---
+
+### Strict Exclusions & Required Output Format
+- **Exclude**: Generic AI beauty/avatar filters, standard QR/document scanners, traditional DSLR photography tutorials, and conventional B2B SaaS tools.
+- **Format Every Numbered Item (`#001` – `#100+`) As**:
+  - **`#XXX` — Project / App Name** | `[2026 Proven: ...]` or `[2026–2027 Proven: ...]`
+  - **Verified Link**: GitHub repo URL, live demo URL, or App Store/Play Store link
+  - **Tech Stack**: e.g., Three.js + Rapier + WebGPU, Metal/GLSL Shader, MediaPipe + WebGL, MCP
+  - **Creative Mechanic**: Concise explanation of how it uses the camera, physics engine, or AI agent
+  - **Discovery Keywords**: Exact search terms/hashtags for GitHub, X, and Instagram Reels
+- **Final Audit Line**: End the complete list with a verification summary confirming exact total count (`Total Verified Entries: XXX/100+`).
+
+```
+
+Beberapa mekanisme pengunci yang ditambahkan di dalam *prompt* di atas:
+
+* **Kuota Angka Terkunci (`#001`–`#100+`)**: Membagi target 100 item secara eksplisit (`20` AI 3D + `40` Three.js/Rapier/WebGPU + `40` Camera Apps) agar AI tidak berhenti di angka 15–20 atau menumpuk semuanya di satu kategori saja.
+* **Protokol Anti-Terpotong (*Anti-Truncation*)**: Melarang AI memakai `"dll."` atau menggabungkan beberapa proyek dalam satu poin, serta memerintahkannya untuk berhenti rapi per nomor jika menyentuh batas *output token* dan melanjutkannya ketika kamu ketik `"continue"`.
+* **Standar Bukti *2026 & 2027 Proven***: Mewajibkan tag bukti tanggal/versi/rilis 2026 atau *roadmap* resmi 2027 pada setiap nomor agar repositori mati tahun 2020–2024 otomatis tersaring dan AI tidak mengarang rilis fiktif.

@@ -1,0 +1,55 @@
+meta {
+  name: Daftar sinyal batch, urut urgensi
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/v1/batches/{batch_id}/signals
+  body: none
+  auth: inherit
+}
+
+script:pre-request {
+  const opId = "listSignals";
+  const contractStatus = "planned";
+  const needsBatch = true;
+  const isWebhook = false;
+  const hasIdem = false;
+  // --- auth: satu sumber, dari environment ---
+  if (!isWebhook) {
+    const key = bru.getEnvVar('apiKey');
+    if (!key) throw new Error(opId + ': env apiKey kosong');
+    req.setHeader('X-Api-Key', key);
+  }
+  // --- idempotency: jangan biarkan klien membuat key baru saat retry ---
+  if (hasIdem) {
+    const idem = bru.getEnvVar('idempotencyKey');
+    if (!idem) throw new Error(opId + ': env idempotencyKey kosong');
+    req.setHeader('Idempotency-Key', idem);
+  }
+  // --- path var: batch adalah resource akar (ADR-0006) ---
+  if (needsBatch && !bru.getEnvVar('batchId')) {
+    throw new Error(opId + ': env batchId kosong');
+  }
+  if (contractStatus === 'planned') {
+    console.log('[planned] ' + opId + ': endpoint belum ada di kode, 404 wajar');
+  }
+}
+
+script:post-response {
+  const opId = "listSignals";
+  const allowed = [200, 401];
+  const got = res.getStatus();
+  // Kontrak: status harus salah satu yang didokumentasikan di openapi.yaml
+  if (!allowed.includes(got)) {
+    throw new Error(opId + ': status ' + got + ' tidak ada di kontrak; diizinkan ' + allowed.join(', '));
+  }
+  console.log(opId + ': ' + got + ' (kontrak: ' + allowed.join(', ') + ')');
+}
+
+docs {
+  Kontrak: `docs/api/openapi.yaml` — `listSignals`.
+  Status implementasi: **planned**.
+  Status yang diizinkan: 200, 401.
+}

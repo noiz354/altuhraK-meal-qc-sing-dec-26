@@ -1,0 +1,27 @@
+# Normalisasi line ending — repo dikerjakan di WSL + Windows.
+* text=auto eol=lf
+
+# Biner: jangan diubah git
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.heic binary
+*.pdf binary
+*.zip binary
+*.mp3 binary
+*.mp4 binary
+*.woff2 binary
+*.db binary
+# Skrip shell wajib LF, kalau tidak gagal di Linux
+*.sh text eol=lf
+scripts/hooks/* text eol=lf
+# File Bruno dibaca Bruno CLI; jaga tetap LF
+*.bru text eol=lf
+# Bahasa
+*.py text eol=lf
+*.md text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+*.zip filter=lfs diff=lfs merge=lfs -text
+*.pdf filter=lfs diff=lfs merge=lfs -text

@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Verifikasi dokumentasi Meal QC (stdlib saja).
+
+Cek: link lokal, metadata spec, work log, traceability F01..Fnn, flag registry vs
+prototipe, ikon, alt gambar, sintaks JS, lalu pytest + render mermaid.
+Exit 1 bila ada yang gagal.
+
+Pakai:
+  python3 scripts/verify_docs.py           # penuh (dokumen + pytest + mermaid)
+  python3 scripts/verify_docs.py --fast    # lewati pytest/mermaid
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = ROOT / "docs"
+FAIL = []
+
+
+def fail(msg: str) -> None:
+    FAIL.append(msg)
+
+
+def rel(p: Path) -> str:
+    return str(p.relative_to(ROOT))
+
+
+def check_required() -> None:
+    required = [
+        "00-CONSTITUTION.md", "01-PRODUCT-SPEC.md", "02-DOMAIN-SPEC.md",
+        "03-ARCHITECTURE-SPEC.md", "04-UX-SPEC.md", "05-TRACEABILITY.md",
+        "06-SDD-PROCESS.md", "FEATURE-FLAGS.md",
+        "specs/_TEMPLATE.md", "work/_TEMPLATE.md",
+    ]
+    for name in required:
+        if not (DOCS / name).exists():
+            fail(f"dokumen wajib hilang: docs/{name}")
+
+
+def links_in(path: Path) -> list[str]:
+    text = path.read_text(errors="ignore")
+    if path.suffix == ".html":
+        return [m.group(1) for m in re.finditer(r'(?:href|src)="([^"]+)"', text)]
+    return [m.group(1) for m in re.finditer(r"\[[^\]]*\]\(([^)]+)\)", text)]
+
+
+def check_links() -> None:
+    files = list(DOCS.rglob("*.md")) + list((DOCS / "inspiration").glob("*.html"))
+    for f in files:
+        if "docs/raw" in str(f):
+            continue
+        for raw in links_in(f):
+            t = raw.split("#")[0].strip()
+            if not t or t.startswith(("http", "mailto:", "tel:", "data:", "#")):
+                continue
+            if not (f.parent / t).exists():
+                fail(f"link hilang: {rel(f)} -> {t}")
+
+
+def check_specs() -> None:
+    for f in sorted((DOCS / "specs").glob("F*.md")):
+        text = f.read_text(errors="ignore")
+        head = "\n".join(text.splitlines()[:8])
+        if "**Feature ID**" not in head:
+            fail(f"metadata spec tidak lengkap: {rel(f)}")
+        # sub-dokumen (mis. F11-API-CONTRACT) memakai **Dokumen**, bukan status impl
+        if "**Dokumen**" not in head and "**Impl" not in head:
+            fail(f"status impl tidak ada: {rel(f)}")
+
+
+def check_worklogs() -> None:
+    sections = ["Tujuan", "Perubahan", "Bukti", "Keputusan", "Open question", "Dampak"]
+    logs = [p for p in (DOCS / "work").glob("*.md") if p.name != "_TEMPLATE.md"]
+    if not logs:
+        fail("belum ada work log di docs/work/")
+    for f in logs:
+        text = f.read_text(errors="ignore")
+        missing = [s for s in sections if not re.search(rf"^## \d+\. {s}", text, re.M)]
+        if missing:
+            fail(f"work log {rel(f)} kurang bagian: {', '.join(missing)}")
+        if not re.search(r"^## \d+\. Next step", text, re.M):
+            fail(f"work log {rel(f)} kurang heading Next step")
+        if not re.search(r"^## \d+\. Yang dilewati", text, re.M):
+            fail(f"work log {rel(f)} kurang §'Yang dilewati' (AGENTS.md §7: tiap 'dilewati' wajib baris di md)")
+        if "OPEN-QUESTION" not in text and "Open question" not in text:
+            fail(f"work log {rel(f)} tidak mencatat open question")
+
+
+def traceability_text() -> str:
+    return (DOCS / "05-TRACEABILITY.md").read_text(errors="ignore")
+
+
+def check_traceability() -> None:
+    spec_ids = {p.name[:3] for p in (DOCS / "specs").glob("F*.md")}
+    text = traceability_text()
+    start = text.find("## 2.")
+    end = text.find("## 3.")
+    matrix = text[start:end] if start >= 0 and end > start else text
+    for fid in sorted(spec_ids):
+        rows = len(re.findall(rf"\| {fid} ", matrix))
+        if rows == 0:
+            fail(f"{fid} tidak ada di matriks 05-TRACEABILITY §2")
+        elif rows > 1:
+            fail(f"{fid} muncul {rows}× di matriks 05 §2 (duplikat)")
+
+
+def check_flags() -> None:
+    reg = (DOCS / "FEATURE-FLAGS.md").read_text(errors="ignore")
+    expected = set()
+    for line in reg.splitlines():
+        m = re.match(r"\| `([a-z_]+)` \|", line)
+        if not m:
+            continue
+        key = m.group(1)
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        demo = cells[4] if len(cells) > 4 else ""
+        if "LOCKED" in line or demo.startswith("—") or "belum" in demo.lower():
+            continue
+        expected.add(key)
+    html = (DOCS / "inspiration" / "index.html").read_text(errors="ignore")
+    toggles = set(re.findall(r'data-flag-toggle="([a-z_]+)"', html))
+    for k in sorted(expected - toggles):
+        fail(f"flag {k} ada di registry tapi tidak punya toggle di prototipe")
+    for k in sorted(toggles - expected):
+        fail(f"toggle {k} tidak terdaftar di FEATURE-FLAGS.md")
+
+
+def check_icons_and_alt() -> None:
+    html = (DOCS / "inspiration" / "index.html").read_text(errors="ignore")
+    syms = set(re.findall(r'<symbol id="([\w-]+)"', html))
+    uses = set(re.findall(r'<use href="#([\w-]+)"', html))
+    for u in sorted(uses - syms):
+        fail(f"ikon tidak punya symbol: #{u}")
+    for m in re.finditer(r"<img(?![^>]*\balt=)[^>]*>", html):
+        fail(f"gambar tanpa alt: {m.group(0)[:60]}")
+
+
+def check_pytest() -> None:
+    py = ROOT / ".venv" / "bin" / "python"
+    cmd = [str(py) if py.exists() else sys.executable, "-m", "pytest", "kitchen-qc/tests", "-q"]
+    t0 = time.time()
+    try:
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        fail("pytest timeout >300 dtk")
+        return
+    tail = " | ".join([ln for ln in (r.stdout + r.stderr).strip().splitlines() if ln.strip()][-3:])
+    if r.returncode != 0 or " passed" not in (r.stdout + r.stderr):
+        fail(f"pytest gagal (exit {r.returncode}): {tail[:300]}")
+    else:
+        print(f"PASS pytest: {tail} ({time.time()-t0:.1f} dtk)")
+
+
+def check_diagrams() -> None:
+    t0 = time.time()
+    try:
+        r = subprocess.run(["./render-diagrams.sh"], cwd=ROOT, capture_output=True,
+                           text=True, timeout=900)
+    except subprocess.TimeoutExpired:
+        fail("render-diagrams timeout >900 dtk")
+        return
+    out = r.stdout + r.stderr
+    m = re.search(r"blok: (\d+), gagal: (\d+), svg: (\d+)", out)
+    if r.returncode != 0 or not m or int(m.group(2)) != 0:
+        tail = " | ".join([ln for ln in out.strip().splitlines() if ln.strip()][-3:])
+        fail(f"render-diagrams gagal (exit {r.returncode}): {tail[:300]}")
+    else:
+        print(f"PASS mermaid: blok {m.group(1)}, gagal 0, svg {m.group(3)} ({time.time()-t0:.1f} dtk)")
+
+
+def check_js() -> None:
+    js = DOCS / "inspiration" / "app.js"
+    if not js.exists():
+        fail("docs/inspiration/app.js hilang")
+        return
+    try:
+        r = subprocess.run(["node", "--check", str(js)], capture_output=True, text=True)
+        if r.returncode != 0:
+            fail(f"node --check gagal: {r.stderr.strip()[:300]}")
+    except FileNotFoundError:
+        print("SKIP node --check (node tidak tersedia)")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fast", action="store_true", help="lewati pytest dan render mermaid")
+    args = ap.parse_args()
+    check_required()
+    check_links()
+    check_specs()
+    check_worklogs()
+    check_traceability()
+    check_flags()
+    check_icons_and_alt()
+    check_js()
+    if not args.fast:
+        check_pytest()
+        check_diagrams()
+    if FAIL:
+        print(f"FAIL: {len(FAIL)} masalah")
+        for f in FAIL:
+            print(f" - {f}")
+        return 1
+    scope = "dokumen, link, spec, work log, traceability, flag, ikon, JS"
+    if not args.fast:
+        scope += ", pytest, mermaid"
+    print(f"PASS: {scope}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

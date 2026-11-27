@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kitchen QC - Sistem Desain Mobile, CCTV, dan Dispatcher</title>
+<style>
+:root {
+  --primary:#1E293B; --secondary:#334155; --accent:#2563EB;
+  --bg:#F8FAFC; --fg:#0F172A; --card:#FFFFFF; --muted:#F1F2F3;
+  --muted-fg:#475569; --border:#E4E5E7; --destructive:#DC2626;
+  --success:#15803D; --success-bg:#DCFCE7; --warning:#B45309;
+  --warning-bg:#FEF3C7; --info:#0369A1; --info-bg:#E0F2FE; --ring:#1E293B;
+  --radius:12px; --radius-sm:8px; --gap:8px;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg);
+  font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif; font-size:14px; line-height:1.45; }
+code,.mono { font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+header { padding:32px 40px 24px; border-bottom:1px solid var(--border); background:var(--card); }
+h1 { font-size:28px; margin:0 0 6px; letter-spacing:-.02em; }
+h2 { font-size:20px; margin:36px 0 14px; letter-spacing:-.01em; }
+h3 { font-size:15px; margin:0 0 10px; }
+p { margin:0 0 10px; }
+.sub { color:var(--muted-fg); }
+section.wrap { padding:0 40px 60px; max-width:1680px; }
+.grid { display:flex; flex-wrap:wrap; gap:24px; align-items:flex-start; }
+.swatches { display:flex; flex-wrap:wrap; gap:12px; }
+.sw { width:150px; border:1px solid var(--border); border-radius:var(--radius-sm); overflow:hidden; background:var(--card); }
+.sw i { display:block; height:48px; }
+.sw span { display:block; padding:8px 10px; font-size:12px; }
+.sw b { display:block; font-weight:600; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:12px; margin-bottom:10px; }
+.block-title { font-weight:600; font-size:13px; margin-bottom:8px; color:var(--secondary); }
+.row { display:flex; gap:10px; justify-content:space-between; align-items:flex-start; padding:3px 0; }
+.row-label { color:var(--muted-fg); font-size:12px; }
+.row-value { text-align:right; }
+.hint { font-size:12px; color:var(--muted-fg); margin-top:6px; }
+.para { font-size:12.5px; color:var(--secondary); background:var(--muted); border-radius:8px; padding:8px 10px; margin:4px 0; }
+.chip { display:inline-block; padding:3px 9px; border-radius:999px; font-size:12px; font-weight:600;
+  background:var(--muted); color:var(--secondary); margin:2px 3px 2px 0; }
+.chip.ok { background:var(--success-bg); color:var(--success); }
+.chip.warn { background:var(--warning-bg); color:var(--warning); }
+.chip.bad { background:#FEE2E2; color:var(--destructive); }
+.chip.info { background:var(--info-bg); color:var(--info); }
+.chip.oq { background:var(--warning-bg); color:var(--warning); }
+.oq { background:var(--warning-bg); color:var(--warning); border-radius:var(--radius-sm); padding:8px 10px;
+  font-size:12px; margin:6px 0; }
+.advisory { background:var(--warning-bg); color:var(--warning); border-radius:var(--radius-sm); padding:10px;
+  font-size:12px; font-weight:600; margin-bottom:10px; }
+.tap { background:var(--info-bg); border-color:#BAE6FD; }
+table { width:100%; border-collapse:collapse; font-size:12px; }
+th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+th { color:var(--secondary); font-weight:600; background:var(--muted); }
+.phone { width:390px; background:var(--card); border:1px solid var(--border); border-radius:26px; overflow:hidden;
+  box-shadow:0 1px 2px rgba(15,23,42,.06); }
+.statusbar { display:flex; justify-content:space-between; padding:8px 16px 4px; font-size:11px; font-weight:600; }
+.appbar { padding:8px 16px 12px; border-bottom:1px solid var(--border); }
+.app-title { font-weight:700; font-size:15px; }
+.screen-body { padding:12px; min-height:620px; background:var(--bg); }
+.navbar { display:flex; border-top:1px solid var(--border); padding:8px 12px; gap:6px; }
+.nav-item { flex:1; text-align:center; font-size:11px; color:var(--muted-fg); padding:6px 2px; border-radius:6px; }
+.nav-item.on { background:#DBEAFE; color:var(--accent); font-weight:700; }
+.btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 16px;
+  border-radius:var(--radius-sm); font-weight:600; font-size:13px; border:1px solid transparent; margin:4px 6px 4px 0; }
+.btn.primary { background:var(--primary); color:#fff; }
+.btn.accent { background:var(--accent); color:#fff; }
+.btn.ghost { background:var(--card); color:var(--accent); border-color:var(--accent); }
+.btn.danger { background:var(--destructive); color:#fff; }
+.field { margin:8px 0; }
+.field label { display:block; font-size:12px; font-weight:600; margin-bottom:4px; }
+.field .ctl { height:44px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--card);
+  display:flex; align-items:center; padding:0 12px; font-size:13px; color:var(--muted-fg); }
+.focusdemo { outline:2px solid var(--ring); outline-offset:2px; }
+.cam { height:120px; border:1px dashed #94A3B8; border-radius:var(--radius); background:#E2E8F0;
+  display:flex; align-items:center; justify-content:center; color:var(--muted-fg); font-size:12px; margin:8px 0; }
+.legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--muted-fg); margin-top:8px; }
+footer { padding:24px 40px; color:var(--muted-fg); font-size:12px; border-top:1px solid var(--border); background:var(--card); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kitchen QC - Sistem Desain Mobile, CCTV, dan Dispatcher</h1>
+  <p class="sub">Arah visual dari skill <span class="mono">ui-ux-pro-max</span> (<span class="mono">--design-system --variance 3 --motion 2 --density 8</span>): Minimalism &amp; Swiss Style, gaya grid kontras tinggi, tanpa ornamen. 25 layar mobile (M01-M25), 8 kamera CCTV, 8 lane user journey. Antarmuka bahasa Indonesia (P6).</p>
+</header>
+
+<section class="wrap">
+  <h2 id="sec-design">1. Design system</h2>
+  <div class="grid">
+    <div class="card" style="flex:1 1 620px;">
+      <h3>Token warna</h3>
+      <div class="swatches">
+        <div class="sw"><i style="background:#1E293B"></i><span><b>Primary</b>#1E293B</span></div>
+        <div class="sw"><i style="background:#334155"></i><span><b>Secondary</b>#334155</span></div>
+        <div class="sw"><i style="background:#2563EB"></i><span><b>Accent / CTA</b>#2563EB</span></div>
+        <div class="sw"><i style="background:#DC2626"></i><span><b>Destructive</b>#DC2626</span></div>
+        <div class="sw"><i style="background:#15803D"></i><span><b>Success</b>#15803D</span></div>
+        <div class="sw"><i style="background:#B45309"></i><span><b>Warning</b>#B45309</span></div>
+        <div class="sw"><i style="background:#F8FAFC"></i><span><b>Background</b>#F8FAFC</span></div>
+        <div class="sw"><i style="background:#F1F2F3"></i><span><b>Muted</b>#F1F2F3</span></div>
+        <div class="sw"><i style="background:#E4E5E7"></i><span><b>Border</b>#E4E5E7</span></div>
+      </div>
+      <h3 style="margin-top:16px">Tipografi</h3>
+      <p style="font-size:24px;font-weight:700;margin:0">H1 24/700 - Judul layar</p>
+      <p style="font-size:16px;font-weight:600;margin:2px 0">H2 16/600 - Judul bagian</p>
+      <p style="margin:2px 0">Body 14/400 - teks isi dan label</p>
+      <p style="font-size:12px;font-weight:600;margin:2px 0">Label 12/600 - label form</p>
+      <p style="font-size:12px;color:var(--muted-fg);margin:2px 0">Bantahan 12/400 - teks minimum, bukan 11</p>
+      <p class="mono" style="margin:6px 0 0">Mono 13/600 - kode galat, ID batch, metrik</p>
+    </div>
+    <div class="card" style="flex:1 1 380px;">
+      <h3>Komponen</h3>
+      <span class="btn primary">Periksa Foto</span>
+      <span class="btn accent">Verifikasi Wajah</span>
+      <span class="btn ghost">Unggah Lagi</span>
+      <span class="btn danger">ALERT KERACUNAN</span>
+      <div class="field"><label>Foto bukti (JPEG/PNG/HEIC)</label><div class="ctl focusdemo">Pilih file foto, maks 8 MB</div></div>
+      <div class="field"><label>Kode SPPG</label><div class="ctl">SPPG-001</div></div>
+      <div class="cam">Area kamera - preview bukti</div>
+      <span class="chip ok">PASS</span><span class="chip warn">WARN</span><span class="chip bad">FAIL</span>
+      <span class="chip oq">OPEN QUESTION (D19)</span>
+    </div>
+    <div class="card" style="flex:1 1 420px;">
+      <h3>Aturan aksesibilitas dan lapangan</h3>
+      <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7">
+        <li>Target sentuh 44pt iOS / 48dp Android, jarak minimal 8px antar target.</li>
+        <li>Semua input punya label terlihat + accessibility label; tidak ada placeholder sebagai label.</li>
+        <li>Tombol ikon wajib punya nama aksesibel; tanpa emoji sebagai ikon.</li>
+        <li>Cincin fokus 2px pada #1E293B, tidak boleh dihapus.</li>
+        <li>Safe area dihormati; konten tidak masuk ke notch atau gesture bar.</li>
+        <li>Kontras teks minimal 4.5:1, teks minimum 12px.</li>
+        <li>Gerakan halus 200-250ms, hormati prefers-reduced-motion.</li>
+        <li>Mode offline: bukti tersimpan lokal, antrean dengan status terlihat.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2 id="sec-mobile">2. Layar mobile (M01-M25)</h2>
+  <div class="grid">
+    
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M01 · Masuk &amp; Absen</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Absen Dapur</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">SPPG-001</span></span></div></section><section class="card"><div class="block-title">Bingkai wajah 260x260 + teks</div><div class="row"><span class="row-value"><span class="chip neutral">Posisikan wajah di tengah bingkai</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Liveness: kedipkan mata lalu lirik kiri-kanan</span></span></div></section><section class="card"><div class="block-title">Persetujuan</div><div class="para">Verifikasi wajah untuk absen. Template biometrik disimpan terenkripsi, bukan foto.</div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D17): dasar persetujuan, lama retensi template, dan hak karyawan terhadap data biometrik</strong></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Verifikasi Wajah</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Absen Manual</span></span></div></section><section class="card"><div class="block-title">Fallback manual</div><div class="row"><span class="row-value"><span class="chip neutral">Absen manual memerlukan verifikasi supervisor.</span></span></div></section><section class="card"><div class="block-title">Status</div><div class="row"><span class="row-value"><span class="chip neutral">Menunggu verifikasi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Terverifikasi pukul 07:15</span></span></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item on">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M02 · Briefing &amp; Checklist Higiene</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Briefing Shift</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">8 Poin Higiene Dapur</span></span></div></section><section class="card"><div class="block-title">8 baris checklist</div><div class="row"><span class="row-value"><span class="chip neutral">Cuci tangan 6 langkah</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Alat masak bersih dan bertanda</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Apron dan masker dipakai</span></span></div></section><section class="card"><div class="block-title">Status baris</div><div class="row"><span class="row-value"><span class="chip neutral">Belum</span></span></div>
+<div class="row"><span class="row-value"><span class="chip ok">Selesai</span></span></div></section><section class="card"><div class="block-title">Tombol</div><div class="row"><span class="row-value"><span class="chip neutral">Mulai Bukti Foto</span></span></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item on">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M03 · Bukti Higiene Dapur (F01)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Unggah bukti foto setiap porsi, hasil pemeriksaan otomatis</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Ambil foto</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kode SPPG</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">SPPG-001</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Idempotency key</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">abc-1</span></span></div></section><section class="card"><div class="block-title">Hint</div><div class="row"><span class="row-value"><span class="chip neutral">Format: jpeg|png|heic - Maks 8 MB - p95 &lt; 20 detik</span></span></div></section><section class="card"><div class="block-title">Tombol</div><div class="row"><span class="row-value"><span class="chip neutral">Periksa Foto</span></span></div></section><section class="card"><div class="block-title">Hasil</div><div class="row"><span class="row-value"><span class="chip ok">PASS</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Skor 86/100</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">porsi 88/100</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">higiene 90/100</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">kesegaran 80/100</span></span></div></section><section class="card"><div class="block-title">Aturan</div><div class="row"><span class="row-value"><span class="chip neutral">PASS bila semua skor &gt;= 80</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">WARN bila ada skor 60-79 dan tidak ada skor &lt; 60</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">FAIL bila ada skor &lt; 60</span></span></div></section><section class="card"><div class="block-title">+ 3 baris temuan +</div><div class="row"><span class="row-value"><span class="chip neutral">Temuan (maks 3)</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Maksimal 3 temuan ditampilkan.</span></span></div></section><section class="card"><div class="block-title">Galat</div><div class="row"><span class="row-value"><span class="chip neutral">413 max_size_8_mb</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">415 allowed: jpeg|png|heic</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">422 sppg_id_required</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">429 queue_full</span></span></div></section><section class="card"><div class="block-title">Privasi</div><div class="para">Nama siswa tidak disimpan. Retensi foto 30 hari lalu dihapus otomatis.</div></section><section class="card"><div class="block-title">2-tap</div><div class="row"><span class="row-value"><span class="chip neutral">Konfirmasi 2 pihak</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Supervisor</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kolega</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Belum dikonfirmasi</span></span></div></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item on">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M04 · Bukti Box Bahan Tertutup</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Bukti Box Bahan - Tertutup</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Foto segel dan label batch sebelum dibuka</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Nama bahan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Nomor batch</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Tanggal produksi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Tanggal kedaluwarsa</span></span></div></section><section class="card"><div class="block-title">Checklist</div><div class="row"><span class="row-value"><span class="chip neutral">Segel utuh</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Label terbaca</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Suhu penyimpanan sesuai</span></span></div></section><section class="card"><div class="block-title">Tombol</div><div class="row"><span class="row-value"><span class="chip neutral">Simpan Bukti Tertutup</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Foto ini disimpan 30 hari lalu dihapus otomatis.</span></span></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item on">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M05 · Bukti Box Bahan Dibuka (2-tap)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Bukti Box Bahan - Dibuka</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Foto isi box dan timbangan saat opening</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Bobot sebelum dibuka</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Bobot setelah dibuka</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kondisi bahan</span></span></div></section><section class="card"><div class="block-title">Checklist</div><div class="row"><span class="row-value"><span class="chip neutral">Tidak ada kontaminasi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Warna dan bau normal</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Tidak ada kerusakan kemasan</span></span></div></section><section class="card"><div class="block-title">Panel 2-tap</div><div class="row"><span class="row-value"><span class="chip neutral">Konfirmasi 2 pihak</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Supervisor</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kolega</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Belum dikonfirmasi</span></span></div></section><section class="card"><div class="block-title">Tombol</div><div class="row"><span class="row-value"><span class="chip neutral">Kirim Bukti</span></span></div></section><section class="card tap"><div class="block-title">Konfirmasi 2 pihak</div><div class="row"><span class="row-value"><span class="chip neutral">Supervisor</span> <span class="chip neutral">Kolega</span> <span class="chip warn">Belum dikonfirmasi</span></span></div><div class="hint">Bukti minimal 2 tap: supervisor dan kolega.</div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item on">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M06 · Sampling Hasil (2-tap)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Sampling Hasil</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Ambil sampel dari setiap batch sebelum distribusi</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Waktu sampling</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Suhu (C)</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Porsi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Lokasi sampling</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Metode</span></span></div></section><section class="card"><div class="block-title">Hasil: badge /</div><div class="row"><span class="row-value"><span class="chip ok">PASS</span></span></div>
+<div class="row"><span class="row-value"><span class="chip warn">WARN</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Waktu sampling</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Suhu (C)</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Porsi</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D19): metode, frekuensi, dan jumlah sampel per batch</strong></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Panel 2-tap sama seperti M05</span></span></div></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div><section class="card tap"><div class="block-title">Konfirmasi 2 pihak</div><div class="row"><span class="row-value"><span class="chip neutral">Supervisor</span> <span class="chip neutral">Kolega</span> <span class="chip warn">Belum dikonfirmasi</span></span></div><div class="hint">Bukti minimal 2 tap: supervisor dan kolega.</div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item on">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M07 · Sampling Rasa (2-tap)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Sampling Rasa</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Penilaian rasa sampel sebelum servings</span></span></div></section><section class="card"><div class="block-title">Skala 1-5 berlabel ... ; field</div><div class="row"><span class="row-value"><span class="chip neutral">1 Tidak enak</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">5 Sangat enak</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Nama sampel</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Catatan rasa</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Bahan utama</span></span></div></section><section class="card"><div class="block-title">Advisory AI</div><div class="para">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Menunggu review manual</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">retry 2x, backoff 2 dtk / 6 dtk</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D20): skala rasa final dan siapa yang berwenang menilai</strong></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Panel 2-tap sama seperti M05</span></span></div></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div><section class="card tap"><div class="block-title">Konfirmasi 2 pihak</div><div class="row"><span class="row-value"><span class="chip neutral">Supervisor</span> <span class="chip neutral">Kolega</span> <span class="chip warn">Belum dikonfirmasi</span></span></div><div class="hint">Bukti minimal 2 tap: supervisor dan kolega.</div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item on">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M08 · Log Suara Dapur (F03)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Rekam log</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Rekam</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Unggah audio</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Audio (ogg/wav/m4a)</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Unggah rekaman, maks 120 detik</span></span></div></section><section class="card"><div class="block-title">Log terstruktur</div><div class="row"><span class="row-value"><span class="chip neutral">Log terstruktur</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">suhu_c 62</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">porsi 412</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">menu nasi ayam</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">kategori operasional</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">severity 2</span></span></div></section><section class="card"><div class="block-title">TTS</div><div class="row"><span class="row-value"><span class="chip neutral">Konfirmasi suara</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Tercatat: sup 62 derajat, 412 porsi.</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Maksimal 2 kalimat, durasi maksimal 10 detik</span></span></div></section><section class="card"><div class="block-title">Eskalasi</div><div class="row"><span class="row-value"><span class="chip neutral">Eskalasi kesehatan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">severity 4</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">suspek keracunan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">mual</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">muntah</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">diare</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">demam</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">p95 &lt; 30 detik</span></span></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M09 · Rantai Dingin &amp; Bukti Antar (F06)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="block-title">Sensor: , , batas atas , batas bawah</div><div class="row"><span class="row-value"><span class="chip neutral">device S-001</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">suhu_c 10.2</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">dingin</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">8C</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">hangat</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">60C</span></span></div></section><section class="card"><div class="block-title">Bukti antar</div><div class="row"><span class="row-value"><span class="chip neutral">Foto bukti antar</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">GPS</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Geofence 100 meter</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">delivered:true</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">needs_review:true</span></span></div></section><section class="card"><div class="block-title">Webhook</div><div class="row"><span class="row-value"><span class="chip neutral">X-Signature: sha256=...</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">X-Timestamp</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">anti-replay 300 detik</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">invalid_signature</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">replay</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Alert dikirim &lt;= 2 menit</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">recovered &lt;= 5 menit</span></span></div></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M10 · Referensi Dokumen, Faktur, Menu (F02/F04/F05)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="block-title">+ , , badge</div><div class="row"><span class="row-value"><span class="chip neutral">Tanya Dokumen</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Ajukan pertanyaan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Tidak ditemukan di dokumen yang tersedia.</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">no_evidence</span></span></div></section><section class="card"><div class="block-title">flag , galat</div><div class="row"><span class="row-value"><span class="chip neutral">Faktur Supplier</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">kg</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">liter</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">pcs</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">lainnya</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">harga_melebihi_kontrak</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">422 not_an_invoice</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Menu 10 Hari</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">550-650 kkal</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Protein min 20 g</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Anggaran maks 15000</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Alergi: kacang</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Advisory AI (sama seperti M07)</span></span></div></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M11 · Aduan Sekolah (F08)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="block-title">Field: =</div><div class="row"><span class="row-value"><span class="chip neutral">sekolah_id</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">SDN-5</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Isi aduan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kategori</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Gejala</span></span></div></section><section class="card"><div class="block-title">Kategori</div><div class="row"><span class="row-value"><span class="chip neutral">kualitas</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">porsi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">keterlambatan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">kesehatan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">alergi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">lainnya</span></span></div></section><section class="card"><div class="block-title">badge</div><div class="row"><span class="row-value"><span class="chip neutral">severity 1..4</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">OUTBREAK_SUSPECTED</span></span></div></section><section class="card"><div class="block-title">Aturan klaster</div><div class="row"><span class="row-value"><span class="chip neutral">3 aduan kesehatan gejala sama di 1 sekolah dalam 24 jam</span></span></div></section><section class="card"><div class="block-title">Balasan</div><div class="para">Saran: minum air putih dan hubungi petugas SPPG. Nomor kontak SPPG: 0812-1000-2000.</div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Alert klaster &lt;= 10 menit</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">p95 &lt; 15 detik</span></span></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M12 · Pelatihan &amp; Kuis (F09)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Pelatihan Dapur</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Cuci Tangan 6 Langkah</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Sekitar 300 kata</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">id</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">en</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Sertakan video</span></span></div></section><section class="card"><div class="block-title">Job</div><div class="row"><span class="row-value"><span class="chip neutral">202 job_id</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">status done &lt;= 15 menit</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Video &lt;= 60 detik</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Resolusi &gt;= 720p</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Subtitle SRT +/- 0,5 detik</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Audio 120-180 detik</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Bahasa lain: 400 bahasa_not_supported</span></span></div></section><section class="card"><div class="block-title">Kuis: , , pilihan</div><div class="row"><span class="row-value"><span class="chip neutral">Kuis modul</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Soal 1: Urutan langkah yang benar adalah?</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">A</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">B</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">C</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">D</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Skor kuis 0..3</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Laporan selesai dan skor kuis per SPPG</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D15): standar durasi dan bobot kelulusan resmi</strong></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M13 · Antrean Offline &amp; Sinkron (F10 + P6)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Antrean Offline</span></span></div>
+<div class="row"><span class="row-value"><span class="chip warn">Menunggu sinkron</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Menunggu review manual</span></span></div>
+<div class="row"><span class="row-value"><span class="chip bad">Gagal</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Sinkron</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">retry 2x, backoff 2 dtk / 6 dtk</span></span></div></section><section class="card"><div class="block-title">Metrik</div><div class="row"><span class="row-value"><span class="chip neutral">cache_hit_ratio 0,87</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">fallback_count 4</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">inference_calls 312</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Bukti tetap tersimpan lokal sampai terkirim.</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Advisory AI (sama seperti M07)</span></span></div></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M14 · — Lapor Sesudah Makan</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Lapor MBG - Sesudah Makan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Pilih makanan yang baru Anda makan.</span></span></div></section><section class="card"><div class="block-title">Pemilih makan: , , (dari menu F05)</div><div class="row"><span class="row-value"><span class="chip neutral">Nasi ayam kecap</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Sup ayam</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Mie goreng</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Tanggal</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Menu hari ini</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kode batch</span></span></div></section><section class="card"><div class="block-title">Privasi</div><div class="row"><span class="row-value"><span class="chip neutral">Tidak ada nama yang disimpan. Kode sekolah dan kode batch saja.</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D25): cara mengikat laporan ke batch tanpa data pribadi siswa</strong></div></section><section class="card"><div class="block-title">Gejala</div><div class="row"><span class="row-value"><span class="chip neutral">mual</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">muntah</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">diare</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">demam</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">pusing</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">nyeri perut</span></span></div></section><section class="card"><div class="block-title">Tingkat</div><div class="row"><span class="row-value"><span class="chip warn">Keluhan ringan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Keluhan berat</span></span></div></section><section class="card"><div class="block-title">Tombol</div><div class="row"><span class="row-value"><span class="chip neutral">Kirim Laporan</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Laporan pada jam pertama setelah makan.</span></span></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item on">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M15 · — Lapor 1 Jam Setelah Makan + ALERT</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Lapor 1 Jam Setelah Makan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Sudah 1 jam sejak makan. Apakah ada keluhan?</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Gejala dan tingkat sama seperti M14</span></span></div></section><section class="card"><div class="block-title">Tombol merah: + teks</div><div class="row"><span class="row-value"><span class="chip bad">ALERT KERACUNAN</span></span></div>
+<div class="para">Jika ada muntah berulang, kejang, atau muntah lebih dari 3 kali, tekan ALERT KERACUNAN.</div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Hubungi 119 bila anak tidak bisa sadar.</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Laporan terkirim. Dinas akan diberi tahu.</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D26): batas waktu tombol ALERT dan eskalasi ke dinas</strong></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Tidak ada CCTV di area sekolah.</span></span></div></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div>
+  </div>
+  <div class="navbar"><span class="nav-item on">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M16 · — Tindakan Dapur - Batch Dirasional</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Tindakan Dapur - Batch Dirasional</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Dapur yang menyuplai wajib menjalankan 9 langkah.</span></span></div></section><section class="card"><div class="block-title">Banner</div><div class="row"><span class="row-value"><span class="chip neutral">ALERT KERACUNAN DITERIMA</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">severity 4</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">OUTBREAK_SUSPECTED</span></span></div></section><section class="card"><div class="block-title">Jejak batch (chain): → → → → →</div><div class="row"><span class="row-value"><span class="chip neutral">Menu F05</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Foto QC F01</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Faktur supplier F04</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Pengiriman F06</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Log sensor</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">CCTV CAM-02, CAM-04, CAM-05</span></span></div></section><section class="card"><div class="row"><span class="row-label">7 tindakan konkret (kolom: Tindakan</span><span class="row-value"><span class="chip neutral">Penanggung jawab</span></span></div></section><section class="card"><div class="block-title">2-tap ack</div><div class="row"><span class="row-value"><span class="chip neutral">Konfirmasi 2 pihak</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Supervisor</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kolega</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Belum dikonfirmasi</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D24): batas waktu resmi setiap tindakan dan penanggung jawab</strong></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Tidak ada CCTV di area sekolah.</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Laporan siswa tidak memakai rekaman CCTV.</span></span></div></section><section class="card"><table><thead><tr><th>ID</th><th>Pertanyaan</th><th>Dampak</th></tr></thead><tbody><tr><td>D24</td><td>Batas waktu resmi setiap tindakan korektif dan penanggung jawab</td><td>M16</td></tr><tr><td>D25</td><td>Cara mengikat laporan ke batch tanpa data pribadi siswa</td><td>M14/M15</td></tr><tr><td>D26</td><td>Batas waktu tombol ALERT dan jalur eskalasi ke dinas</td><td>M15</td></tr></tbody></table></section><section class="card tap"><div class="block-title">Konfirmasi 2 pihak</div><div class="row"><span class="row-value"><span class="chip neutral">Supervisor</span> <span class="chip neutral">Kolega</span> <span class="chip warn">Belum dikonfirmasi</span></span></div><div class="hint">Bukti minimal 2 tap: supervisor dan kolega.</div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M17 · — Pengalihan Beban Dapur</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Pengalihan Beban Dapur</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Dapur yang sedang sangsi dialihkan ke dapur dengan kuota memadai.</span></span></div></section><section class="card"><div class="block-title">Kartu</div><div class="row"><span class="row-value"><span class="chip neutral">Dapur bersangsi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">SPPG-001</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Status: Sangsi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Porsi hari ini: 500</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Porsi yang perlu dialihkan: 180</span></span></div></section><section class="card"><div class="block-title">Penentu kapasitas</div><div class="row"><span class="row-value"><span class="chip neutral">Kapasitas = kuota harian - porsi terjadwal</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kapasitas &gt;= porsi yang dialihkan</span></span></div></section><section class="card"><div class="block-title">Kandidat pengganti (contoh data operasional, bukan angka final)</div><div class="row"><span class="row-value"><span class="chip neutral">SPPG-007 - kapasitas 320 porsi - sisa 12 menit</span></span></div></section><section class="card"><div class="block-title">Alokasi</div><div class="row"><span class="row-value"><span class="chip neutral">Porsi dialihkan: 180</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kapasitas terpilih: SPPG-007</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Sisa kapasitas setelah alokasi: 140 porsi</span></span></div></section><section class="card"><div class="block-title">Manifest transfer</div><div class="para">Manifest transfer wajib: kode batch asal, kode batch baru, jumlah porsi, kendaraan, waktu</div></section><section class="card"><div class="block-title">Kompensasi</div><div class="row"><span class="row-value"><span class="chip neutral">Kompensasi takeover per porsi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Total kompensasi</span></span></div>
+<div class="oq"><strong>OPEN QUESTION (D27): formula kompensasi takeover - per porsi, flat, atau bagi hasil</strong></div></section><section class="card"><div class="block-title">Aturan</div><div class="row"><span class="row-value"><span class="chip neutral">Dapur pengganti wajib CCTV aktif sebelum menerima batch.</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Dapur pengganti wajib 2-tap untuk setiap batch.</span></span></div></section><section class="card"><div class="block-title">Status aksi: / /</div><div class="row"><span class="row-value"><span class="chip neutral">Belum dialihkan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Dialihkan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip bad">Ditolak</span></span></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M18 · — Dapur Sangsi Bawah Pengawasan</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Dapur Sangsi Bawah Pengawasan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Operasi terbatas dengan supervisor pengawas dan audit harian.</span></span></div></section><section class="card"><div class="block-title">Banner</div><div class="row"><span class="row-value"><span class="chip neutral">Status: Pengawasan</span></span></div></section><section class="card"><div class="block-title">Checklist syarat</div><div class="row"><span class="row-value"><span class="chip neutral">Supervisor pengawas ditugaskan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Audit harian 100 persen</span></span></div></section><section class="card"><div class="block-title">Kriteria pemulihan</div><div class="row"><span class="row-value"><span class="chip neutral">Nol insiden 7 hari berturut-turut</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Audit bersih</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Keputusan oleh kepala SPPG dan dinas</span></span></div></section><section class="card"><div class="block-title">Timeline: , , (status / )</div><div class="row"><span class="row-value"><span class="chip neutral">Hari 1</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Hari 3</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Hari 7</span></span></div>
+<div class="row"><span class="row-value"><span class="chip ok">Berjalan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip ok">Selesai</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D28): durasi pengawasan, kuota selama pengawasan, dan kriteria pemulihan final</strong></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Dapur pengganti wajib CCTV aktif sebelum menerima batch.</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Rekaman CCTV tidak boleh dimatikan pada dapur di bawah pengawasan.</span></span></div></section><section class="card"><table><thead><tr><th>ID</th><th>Pertanyaan</th><th>Dampak</th></tr></thead><tbody><tr><td>D27</td><td>Formula kompensasi takeover - per porsi, flat, atau bagi hasil</td><td>M17</td></tr><tr><td>D28</td><td>Durasi pengawasan, kuota selama pengawasan, dan kriteria pemulihan final</td><td>M18</td></tr></tbody></table></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M19 · Jemput Bahan</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Jemput Bahan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Muat dari dapur pengalihan bila batch dialihkan.</span></span></div></section><section class="card"><div class="block-title">Daftar muatan</div><div class="row"><span class="row-value"><span class="chip neutral">Beras - 25 kg</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Ayam - 40 kg</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Minyak goreng - 12 liter</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Gula - 5 kg</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Sayur - 30 kg</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Kode batch</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Nomor surat jalan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Nomor kendaraan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Suhu box saat muat</span></span></div></section><section class="card"><div class="block-title">Checklist</div><div class="row"><span class="row-value"><span class="chip neutral">Segel utuh</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Label batch terbaca</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Foto box tertutup terunggah</span></span></div></section><section class="card"><div class="block-title">Tombol</div><div class="row"><span class="row-value"><span class="chip neutral">Muat Selesai</span></span></div></section><section class="card"><div class="para">Dokumen wajib sebelum berangkat: surat jalan, nota supplier, foto box.</div></section>
+  </div>
+  <div class="navbar"><span class="nav-item on">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M20 · Antar Makanan + Dokumen + Approval</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Antar Makanan Siap</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Semua dokumen wajib unggah sebelum barang diterima.</span></span></div></section><section class="card"><div class="block-title">Dokumen</div><div class="row"><span class="row-value"><span class="chip neutral">Surat jalan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Nota supplier</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Dokumen batch</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Foto box tertutup</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Foto box dibuka</span></span></div></section><section class="card"><div class="block-title">Status dokumen</div><div class="row"><span class="row-value"><span class="chip neutral">Belum diunggah</span></span></div>
+<div class="row"><span class="row-value"><span class="chip ok">Terunggah</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Diverifikasi</span></span></div></section><section class="card"><div class="block-title">Video bukti</div><div class="row"><span class="row-value"><span class="chip neutral">Video bukti keberhasilan persiapan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Video bukti keberhasilan pengiriman</span></span></div></section><section class="card"><div class="block-title">Digital signature</div><div class="row"><span class="row-value"><span class="chip neutral">Tanda tangan digital pengantar</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Tanda tangan digital penerima</span></span></div></section><section class="card"><div class="block-title">Multi-step approval</div><div class="row"><span class="row-value"><span class="chip neutral">Persetujuan 4 langkah</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Pemuat</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Supervisor Dapur</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Dispatcher</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Tanpa 4 persetujuan, barang tidak dianggap diterima.</span></span></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M21 · Diterima + Deteksi Kecurangan</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Penerimaan di Tujuan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Bandingkan dengan surat jalan.</span></span></div></section><section class="card"><div class="block-title">Pencocokan surat jalan</div><div class="row"><span class="row-value"><span class="chip neutral">Surat jalan: 180 porsi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Diterima: 160 porsi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Selisih: 20 porsi</span></span></div></section><section class="card"><div class="block-title">Status penerimaan</div><div class="row"><span class="row-value"><span class="chip ok">COCOK</span></span></div>
+<div class="row"><span class="row-value"><span class="chip bad">TIDAK SESUAI</span></span></div>
+<div class="row"><span class="row-value"><span class="chip bad">POTENSI KECURANGAN</span></span></div></section><section class="card"><div class="block-title">Sinyal kecurangan</div><div class="row"><span class="row-value"><span class="chip neutral">Selisih jumlah porsi dengan surat jalan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Segel box tidak utuh</span></span></div></section><section class="card"><div class="block-title">Keputusan</div><div class="row"><span class="row-value"><span class="chip neutral">Terima seluruhnya</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Terima sebagian</span></span></div>
+<div class="row"><span class="row-value"><span class="chip bad">Tolak penerimaan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kembalikan batch ke dapur</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Cek manual wajib oleh supervisor sebelum keputusan final.</span></span></div></section><section class="card"><div class="para">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D30): aturan tolerance selisih dan hari)</strong></div></section><section class="card"><table><thead><tr><th>ID</th><th>Pertanyaan</th><th>Dampak</th></tr></thead><tbody><tr><td>D29</td><td>Batas durasi dan ukuran video bukti di perangkat pengantar</td><td>M20</td></tr><tr><td>D30</td><td>Aturan toleransi selisih penerimaan dan hari pengajuan</td><td>M21</td></tr></tbody></table></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M22 · Skor Kru - Video Analytics</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Skor Kru - Video Analytics</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Aktivitas dan kepatuhan SOP per kru dari analisis video.</span></span></div></section><section class="card"><div class="block-title">Deteksi kepadatan</div><div class="row"><span class="row-value"><span class="chip neutral">Deteksi kepadatan kitchen</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Jumlah orang di area</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Ambang kepadatan</span></span></div></section><section class="card"><div class="block-title">Aktivitas</div><div class="row"><span class="row-value"><span class="chip neutral">Aktivitas terverifikasi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Memasak</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Menyiapkan bahan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Membersihkan</span></span></div></section><section class="card"><div class="block-title">Skor per kru</div><div class="row"><span class="row-value"><span class="chip neutral">Kode kru</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Jam kerja terverifikasi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Aktivitas terverifikasi</span></span></div></section><section class="card"><div class="block-title">Aturan</div><div class="para">Tidak ada pengenalan identitas dari rekaman CCTV. Pen atribusi memakai jadwal dan jam kerja.</div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Posisi video dan jam kerja dapat dikoreksi oleh petugas.</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Kru dapat mengajukan banding atas skor.</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D32): ambang kepadatan area dapur dan durasi penandaan</strong></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D33): bobot skor kepatuhan SOP dan skor aktivitas dalam skor akhir</strong></div></section><section class="card"><div class="para">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M23 · Kompensasi Kru</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Kompensasi Kru</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kompensasi mengikuti jam terverifikasi dan kepatuhan SOP.</span></span></div></section><section class="card"><div class="block-title">Formula</div><div class="para">Kompensasi = tarif dasar per jam x jam kerja terverifikasi x bobot kepatuhan</div></section><section class="card"><div class="block-title">Tabel per kru</div><div class="row"><span class="row-value"><span class="chip neutral">Kode kru</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Jam terverifikasi</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Skor kepatuhan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Bobot</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kompensasi</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Kompensasi tambahan untuk kepatuhan SOP penuh</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Kompensasi tambahan untuk aktivitas terverifikasi di atas target</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Data aktivitas diverifikasi manual sebelum hitungan dibayar.</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Kompensasi final disetujui kepala SPPG.</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D31): formula kompensasi - tarif dasar, bobot kepatuhan, dan target aktivitas</strong></div></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M24 · Tindakan Disiplin untuk Kecurangan</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Tindakan Disiplin untuk Kecurangan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kecurangan pada pengiriman dan manipulasi dokumen.</span></span></div></section><section class="card"><div class="block-title">Jalur tindakan</div><div class="row"><span class="row-value"><span class="chip neutral">Tingkat 1 - Peringatan tertulis</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Tingkat 2 - Peringatan tertulis dengan konsekuensi</span></span></div></section><section class="card"><div class="block-title">Bukti kasus</div><div class="row"><span class="row-value"><span class="chip neutral">Nomor kasus</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Tanggal kejadian</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Bukti: video, surat jalan, log GPS, foto box</span></span></div></section><section class="card"><div class="block-title">Due process</div><div class="row"><span class="row-value"><span class="chip neutral">Hak menjawab sebelum keputusan</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Batas waktu menjawab</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Pemutusan hubungan kerja hanya dapat dilakukan setelah review.</span></span></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D34): prosedur pemutusan hubungan kerja - masa tenggang, hak jawab, dan persetujuan HR</strong></div></section>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item ">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item on">Laporan</span></div>
+</div>
+
+<div class="phone">
+  <div class="statusbar"><span>07:15</span><span>4G · 100%</span></div>
+  <div class="appbar"><div class="app-title">M25 · Cek Kualitas Stok (live preview atau video analisis)</div></div>
+  <div class="screen-body">
+    <section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Cek Kualitas Stok</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Pratinjau langsung atau video analisis untuk menilai mutu bahan.</span></span></div></section><section class="card"><div class="block-title">Mode</div><div class="row"><span class="row-value"><span class="chip neutral">Mode: Pratinjau langsung</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Mode: Video analisis</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Ambil sampel dari batch</span></span></div></section><section class="card"><div class="block-title">Standar mutu (contoh tomat)</div><div class="row"><span class="row-value"><span class="chip neutral">Standar mutu tomat</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Warna seragam merah</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Kematangan sesuai</span></span></div></section><section class="card"><div class="block-title">Hasil</div><div class="row"><span class="row-value"><span class="chip ok">Kualitas baik</span></span></div>
+<div class="row"><span class="row-value"><span class="chip warn">Kualitas sedang</span></span></div>
+<div class="row"><span class="row-value"><span class="chip bad">Tidak layak</span></span></div>
+<div class="row"><span class="row-value"><span class="chip neutral">Persen layak sortasi</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Tampilkan overlay hasil di atas pratinjau langsung.</span></span></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">Tidak ada analisis biometrik pada video stok.</span></span></div></section><section class="card"><div class="para">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D35): tabel standar mutu per jenis bahan</strong></div></section><section class="card"><div class="oq"><strong>OPEN QUESTION (D36): mode default, durasi video, dan laju frame analisis</strong></div></section><section class="card"><div class="row"><span class="row-value"><span class="chip neutral">M21 (deteksi kecurangan) menjadi sumber kasus untuk M24</span></span></div></section><section class="card"><div class="block-title">CCTV</div><div class="para">Tidak ada pengenalan identitas dari rekaman CCTV. Pen atribusi memakai jadwal dan jam kerja.</div></section><section class="card"><table><thead><tr><th>ID</th><th>Pertanyaan</th><th>Dampak</th></tr></thead><tbody><tr><td>D31</td><td>Formula kompensasi - tarif dasar, bobot kepatuhan, dan target aktivitas</td><td>M23</td></tr><tr><td>D32</td><td>Ambang kepadatan area dapur dan durasi penandaan</td><td>M22</td></tr><tr><td>D33</td><td>Bobot skor kepatuhan SOP dan skor aktivitas dalam skor akhir</td><td>M22</td></tr><tr><td>D34</td><td>Prosedur pemutusan hubungan kerja - masa tenggang, hak jawab, dan persetujuan HR</td><td>M24</td></tr><tr><td>D35</td><td>Tabel standar mutu per jenis bahan</td><td>M25</td></tr><tr><td>D36</td><td>Mode default, durasi video, dan laju frame analisis</td><td>M25</td></tr></tbody></table></section><div class="advisory">Hasil AI bersifat advisory. Verifikasi oleh petugas sebelum dipakai sebagai dasar keputusan.</div>
+  </div>
+  <div class="navbar"><span class="nav-item ">Beranda</span><span class="nav-item on">Bukti</span><span class="nav-item ">Sampling</span><span class="nav-item ">Laporan</span></div>
+</div>
+  </div>
+
+  <h2 id="sec-cctv">3. CCTV - layout pengawasan dapur</h2>
+  <div class="grid">
+    <div class="card" style="flex:1 1 900px;">
+      <h3>Denah top view - 8 kamera, 2 titik butir, 1 area privacy mask</h3>
+      <svg viewBox="0 0 1300 440" role="img" aria-label="Denah dapur dengan 8 kamera CCTV">
+<rect x="0" y="0" width="1300" height="440" fill="#F8FAFC" stroke="#E4E5E7"/>
+<rect x="30" y="30" width="260" height="130" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="42" y="54" font-size="13" fill="#334155">Pintu masuk dan absen</text>
+<rect x="300" y="30" width="280" height="130" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="312" y="54" font-size="13" fill="#334155">Area persiapan bahan</text>
+<rect x="590" y="30" width="380" height="130" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="602" y="54" font-size="13" fill="#334155">Area masak</text>
+<rect x="980" y="30" width="280" height="130" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="992" y="54" font-size="13" fill="#334155">Cold storage</text>
+<rect x="30" y="200" width="260" height="130" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="42" y="224" font-size="13" fill="#334155">Gudang bahan kering</text>
+<rect x="300" y="200" width="280" height="110" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="312" y="224" font-size="13" fill="#334155">Area pembuangan sampah</text>
+<rect x="590" y="200" width="380" height="130" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="602" y="224" font-size="13" fill="#334155">Area plating dan porsi</text>
+<rect x="980" y="200" width="280" height="130" rx="8" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="992" y="224" font-size="13" fill="#334155">Loading dock</text>
+<line x1="120" y1="90" x2="150" y2="90" stroke="#94A3B8" stroke-dasharray="4 3"/>
+<circle cx="120" cy="90" r="13" fill="#1E293B"/>
+<text x="120" y="118" font-size="11" fill="#1E293B" text-anchor="middle">CAM-01</text>
+<line x1="360" y1="70" x2="260" y2="110" stroke="#94A3B8" stroke-dasharray="4 3"/>
+<circle cx="360" cy="70" r="13" fill="#1E293B"/>
+<text x="360" y="98" font-size="11" fill="#1E293B" text-anchor="middle">CAM-02</text>
+<line x1="120" y1="250" x2="170" y2="100" stroke="#94A3B8" stroke-dasharray="4 3"/>
+<circle cx="120" cy="250" r="13" fill="#1E293B"/>
+<text x="120" y="278" font-size="11" fill="#1E293B" text-anchor="middle">CAM-03</text>
+<line x1="620" y1="70" x2="300" y2="120" stroke="#94A3B8" stroke-dasharray="4 3"/>
+<circle cx="620" cy="70" r="13" fill="#1E293B"/>
+<text x="620" y="98" font-size="11" fill="#1E293B" text-anchor="middle">CAM-04</text>
+<line x1="620" y1="260" x2="320" y2="120" stroke="#94A3B8" stroke-dasharray="4 3"/>
+<circle cx="620" cy="260" r="13" fill="#1E293B"/>
+<text x="620" y="288" font-size="11" fill="#1E293B" text-anchor="middle">CAM-05</text>
+<line x1="980" y1="70" x2="200" y2="110" stroke="#94A3B8" stroke-dasharray="4 3"/>
+<circle cx="980" cy="70" r="13" fill="#1E293B"/>
+<text x="980" y="98" font-size="11" fill="#1E293B" text-anchor="middle">CAM-06</text>
+<line x1="330" y1="280" x2="200" y2="90" stroke="#94A3B8" stroke-dasharray="4 3"/>
+<circle cx="330" cy="280" r="13" fill="#1E293B"/>
+<text x="330" y="308" font-size="11" fill="#1E293B" text-anchor="middle">CAM-07</text>
+<line x1="980" y1="280" x2="220" y2="110" stroke="#94A3B8" stroke-dasharray="4 3"/>
+<circle cx="980" cy="280" r="13" fill="#1E293B"/>
+<text x="980" y="308" font-size="11" fill="#1E293B" text-anchor="middle">CAM-08</text>
+<rect x="980" y="340" width="280" height="80" rx="8" fill="#E2E8F0" stroke="#94A3B8"/>
+<text x="992" y="362" font-size="12" fill="#475569">Privacy mask - area sekolah</text>
+<text x="992" y="382" font-size="12" fill="#475569">Tidak merekam wajah siswa (P4)</text>
+<circle cx="180" cy="360" r="9" fill="#DC2626"/>
+<text x="196" y="364" font-size="11" fill="#DC2626">Titik butir: sudut gudang kering</text>
+<circle cx="530" cy="180" r="9" fill="#DC2626"/>
+<text x="546" y="172" font-size="11" fill="#DC2626">Titik butir: sambungan area masak</text>
+</svg>
+      <div class="legend"><span>Per lingkaran: posisi kamera dan garis pandang area.</span><span>Per titik merah: titik butir yang perlu kamera tambahan.</span><span>Per area abu-abu: privacy mask, tidak merekam wajah siswa (P4).</span></div>
+    </div>
+    <div class="card" style="flex:1 1 520px;">
+      <h3>Daftar kamera dan cakupan</h3>
+      <table><thead><tr><th>Kamera</th><th>Lokasi</th><th>Area diawasi</th><th>Langkah</th></tr></thead><tbody><tr><td>CAM-01</td><td>Pintu masuk dapur / area absen</td><td>Alur masuk dan aktivitas absen</td><td>M01</td></tr><tr><td>CAM-02</td><td>Area persiapan bahan</td><td>Opening box bahan, hygiene tangan</td><td>M02-M05</td></tr><tr><td>CAM-03</td><td>Gudang bahan kering</td><td>Penyimpanan dan penandaan bahan</td><td>M04, M05, M25</td></tr><tr><td>CAM-04</td><td>Area masak</td><td>Proses masak, alat masak bersih dan hygiene</td><td>M03</td></tr><tr><td>CAM-05</td><td>Area plating dan porsi</td><td>Porsi, sebelum distribusi</td><td>M03, M06, M07</td></tr><tr><td>CAM-06</td><td>Cold storage</td><td>Rantai dingin, akses kulkas</td><td>M09</td></tr><tr><td>CAM-07</td><td>Area pembuangan sampah</td><td>Pembuangan dan higiene</td><td>M03</td></tr><tr><td>CAM-08</td><td>Loading dock / koridor pengiriman</td><td>Bukti antar, repacking</td><td>M09, M11, M20, M21, M24</td></tr></tbody></table>
+      <h3 style="margin-top:16px">Aturan rekaman</h3>
+      <ul style="padding-left:18px;margin:0"><li><span class="chip neutral">CAM-02 | 2026-11-17 07:42 | SPPG-001</span></li><li><span class="chip neutral">Tidak merekam wajah siswa (P4).</span></li><li><span class="chip neutral">Area sekolah diberi privacy mask.</span></li><li><span class="chip neutral">CCTV adalah bukti pendukung. Bukti sah tetap foto aplikasi + 2 tap.</span></li><li><span class="chip neutral">OPEN QUESTION (D22): lama retensi rekaman CCTV dan penyedia penyimpanan</span></li><li><span class="chip neutral">OPEN QUESTION (D23): jumlah kamera minimum per tipe dapur</span></li></ul>
+    </div>
+  </div>
+
+  <h2 id="sec-journey">4. Peta user journey</h2>
+  <div class="card">
+    <table><thead><tr><th>Pemain</th><th>FASE 1
+Persiapan Shift</th><th>FASE 2
+Absen dan Briefing</th><th>FASE 3
+Bukti dan Sampling</th><th>FASE 4
+Pelaporan dan Distribusi</th><th>FASE 5
+Tutup Shift dan Review</th></tr></thead><tbody><tr><th>Kru Dapur</th><td>Siapkan perangkat dan mode offline</td><td>Cek tugas hari ini</td><td>M03 Foto bukti higiene · M04-M05 Box tertutup dan dibuka · M06-M07 Sampling hasil dan rasa · M25 Cek kualitas stok</td><td>M08 Log suara · M09 Rantai dingin dan bukti antar · M10 Tanya dokumen, faktur, menu · M11 Aduan sekolah</td><td>M12 Kuis pelatihan · M13 Antrean offline dan sinkron</td></tr><tr><th>Supervisor</th><td>Briefing shift</td><td>Konfirmasi 2-tap M03</td><td>Konfirmasi 2-tap M05, M06, M07</td><td>Tinjau temuan gagal</td><td>Tutup shift dan tanda tangan</td></tr><tr><th>Kolega Dapur</th><td>Siap sebagai penanda tangan kedua</td><td>Konfirmasi 2-tap M03</td><td>Konfirmasi 2-tap M05, M06, M07</td><td>Konfirmasi bukti antar</td><td>Simpan bukti shift</td></tr><tr><th>Sistem AI</th><td>Cek perangkat dan antrean</td><td>Deteksi live dan liveness</td><td>Skor QC, ringkasan rasa</td><td>Transkrip log, deteksi suhu, triage aduan</td><td>Evaluasi RAG, release gate · Advisory · Menunggu review manual · retry 2x, backoff 2 dtk / 6 dtk</td></tr><tr><th>CCTV dan Review</th><td>CCTV nyala, cek area</td><td>CAM-01 area absen</td><td>CAM-02, CAM-03, CAM-04, CAM-05</td><td>CAM-06, CAM-08, tinjauan dinas · Tidak ada CCTV di area sekolah</td><td>F07 analitik, review manual, arsip 30 hari</td></tr><tr><th>Siswa</th><td>Ambil QR pada label makanan</td><td>Menyiapkan laporan makan</td><td>M14 Lapor sesudah makan</td><td>M15 Lapor 1 jam + ALERT KERACUNAN</td><td>Menunggu closure dari dapur</td></tr><tr><th>Pengantar</th><td>Siapkan kendaraan dan surat jalan</td><td>Briefing muatan dan dokumen</td><td>Cek segel dan label batch</td><td>M19 Jemput bahan · M20 Antar, dokumen, tanda tangan, approval · M21 Cocokkan surat jalan dan kecurangan</td><td>Arsip bukti video dan tanda tangan</td></tr><tr><th>Dispatcher / HR</th><td>Siapkan kapasitas harian dapur</td><td>Siapkan supervisor pengawas</td><td>Konfirmasi 2-tap M16 · M17 Alihkan batch ke dapur berkapasitas</td><td>Tahan batch dan eskalasi dinas · M22 Skor kru · M24 Tindakan disiplin</td><td>M23 Kompensasi kru · M18 Dapur bawah pengawasan · Kompensasi takeover</td></tr></tbody></table>
+  </div>
+
+  <h2 id="sec-coverage">5. Matriks cakupan fitur</h2>
+  <div class="card">
+    <table><thead><tr><th>Fitur / modul</th><th>Layar</th><th>Gate</th><th>CCTV</th></tr></thead><tbody><tr><td>F01 Cek Foto Dapur</td><td>M03</td><td>2-tap</td><td>CAM-02, CAM-04, CAM-05</td></tr><tr><td>F02 Tanya Dokumen</td><td>M10</td><td>sitasi wajib</td><td>-</td></tr><tr><td>F03 Log Suara Dapur</td><td>M08</td><td>120 dtk / 8 MB</td><td>CAM-04</td></tr><tr><td>F04 Faktur Supplier</td><td>M10</td><td>OCR 4/5 exact</td><td>CAM-03</td></tr><tr><td>F05 Perencana Menu</td><td>M10</td><td>10 hari, 550-650 kkal</td><td>-</td></tr><tr><td>F06 Rantai Dingin</td><td>M09</td><td>geofence 100 m</td><td>CAM-06, CAM-08</td></tr><tr><td>F07 Analitik Data</td><td>back-office</td><td>read-only, 1000 baris</td><td>-</td></tr><tr><td>F08 Aduan Sekolah</td><td>M11</td><td>klaster &gt;= 3</td><td>CAM-08</td></tr><tr><td>F09 Pelatihan Dapur</td><td>M12</td><td>3 soal</td><td>-</td></tr><tr><td>F10 Platform &amp; Cache</td><td>M13</td><td>MRR 0,05</td><td>-</td></tr><tr><td>Absen wajah</td><td>M01</td><td>liveness + fallback</td><td>CAM-01</td></tr><tr><td>Box tertutup / dibuka</td><td>M04, M05</td><td>2-tap untuk dibuka</td><td>CAM-02, CAM-03</td></tr><tr><td>Sampling hasil / rasa</td><td>M06, M07</td><td>2-tap</td><td>CAM-05</td></tr><tr><td>Laporan siswa</td><td>M14, M15</td><td>tanpa nama siswa</td><td>tanpa CCTV di sekolah</td></tr><tr><td>Tindakan dapur</td><td>M16</td><td>9 langkah</td><td>CAM-02, CAM-04, CAM-05</td></tr><tr><td>Pengalihan batch</td><td>M17</td><td>kapasitas + kompensasi</td><td>CCTV wajib aktif</td></tr><tr><td>Pengawasan</td><td>M18</td><td>audit 100 persen</td><td>CCTV tidak boleh dimatikan</td></tr><tr><td>Pengantar makanan</td><td>M19, M20</td><td>4 persetujuan</td><td>CAM-08</td></tr><tr><td>Deteksi kecurangan</td><td>M21</td><td>6 sinyal + cek manual</td><td>CAM-08</td></tr><tr><td>Skor kru / kompensasi</td><td>M22, M23</td><td>verifikasi manual</td><td>CAM-02..CAM-07</td></tr><tr><td>Disiplin</td><td>M24</td><td>hak jawab + review HR</td><td>CAM-08</td></tr><tr><td>Kualitas stok</td><td>M25</td><td>live preview / video</td><td>CAM-03</td></tr></tbody></table>
+  </div>
+</section>
+<footer>
+  Sumber isi: kontrak <span class="mono">journey_core.md</span> (464 literal terverifikasi di Penpot). Token: <span class="mono">ui-ux-pro-max</span> Minimalism &amp; Swiss, density 8. Artefak ini independen dari Penpot MCP dan bisa dipakai sebagai acuan implementasi.
+</footer>
+</body>
+</html>

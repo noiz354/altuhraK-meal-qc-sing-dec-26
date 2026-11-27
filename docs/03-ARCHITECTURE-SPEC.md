@@ -1,0 +1,189 @@
+# 03 — Architecture Spec: Meal QC
+
+Status: **Draft baseline** · Versi 1.0 · Diperbarui 2026-11-27
+Sumber: `kitchen-qc/` (kode berjalan), `00-CONSTITUTION.md`, `research/TECH-STACK-NOV2026-RECOMMENDATION.md`,
+`archive/MEAL-QC-INFERENCE.md`, `research/ML-CAPABILITY-MAP.md`.
+
+Dokumen ini menetapkan **batas sistem, kontrak, keamanan, dan bukti**. Angka yang dikutip
+terverifikasi dari repo; target yang belum diputuskan ditandai OPEN.
+
+## 1. Status hari ini (terverifikasi)
+
+| Hal | Nilai |
+|---|---|
+| Framework | FastAPI 0.163.1 + httpx + Pillow + pillow-heif |
+| Endpoint | **1**: `POST /v1/qc/photos` |
+| Modul | `app/` 4 file inti + `ml/m1..m8` + adaptor Vultr — 858 baris (2026-11-27) |
+| Test | **74 lulus** (`pytest kitchen-qc/tests -q`), tanpa jaringan |
+| Data | SQLite (`qc_records`, `audit_logs` hash chain) |
+| Auth | `X-Api-Key` = `QC_API_KEY` (dev: `dev-admin-token`) |
+| UI | Prototipe statis di `inspiration/`; **belum** terhubung ke API |
+| Deploy | **belum ada** Dockerfile/URL; folder belum git repo |
+| Media | `assets/` 753 MB (jangan di-commit) |
+
+## 2. Konteks sistem
+
+```mermaid
+flowchart LR
+  D["Dapur (mobile)<br/>foto + voice"] --> API["FastAPI<br/>/v1/qc/photos"]
+  S["Sekolah (link)<br/>terima / hitung sisa"] -.-> API
+  O["Owner (web)<br/>keputusan"] --> API
+  API --> PRE["precheck<br/>blur/gelap/dHash"]
+  PRE -->|ok| V["Vultr Serverless Inference<br/>vision / chat / STT / embed"]
+  PRE -->|retake| D
+  V --> GATE["AiResult.gate()<br/>evidence + confidence"]
+  GATE --> DB[("qc_records + audit_logs<br/>SQLite now / Postgres target")]
+  DB --> O
+  EXT["BGN / dinas / ERP"] -.->|"webhook HMAC"| API
+```
+
+## 3. Komponen
+
+| Komponen | Tanggung jawab | Status |
+|---|---|---|
+| `app/api.py` | validasi upload, auth, panggil precheck+vision, gate, simpan | BUILD |
+| `app/ai_contract.py` | `AiResult` + gate `auto/needs_review` | BUILD |
+| `app/adapters/vultr_vision.py` | chat/vision Vultr, retry 2×, fail-open | BUILD |
+| `app/security.py` | HMAC sign/verify, anti-replay 300 dtk, send webhook | BUILD (library) |
+| `app/store.py` | `qc_records`, `audit_logs` hash chain + trigger immutability | BUILD |
+| `app/ml/m1_vision_qc.py` | precheck blur/gelap, dHash, prompt vision | BUILD |
+| `app/ml/m2_rag.py` | chunk + retrieve + jawab bersitasi / `NOT_FOUND` | PARTIAL (tanpa endpoint, D3) |
+| `app/ml/m3_triage.py` | klaster keluhan + urgensi | PARTIAL (tanpa endpoint) |
+| `app/ml/m4_menu.py` | menu + gizi estimasi | PARTIAL (AKG D4) |
+| `app/ml/m5_forecast.py` | forecast sisa | PARTIAL (D37/D38) |
+| `app/ml/m6_risk.py` | skor risiko | PARTIAL (bobot asumsi) |
+| `app/ml/m7_coldchain.py` | cek suhu/rantai dingin | PARTIAL (D12) |
+| `app/ml/m8_eval.py` | recall@5 / MRR | PARTIAL (belum router/cache) |
+
+## 4. Kontrak API
+
+### 4.1 Yang berjalan
+
+`POST /v1/qc/photos` · header `X-Api-Key` · `multipart/form-data` field `file`
+(jpg/jpeg/png/heic, ≤ 8 MB).
+
+```json
+{
+  "id": "3f6c…",
+  "verdict": "PASS|WARN|FAIL|retake",
+  "confidence": 0.82,
+  "gate": "auto|needs_review",
+  "evidence": ["talam: nasi tersisa ±40%"],
+  "model": "deepseek-v4.1-flash-1017",
+  "prompt_version": "f01-v0",
+  "reasons": ["blur"],
+  "dhash": "1234567890"
+}
+```
+
+Kode: `200` sukses · `401 invalid_api_key` · `413 file_too_large` · `415 format/precheck` ·
+`422 piksel` · `429 queue_full` (spec; belum diimplementasikan). Idempotency: **belum ada**
+di kode — spec F01 mewajibkan.
+
+### 4.2 Kontrak lengkap
+
+**Sumber kebenaran: `docs/api/openapi.yaml`** (OpenAPI 3.1.0 — 18 path, 21 operation,
+18 schema). Tabel di bawah adalah ringkasan; jangan menambah endpoint tanpa mengubah spec.
+
+**Resource akar adalah batch** (`adr/0006-batch-centric-api.md`). Semua bukti, sisa, sinyal,
+insiden, dan audit bersarang di `/v1/batches/{batch_id}/...`. Tidak ada endpoint per ompreng.
+
+| Endpoint | Fitur | `x-status` |
+|---|---|---|
+| `POST /v1/qc/photos` | F01 | **implemented** |
+| `POST /v1/batches` · `GET /v1/batches` · `GET /v1/batches/{id}` | Batch | planned |
+| `POST /v1/batches/{id}/transitions` | Batch | planned |
+| `POST/GET /v1/batches/{id}/evidence` | F01/F03 | planned |
+| `PUT /v1/batches/{id}/waste` | F01 | planned |
+| `POST/GET /v1/batches/{id}/signals` | F08 | planned |
+| `POST /v1/batches/{id}/incidents` · `.../ack` | Insiden | planned |
+| `POST /v1/batches/{id}/menu-plan` | F05 | planned |
+| `GET /v1/batches/{id}/audit` | Audit | planned |
+| `POST /v1/rag/ask` | F02 | planned |
+| `POST /v1/webhooks/coldchain` | F06 | planned |
+| `GET /v1/qc/live/policy` · `.../{camera_id}.jpg` · `.mjpeg` · `/frames` | F11 | planned |
+| `GET /v1/health` | Platform | planned |
+
+Aturan kontrak (dijaga `scripts/check_api_contract.py`):
+
+1. Setiap hasil AI memakai `AiResult`; tanpa `evidence` → `needs_review`; `model` +
+   `prompt_version` wajib.
+2. Format error **selalu** `{"detail": "<snake_case>"}` — bukan `{"error": ...}`.
+3. `x-status` harus cocok dengan kode: `implemented` = ada route di `app/api.py`.
+4. Endpoint WebRTC/RTSP/HLS/SSE/WebSocket **dilarang** (ADR-0005).
+
+### 4.3 Tooling kontrak
+
+| Alat | Perintah | Fungsi |
+|---|---|---|
+| Bruno | `npx bru run docs/api/bruno/meal-qc` | koleksi 21 request, dibuat dari spec |
+| Generator | `python3 scripts/gen_bruno.py` | OpenAPI → `.bru` (jangan edit manual) |
+| Hook kontrak | `python3 scripts/check_api_contract.py` | `--spec` / `--drift` / `--bru` |
+| Hook git | `bash scripts/install_hooks.sh` | pre-commit, **warning saja** |
+
+Setiap request Bruno punya `script:pre-request` (ambil `apiKey`/`idempotencyKey` dari env,
+gagal bila kosong) dan `script:post-response` (status harus salah satu yang didokumentasikan
+di spec). Terverifikasi: `422` → PASS, `404` pada endpoint `planned` → FAIL.
+
+## 5. Keamanan
+
+| Kontrol | Aturan | Bukti |
+|---|---|---|
+| Auth API | `X-Api-Key` dibandingkan constant-time? | Saat ini `!=`; **gap**: pakai `hmac.compare_digest` |
+| Secret | hanya env; `KC_ENV=production` fail-closed bila kosong/lemah | `config.py` |
+| Webhook masuk | `X-Signature: sha256=…`, `X-Timestamp`, toleransi 300 dtk, tolak replay | `security.verify`, 6 test |
+| Upload | ekstensi whitelist + batas 8 MB + precheck piksel | `api.py`, test |
+| PII | tanpa nama/wajah siswa; foto frame talam | P4 |
+| Kamera & SSRF | URL kamera **hanya** dari env `QC_CAMERAS`, tidak pernah dari request; kredensial tidak pernah ke browser | F11 FR-4 |
+| Mask privasi | persegi hitam (Pillow) sebelum simpan + sebelum kirim ke model; tanpa model wajah | F11 FR-7 / `F11-DATA-PRIVACY.md` |
+| Retensi | foto 30 hari auto-purge | belum diimplementasikan (lifecycle storage) |
+
+## 6. Data & persistensi
+
+Skema berjalan: `qc_records(id, created_at, verdict, confidence, evidence, model,
+prompt_version, gate)` + `audit_logs(seq, record_id, event, prev_hash, row_hash, created_at)`.
+
+Konstitusi P2 menetapkan **Vultr Managed PostgreSQL + pgvector** dan Object Storage.
+Kode memakai SQLite. Ini **deviasi sadar** untuk prototipe → `adr/0004-sqlite-prototype-deviation.md`
+dengan syarat keluar: pilot multi-user, data > 1 batch, atau butuh vektor.
+
+## 7. Reliabilitas & observabilitas
+
+- Retry model: 2× (backoff 2 dtk, 6 dtk) lalu `needs_review`; tidak fail-open ke jawaban.
+- Timeout adaptor 30 dtk; p95 target **OPEN-QUESTION (D18)**.
+- Log JSON per request: `record_id`, verdict, gate, model, prompt_version, confidence,
+  jumlah evidence, latency, alasan precheck.
+- Audit: hash chain + trigger tolak update/delete; `verify_chain()` tersedia.
+- Idempotency upload: **gap** (spec F01 FR-1).
+
+## 8. Test & verifikasi
+
+| Lapis | Isi | Perintah |
+|---|---|---|
+| Unit/API | 74 test, `httpx.MockTransport`, tanpa jaringan | `.venv/bin/python -m pytest kitchen-qc/tests -q` |
+| Golden F01 | `tests/golden` + `test_golden_f01.py` | ikut pytest |
+| Security | 6 test HMAC/replay | `test_security.py` |
+| Audit | hash chain + immutability | `test_store.py` |
+| Kalibrasi blur | 36 foto, ambang `FOCUS_MIN=1.545` | `tests/fixtures/blur-calibration.json` |
+
+Golden set 20 per fitur (P5) baru terpenuhi untuk F01; fitur lain belum.
+
+## 9. Drift yang tercatat
+
+| # | Spec bilang | Kode melakukan | Tindakan |
+|---|---|---|---|
+| A1 | `POST /v1/qc/checks`, `scores{porsi,higiene,kesegaran}` | `POST /v1/qc/photos`, `verdict/confidence/gate/evidence` | **Kode menang** sampai spec direvisi; catat di 05 |
+| A2 | Idempotency key wajib | belum ada | tambah sebelum pilot |
+| A3 | Postgres + pgvector | SQLite | ADR-0004 |
+| A4 | Retensi 30 hari | belum ada lifecycle | tambah di storage |
+| A5 | `config.py` merujuk `D37/D38` | tidak ada di daftar global | ganti ke ID yang benar (Q-ML1/Q-ML2) |
+| A6 | Auth key `!=` | rawan timing | `hmac.compare_digest` |
+
+## 10. ADR
+
+- `adr/0001-vultr-only-inference.md`
+- `adr/0002-hmac-webhook.md`
+- `adr/0003-ai-advisory-gate.md`
+- `adr/0004-sqlite-prototype-deviation.md`
+- `adr/0005-live-monitor-t1-adaptive.md`
+- `adr/0007-staff-auth-passkey.md`

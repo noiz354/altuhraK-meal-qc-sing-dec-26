@@ -1,0 +1,33 @@
+{
+  "name": "meal-qc-frontend-stack",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Tech stack frontend dari docs/research/TECH-STACK-30-KANDIDAT.md. Prototipe yang berjalan ada di docs/inspiration/ (HTML/CSS murni, tanpa build). Paket di sini dipasang atas permintaan pemilik produk; belum ada kode yang memakainya.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "dexie": "4.4.7",
+    "idb": "8.0.4",
+    "zustand": "5.1.0",
+    "workbox-window": "7.4.1",
+    "next": "16.4.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/react": "19.2.5",
+    "@types/react-dom": "19.2.5",
+    "@vitejs/plugin-react": "6.0.1",
+    "tailwindcss": "4.3.5",
+    "@tailwindcss/vite": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vite-plugin-pwa": "2.0.0"
+  }
+}

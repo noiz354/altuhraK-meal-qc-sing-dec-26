@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meal QC — Mockup Design System</title>
+<style>
+:root{
+  --primary:#2563EB; --on-primary:#FFFFFF;
+  --secondary:#3B82F6; --accent:#EA580C; --on-accent:#000000;
+  --bg:#F8FAFC; --fg:#1E293B; --card:#FFFFFF;
+  --muted:#E9EFF8; --muted-fg:#475569; --border:#E2E8F0;
+  --destructive:#DC2626; --ring:#2563EB;
+  --pass-bg:#DCFCE7; --pass-fg:#15803D;
+  --warn-bg:#FEF3C7; --warn-fg:#B45309;
+  --fail-bg:#FEE2E2; --fail-fg:#B91C1C;
+  --info-bg:#E0F2FE;
+  --hint:#64748B;
+  --font-sans:'Fira Sans','Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-mono:'Fira Code','JetBrains Mono',ui-monospace,'SF Mono',monospace;
+  --r-card:12px; --r-ctl:8px;
+  --shadow:0 1px 2px rgba(15,23,42,.06);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-sans);font-size:14px;line-height:1.5}
+h1{font-size:24px;font-weight:700;margin:0 0 4px}
+h2{font-size:16px;font-weight:600;margin:0 0 12px}
+h3{font-size:15px;font-weight:700;margin:0 0 8px}
+p{margin:0 0 12px}
+.wrap{max-width:1400px;margin:0 auto;padding:32px 24px 64px}
+.lede{color:var(--muted-fg);max-width:70ch;margin-bottom:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:24px;align-items:start}
+/* ---- phone ---- */
+.phone{background:var(--card);border:1px solid var(--border);border-radius:var(--r-card);overflow:hidden;display:flex;flex-direction:column}
+.phone > .cap{font-size:12px;font-weight:600;color:var(--muted-fg);padding:8px 12px;border-bottom:1px solid var(--border);background:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.screen{padding:16px;display:flex;flex-direction:column;gap:12px;flex:1}
+/* ---- app bar ---- */
+.appbar{display:flex;flex-direction:column;gap:2px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.appbar .t{font-size:15px;font-weight:700}
+.appbar .s{font-size:12px;color:var(--muted-fg)}
+/* ---- chips ---- */
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.chip .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.pass{background:var(--pass-bg);color:var(--pass-fg)}
+.warn{background:var(--warn-bg);color:var(--warn-fg)}
+.fail{background:var(--fail-bg);color:var(--fail-fg)}
+.info{background:var(--info-bg);color:var(--fg)}
+.neutral{background:var(--muted);color:var(--muted-fg)}
+/* ---- card ---- */
+.card{border:1px solid var(--border);border-radius:var(--r-card);padding:12px}
+.card .k{font-size:12px;font-weight:600;color:var(--muted-fg)}
+.card .v{font-family:var(--font-mono);font-size:20px;font-weight:600}
+/* ---- quadrant ---- */
+.quad{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.quad button{appearance:none;text-align:left;background:var(--card);border:1px solid var(--border);border-radius:var(--r-ctl);padding:10px;min-height:64px;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.quad button:hover{border-color:var(--secondary);transition:border-color 150ms ease-out}
+.quad button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.quad button[aria-pressed="true"]{border-color:var(--primary);border-width:2px;padding:9px}
+.quad .q{font-size:12px;font-weight:600;color:var(--muted-fg)}
+.quad .n{font-family:var(--font-mono);font-size:18px;font-weight:600}
+/* ---- button ---- */
+.btn{appearance:none;font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:var(--r-ctl);border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background-color 150ms ease-out}
+.btn:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.btn.primary:hover{background:#1D4ED8}
+.btn.secondary{background:transparent;border-color:var(--border);color:var(--fg)}
+.btn.secondary:hover{background:var(--muted)}
+.btn.cta{background:var(--accent);color:var(--on-accent)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+/* ---- field ---- */
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:12px;font-weight:600}
+.field .hint{font-size:12px;color:var(--hint)}
+.field input{font:inherit;min-height:44px;padding:0 12px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--card);color:var(--fg)}
+.field input:focus-visible{outline:2px solid var(--ring);outline-offset:2px;border-color:var(--primary)}
+/* ---- advisory ---- */
+.advisory{background:var(--warn-bg);color:var(--warn-fg);font-size:12px;font-weight:600;padding:8px 12px;border-radius:var(--r-ctl);display:flex;gap:8px;align-items:flex-start}
+.advisory svg{flex:0 0 auto;margin-top:1px}
+/* ---- queue row ---- */
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)}
+.row:last-child{border-bottom:0}
+.row .meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.row .meta .n{font-size:13px;font-weight:600}
+.row .meta .d{font-size:12px;color:var(--muted-fg);font-family:var(--font-mono)}
+.row .btn{min-height:44px;padding:0 12px;font-size:13px}
+/* ---- table ---- */
+.tblwrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th{text-align:left;font-weight:600;background:var(--muted);padding:6px 8px;white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+td.num{text-align:right;font-family:var(--font-mono)}
+/* ---- stepper ---- */
+.steps{display:flex;flex-direction:column;gap:0}
+.step{display:flex;gap:10px;padding:8px 0}
+.step .mark{flex:0 0 auto;width:20px;height:20px;border-radius:50%;border:2px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--muted-fg)}
+.step.done .mark{background:var(--pass-bg);border-color:var(--pass-fg);color:var(--pass-fg)}
+.step.active .mark{background:var(--fail-bg);border-color:var(--fail-fg);color:var(--fail-fg)}
+.step .body{display:flex;flex-direction:column;gap:2px}
+.step .body .n{font-size:13px;font-weight:600}
+.step .body .d{font-size:12px;color:var(--muted-fg)}
+/* ---- hash block ---- */
+.hash{font-family:var(--font-mono);font-size:12px;background:var(--muted);border-radius:var(--r-ctl);padding:10px;display:flex;flex-direction:column;gap:4px;word-break:break-all}
+.hash .lbl{color:var(--muted-fg)}
+/* ---- camera area ---- */
+.cam{border:1px dashed #94A3B8;border-radius:var(--r-card);min-height:140px;display:flex;align-items:center;justify-content:center;color:var(--hint);font-size:12px;background:repeating-linear-gradient(45deg,transparent,transparent 8px,rgba(148,163,184,.06) 8px,rgba(148,163,184,.06) 16px)}
+/* ---- misc ---- */
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.note{font-size:12px;color:var(--muted-fg)}
+.foot{margin-top:40px;padding-top:16px;border-top:1px solid var(--border);font-size:12px;color:var(--muted-fg)}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Meal QC — Mockup Design System</h1>
+  <p class="lede">Tujuh layar yang membuktikan seluruh inventaris komponen: pemilih kuadran, chip status, kartu bukti, baris antrean offline, stepper eskalasi, blok hash, dan strip advisory. Mandiri, tanpa dependensi eksternal.</p>
+
+  <div class="grid">
+
+    <!-- ============ O01 ============ -->
+    <section class="phone" aria-labelledby="o01">
+      <div class="cap"><span>O01 — Audit sisa Q1–Q4</span><span>Owner</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <span class="t" id="o01">Audit batch hari ini</span>
+          <span class="s">SDN 04 Pagi · 2026-11-27 · 118 ompreng</span>
+        </div>
+
+        <div class="quad" role="group" aria-label="Sisa per kuadran">
+          <button type="button" aria-pressed="true">
+            <span class="q">Q1 · nasi</span><span class="n">25%</span>
+            <span class="chip warn"><span class="dot"></span>WARN</span>
+          </button>
+          <button type="button" aria-pressed="false">
+            <span class="q">Q2 · lauk</span><span class="n">10%</span>
+            <span class="chip pass"><span class="dot"></span>PASS</span>
+          </button>
+          <button type="button" aria-pressed="false">
+            <span class="q">Q3 · sayur</span><span class="n">40%</span>
+            <span class="chip fail"><span class="dot"></span>FAIL</span>
+          </button>
+          <button type="button" aria-pressed="false">
+            <span class="q">Q4 · buah</span><span class="n">0%</span>
+            <span class="chip pass"><span class="dot"></span>PASS</span>
+          </button>
+        </div>
+
+        <div class="card">
+          <span class="k">Total sisa</span>
+          <div class="v">18,75%</div>
+          <span class="note">Rata-rata 4 kuadran · 118 sampel</span>
+        </div>
+
+        <div class="advisory">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+          <span>Hasil AI bersifat advisory. Verifikasi petugas sebelum dipakai sebagai dasar keputusan.</span>
+        </div>
+
+        <button class="btn primary" type="button">Tandai menu perlu revisi</button>
+      </div>
+    </section>
+
+    <!-- ============ SC02 ============ -->
+    <section class="phone" aria-labelledby="f02">
+      <div class="cap"><span>SC02 — Hitung sisa</span><span>Sekolah</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <span class="t" id="f02">Hitung sisa ompreng</span>
+          <span class="s">Batch B-2026-11-27-04 · offline</span>
+        </div>
+
+        <div class="field">
+          <label for="q1">Q1 · nasi (%)</label>
+          <input id="q1" type="number" inputmode="numeric" value="25" min="0" max="100">
+          <span class="hint">Perkiraan visual, bukan timbangan</span>
+        </div>
+        <div class="field">
+          <label for="q2">Q2 · lauk (%)</label>
+          <input id="q2" type="number" inputmode="numeric" value="10" min="0" max="100">
+        </div>
+        <div class="field">
+          <label for="q3">Q3 · sayur (%)</label>
+          <input id="q3" type="number" inputmode="numeric" value="40" min="0" max="100">
+        </div>
+        <div class="field">
+          <label for="q4">Q4 · buah (%)</label>
+          <input id="q4" type="number" inputmode="numeric" value="" min="0" max="100">
+          <span class="hint">Kosong berarti belum dihitung</span>
+        </div>
+
+        <div class="card">
+          <span class="k">Total tercatat</span>
+          <div class="v">75%</div>
+          <span class="chip warn"><span class="dot"></span>Sampel &lt; 4</span>
+        </div>
+
+        <button class="btn primary" type="button">Simpan</button>
+        <p class="note">Tersimpan lokal. Chip <strong>Menunggu sinkron</strong> muncul sampai terkirim.</p>
+      </div>
+    </section>
+
+    <!-- ============ SC04 ============ -->
+    <section class="phone" aria-labelledby="f04">
+      <div class="cap"><span>SC04 — Antrean offline</span><span>Sekolah</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <span class="t" id="f04">Antrean sinkron</span>
+          <span class="s">Sinyal terakhir: 4 jam lalu</span>
+        </div>
+
+        <div class="card" style="display:flex;align-items:center;justify-content:space-between">
+          <div>
+            <span class="k">Menunggu</span>
+            <div class="v" role="status" aria-atomic="true">3 bukti menunggu</div>
+          </div>
+          <button class="btn secondary" type="button">Sinkron semua</button>
+        </div>
+
+        <div class="card" style="padding:4px 12px">
+          <div class="row">
+            <div class="meta">
+              <span class="n">Sisa Q1–Q4 · B-04</span>
+              <span class="d">2 foto · 1,4 MB</span>
+            </div>
+            <span class="chip warn"><span class="dot"></span>Menunggu</span>
+          </div>
+          <div class="row">
+            <div class="meta">
+              <span class="n">Terima ompreng · B-04</span>
+              <span class="d">retry 1/2</span>
+            </div>
+            <span class="chip warn"><span class="dot"></span>Menunggu</span>
+          </div>
+          <div class="row">
+            <div class="meta">
+              <span class="n">Foto talam · B-03</span>
+              <span class="d">HTTP 503 · 2/2</span>
+            </div>
+            <button class="btn secondary" type="button">Coba lagi</button>
+          </div>
+        </div>
+
+        <p class="note">Backoff 2 dtk lalu 6 dtk. Setelah 2 percobaan, baris berhenti otomatis dan menunggu tindakan.</p>
+      </div>
+    </section>
+
+    <!-- ============ D01 ============ -->
+    <section class="phone" aria-labelledby="d01">
+      <div class="cap"><span>D01 — QC foto</span><span>Dapur</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <span class="t" id="d01">Periksa foto talam</span>
+          <span class="s">SPPG-001 · batch B-04</span>
+        </div>
+
+        <div class="cam">Pratinjau kamera</div>
+        <button class="btn cta" type="button">Ambil foto</button>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="chip pass"><span class="dot"></span>PASS</span>
+            <span class="note">confidence 0,86 · model vultr-vision</span>
+          </div>
+          <div style="font-size:13px">Tidak ada temuan. Porsi sesuai acuan.</div>
+        </div>
+
+        <div class="advisory">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+          <span>Hasil AI bersifat advisory. Verifikasi petugas sebelum dipakai sebagai dasar keputusan.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ D02 ============ -->
+    <section class="phone" aria-labelledby="d02">
+      <div class="cap"><span>D02 — Foto perlu diulang</span><span>Dapur</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <span class="t" id="d02">Foto perlu diulang</span>
+          <span class="s">Tidak dikirim ke model</span>
+        </div>
+
+        <div class="cam" style="min-height:110px">Foto sebelumnya (blur)</div>
+
+        <div class="card">
+          <span class="k">Alasan</span>
+          <div class="v" style="font-size:15px">blur</div>
+        </div>
+
+        <div class="card">
+          <h3>Yang perlu dilakukan</h3>
+          <p style="margin:0">Dekatkan kamera, tahan 1 detik sampai fokus terkunci.</p>
+        </div>
+
+        <button class="btn primary" type="button">Ambil ulang</button>
+      </div>
+    </section>
+
+    <!-- ============ X01 ============ -->
+    <section class="phone" aria-labelledby="x01">
+      <div class="cap"><span>X01 — Alert + eskalasi</span><span>Lintas</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <span class="t" id="x01">Alert aktif</span>
+          <span class="s">SPPG-001 · 2026-11-27 07:42</span>
+        </div>
+
+        <div class="advisory" style="background:var(--fail-bg);color:var(--fail-fg);border:1px solid var(--fail-fg)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 9v5M12 17h.01"/></svg>
+          <span>ALERT KERACUNAN · 3 laporan sekolah</span>
+        </div>
+
+        <div class="steps">
+          <div class="step done">
+            <span class="mark"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></span>
+            <span class="body"><span class="n">Terkirim ke petugas</span><span class="d">07:42 · app + dashboard</span></span>
+          </div>
+          <div class="step active">
+            <span class="mark">2</span>
+            <span class="body"><span class="n">Menunggu konfirmasi</span><span class="d">Eskalasi ke Kepala SPPG dalam 8 menit</span></span>
+          </div>
+          <div class="step">
+            <span class="mark">3</span>
+            <span class="body"><span class="n">Eskalasi ke dinas</span><span class="d">Otomatis bila tidak dikonfirmasi</span></span>
+          </div>
+        </div>
+
+        <button class="btn primary" type="button">Konfirmasi tindak lanjut</button>
+      </div>
+    </section>
+
+    <!-- ============ A02 ============ -->
+    <section class="phone" aria-labelledby="a02">
+      <div class="cap"><span>A02 — Verifikasi rantai</span><span>Auditor</span></div>
+      <div class="screen">
+        <div class="appbar">
+          <span class="t" id="a02">Rantai audit</span>
+          <span class="s">SPPG-001 · 500 baris</span>
+        </div>
+
+        <div class="card" style="display:flex;align-items:center;justify-content:space-between">
+          <span class="chip pass"><span class="dot"></span>Rantai utuh</span>
+          <span class="note">500 baris diperiksa</span>
+        </div>
+
+        <div class="hash">
+          <span class="lbl">record_id</span><span>evt_01JGQ8XK2M</span>
+          <span class="lbl">hash</span><span>9f2a4c71b8e0…</span>
+          <span class="lbl">prev_hash</span><span>3d7e10af9c22…</span>
+        </div>
+
+        <div class="tblwrap">
+          <table>
+            <thead><tr><th>Waktu</th><th>Aktor</th><th>Aksi</th><th class="num">Hash</th></tr></thead>
+            <tbody>
+              <tr><td>07:42</td><td>petugas-01</td><td>qc_photo</td><td class="num">9f2a4c</td></tr>
+              <tr><td>07:44</td><td>guru-04</td><td>terima_ompreng</td><td class="num">b18e0f</td></tr>
+              <tr><td>08:10</td><td>guru-04</td><td>hitung_sisa</td><td class="num">c4d9a1</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <button class="btn secondary" type="button">Verifikasi ulang</button>
+        <p class="note">Hash chain mendeteksi perubahan, tidak mencegahnya.</p>
+      </div>
+    </section>
+
+  </div>
+
+  <p class="foot">Token dan aturan dari <code>00-MASTER.md</code>. Layar dan AC dari <code>01-FITUR-DAN-LAYAR.md</code>. Font memakai stack sistem dengan fallback — tanpa CDN. Semua target sentuh 44 px, fokus terlihat, status tidak hanya warna.</p>
+</div>
+</body>
+</html>

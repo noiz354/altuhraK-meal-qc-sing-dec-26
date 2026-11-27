@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wireframe 17 layar — Meal QC</title>
+<style>
+:root{
+  --primary:#2563EB;--accent:#EA580C;--fg:#1E293B;--bg:#F8FAFC;--muted:#64748B;
+  --line:#CBD5E1;--fill:#E2E8F0;--fill2:#F1F5F9;--ok:#15803D;--warn:#B45309;--fail:#B91C1C;
+}
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:var(--bg);color:var(--fg);
+  font:14px/1.55 "Fira Sans",-apple-system,Segoe UI,Roboto,sans-serif}
+h1{font-size:22px;margin:0 0 4px}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);
+  margin:32px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+h3{font-size:14px;margin:0}
+.lead{color:var(--muted);max-width:70ch;margin:0 0 8px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:12px 0 0}
+.legend b{color:var(--fg);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px;align-items:start}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px}
+.meta{display:flex;gap:8px;align-items:baseline;margin-bottom:8px;flex-wrap:wrap}
+.id{font:600 11px/1 ui-monospace,monospace;background:var(--fg);color:#fff;
+  padding:4px 6px;border-radius:4px}
+.role{font-size:11px;color:var(--muted);border:1px solid var(--line);padding:2px 6px;border-radius:999px}
+/* --- wireframe kit --- */
+.wf{border:2px solid var(--fg);border-radius:12px;padding:8px;background:#fff;
+  display:flex;flex-direction:column;gap:6px;min-height:250px;font-size:10px}
+.wf.wide{border-radius:8px}
+.bar{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.bar .dot{width:12px;height:12px;border-radius:3px;background:var(--fill)}
+.bar .t{flex:1;font-weight:600;font-size:10px}
+.pill{border:1px solid var(--line);border-radius:999px;padding:1px 6px;color:var(--muted);font-size:9px}
+.b{border:1px dashed var(--line);background:var(--fill2);border-radius:6px;
+  padding:8px;color:var(--muted);text-align:center;font-size:9px}
+.b.solid{border-style:solid;background:var(--fill)}
+.b.h{height:34px}
+.b.tall{height:64px}
+.b.cam{height:96px;display:grid;place-items:center;border-color:#94A3B8}
+.b.chart{height:56px;display:flex;align-items:flex-end;gap:4px;padding:6px;justify-content:flex-start}
+.b.chart i{display:block;background:var(--fill);width:14px;border-radius:2px 2px 0 0}
+.r{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;
+  padding:5px 6px;font-size:9px}
+.r .grow{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chip{border-radius:999px;padding:1px 6px;font-size:8px;font-weight:700;border:1px solid}
+.chip.ok{color:var(--ok);border-color:var(--ok)}
+.chip.warn{color:var(--warn);border-color:var(--warn)}
+.chip.fail{color:var(--fail);border-color:var(--fail)}
+.chip.info{color:var(--primary);border-color:var(--primary)}
+.btn{background:var(--primary);color:#fff;border-radius:6px;padding:7px;text-align:center;
+  font-weight:600;font-size:9px;border:0}
+.btn.ghost{background:#fff;color:var(--primary);border:1px solid var(--primary)}
+.btn.off{background:var(--fill);color:var(--muted);border:1px solid var(--line)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.g2 .cell{border:1px solid var(--line);border-radius:4px;padding:6px;text-align:center;
+  font:600 10px ui-monospace,monospace}
+.g2 .cell.on{border-color:var(--primary);background:#EFF5FF}
+.tabs{display:flex;border-top:1px solid var(--line);padding-top:6px;gap:4px;margin-top:auto}
+.tabs span{flex:1;text-align:center;padding:4px 0;border-radius:4px;color:var(--muted);font-size:8px}
+.tabs span.on{background:var(--fill);color:var(--fg);font-weight:700}
+.advisory{background:#FFF3EC;border-left:3px solid var(--accent);padding:4px 6px;
+  font-size:8px;color:#7C2D12;border-radius:0 4px 4px 0}
+.mono{font-family:ui-monospace,monospace}
+.notes{margin:8px 0 0;padding-left:16px;font-size:11px;color:var(--muted)}
+.notes li{margin:2px 0}
+.notes b{color:var(--fg);font-weight:600}
+.shell{display:grid;grid-template-columns:88px 1fr;gap:8px;min-height:250px}
+.shell .side{border:2px solid var(--fg);border-radius:8px;padding:6px;display:flex;
+  flex-direction:column;gap:4px;font-size:8px}
+.shell .side i{display:block;height:14px;background:var(--fill);border-radius:3px}
+.shell .main{border:2px solid var(--fg);border-radius:8px;padding:8px;display:flex;
+  flex-direction:column;gap:6px}
+.gaprow{width:100%;border-collapse:collapse;font-size:12px;background:#fff;
+  border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.gaprow th,.gaprow td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.gaprow th{background:var(--fill2);font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.tag{font:600 10px ui-monospace,monospace;padding:1px 5px;border-radius:3px}
+.tag.no{background:#FEE2E2;color:var(--fail)}
+.tag.yes{background:#DCFCE7;color:var(--ok)}
+.tag.part{background:#FEF3C7;color:var(--warn)}
+/* Tabel gap: di ponsel jadi blok bertumpuk — tanpa scroll samping, tanpa teks terpotong */
+@media (max-width:640px){
+  .gaprow thead{display:none}
+  .gaprow,.gaprow tbody,.gaprow tr,.gaprow td{display:block;width:auto}
+  .gaprow{border:0;background:transparent;border-radius:0}
+  .gaprow tr{border:1px solid var(--line);border-radius:8px;background:#fff;
+    padding:8px;margin-bottom:8px}
+  .gaprow td{border:0;padding:2px 0}
+  .gaprow td::before{display:inline-block;min-width:84px;color:var(--muted);
+    font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+  .gaprow td:nth-child(1){font-weight:700;font-size:13px;margin-bottom:2px}
+  .gaprow td:nth-child(1)::before{content:"Layar · "}
+  .gaprow td:nth-child(2)::before{content:"Spec + AC · "}
+  .gaprow td:nth-child(3)::before{content:"Prototipe · "}
+  .gaprow td:nth-child(4)::before{content:"Wireframe · "}
+  .gaprow td:nth-child(5)::before{content:"Gap · "}
+}
+footer{margin-top:40px;border-top:1px solid var(--line);padding-top:12px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Wireframe 17 layar — Meal QC (SPPG/MBG)</h1>
+  <p class="lead">Low-fidelity. Satu kartu = satu layar. Kotak abu = struktur, bukan visual final.
+  Semua angka, label, dan keadaan diambil dari <span class="mono">design-system/01-FITUR-DAN-LAYAR.md</span>
+  (AC) dan <span class="mono">04-UX-SPEC.md</span> §5 — tidak ada yang dikarang di sini.</p>
+  <div class="legend">
+    <span><b>Frame</b> 390 px = Android kelas sasaran</span>
+    <span><b>Garis putus-putus</b> = area yang belum punya data/komponen</span>
+    <span><b>Biru</b> = satu aksi utama per layar</span>
+    <span><b>Oranye</b> = strip advisory (A1–A5), wajib di setiap hasil AI</span>
+  </div>
+</header>
+
+<h2>1. Owner (hero flow) — sidebar+main di desktop, tab-bar di ponsel</h2>
+<div class="grid">
+
+<article class="card" id="O01">
+  <div class="meta"><span class="id">O01</span><h3>Audit sisa Q1–Q4</h3><span class="role">Owner</span></div>
+  <div class="shell">
+    <div class="side"><i></i><i style="width:70%"></i><i></i><i style="width:55%"></i><i style="width:80%"></i></div>
+    <div class="main">
+      <div class="bar"><span class="dot"></span><span class="t">SPPG 02 · Batch hari ini</span><span class="pill">Q4</span></div>
+      <div class="g2"><span class="cell">Q1 18%</span><span class="cell">Q2 22%</span>
+        <span class="cell">Q3 31%</span><span class="cell on">Q4 32%</span></div>
+      <div class="b tall">4 kartu bukti foto (satu per kuadran) + confidence + model</div>
+      <div class="advisory">Advisory · AI mengusulkan, petugas memutuskan</div>
+      <div class="btn">Tandai Menu Perlu Revisi</div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><b>Keadaan:</b> kosong “Belum ada batch hari ini” · memuat skeleton 4 kartu · galat + Coba lagi · chip <span class="mono">Sampel &lt; 10</span></li>
+    <li><b>Gap:</b> API hanya kirim verdict F01; Q1–Q4 belum ada di kontrak (gap #3 traceability)</li>
+    <li><b>Desktop:</b> sidebar 240–280 px; &lt;1280 px → rail ikon; &lt;768 px → tab bar</li>
+  </ul>
+</article>
+
+<article class="card" id="O02">
+  <div class="meta"><span class="id">O02</span><h3>Triase sinyal lapangan</h3><span class="role">Owner</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Sinyal masuk · 7</span><span class="pill">20/baris</span></div>
+    <div style="display:flex;gap:4px">
+      <span class="chip fail">CRITICAL 1</span><span class="chip warn">WARN 3</span><span class="chip info">INFO 3</span>
+    </div>
+    <div class="r"><span class="chip fail">CRIT</span><span class="grow">Ompreng kurang 6 · SDN 04</span><span class="mono">07:12</span></div>
+    <div class="r"><span class="chip warn">WARN</span><span class="grow">Voice · “lauk terasa asin”</span><span class="mono">07:20</span></div>
+    <div class="r"><span class="chip warn">WARN</span><span class="grow">Klip 18 dtk · dapur 02</span><span class="mono">07:24</span></div>
+    <div class="r"><span class="chip info">INFO</span><span class="grow">Sisa Q4 &lt; 35% · 3 hari</span><span class="mono">07:31</span></div>
+    <div class="btn ghost">Muat 20 berikutnya</div>
+    <div class="tabs"><span class="on">Sinyal</span><span>Menu</span><span>Audit</span><span>Labs</span></div>
+  </div>
+  <ul class="notes">
+    <li><b>Urutan wajib:</b> CRITICAL → WARN → INFO; tiap baris menyebut sumber (sekolah / voice / klip)</li>
+    <li><b>Gap:</b> <span class="mono">m3_triage</span> ada, endpoint belum — layar ini belum bisa diisi data nyata</li>
+  </ul>
+</article>
+
+<article class="card" id="O03">
+  <div class="meta"><span class="id">O03</span><h3>Keputusan menu berikutnya</h3><span class="role">Owner</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Bandingkan 2 usulan</span><span class="chip warn">D4</span></div>
+    <div class="b chart"><i style="height:70%"></i><i style="height:52%"></i><i style="height:38%"></i><i style="height:20%"></i></div>
+    <div class="b solid">Tabel: menu · sisa 7 hari · biaya · alergen</div>
+    <div class="r"><span class="grow">Nasi ayam sayur</span><span class="chip warn">AKG belum ada</span></div>
+    <div class="r"><span class="grow">Nasi telur tempe</span><span class="chip warn">AKG belum ada</span></div>
+    <div class="btn">Pilih menu &amp; kirim ke dapur</div>
+  </div>
+  <ul class="notes">
+    <li><b>Aturan:</b> label nilai langsung di batang, bukan hanya warna (I10)</li>
+    <li><b>Keadaan:</b> AKG kosong → label <span class="mono">OPEN-QUESTION (D4)</span>, bukan angka karangan</li>
+  </ul>
+</article>
+</div>
+
+<h2>2. Sekolah — alur siklus ompreng (SC01 → SC02 → SC03), offline SC04</h2>
+<div class="grid">
+
+<article class="card" id="SC01">
+  <div class="meta"><span class="id">SC01</span><h3>Terima ompreng</h3><span class="role">Guru</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">SDN 04 · batch 120</span><span class="chip warn">OFFLINE</span></div>
+    <div class="b h">Field Jumlah diterima — stepper − 118 + (44 px)</div>
+    <div class="r"><span class="grow">Kondisi</span><span class="chip ok">Baik</span><span class="pill">Sebagian</span><span class="pill">Rusak</span></div>
+    <div class="r"><span class="grow">Selisih dari 120</span><span class="chip warn">−2</span></div>
+    <div class="btn">Konfirmasi terima</div>
+    <div class="advisory">Offline: aksi masuk antrean · MENUNGGU SINKRON</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> 120 dikirim, 118 diterima → status <span class="mono">diterima</span> + <span class="mono">selisih_terima=2</span> tampil sebagai chip WARN</li>
+    <li><b>Gap:</b> layar ini belum ada di prototipe; <span class="mono">ompreng_id</span> belum diputuskan (tanpa QR)</li>
+  </ul>
+</article>
+
+<article class="card" id="SC02">
+  <div class="meta"><span class="id">SC02</span><h3>Hitung sisa Q1–Q4</h3><span class="role">Guru</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Sisa per kuadran</span><span class="pill">mono</span></div>
+    <div class="g2"><span class="cell">Q1 25</span><span class="cell">Q2 10</span>
+      <span class="cell">Q3 0</span><span class="cell">Q4 40</span></div>
+    <div class="r"><span class="grow">Total</span><span class="mono">75%</span></div>
+    <div class="btn off">Simpan (isi minimal 1 kuadran)</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> Q1=25 Q2=10 Q3=0 Q4=40 → total 75%, tiap nilai tersimpan terpisah (bukan rata-rata)</li>
+    <li><b>A11:</b> navigasi keyboard 2×2 wajib (panah), bukan hanya klik</li>
+  </ul>
+</article>
+
+<article class="card" id="SC03">
+  <div class="meta"><span class="id">SC03</span><h3>Balikin ompreng</h3><span class="role">Guru</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Tutup siklus</span><span class="pill">SDN 04</span></div>
+    <div class="r"><span class="grow">Diterima</span><span class="mono">118</span></div>
+    <div class="r"><span class="grow">Dihitung</span><span class="mono">118</span></div>
+    <div class="b h">Field Jumlah dibalikin — 115</div>
+    <div class="advisory">Selisih 3 ompreng — temuan, bukan blokir</div>
+    <div class="btn">Serahkan balik</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> 118 vs 115 → banner <span class="mono">Selisih 3 ompreng</span>, status tetap bisa ditutup</li>
+    <li><b>Jebakan:</b> jangan jadikan selisih sebagai error merah — itu data, bukan kegagalan</li>
+  </ul>
+</article>
+
+<article class="card" id="SC04">
+  <div class="meta"><span class="id">SC04</span><h3>Antrean offline</h3><span class="role">Guru</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Bukti belum terkirim</span><span class="chip warn" role="status">3</span></div>
+    <div class="r"><span class="grow">foto-q4.jpg · 2,1 MB</span><span class="chip warn">MENUNGGU</span></div>
+    <div class="r"><span class="grow">foto-q1.jpg · 1,8 MB</span><span class="chip warn">MENUNGGU</span></div>
+    <div class="r"><span class="grow">sisa.json · 4 KB</span><span class="chip fail">GAGAL</span></div>
+    <div class="r"><span class="grow mono">timeout 30 dtk</span><span class="pill">Coba lagi</span></div>
+    <div class="btn">Sinkron semua</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> baris berubah SINKRON satu per satu; badge mengumumkan “2 bukti menunggu” (<span class="mono">role="status"</span>)</li>
+    <li><b>Gap:</b> antrean wajib IndexedDB (terukur: localStorage hanya 0,75 foto); belum diimplementasikan</li>
+  </ul>
+</article>
+
+<article class="card" id="SC05">
+  <div class="meta"><span class="id">SC05</span><h3>Pantangan siswa</h3><span class="role">Guru</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Tanpa nama · pseudonim</span><span class="chip info">P4</span></div>
+    <div class="r"><span class="mono">A7F2</span><span class="chip fail">alergi</span><span class="pill">hapus</span></div>
+    <div class="r"><span class="mono">B10C</span><span class="chip info">non-halal</span><span class="pill">hapus</span></div>
+    <div class="b h">siswa_ref (mono) + 3 chip kategori</div>
+    <div class="btn">Tambah</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> chip alergi = FAIL-soft (bukan merah penuh) — ini bukan kegagalan; <b>tidak ada field nama</b> di mana pun</li>
+    <li><b>Gap:</b> bergantung K4 (kebijakan kategori pantangan)</li>
+  </ul>
+</article>
+
+<article class="card" id="SC06">
+  <div class="meta"><span class="id">SC06</span><h3>Onboarding sekolah</h3><span class="role">Admin</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Daftarkan sekolah</span><span class="pill">3/4</span></div>
+    <div class="g2"><span class="cell">Bangunan ✓</span><span class="cell">Depan ✓</span>
+      <span class="cell">Kantin ✓</span><span class="cell">Operator —</span></div>
+    <div class="b tall">Thumbnail 4 slot + tombol kamera 44 px per slot</div>
+    <div class="btn off">Ajukan verifikasi — foto operator belum ada</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> 3/4 slot → tombol disabled dengan alasan eksplisit, bukan tombol mati tanpa penjelasan</li>
+    <li><b>P4:</b> KTP/SIM tidak diminta (K2) — hanya foto lokasi + operator</li>
+  </ul>
+</article>
+</div>
+
+<h2>3. Dapur — QC foto (BUILD), retake, APD, nota, live pantau (F11)</h2>
+<div class="grid">
+
+<article class="card" id="D01">
+  <div class="meta"><span class="id">D01</span><h3>QC foto</h3><span class="role">Kru dapur</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Dapur 02</span><span class="chip ok">PASS</span></div>
+    <div class="b cam">Area kamera (garis putus #94A3B8, 120–300 px)</div>
+    <div class="btn">Ambil foto</div>
+    <div class="r"><span class="grow">Temuan: nasi ±40% tersisa</span><span class="chip ok">auto</span></div>
+    <div class="advisory">Advisory · confidence 0,82 · f01-v0 · deepseek-v4.1-flash</div>
+  </div>
+  <ul class="notes">
+    <li><b>Keadaan:</b> memuat skeleton + <span class="mono">aria-busy</span> · <span class="mono">retake</span> chip WARN + alasan · <span class="mono">needs_review</span> chip “Perlu verifikasi”</li>
+    <li><b>BUILD:</b> satu-satunya layar yang API-nya sudah jalan (<span class="mono">POST /v1/qc/photos</span>)</li>
+  </ul>
+</article>
+
+<article class="card" id="D02">
+  <div class="meta"><span class="id">D02</span><h3>Foto perlu diulang</h3><span class="role">Kru dapur</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Foto ditolak precheck</span><span class="chip warn">RETAKE</span></div>
+    <div class="b cam">Thumbnail foto gagal</div>
+    <div class="r"><span class="grow">Alasan</span><span class="mono">blur</span></div>
+    <div class="b">“Dekatkan kamera, tahan 1 detik” — satu tindakan</div>
+    <div class="btn">Ambil ulang</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> panduan menyebut satu tindakan konkret, bukan kalimat umum</li>
+    <li><b>Jebakan:</b> tidak ada panggilan model saat retake (diuji: <span class="mono">vision.calls == 0</span>)</li>
+  </ul>
+</article>
+
+<article class="card" id="D03">
+  <div class="meta"><span class="id">D03</span><h3>Kontrol dapur (APD + timelapse)</h3><span class="role">Kru / supervisor</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">APD sebelum masak</span><span class="chip warn">1 belum</span></div>
+    <div class="r"><span class="grow">Penutup kepala</span><span class="chip ok">terpakai</span></div>
+    <div class="r"><span class="grow">Masker</span><span class="chip ok">terpakai</span></div>
+    <div class="r"><span class="grow">Sarung tangan</span><span class="chip fail">⚠ tidak</span></div>
+    <div class="r"><span class="grow">Celemek</span><span class="chip ok">terpakai</span></div>
+    <div class="b h">Preview timelapse · tombol Ambil snapshot</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> item tidak terpakai ditandai ikon <span class="mono">warning-circle</span> + teks, bukan hanya warna (I10)</li>
+    <li><b>P1:</b> penilaian APD wajib Vultr vision; kamera tidak ada → banner WARN + input manual</li>
+  </ul>
+</article>
+
+<article class="card" id="D04">
+  <div class="meta"><span class="id">D04</span><h3>Nota supplier (OCR)</h3><span class="role">Supplier</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Nota → baris</span><span class="pill">5 baris</span></div>
+    <div class="b cam">Area foto nota</div>
+    <div class="r"><span class="grow mono">Beras 50 kg · 375.000</span><span class="chip ok">0,94</span><span class="pill">Koreksi</span></div>
+    <div class="r"><span class="grow mono">Minyak 18 L · 2</span><span class="chip warn">Perlu dicek</span><span class="pill">Koreksi</span></div>
+    <div class="r"><span class="grow">Total</span><span class="mono">— belum final</span></div>
+    <div class="btn">Simpan nota</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> 5 baris → 5 baris tampil, tiap baris punya <span class="mono">Koreksi</span>; field confidence rendah diberi label “Perlu dicek”</li>
+    <li><b>Aturan:</b> total tidak final sampai dikonfirmasi — jangan tampilkan angka yang belum pasti</li>
+  </ul>
+</article>
+
+<article class="card" id="D05">
+  <div class="meta"><span class="id">D05</span><h3>Live pantau dapur</h3><span class="role">Owner · Kru</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">cctv1 · dapur</span><span class="chip info">L2</span></div>
+    <div class="b cam">Frame 4:3 · 1 foto tiap 20 dtk</div>
+    <div class="r"><span class="grow">Pemantauan — bukan bukti QC</span><span class="pill">I11</span></div>
+    <div class="r"><span class="grow">tiap 20 dtk · 72 KB · 07:41</span><span class="chip warn">1 antre</span></div>
+    <div class="btn ghost">Lihat langsung · 60 dtk</div>
+    <div class="btn off">Analisis frame ini (butuh ≥ 480 px)</div>
+  </div>
+  <ul class="notes">
+    <li><b>7 keadaan:</b> belum aktif · mengukur · aktif · tertunda L0b · kamera gagal · burst · <span class="mono">monitoring_only</span></li>
+    <li><b>Aturan:</b> chip rung selalu disertai teks interval; tombol “Lihat langsung” hanya L3/L4</li>
+    <li><b>Gap:</b> endpoint belum ada (F11 SPEC_ONLY); flag <span class="mono">live_monitor</span> OFF</li>
+  </ul>
+</article>
+</div>
+
+<h2>4. Auditor — sidak &amp; bukti rantai</h2>
+<div class="grid">
+
+<article class="card" id="A01">
+  <div class="meta"><span class="id">A01</span><h3>Sidak</h3><span class="role">Auditor</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">Pilih sekolah</span><span class="pill">strata</span></div>
+    <div class="r"><span class="grow">SDN 04</span><span class="chip fail">prioritas</span></div>
+    <div class="r"><span class="grow">SDN 07</span><span class="chip warn">terlalu bagus</span></div>
+    <div class="b">Alasan: “Skor konsisten tinggi 14 hari”</div>
+    <div class="r"><span class="grow">SDN 11</span><span class="chip info">acak</span></div>
+    <div class="btn">Jadwalkan sidak</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> alasan pemilihan tampil eksplisit — audit harus bisa menjelaskan kenapa sekolah itu dipilih</li>
+    <li><b>Gap:</b> stratifikasi belum ada di kode; layar belum ada di prototipe</li>
+  </ul>
+</article>
+
+<article class="card" id="A02">
+  <div class="meta"><span class="id">A02</span><h3>Verifikasi rantai audit</h3><span class="role">Auditor</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">audit_logs</span><span class="chip ok">Rantai utuh</span></div>
+    <div class="b solid">500 baris diperiksa · genesis → head</div>
+    <div class="r"><span class="grow mono">seq 1 · qc_result_created</span><span class="mono">0a1f…</span></div>
+    <div class="r"><span class="grow mono">seq 2 · frame_stored</span><span class="mono">9c33…</span></div>
+    <div class="r"><span class="grow mono">seq 3 · frame_purged</span><span class="mono">71be…</span></div>
+    <div class="btn ghost">Verifikasi ulang</div>
+    <div class="advisory">Hash chain mendeteksi perubahan — bukan “tamper-proof”</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> utuh → chip + jumlah baris; terputus → chip FAIL + <span class="mono">Rantai terputus di baris &lt;id&gt;</span></li>
+    <li><b>Klaim dilarang:</b> “tamper-proof”; yang benar “mendeteksi”</li>
+  </ul>
+</article>
+</div>
+
+<h2>5. Lintas — alert &amp; eskalasi</h2>
+<div class="grid">
+
+<article class="card" id="X01">
+  <div class="meta"><span class="id">X01</span><h3>Alert + eskalasi</h3><span class="role">Petugas → Kepala SPPG → Dinas</span></div>
+  <div class="wf">
+    <div class="bar"><span class="dot"></span><span class="t">CRITICAL · rantai dingin</span><span class="chip fail">L1</span></div>
+    <div class="advisory">Eskalasi dalam 8 menit bila belum di-ACK</div>
+    <div style="display:flex;gap:4px;align-items:center">
+      <span class="chip fail">1 Petugas</span><span class="pill">→</span>
+      <span class="chip warn">2 Kepala</span><span class="pill">→</span>
+      <span class="pill">3 Dinas</span>
+    </div>
+    <div class="r"><span class="grow">Dikirim</span><span class="mono">07:32</span></div>
+    <div class="r"><span class="grow">ACK oleh</span><span class="mono">—</span></div>
+    <div class="btn">Konfirmasi tindak lanjut</div>
+  </div>
+  <ul class="notes">
+    <li><b>AC:</b> level 1 tidak di-ACK dalam N menit → level 2 terkirim, stepper menunjukkan “Eskalasi”</li>
+    <li><b>Gap:</b> N belum diputuskan (<span class="mono">OPEN-QUESTION</span> #1 di 00-MASTER); default env 5/10/30 menit di <span class="mono">config.py</span></li>
+  </ul>
+</article>
+</div>
+
+<h2>6. Audit gap: layar vs bukti</h2>
+<table class="gaprow">
+  <thead><tr><th>Layar</th><th>Spec + AC</th><th>Prototipe</th><th>Wireframe ini</th><th>Gap yang tersisa</th></tr></thead>
+  <tbody>
+    <tr><td>O01 Audit sisa</td><td><span class="tag yes">ADA</span></td><td><span class="tag part">PARTIAL</span> #overview</td><td><span class="tag yes">ADA</span></td><td>Q1–Q4 belum ada di API</td></tr>
+    <tr><td>O02 Triase</td><td><span class="tag yes">ADA</span></td><td><span class="tag part">PARTIAL</span> #signals</td><td><span class="tag yes">ADA</span></td><td>endpoint triase belum ada</td></tr>
+    <tr><td>O03 Keputusan menu</td><td><span class="tag yes">ADA</span></td><td><span class="tag part">PARTIAL</span> #decisions</td><td><span class="tag yes">ADA</span></td><td>AKG asumsi (D4)</td></tr>
+    <tr><td>SC01 Terima</td><td><span class="tag yes">ADA</span></td><td><span class="tag no">TIDAK</span></td><td><span class="tag yes">ADA</span></td><td>model ompreng tanpa QR belum diputuskan</td></tr>
+    <tr><td>SC02 Hitung sisa</td><td><span class="tag yes">ADA</span></td><td><span class="tag no">TIDAK</span></td><td><span class="tag yes">ADA</span></td><td>sama</td></tr>
+    <tr><td>SC03 Balikin</td><td><span class="tag yes">ADA</span></td><td><span class="tag no">TIDAK</span></td><td><span class="tag yes">ADA</span></td><td>selisih = temuan, butuh aturan laporan</td></tr>
+    <tr><td>SC04 Antrean offline</td><td><span class="tag yes">ADA</span></td><td><span class="tag part">PARTIAL</span> #lapangan</td><td><span class="tag yes">ADA</span></td><td>IndexedDB belum diimplementasikan</td></tr>
+    <tr><td>SC05 Pantangan</td><td><span class="tag yes">ADA</span></td><td><span class="tag no">TIDAK</span></td><td><span class="tag yes">ADA</span></td><td>kebijakan kategori (K4)</td></tr>
+    <tr><td>SC06 Onboarding</td><td><span class="tag yes">ADA</span></td><td><span class="tag no">TIDAK</span></td><td><span class="tag yes">ADA</span></td><td>alur verifikasi sekolah belum ada</td></tr>
+    <tr><td>D01 QC foto</td><td><span class="tag yes">ADA</span></td><td><span class="tag yes">ADA</span> #dapur</td><td><span class="tag yes">ADA</span></td><td>—</td></tr>
+    <tr><td>D02 Retake</td><td><span class="tag yes">ADA</span></td><td><span class="tag part">PARTIAL</span></td><td><span class="tag yes">ADA</span></td><td>UI retake belum ada di prototipe</td></tr>
+    <tr><td>D03 APD</td><td><span class="tag yes">ADA</span></td><td><span class="tag no">TIDAK</span></td><td><span class="tag yes">ADA</span></td><td>bergantung P1 + kamera</td></tr>
+    <tr><td>D04 Nota OCR</td><td><span class="tag yes">ADA</span></td><td><span class="tag no">TIDAK</span></td><td><span class="tag yes">ADA</span></td><td>VLM Vultr belum diuji pada nota tulis tangan</td></tr>
+    <tr><td>D05 Live pantau</td><td><span class="tag yes">ADA</span></td><td><span class="tag part">LAB</span> kartu flag</td><td><span class="tag yes">ADA</span></td><td>endpoint F11 belum ada; kamera belum terverifikasi</td></tr>
+    <tr><td>A01 Sidak</td><td><span class="tag yes">ADA</span></td><td><span class="tag no">TIDAK</span></td><td><span class="tag yes">ADA</span></td><td>stratifikasi belum ada</td></tr>
+    <tr><td>A02 Verifikasi rantai</td><td><span class="tag yes">ADA</span></td><td><span class="tag part">PARTIAL</span> #audit</td><td><span class="tag yes">ADA</span></td><td>API verifikasi belum diekspos</td></tr>
+    <tr><td>X01 Alert</td><td><span class="tag yes">ADA</span></td><td><span class="tag no">TIDAK</span></td><td><span class="tag yes">ADA</span></td><td>ambang N belum diputuskan</td></tr>
+  </tbody>
+</table>
+
+<footer>
+  17 layar · 17 ber-AC · 0 wireframe bertanda ID sebelum dokumen ini · sumber angka:
+  <span class="mono">design-system/01-FITUR-DAN-LAYAR.md</span>,
+  <span class="mono">04-UX-SPEC.md</span> §5, <span class="mono">02-DOMAIN-SPEC.md</span> I1–I11.
+  Wireframe ini low-fidelity: yang diuji adalah struktur, hierarki, dan keadaan — bukan warna akhir.
+</footer>
+</body>
+</html>

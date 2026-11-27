@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# pre-commit — Meal QC
+#
+# MODE: WARNING SAJA. Selalu exit 0, tidak pernah memblokir commit.
+# Alasan: repo ini masih prototipe; memblokir commit karena dokumen belum sinkron
+# akan menghentikan kerja tanpa mencegah kerusakan nyata. Naikkan ke blocking
+# hanya setelah CI ada (lihat docs/06-SDD-PROCESS.md).
+#
+# Pasang: bash scripts/install_hooks.sh
+# Lewati: git commit --no-verify
+
+set -uo pipefail
+# Root repo: dari git kalau ada, kalau tidak dua level di atas script ini
+# (scripts/hooks/pre-commit -> repo root).
+ROOT=$(git rev-parse --show-toplevel 2>/dev/null || cd "$(dirname "$0")/../.." && pwd)
+cd "$ROOT" || exit 0
+
+WARN=0
+warn() { printf '\033[33m[warn]\033[0m %s\n' "$1"; WARN=$((WARN+1)); }
+ok()   { printf '\033[32m[ok]\033[0m   %s\n' "$1"; }
+
+echo "── pre-commit: kontrak API ──"
+
+# 1. Kontrak API: spec, drift kode, koleksi Bruno
+if [ -f scripts/check_api_contract.py ]; then
+  if OUT=$(python3 scripts/check_api_contract.py 2>&1); then
+    ok "$(echo "$OUT" | tail -1)"
+  else
+    echo "$OUT" | grep 'FAIL' | sed 's/^/       /' | head -10
+    warn "kontrak API tidak sinkron (lihat di atas)"
+  fi
+else
+  warn "scripts/check_api_contract.py tidak ada"
+fi
+
+# 2. File .bru bisa diparse Bruno
+if command -v node >/dev/null 2>&1 && [ -d node_modules/@usebruno/lang ]; then
+  RES=$(node -e '
+    const fs=require("fs"),path=require("path"),lang=require("@usebruno/lang");
+    const root="docs/api/bruno/meal-qc"; let bad=0,ok=0;
+    if(!fs.existsSync(root)){console.log("0 0");process.exit(0)}
+    for(const d of fs.readdirSync(root)){const dir=path.join(root,d);
+      if(!fs.statSync(dir).isDirectory()||d==="environments")continue;
+      for(const f of fs.readdirSync(dir)){if(!f.endsWith(".bru"))continue;
+        try{lang.bruToJsonV2(fs.readFileSync(path.join(dir,f),"utf8"));ok++}
+        catch(e){bad++;console.log("BAD "+f)}}}
+    console.log(ok+" "+bad);
+  ' 2>/dev/null)
+  BAD=$(echo "$RES" | tail -1 | awk '{print $2}')
+  if [ "${BAD:-0}" != "0" ]; then
+    echo "$RES" | grep '^BAD' | sed 's/^/       /' | head -5
+    warn "$BAD file .bru tidak bisa diparse"
+  else
+    ok "semua .bru bisa diparse"
+  fi
+fi
+
+# 3. Dokumen (cepat: tanpa pytest/mermaid)
+if [ -f scripts/verify_docs.py ]; then
+  if OUT=$(python3 scripts/verify_docs.py --fast 2>&1); then
+    ok "dokumen konsisten"
+  else
+    echo "$OUT" | grep -E '^ -|FAIL' | sed 's/^/       /' | head -10
+    warn "verify_docs menemukan masalah"
+  fi
+else
+  warn "scripts/verify_docs.py tidak ada"
+fi
+
+# 4. Jangan commit secret atau aset besar
+STAGED=$(git diff --cached --name-only 2>/dev/null || true)
+for pat in '.env' 'node_modules/' '.venv/' 'assets/'; do
+  if echo "$STAGED" | grep -qE "(^|/)$pat|^$pat"; then
+    warn "file terlarang ikut ter-stage: $pat"
+  fi
+done
+if [ -n "$STAGED" ] && echo "$STAGED" | grep -qE '\.(pem|key|p12)$'; then
+  warn "file kunci privat ter-stage"
+fi
+
+echo
+if [ "$WARN" -gt 0 ]; then
+  printf '\033[33m%d peringatan — commit tetap dilanjutkan (mode warning).\033[0m\n' "$WARN"
+else
+  printf '\033[32mBersih. Commit dilanjutkan.\033[0m\n'
+fi
+exit 0

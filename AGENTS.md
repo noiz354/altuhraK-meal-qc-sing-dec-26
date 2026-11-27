@@ -1,0 +1,235 @@
+# AGENTS.md — ai-builder-cup-26-hackathon
+
+Platform **Meal QC / MBG-SPPG** untuk AI Builder Cup '26. Hero flow: **Kitchen Owner** menilai sisa ompreng Q1–Q4 + sinyal lapangan → memutuskan revisi menu, pengalihan sisa, atau tindak lanjut insiden.
+
+Berkas ini untuk agen yang menulis kode di folder ini. Sumber requirement: `docs/research/source/meal-qc-requirements.txt`; inferensi: `docs/archive/MEAL-QC-INFERENCE.md`; 25 alur: `docs/specs/SEQUENCES.md`.
+
+## 1. Kondisi kode (terverifikasi 2026-11-25)
+
+| Hal | Nilai |
+|---|---|
+| Test | **98 lulus** (`.venv/bin/python -m pytest kitchen-qc/tests -q` → `98 passed`, termasuk F03 voice, adapter STT/Vultr, kontrak prototipe) |
+| Endpoint | 2: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03 FR-1) |
+| Kode | `kitchen-qc/app/` 4 modul + `app/ml/m1..m8` + `app/adapters/{vultr_vision,vultr_stt}.py` ≈ 1.040 baris (2026-11-27) |
+| Framework | FastAPI 0.163.1, httpx, Pillow, pillow-heif, SQLite (`store.py`) |
+| UI | prototipe statis `docs/inspiration/`; desain kanonik `docs/design-system/00-MASTER.md` |
+| Deploy | **belum ada** (tidak ada Dockerfile, bukan git repo) |
+
+Status fitur (level fitur): **1 BUILD, 6 PARTIAL, 4 SPEC_ONLY** — matriks di `docs/05-TRACEABILITY.md`. Level requirement lebih tinggi (5 BUILD). Jangan menaikkan status tanpa test.
+
+## 2. Command (jangan mengarang yang lain)
+
+```bash
+# test — WAJIB dari root folder ini
+.venv/bin/python -m pytest kitchen-qc/tests -q
+
+# satu test
+.venv/bin/python -m pytest kitchen-qc/tests -q -k replay
+
+# server dev (terverifikasi: /openapi.json → 200, POST tanpa file → 422)
+cd kitchen-qc && ../.venv/bin/python -m uvicorn app.api:create_app --factory --port 8000
+
+# render semua blok mermaid di docs/*.md → docs/diagrams/ (exit non-zero bila gagal)
+./render-diagrams.sh
+
+# verifikasi penuh: dokumen + link + spec + work log + traceability + flag + ikon + JS
+# + pytest + render mermaid
+python3 scripts/verify_docs.py
+# cepat (lewati pytest/mermaid)
+python3 scripts/verify_docs.py --fast
+```
+
+Venv sudah ada di `.venv` (uv). Recreate: `uv venv .venv && uv pip install --python .venv/bin/python -r kitchen-qc/requirements.txt`.
+Tidak ada linter/typecheck/CI. Jangan menambah `ruff`/`alembic`/`pytest-cov` tanpa diminta.
+
+## 3. Batasan keras
+
+- **P1 — satu provider inferensi:** semua model lewat `https://api.vultrinference.com/v1` (`app/config.py`). Dilarang model lokal, OpenAI, Anthropic, Bedrock, atau provider lain.
+- **P2 — secret hanya dari env.** `.env` tidak ada di folder ini; mulai dari `.env.example`. `KC_ENV=production` membuat `import config` gagal bila secret kosong/lemah (fail-closed).
+- **P3 — webhook wajib HMAC + anti-replay** (`security.verify()`, toleransi 300 dtk). Jangan bikin jalur webhook tanpa `verify()`.
+- **P4/A1–A5 — output AI advisory.** Setiap hasil memakai `AiResult` (confidence + evidence + model + prompt_version); tanpa `evidence` → `needs_review`.
+- **Observasi ≠ kesimpulan.** Sisa Q4 bukan bukti selera; foto bukan bukti gizi/keracunan/fraud; sisa piring bukan otomatis layak donasi.
+- **Jangan menambah framework/stack baru** (ERPNext, Next.js, React, Redis, dsb.) kecuali diminta eksplisit — 98 test yang ada bergantung pada FastAPI murni.
+- **Aset 753 MB** (`assets/`) jangan di-`git add`; cukup sampel kecil.
+
+## 3A. Fitur media & spasial — wajib flag, wajib bukti
+
+Empat kategori: **visual** (foto/verdict, CCTV, live monitor), **audio** (voice note, TTS),
+**video** (klip insiden), **spasial** (denah 3D/SVG). Aturan ini berlaku mulai kode pertama,
+bukan setelah fitur jadi.
+
+| Kategori | Permukaan | Kode | Flag | Default | Status sebenarnya |
+|---|---|---|---|---|---|
+| Visual | Foto ompreng → verdict (F01) | `app/api.py` | — (jalur utama, tidak di-flag) | ON | **BUILD**, `test_api_f01` + `test_golden_f01` |
+| Visual | Tile CCTV + skor kru | mock di `docs/inspiration/` | `cctv_analytics` | OFF | Lab, placeholder; test: `test_prototype_contracts` |
+| Visual | Live pantau dapur (F11) | belum ada | `live_monitor` | OFF | **SPEC_ONLY** (ADR-0005: snapshot, bukan WebRTC); test: `test_prototype_contracts` |
+| Spasial | Dapur 3D 6 zona | `docs/inspiration/kitchen-3d.js` | `kitchen3d` | OFF | **BUILD di prototipe**, Labs; test: `test_3d_module_contract`, `test_feature_modules_are_lazy_loaded` |
+| Audio | Voice note → log (F03 FR-1) | `app/api.py` + `adapters/vultr_stt.py` + `docs/inspiration/media-capture.js` | `voice_note` | OFF | **BUILD** rekam+validasi+STT+ekstraksi; TTS/triase/webhook belum; test: `test_api_f03_voice`, `test_adapter_stt`, `test_wav_encoder_writes_valid_riff_header` |
+| Audio | TTS konfirmasi 2 kalimat (F03 FR-2) | belum ada | `voice_note` (sama) | OFF | **SPEC_ONLY** |
+| Video | Klip insiden 10–30 dtk | `docs/inspiration/media-capture.js` (MediaRecorder) | `incident_clip` | OFF | **BUILD di prototipe**: rekam+simpan antrean lokal, tanpa endpoint/analisis; test: `test_media_module_contract` |
+
+Aturan:
+
+1. **Registry dulu, kode kemudian.** Setiap permukaan di atas butuh baris di
+   `FEATURE-FLAGS.md` dan `data-flag-toggle` di prototipe. `verify_docs.py` gagal bila tidak.
+2. **Default OFF**, kecuali jalur demo utama (foto F01). Flag ON wajib berlabel
+   “Eksperimen · data simulasi”.
+3. **OFF = 0 byte.** Tidak ada `three.js`, muxer, ONNX, atau worker yang dimuat sebelum flag
+   dinyalakan. Bukti: daftar request `script` di Chrome DevTools.
+4. **P1 berlaku untuk semua kategori.** VAD lokal, Whisper lokal, pose/face lokal, ffmpeg.wasm
+   dengan model lokal = pelanggaran. Audio/video diproses di klien hanya untuk format/ukuran,
+   bukan untuk menyimpulkan.
+5. **Tidak ada klaim “sudah dibangun”.** Status hanya naik lewat `05-TRACEABILITY.md` dengan
+   bukti: test lulus, atau tangkapan layar + perintah yang bisa diulang. AGENTS.md mencatat
+   kebijakan, bukan menyelesaikan pekerjaan.
+6. **Setiap fitur punya test yang bisa disebut namanya.** Fitur baru tanpa baris test
+   eksak (`file::test`) di work log §8 tidak boleh ditandai selesai. Untuk kode JS statis,
+   test-nya di `kitchen-qc/tests/test_prototype_contracts.py` (kontrak file, bukan klik manual).
+7. **Setiap tugas menyebut dampaknya.** Work log §8 wajib berisi tabel
+   `Fitur | Test | Dampak bila rusak`; `verify_docs.py` gagal bila bagian `Dampak` hilang.
+8. **Jangan menambah mesin render kedua.** Spasial: `three.js` 0.187.0 yang sudah di-vendor;
+   alternatif SVG (`panzoom`, MIT) hanya bila WebGL gagal di tablet target. Audio: Web Audio +
+   encoder WAV; Video: WebCodecs + `mediabunny` (MPL-2.0) bila klip diminta.
+
+## 4. Agent skills
+
+Dua lokasi, keduanya sudah ada di folder ini:
+
+- `.agents/skills/<id>/` — 24 skill pihak ketiga (dipin `skills-lock.json`).
+- `.opencode/skills/vultr-inference-{core,media,rag}/` — skill proyek, berisi script terverifikasi untuk semua modality Vultr.
+- Global `~/.agents/skills/` (167 skill) juga terlihat; muat lewat ID nama direktori.
+
+**Aturan:** maksimal **2 skill per task**; muat hanya jika task benar-benar menyentuh domainnya; jangan `npx skills add` ulang; jangan mengubah isi `.agents/skills/`.
+
+### Peta skill → pekerjaan
+
+| Fase | Skill ID | Muat saat | Batas |
+|---|---|---|---|
+| Scope | *(mode ponytail)* | memilih fitur / memotong | jangan pakai untuk menulis spec lengkap |
+| Scope | `verification-methodology` | sebelum bilang "selesai" | butuh kriteria lulus eksplisit |
+| Backend | `python-fastapi` | endpoint, dependency, error, pagination | pilih ini **atau** `fastapi`, jangan dua-duanya |
+| Backend | `pydantic` | schema request/response, validator | — |
+| Data | `design-postgres-tables` | merancang tabel baru | pilih satu dengan `supabase-postgres-best-practices` |
+| Data | `postgres-database-migration` | mengubah schema yang sudah ada | wajib ada rollback |
+| Data | `pgvector-semantic-search` | F02 SOP/halal RAG (`m2_rag`) | korpus SOP belum ada (D3 OPEN) |
+| Audit | `audit-logging` | ledger hash-chain, bukti tak dapat diubah | jangan klaim blockchain publik |
+| Ketahanan | `distributed-systems` | idempotency event, retry, lock | jangan bikin queue baru |
+| Keamanan | `api-security-best-practices` | auth, rate limit, upload | — |
+| Keamanan | `prompt-injection-test` | input lapangan dipakai di prompt | foto/voice note = input tidak tepercaya |
+| Async | `python-background-jobs` | analisis > 2 dtk, batch 100 foto | demo tetap butuh hasil sinkron |
+| Vultr | `vultr-inference-core` | chat/vision/embed/rerank/usage | **wajib** untuk panggilan model |
+| Vultr | `vultr-inference-media` | STT/TTS/gambar/video | audio maks 120 dtk (F03) |
+| Vultr | `vultr-inference-rag` | upload file, vector store, semantic search | P1: tetap Vultr, bukan vector DB lain |
+| Vision | `image-processing` | resize/EXIF/HEIC/thumbnail foto ompreng | jangan ganti `precheck()` tanpa kalibrasi ulang |
+| Eval | `ragas` + `phoenix-evals` | mengukur kualitas jawaban/SOP | butuh dataset; maks 2 skill ini bersamaan |
+| Observability | `phoenix-tracing` | trace panggilan model saat debug | hanya jika Phoenix tersedia |
+| Lapangan | `web-pwa-offline-first` + `web-pwa-service-workers` | upload foto dari sekolah sinyal buruk | pilih satu sesuai kebutuhan antrean |
+| Integrasi | `whatsapp-webhooks` | laporan masuk via WhatsApp | opsional, di luar hero flow |
+| UI | `shadcn` / `vercel-react-best-practices` | **hanya** jika memilih React | default: HTML + HTMX tanpa build |
+| Laporan | `pdf`, `xlsx` | ekspor laporan owner | jangan taruh di jalur demo utama |
+
+**Jangan pakai untuk proyek ini:** semua `aws-*`, `amazon-bedrock`, `cloudflare-*`, `vercel-*` (deploy), model lokal/`ollama`. Melanggar P1.
+
+## 5. Peta folder
+
+```
+kitchen-qc/app/api.py            POST /v1/qc/photos (satu-satunya endpoint)
+kitchen-qc/app/config.py         semua env, dibaca saat import
+kitchen-qc/app/ai_contract.py    AiResult + gate()
+kitchen-qc/app/security.py       HMAC sign/verify, send_webhook retry
+kitchen-qc/app/store.py          SQLite + record_id + log JSON
+kitchen-qc/app/adapters/vultr_stt.py  STT id-ID + ekstraksi log (F03, P1)
+kitchen-qc/app/ml/m1..m8         precheck, RAG, triage, menu, forecast, risk, coldchain, eval
+kitchen-qc/tests/                98 test; pola test baru ikuti test_api_f01.py / test_api_f03_voice.py
+kitchen-qc/tests/test_prototype_contracts.py  kontrak JS prototipe: flag↔toggle, lazy-load, encoder WAV, cleanup
+kitchen-qc/tests/fixtures/       foto nyata + HEIC + blur-calibration.json
+docs/                            00–06 SDD, specs/, adr/, design-system/, research/, archive/, inspiration/
+docs/04-UX-SPEC.md              kontrak UX (layar, token, state, A1–A5)
+docs/diagrams/                   64 SVG hasil render (semua blok mermaid di docs/)
+assets/                          753 MB media demo (video/foto/audio)
+```
+
+## 6. Jebakan
+
+- `config.py` membaca env **sekali saat import**; mengubah `os.environ` setelah import tidak berefek. Untuk test, spawn subprocess (contoh `test_production_fails_closed_without_secrets`) atau reload modul.
+- `verify()` punya parameter `now=` — pakai itu untuk test replay, jangan `sleep`.
+- Test tidak boleh menyentuh jaringan. `httpx.MockTransport` untuk adaptor; jangan set `WEBHOOK_OUT_URL`.
+- `MAX_UPLOAD_MB=8`; HEIC butuh `pillow_heif.register_heif_opener()` (sudah dipanggil di `m1`).
+- Endpoint mengembalikan 401 tanpa `X-Api-Key` (`QC_API_KEY`, dev: `dev-admin-token`).
+- Repo kecil (±1.000 baris) dan tidak punya `.codegraph/`: baca file langsung; `rg` untuk mencari. Tidak perlu indexing.
+
+## 7. Dokumentasi pengerjaan (wajib)
+
+Setiap tugas — kode, dokumen, desain, riset, QA — meninggalkan **dua artefak**:
+
+1. perubahan pada dokumen kanonik yang relevan (§7.2), dan
+2. **work log** di `docs/work/YYYY-MM-DD-<slug>.md`.
+
+Jawaban chat bukan dokumentasi. Tulis work log saat kerja, bukan hanya di akhir.
+
+**Yang dilewati wajib dicatat.** Setiap kalimat “saya lewati / tidak sempat / belum
+diverifikasi / hanya simulasi” di jawaban chat harus punya baris di file md — di work log
+tugas itu (§5/§6) atau di register akumulasi `docs/work/YYYY-MM-DD-yang-dilewati.md`.
+Tanpa baris di md, klaim “selesai” tidak sah. Contoh pertama: `2026-11-27-yang-dilewati.md`
+(§6: P1–P5, V1–V4, N1–N5, A1–A5, D1–D5, M1–M4, F1–F4).
+
+### 7.1 Work log (selalu)
+
+- Mulai dari `docs/work/_TEMPLATE.md`; satu file per tugas, nama `kebab-case`.
+- Minimal: tujuan, perubahan, file yang disentuh, perintah + hasil **eksak**, keputusan,
+  open question, next step.
+- Jangan menyalin isi spec; tautkan path + bagian (`specs/F01-...md` §3).
+- Tugas lanjutan memakai file yang sama (tambahkan tanggal), bukan file baru.
+
+### 7.2 Dokumen kanonik yang wajib diperbarui
+
+| Pekerjaan | Wajib diperbarui |
+|---|---|
+| Fitur / perilaku / AC | `specs/Fxx-*.md` + `05-TRACEABILITY.md` (+ test) |
+| Kontrak / arsitektur / keamanan | `03-ARCHITECTURE-SPEC.md` + `adr/NNNN-*.md` |
+| Aturan domain / invarian / open question | `02-DOMAIN-SPEC.md` |
+| Lingkup / metrik / flag | `01-PRODUCT-SPEC.md` + `FEATURE-FLAGS.md` |
+| UX / token / layar / state | `design-system/` + `04-UX-SPEC.md` |
+| Proses / DoR-DoD / review | `06-SDD-PROCESS.md` |
+| Riset / pengukuran | `research/<TOPIK>.md` + work log (metode + reproduksi) |
+| Bug fix | work log + test regresi; spec hanya bila perilaku berubah |
+| Deploy / ops | work log + `03`/README; jangan pernah menulis secret |
+| Dokumen usang | pindah ke `archive/` + peta di `05` §8 |
+
+### 7.3 Aturan bukti
+
+- Setiap klaim: perintah + hasil eksak (angka, kode status, jumlah test).
+- Tanpa bukti → `OPEN-QUESTION`, bukan “sudah jalan”.
+- Setiap fitur yang disentuh: sebut nama test eksaknya (`file::test`) + dampak bila rusak
+  di work log §8. Test yang tidak bisa dijalankan (perangkat, kamera, jaringan) dicatat
+  sebagai baris "dilewati", bukan dihitung lulus.
+- Diagram **mermaid** wajib dirender: `./render-diagrams.sh` → `gagal: 0`
+  (work log ikut dipindai).
+- Perubahan status fitur hanya lewat `05-TRACEABILITY.md`; jangan ubah angka di tempat lain.
+
+### 7.4 Checklist akhir tugas
+
+- [ ] Work log `docs/work/...` ditulis.
+- [ ] Dokumen kanonik sesuai §7.2 diperbarui.
+- [ ] `python3 scripts/verify_docs.py` → PASS penuh (pytest + mermaid).
+- [ ] `05-TRACEABILITY.md` diperbarui bila status/bukti berubah.
+- [ ] Test/lint/diagram dijalankan; hasil dicatat.
+- [ ] Open question punya ID + dampak.
+- [ ] Yang dilewati tercatat di md (work log §5/§6 atau `YYYY-MM-DD-yang-dilewati.md` §6).
+- [ ] Tidak ada dokumen duplikat; tautkan yang sudah ada.
+
+## 8. OPEN-QUESTION (jangan dikarang)
+
+1. Ambang confidence untuk auto vs `needs_review` (D2).
+2. Jumlah sampel minimum ompreng (berkas menyebut 10; belum tervalidasi).
+3. Ambang suhu/rantai dingin (D12) dan AKG per porsi (D4/D11).
+4. Korpus SOP/halal (D3) — belum ada dokumen sumber.
+5. Arti "2 ORANG" di braindump: ukuran tim atau peran (belum terkonfirmasi).
+
+## 9. Sebelum submit
+
+1. `git init` + commit tanpa `.env`, `.venv`, `assets/` besar.
+2. Prototipe 3 peran + Labs sudah ada di `docs/inspiration/`; sambungkan ke API sebelum submit.
+3. Satu panggilan Vultr nyata dengan foto dari `assets/5-foto-foto-kafe-dapur-kota-desa/`, simpan bukti.
+4. Dockerfile + URL demo.
+5. README demo 3 menit; tandai item FAKE sebagai data simulasi.
