@@ -1,8 +1,45 @@
+# Dump Database Meal QC
+
+Dump Postgres `mealqc` dari container `mealqc-postgres` (pgvector/pgvector:pg17).
+
+## Isi file dalam ZIP ini
+
+| File | Perintah | Format |
+|---|---|---|
+| `combinedDump.dmp` | `pg_dump -U mealqc -d mealqc --format=custom` | PostgreSQL custom (binary, pg_restore) |
+| `schema.sql` | `pg_dump -U mealqc -d mealqc --schema-only` | SQL teks (skema saja) |
+
+### Tentang isi data
+
+- `combinedDump.dmp` (28 KB, binary) — skema + data (tabel `batches`, `waste`, `audit_logs`, `jobs`, `outbox`, dll) pada saat dump.
+- `schema.sql` (16 KB) — hanya DDL (`CREATE TABLE`, index, extension `vector`), tanpa data baris.
+
+### Cara restore
+
+```bash
+# 1) Pulihkan binary ke DB kosong
+docker exec -i mealqc-postgres pg_restore -U mealqc -d mealqc < combinedDump.dmp
+
+# 2) Atau jalankan skema teks ke DB kosong
+docker exec -i mealqc-postgres psql -U mealqc -d mealqc < schema.sql
+
+# Cek
+docker exec mealqc-postgres psql -U mealqc -d mealqc -c "\dt" | head -20
+```
+
+### Info database asal
+
+- Container: `mealqc-postgres`, image `pgvector/pgvector:pg17`, port host **5434** → kontainer **5432**.
+- `DATABASE_URL` host: `postgresql://mealqc:mealqc-local-only@127.0.0.1:5434/mealqc`.
+- `vector 0.8.7` terpasang (`CREATE EXTENSION vector` di `db-init.sql` saat volume pertama).
+
+Arsip dibuat 2026-11-28.
+
+---
+
 # Meal QC / MBG-SPPG
 
-Platform QC makanan sekolah untuk AI Builder Cup '26. Hero flow: **Kitchen Owner** menilai
-sisa ompreng Q1–Q4 + sinyal lapangan → memutuskan revisi menu, pengalihan sisa, atau tindak
-lanjut insiden.
+Platform QC makanan sekolah untuk AI Builder Cup '26. Hero flow: **Kitchen Owner** menilai sisa ompreng Q1–Q4 + sinyal lapangan → memutuskan revisi menu, pengalihan sisa, atau tindak lanjut insiden.
 
 ## Kondisi hari ini (terverifikasi 2026-11-27)
 
@@ -36,36 +73,6 @@ python3 scripts/verify_docs.py
 ```
 
 Endpoint butuh header `X-Api-Key` (dev: `dev-admin-token`).
-
-## Query ke Postgres (port wajib 5432)
-
-`DATABASE_URL` wajib `postgresql://mealqc:mealqc-local-only@127.0.0.1:5432/mealqc`
-(container `mealqc-postgres` pgvector). **Dilarang 5433** — DB 5433 tidak punya
-extension `vector` dan `mealqc` di sana bukan superuser (`CREATE EXTENSION` ditolak).
-
-Cara query dari host:
-
-```bash
-# 1) Langsung ke container (elskap psql, tanpa password host)
-docker exec -it mealqc-postgres psql -U mealqc -d mealqc
-
-# sekali jalan
-docker exec mealqc-postgres psql -U mealqc -d mealqc -c "SELECT current_database();"
-
-# 2) Python (psycopg) — lewat TCP host
-python3 -c "import psycopg; psycopg.connect('postgresql://mealqc:mealqc-local-only@127.0.0.1:5432/mealqc', autocommit=True)"
-
-# 3) Pytest
-env DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5432/mealqc \
-  .venv/bin/python -m pytest kitchen-qc/tests -q
-```
-
-Container Postgres harus **Running** (`docker ps --filter name=mealqc-postgres`).
-Bila tidak ada, jalankan dulu:
-
-```bash
-docker compose up -d postgres
-```
 
 ## Docker
 

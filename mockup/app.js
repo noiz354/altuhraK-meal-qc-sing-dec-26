@@ -375,7 +375,39 @@ on("pant-body","click",function(e){
   S.pantangan.splice(Number(b.dataset.pantDel),1); save(); renderPant();
 });
 
-// 09
+// Sambungan API (F01/F03 nyata): konfigurasi localStorage via MealQC (api-client.js).
+// Kosong = simulasi. Key tidak pernah masuk repo.
+function apiConfigured(){ return !!(window.MealQC && window.MealQC.isConfigured()); }
+function qcErrText(e){
+  var m=String((e&&e.message)||e);
+  if(m==="api_key_kosong") return "API key kosong — pakai simulasi";
+  if(m.indexOf("http_401")>=0||m==="invalid_api_key") return "401 — API key tidak valid";
+  if(m.indexOf("413")>=0||m.indexOf("file_too_large")>=0||m.indexOf("max_120s")>=0) return "413 — berkas terlalu besar (maks 8 MB / 120 dtk)";
+  if(m.indexOf("415")>=0||m.indexOf("format_tidak_didukung")>=0) return "415 — format tidak didukung";
+  if(m.indexOf("422")>=0||m.indexOf("piksel")>=0) return "422 — foto ditolak precheck (resolusi/blur)";
+  if(m.indexOf("502")>=0||m.indexOf("stt_gagal")>=0) return "502 — layanan STT/penyedia gagal";
+  if(m.indexOf("AbortError")>=0) return "Waktu habis — coba lagi";
+  if(m.indexOf("Failed to fetch")>=0||m.indexOf("NetworkError")>=0) return "Server tidak terjangkau — foto tetap disimpan lokal";
+  return m;
+}
+function renderVerdict(badge,conf,model,prompt,evidence,note){
+  var v=document.getElementById("qc-verdict");
+  document.getElementById("qc-loading").hidden=true;
+  v.hidden=false;
+  document.getElementById("qc-badge").textContent=badge;
+  document.getElementById("qc-conf").textContent=String(conf);
+  document.getElementById("qc-model").textContent=model||"";
+  document.getElementById("qc-prompt").textContent=prompt||"";
+  document.getElementById("qc-evidence").innerHTML=(evidence||[]).map(function(x){return "<li>"+esc(x)+"</li>";}).join("");
+  var err=document.getElementById("qc-error");
+  if(err){ err.textContent=note||""; err.hidden=!note; }
+}
+function simVerdict(f){
+  renderVerdict("WARN","0.72","aivokey-vision-qc-v2 (simulasi)","qc-prompt-id-v4",["sisa Q4 tampak >60% (simulasi)","cahaya cukup"],"");
+  pushAudit("QC foto: WARN 0.72 — simulasi");
+}
+
+// 09 — foto ompreng → F01 nyata bila API dikonfigurasi, simulasi bila tidak.
 on("qc-shot","click",function(){
   document.getElementById("qc-file").click();
 });
@@ -388,18 +420,52 @@ on("qc-file","change",function(){
   document.getElementById("qc-shot").setAttribute("aria-pressed","true");
   document.getElementById("qc-loading").hidden=false;
   document.getElementById("qc-verdict").hidden=true;
-  setTimeout(function(){
-    document.getElementById("qc-loading").hidden=true;
-    document.getElementById("qc-verdict").hidden=false;
-    document.getElementById("qc-badge").textContent="WARN";
-    document.getElementById("qc-conf").textContent="0.72";
-    document.getElementById("qc-model").textContent="aivokey-vision-qc-v2 (simulasi)";
-    document.getElementById("qc-prompt").textContent="qc-prompt-id-v4";
-    document.getElementById("qc-evidence").innerHTML="<li>sisa Q4 tampak >60% (simulasi)</li><li>cahaya cukup</li>";
-    pushAudit("QC foto: WARN 0.72 — simulasi");
-    S.queue.unshift({id:"Q-"+Date.now()%1000,teks:"QC foto "+f.name, status:"Menunggu sinkron", retry:"1/2"}); save();
-  },900);
+  // local-fallback: selalu masuk antrean lokal dulu, API sukses tidak menghapusnya.
+  S.queue.unshift({id:"Q-"+Date.now()%1000,teks:"QC foto "+f.name,status:"Menunggu sinkron",retry:"1/2"}); save();
+  if(!apiConfigured()){
+    document.getElementById("qc-loading").textContent="Menilai foto… (simulasi 900 ms)";
+    setTimeout(function(){ simVerdict(f); },900);
+    return;
+  }
+  document.getElementById("qc-loading").textContent="Mengirim ke server…";
+  window.MealQC.postPhoto(f).then(function(r){
+    var ev=(r.evidence||[]).slice();
+    if(!ev.length) ev=["Tanpa evidence dari model — sesuai kontrak: needs_review"];
+    renderVerdict(String(r.verdict||"tanpa verdict").toUpperCase(),Number(r.confidence||0).toFixed(2),
+      (r.model||"-")+" · gate "+(r.gate||"-")+" · id "+(r.id||"-"),String(r.prompt_version||"-"),ev,
+      (r.reasons||[]).length?"Precheck: "+r.reasons.join("; "):"");
+    pushAudit("QC foto nyata: "+r.verdict+" "+r.confidence+" gate "+r.gate);
+    toast("F01 nyata: "+r.verdict);
+  }).catch(function(e){
+    simVerdict(f);
+    var err=document.getElementById("qc-error");
+    if(err){ err.textContent="Gagal nyata — "+qcErrText(e); err.hidden=false; }
+    pushAudit("QC foto gagal nyata: "+qcErrText(e)+" (fallback simulasi, antrean lokal tersimpan)");
+    toast("Gagal kirim — tersimpan lokal");
+  });
 });
+// Panel "Sambungkan API" (base URL + key, localStorage saja).
+(function(){
+  var btn=document.createElement("button");
+  btn.className="btn ghost"; btn.id="api-conn-btn"; btn.style.marginTop="8px";
+  btn.textContent="Sambungkan API";
+  var host=document.getElementById("qc-file");
+  if(host&&host.parentNode) host.parentNode.appendChild(btn);
+  btn.addEventListener("click",function(){
+    if(!window.MealQC){ toast("api-client.js tidak termuat"); return; }
+    openSheet("<p class='eyebrow'>Sambungan API</p><h2>Hubungkan ke server</h2><p class='hint'>Kosongkan API key untuk kembali ke mode simulasi.</p><div class='field'><label for='cfg-base'>Base URL</label><input id='cfg-base' value='"+esc(window.MealQC.apiBase())+"'></div><div class='field'><label for='cfg-key'>API key (X-Api-Key)</label><input id='cfg-key' type='password' value='"+esc(window.MealQC.apiKey())+"'></div><div class='sheet-actions'><button class='btn primary' id='cfg-save' data-autofocus>Simpan</button><button class='btn ghost' data-close>Batal</button></div>","Sambungan API");
+    on("cfg-save","click",function(){
+      window.MealQC.setCfg("apiBase",document.getElementById("cfg-base").value.trim());
+      window.MealQC.setCfg("apiKey",document.getElementById("cfg-key").value.trim());
+      window.MealQC.ping().then(function(ok){
+        if(!window.MealQC.isConfigured()) toast("API belum dikonfigurasi — simulasi");
+        else if(!ok) toast("Server tidak merespons — simulasi");
+        else toast("Terhubung ke "+window.MealQC.apiBase());
+        closeSheet();
+      });
+    });
+  });
+})();
 
 // 10 — select alasan + 1 tindakan konkret (vision.calls == 0)
 var RETAKE_GUIDE={blur:"blur → Dekatkan kamera 30 cm, kunci fokus ke sisa makanan, ambil ulang saat ikon fokus hijau.",gelap:"gelap → Nyalakan lampu ruangan, hindari bayangan di atas ompreng, ambil ulang.",resolusi:"resolusi → Mundur 50 cm agar seluruh ompreng masuk bingkai, ambil ulang."};
@@ -763,20 +829,55 @@ document.querySelectorAll("[data-flag-toggle]").forEach(function(i){
   });
 });
 // voice/clip perekam lokal (tanpa model): timer + simpan ke antrean (S2 terbukti ada)
-var labRec={mode:null,t:0,timer:null};
+// F03 nyata: bila API dikonfigurasi + flag voice_note ON + audio WAV nyata, kirim
+// POST /v1/kitchen-logs/voice via MealQC.postVoice; gagal → tampilkan kode
+// 413/415/422/502 eksplisit per qcErrText, antrean lokal tetap tersimpan.
+var labRec={mode:null,t:0,timer:null,stream:null,chunks:[],mime:""};
+function labRecAC(){ try{ return new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return null; } }
+function labRecStopTracks(){ if(labRec.stream){ labRec.stream.getTracks().forEach(function(t){ t.stop(); }); labRec.stream=null; } }
 function labRecStart(mode){
-  labRec.mode=mode; labRec.t=0;
+  labRec.mode=mode; labRec.t=0; labRec.chunks=[];
   var mm=document.getElementById("lab-rec-time"); if(mm) mm.textContent="0:00";
   var st=document.getElementById("lab-rec-state"); if(st) st.textContent="Merekam "+mode+" (simulasi lokal) — mikrofon/kamera tidak benar-benar dipakai di mockup.";
   var b=document.getElementById("lab-rec-start"); if(b){ b.disabled=true; b.textContent="Merekam…"; }
   var s=document.getElementById("lab-rec-save"); if(s) s.disabled=true;
   labRec.timer=setInterval(function(){ labRec.t++; var el=document.getElementById("lab-rec-time"); if(el) el.textContent=Math.floor(labRec.t/60)+":"+("0"+(labRec.t%60)).slice(-2); },1000);
+  // Coba mic nyata untuk mode suara; tanpa izin/perangkat tetap timer simulasi.
+  if(mode==="suara" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia){
+    navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+      labRec.stream=stream;
+      try{
+        var mr=(window.MediaRecorder)?new MediaRecorder(stream):null;
+        if(mr){ labRec.mime=mr.mimeType||""; mr.ondataavailable=function(e){ if(e.data&&e.data.size) labRec.chunks.push(e.data); }; mr.start(500); labRec.rec=mr; }
+      }catch(e){ /* simulasi */ }
+      if(st) st.textContent="Merekam suara nyata… (maks 120 dtk)";
+    }).catch(function(){ if(st) st.textContent="Merekam "+mode+" (simulasi lokal) — mikrofon tidak tersedia/ditolak."; });
+  }
 }
 function labRecStop(save){
   if(labRec.timer){ clearInterval(labRec.timer); labRec.timer=null; }
   var b=document.getElementById("lab-rec-start"); if(b){ b.disabled=false; b.textContent="Mulai rekam"; }
   var s=document.getElementById("lab-rec-save"); if(s) s.disabled=false;
-  if(save){ S.queue.unshift({id:"Q-"+Date.now()%1000,teks:(labRec.mode==="klip"?"Klip insiden ":"Voice note ")+"simulasi",status:"Menunggu sinkron",retry:"1/2"}); save(); pushAudit("Labs rekam: "+labRec.mode+" tersimpan ke antrean (simulasi)"); toast(labRec.mode==="klip"?"Klip masuk antrean lokal":"Voice note masuk antrean lokal"); closeSheet(); }
+  if(!save){ labRecStopTracks(); return; }
+  var audioBlob=null;
+  if(labRec.rec && labRec.chunks.length){ try{ audioBlob=new Blob(labRec.chunks,{type:labRec.mime||"audio/webm"}); }catch(e){} }
+  labRecStopTracks(); labRec.rec=null; labRec.chunks=[];
+  // local-fallback selalu disimpan, nyata hanya menambah hasil.
+  S.queue.unshift({id:"Q-"+Date.now()%1000,teks:(labRec.mode==="klip"?"Klip insiden ":"Voice note ")+"simulasi",status:"Menunggu sinkron",retry:"1/2"}); save(); pushAudit("Labs rekam: "+labRec.mode+" tersimpan ke antrean (simulasi)"); toast(labRec.mode==="klip"?"Klip masuk antrean lokal":"Voice note masuk antrean lokal");
+  if(labRec.mode==="suara" && audioBlob && apiConfigured()){
+    var st=document.getElementById("lab-rec-state"); if(st) st.textContent="Mengirim ke server…";
+    window.MealQC.postVoice(audioBlob,"SPPG-001").then(function(r){
+      if(st) st.textContent="F03 nyata: "+(r.kategori||"-")+" · gate "+(r.gate||"-")+" · transkrip: "+String(r.transcript||"").slice(0,120);
+      pushAudit("F03 nyata: kategori "+r.kategori+" gate "+r.gate);
+      toast("F03 nyata: "+r.kategori);
+    }).catch(function(e){
+      if(st) st.textContent="Gagal nyata — "+qcErrText(e)+" (antrean lokal tersimpan)";
+      pushAudit("F03 gagal nyata: "+qcErrText(e));
+      toast("F03 gagal — tersimpan lokal");
+    });
+    return;
+  }
+  closeSheet();
 }
 function openLabRec(mode){
   openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="eyebrow">Eksperimen · data simulasi</p><h2>'+(mode==="klip"?"Perekam klip":"Perekam suara")+'</h2><p class="hint">'+(mode==="klip"?"Klip bukti maks 30 dtk, tanpa analisis AI.":"Rekam laporan lisan (maks 120 dtk). WAV 16 kHz mono, siap dikirim ke F03.")+'</p><p class="mono" id="lab-rec-time" style="font-size:28px">0:00</p><div class="sheet-actions"><button class="btn accent" id="lab-rec-start" data-autofocus>Mulai rekam</button><button class="btn primary" id="lab-rec-save" disabled>Simpan ke antrean</button></div><p class="hint" id="lab-rec-state">Belum ada rekaman. Mikrofon hanya aktif saat menekan tombol.</p>', 'Perekam simulasi');

@@ -19,6 +19,7 @@ media/
 # Node — ~950 MB, jangan masuk repo
 node_modules/
 dist/
+dist/
 .next/
 *.tsbuildinfo
 
