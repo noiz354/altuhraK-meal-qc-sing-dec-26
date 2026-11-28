@@ -33,7 +33,12 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/v1': 'http://localhost:8000',
+      '/v1': 'http://localhost:8017',
+    },
+  },
+  preview: {
+    proxy: {
+      '/v1': 'http://localhost:8017',
     },
   },
 })

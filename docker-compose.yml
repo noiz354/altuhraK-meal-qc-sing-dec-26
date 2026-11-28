@@ -72,9 +72,11 @@ services:
       VALKEY_PORT: "6379"
       VALKEY_DB: "0"
       POOL_AVAILABLE: "0"
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4317
+      OTEL_EXPORTER_OTLP_ENDPOINT: https://v73169.tail3689cd.ts.net/phoenix
       OTEL_SERVICE_NAME: meal-qc-api
-    ports: ["8022:8000"]
+      PHOENIX_COLLECTOR_ENDPOINT: https://v73169.tail3689cd.ts.net/phoenix
+      PHOENIX_PROJECT_NAME: meal-qc
+    ports: ["8023:8000"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,6 +105,11 @@ services:
       valkey:
         condition: service_healthy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -m arq --help >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 5s
+      retries: 1
 
   # Monitoring: Prometheus (scrape /metrics), Grafana, Loki — profil "obs"
   prometheus:
@@ -137,7 +144,7 @@ services:
     container_name: mealqc-loki
     profiles: ["obs"]
     ports: ["3100:3100"]
-    command: "-config.file=/etc/loki/loki.yml"
+    command: ["-config.expand-env=true", "-config.file=/etc/loki/loki.yml"]
     volumes:
       - ./grafana/loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
@@ -169,6 +176,77 @@ services:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+
+  # --- Frontend PWA (7) — build via frontend/Dockerfile.frontend (arg APP) ---
+  frontend-owner:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.frontend
+      args: { APP: owner }
+    image: meal-qc-owner:local
+    container_name: mealqc-owner
+    ports: ["5173:80"]
+    depends_on: [meal-qc-api]
+
+  frontend-dapur:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.frontend
+      args: { APP: dapur }
+    image: meal-qc-dapur:local
+    container_name: mealqc-dapur
+    ports: ["5174:80"]
+    depends_on: [meal-qc-api]
+
+  frontend-sekolah:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.frontend
+      args: { APP: sekolah }
+    image: meal-qc-sekolah:local
+    container_name: mealqc-sekolah
+    ports: ["5175:80"]
+    depends_on: [meal-qc-api]
+
+  frontend-public:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.frontend
+      args: { APP: public }
+    image: meal-qc-public:local
+    container_name: mealqc-public
+    ports: ["5176:80"]
+    depends_on: [meal-qc-api]
+
+  frontend-sopir:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.frontend
+      args: { APP: sopir }
+    image: meal-qc-sopir:local
+    container_name: mealqc-sopir
+    ports: ["5177:80"]
+    depends_on: [meal-qc-api]
+
+  frontend-admin:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.frontend
+      args: { APP: admin }
+    image: meal-qc-admin:local
+    container_name: mealqc-admin
+    ports: ["5178:80"]
+    depends_on: [meal-qc-api]
+
+  frontend-medis:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile.frontend
+      args: { APP: medis }
+    image: meal-qc-medis:local
+    container_name: mealqc-medis
+    ports: ["5179:80"]
+    depends_on: [meal-qc-api]
 
 volumes:
   pgdata:

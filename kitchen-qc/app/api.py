@@ -13,12 +13,13 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app import config, store
+from app import providers as providers_mod
 from app.ai_contract import AiResult
-from app.adapters.aivokey_stt import STTError, AivokeySTT
-from app.adapters.aivokey_vision import AivokeyVision
-from app.adapters.openai_chat import OpenAIChat, RouterError
-from app.adapters.openai_embed import OpenAIEmbed, EmbedError
-from app.adapters.openai_tts import OpenAITTS, TTSError
+from app.adapters.llm_stt import STTError, GatewaySTT
+from app.adapters.llm_vision import GatewayVision
+from app.adapters.llm_chat import GatewayChat, RouterError
+from app.adapters.llm_embed import GatewayEmbed, EmbedError
+from app.adapters.llm_tts import GatewayTTS, TTSError
 from app.api_layar.batch import BatchStateMachine, InvalidTransition
 from app.api_layar.security import RateLimiter, new_request_id
 from app.coldchain.webhook import sign as cc_sign, verify as cc_verify
@@ -116,6 +117,16 @@ class RouterClassify(BaseModel):
     """Kontrak F10 FR-2: klasifikasi simple|complex + pilihan model."""
     question: str = Field(min_length=1, max_length=1000)
 
+class ProviderBody(BaseModel):
+    """Registry provider: secret TIDAK ikut — hanya nama env (api_key_env)."""
+    name: str = Field(min_length=1, max_length=80)
+    kind: str = Field(default="openai_compatible", max_length=32)
+    base_url: str = Field(default="", max_length=500)
+    api_key_env: str = Field(default="LLM_API_KEY", max_length=80)
+    models: dict = Field(default_factory=dict)
+    is_default: bool = False
+    enabled: bool = True
+
 class PantanganCreate(BaseModel):
     siswa_ref: str = Field(pattern=r"^[A-Z0-9]{4,6}$")
     kategori: str
@@ -140,6 +151,25 @@ class FollowUpBody(BaseModel):
 class OnboardingBody(BaseModel):
     school_id: str
     slots: list[bool] = Field(min_length=4, max_length=4)
+
+class RouteBody(BaseModel):
+    sppg_id: str = Field(max_length=64)
+    supplier: str = Field(max_length=128)
+    sekolah_ids: list[str] = Field(default_factory=list)
+
+class ScheduleBody(BaseModel):
+    sppg_id: str = Field(max_length=64)
+    tanggal: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    menu: str = Field(max_length=256)
+    porsi: int = Field(ge=1)
+
+class SupplierEvalBody(BaseModel):
+    supplier_id: str = Field(max_length=64)
+    hasil: str = Field(pattern=r"^(bersih|perlu_dicek|tidak_layak)$")
+    catatan: str = Field(default="", max_length=512)
+
+class InvoicePayBody(BaseModel):
+    invoice_id: str
 
 class JobEnqueueBody(BaseModel):
     kind: str
@@ -172,8 +202,44 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                            allow_headers=config.CORS_ALLOW_HEADERS,
                            max_age=config.CORS_MAX_AGE_S)
     app.state.conn = store.connect(database_url)
-    app.state.vision = vision or AivokeyVision.from_config()
-    app.state.stt = stt or AivokeySTT.from_config()
+    # Vision/STT: objek inject untuk test; produksi resolve dari registry
+    # provider tiap request (ganti provider di admin langsung berlaku).
+    app.state.vision = vision
+    app.state.stt = stt
+
+    def _vision_now():
+        if app.state.vision is not None:
+            return app.state.vision
+        try:
+            return GatewayVision.from_provider(conn)
+        except Exception:
+            # Registry kosong: kembalikan adapter kosong -> classify fail-open needs_review.
+            return GatewayVision(api_key="", base_url="", model="unconfigured")
+
+    def _stt_now():
+        if app.state.stt is not None:
+            return app.state.stt
+        return GatewaySTT.from_provider(conn)
+
+    def _embed():
+        return GatewayEmbed.from_provider(conn)
+
+    def _chat(capability: str = "router"):
+        return GatewayChat.from_provider(conn, capability)
+
+    def _embed_ready() -> bool:
+        try:
+            providers.resolve(conn, "embed")
+            return True
+        except Exception:
+            return False
+
+    def _router_ready() -> bool:
+        try:
+            providers.resolve(conn, "router")
+            return True
+        except Exception:
+            return False
     app.state.metrics = MetricsRegistry()
     app.state.sse_tickets = TicketStore()
     sm = BatchStateMachine()
@@ -385,6 +451,22 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
     @app.get("/v1/health", tags=["Platform"])
     async def get_health():
         return {"status": "ok", "version": "0.1.0", "db": "ok"}
+
+    @app.get("/v1/settings", tags=["Platform"])
+    async def list_settings(x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        return {"settings": store.get_settings(conn)}
+
+    @app.put("/v1/settings/{key}", tags=["Platform"])
+    async def update_setting(key: str, body: dict, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if key not in store.SETTING_KEYS:
+            raise HTTPException(404, "unknown_setting_key")
+        try:
+            store.put_setting(conn, key, body or {}, updated_by="owner")
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        return {"key": key, "value": body or {}}
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics():
@@ -619,7 +701,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         # Router (F10 FR-2): simple|complex -> model choice; fail-open ke default.
         kind = "complex"
         try:
-            kind = p3_router.classify(OpenAIChat.from_config(), body.question)
+            kind = p3_router.classify(_chat("router"), body.question)
         except Exception:
             pass
         model_choice = p3_router.model_for(kind)
@@ -628,9 +710,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         cache_hit = False
         answer = ""
         cites: list = []
-        if config.EMBED_MODEL and config.EMBED_API_KEY and model_choice:
+        if _embed_ready() and model_choice:
             try:
-                qvec = OpenAIEmbed.from_config().embed([body.question])[0]
+                qvec = _embed().embed([body.question])[0]
                 ctx_hash = p4_cache.context_hash(body.sppg_id or "")
                 hit = p4_cache.lookup(conn, "rag", qvec, ctx_hash)
                 if hit:
@@ -651,9 +733,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
             cites = [{"doc_id": f"chunk-{i}", "chunk_no": i, "quote": c[:200]} for i, (c, _s) in enumerate(top)]
             answer = " · ".join(c for c, _s in top)
             # Simpan ke cache semantik bila embedding tersedia (fail-open).
-            if config.EMBED_MODEL and config.EMBED_API_KEY:
+            if _embed_ready():
                 try:
-                    qvec2 = OpenAIEmbed.from_config().embed([body.question])[0]
+                    qvec2 = _embed().embed([body.question])[0]
                     ctx_hash2 = p4_cache.context_hash(body.sppg_id or "")
                     p4_cache.store_entry(conn, "rag", qvec2, ctx_hash2, answer, cites,
                                          model_choice or "keyword-bm25")
@@ -807,12 +889,12 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         data = await photo.read()
         if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
             raise HTTPException(status_code=413, detail="file_too_large")
-        # OCR via aivokey vision (P1). Gagal -> stub jujur, jangan 500.
+        # OCR via vision gateway (P1). Gagal -> stub jujur, jangan 500.
         rows: list[dict] = []
         total_rp = 0
         basis = "estimasi"
         try:
-            vision = app.state.vision
+            vision = _vision_now()
             if hasattr(vision, "classify"):
                 result = vision.classify(data, config.VISION_PROMPT_VERSION)
                 # Vision QC bukan OCR per baris: jangan klaim baris. Basis tetap estimasi.
@@ -853,6 +935,61 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         labels = ["bangunan", "depan", "kantin", "operator"]
         missing = [l for l, ok in zip(labels, body.slots) if not ok]
         return {"verified": not missing, "missing": missing}
+
+    # --- F14 rute pasok: upsert + get per SPPG ---
+    @app.put("/v1/routes/{sppg_id}", tags=["Batch"])
+    async def upsert_route(sppg_id: str, body: RouteBody, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if body.sppg_id != sppg_id:
+            raise HTTPException(status_code=422, detail="sppg_mismatch")
+        return store.upsert_route(conn, sppg_id, body.supplier, body.sekolah_ids)
+
+    @app.get("/v1/routes/{sppg_id}", tags=["Batch"])
+    async def get_route(sppg_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_route(conn, sppg_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    # --- F15 jadwal mingguan: upsert per tanggal + list rentang ---
+    @app.put("/v1/schedules/{sppg_id}/{tanggal}", tags=["Batch"])
+    async def upsert_schedule(sppg_id: str, tanggal: str, body: ScheduleBody,
+                              x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if body.sppg_id != sppg_id or body.tanggal != tanggal:
+            raise HTTPException(status_code=422, detail="schedule_mismatch")
+        return store.upsert_schedule(conn, sppg_id, tanggal, body.menu, body.porsi)
+
+    @app.get("/v1/schedules/{sppg_id}", tags=["Batch"])
+    async def list_schedules(sppg_id: str, x_api_key: str | None = Header(default=None),
+                             date_from: str = "", date_to: str = ""):
+        _authed(x_api_key)
+        items = store.list_schedules(conn, sppg_id, date_from or "0000-00-00", date_to or "9999-99-99")
+        return {"items": items}
+
+    # --- F19 evaluasi supplier: tambah + list per supplier ---
+    @app.post("/v1/suppliers/{supplier_id}/evals", status_code=201, tags=["Batch"])
+    async def add_supplier_eval(supplier_id: str, body: SupplierEvalBody,
+                                x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if body.supplier_id != supplier_id:
+            raise HTTPException(status_code=422, detail="supplier_mismatch")
+        return store.add_supplier_eval(conn, supplier_id, body.hasil, body.catatan)
+
+    @app.get("/v1/suppliers/{supplier_id}/evals", tags=["Batch"])
+    async def list_supplier_evals(supplier_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        return {"items": store.list_supplier_evals(conn, supplier_id)}
+
+    # --- F21 pembayaran nota: tandai dibayar, idempoten ---
+    @app.post("/v1/invoices/{invoice_id}/pay", tags=["Evidence"])
+    async def pay_invoice(invoice_id: str, body: InvoicePayBody,
+                          x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if body.invoice_id != invoice_id:
+            raise HTTPException(status_code=422, detail="invoice_mismatch")
+        return store.pay_invoice(conn, invoice_id)
 
     @app.get("/v1/qc/live/{camera_id}.jpg", tags=["Live"])
     async def get_live_frame(camera_id: str, w: int = 640, q: int = 70,
@@ -1002,7 +1139,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         except ValueError as exc:
             raise HTTPException(status_code=_err(str(exc)), detail=str(exc)) from exc
         if pre.ok:
-            result = app.state.vision.classify(data, config.VISION_PROMPT_VERSION)
+            result = _vision_now().classify(data, config.VISION_PROMPT_VERSION)
         else:
             result = AiResult(verdict="retake", confidence=0.0, evidence=(),
                               model="precheck", prompt_version=config.VISION_PROMPT_VERSION)
@@ -1042,12 +1179,16 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         if seconds is not None and seconds > config.MAX_AUDIO_SECONDS:
             return JSONResponse(status_code=413, content={"error": "max_120s_8_mb"})
         try:
-            transcript = app.state.stt.transcribe(data, audio.filename or f"log.{ext}",
-                                                  audio.content_type or "application/octet-stream")
+            _stt = _stt_now()
+        except Exception:
+            return JSONResponse(status_code=502, content={"error": "stt_gagal"})
+        try:
+            transcript = _stt.transcribe(data, audio.filename or f"log.{ext}",
+                                         audio.content_type or "application/octet-stream")
         except STTError as exc:
             log.warning(json.dumps({"event": "stt_gagal", "sppg_id": sppg_id, "reason": str(exc)[:80]}, separators=(",", ":")))
             return JSONResponse(status_code=502, content={"error": "stt_gagal"})
-        result, fields = app.state.stt.extract(transcript, config.LOG_PROMPT_VERSION)
+        result, fields = _stt.extract(transcript, config.LOG_PROMPT_VERSION)
         gate = result.gate()
         record_id = store.save_kitchen_log(conn, sppg_id=sppg_id, audio_ext=ext, audio_bytes=len(data),
                                            transcript=transcript, fields=fields, model=result.model,
@@ -1063,9 +1204,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
 
     @app.post("/v1/kitchen-logs/tts", tags=["Evidence"])
     async def kitchen_log_tts(body: dict, x_api_key: str | None = Header(default=None)):
-        """TTS konfirmasi 2 kalimat (F03 FR-2) — via OpenAI-compatible TTS (ADR-0009).
+        """TTS konfirmasi 2 kalimat (F03 FR-2) — via provider TTS terdaftar.
 
-        Fail-open jujur: tidak ada model -> 503 provider_unavailable (teks saja).
+        Fail-open jujur: tidak ada provider TTS -> 503 provider_unavailable (teks saja).
         """
         _authed(x_api_key)
         text = str(body.get("text") or "").strip()
@@ -1073,10 +1214,11 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
             raise HTTPException(status_code=422, detail="text_required")
         if len(text) > 500:
             raise HTTPException(status_code=422, detail="text_too_long")
-        if not config.TTS_MODEL:
+        try:
+            tts = GatewayTTS.from_provider(conn)
+        except Exception:
             return JSONResponse(status_code=503, content={"detail": "provider_unavailable", "basis": "tts_kosong"})
         try:
-            tts = OpenAITTS.from_config()
             audio = tts.speak(text[:500])
         except TTSError as exc:
             return JSONResponse(status_code=502, content={"detail": "tts_gagal", "reason": str(exc)[:80]})
@@ -1091,9 +1233,10 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         bila tidak halaman diisi None->0 (D3: korpus penuh belum ada).
         """
         _authed(x_api_key)
-        if not config.EMBED_MODEL or not config.EMBED_API_KEY:
+        if not _embed_ready():
             return JSONResponse(status_code=503, content={"detail": "provider_unavailable",
                                                            "basis": "embed_kosong"})
+        _embed_row = providers.resolve(conn, "embed")
         text = body.content.strip()
         n = len(text)
         size, overlap = 512, 64
@@ -1109,9 +1252,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
             chunks.append({"text": snippet, "page": page})
             offset += step
             idx += 1
-        # Embedding semua chunks via adapter [OI] (batch).
+        # Embedding semua chunks via provider terdaftar (batch).
         try:
-            vectors = OpenAIEmbed.from_config().embed([c["text"] for c in chunks])
+            vectors = _embed().embed([c["text"] for c in chunks])
         except EmbedError as exc:
             return JSONResponse(status_code=502, content={"detail": "embed_gagal",
                                                             "reason": str(exc)[:80]})
@@ -1129,7 +1272,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                         "INSERT INTO sop_chunks(id, doc_id, page, content, embedding, model) "
                         "VALUES (%s,%s,%s,%s,%s::vector,%s)",
                         (f"{doc_id}-c{i}", doc_id, ch["page"], ch["text"], vec_lit,
-                         config.EMBED_MODEL))
+                         _embed_row["model"]))
             conn.commit()
         except Exception as exc:
             try:
@@ -1138,7 +1281,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                 pass
             return JSONResponse(status_code=502, content={"detail": "postgres_error",
                                                             "reason": str(exc)[:80]})
-        return {"chunks": len(chunks), "doc_id": doc_id, "model": config.EMBED_MODEL}
+        return {"chunks": len(chunks), "doc_id": doc_id, "model": _embed_row["model"]}
 
     @app.post("/v1/copilot/ask", tags=["RAG"])
     async def copilot_ask(body: CopilotAsk, x_api_key: str | None = Header(default=None)):
@@ -1151,9 +1294,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         q = body.question.strip()
         # 1) Embedding query (bila tersedia).
         qvec = None
-        if config.EMBED_MODEL and config.EMBED_API_KEY:
+        if _embed_ready():
             try:
-                qvec = OpenAIEmbed.from_config().embed([q])[0]
+                qvec = _embed().embed([q])[0]
             except EmbedError:
                 qvec = None
         # 2) Top hybrid via pgvector (<-> cosine) atau BM25 bila embedding tidak ada.
@@ -1174,12 +1317,12 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         # 3) Rerank cross-encoder via LLM chat (bila ROUTER tersedia), else potong.
         ranked = hybrid[:config.RAG_TOP_K_RERANK]
         reranked = False
-        if hybrid and config.ROUTER_MODEL and config.ROUTER_API_KEY:
+        if hybrid and _router_ready():
             try:
                 docs_text = "\n---\n".join(f"[{h['id']}] {h['content'][:300]}" for h in ranked)
                 system = "Kamu reranker. Jawab HANYA daftar id dalam urutan relevan, satu per baris."
                 user = f"Pertanyaan: {q}\n\nDokumen:\n{docs_text}"
-                reply = OpenAIChat.from_config().chat(system, user)
+                reply = _chat("rerank").chat(system, user)
                 order = [ln.strip() for ln in reply.splitlines() if ln.strip()]
                 by_id = {h["id"]: h for h in ranked}
                 new_order = [by_id[o] for o in order if o in by_id]
@@ -1208,10 +1351,108 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         """F10 FR-2: klasifikasi simple|complex + model pilihan."""
         _authed(x_api_key)
         try:
-            kind = p3_router.classify(OpenAIChat.from_config(), body.question)
+            kind = p3_router.classify(_chat("router"), body.question)
         except Exception:
             kind = "complex"
         return {"kind": kind, "model": p3_router.model_for(kind)}
+
+    # --- Registry provider (pola pendaftaran; ganti provider tanpa restart) ---
+    def _pub_provider(row: dict) -> dict:
+        out = dict(row)
+        out["has_key"] = bool(providers_mod.api_key_for(row))
+        return out
+
+    @app.get("/v1/providers", tags=["Platform"])
+    async def list_providers_ep(x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        return {"items": [_pub_provider(r) for r in store.list_providers(conn)],
+                "capabilities": list(providers_mod.CAPABILITIES),
+                "kinds": list(providers_mod.KINDS),
+                "google_base_url": providers_mod.GOOGLE_BASE_URL,
+                "google_preset_models": providers_mod.GOOGLE_PRESET_MODELS}
+
+    @app.post("/v1/providers", status_code=201, tags=["Platform"])
+    async def create_provider_ep(body: ProviderBody, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        base = body.base_url.strip()
+        models = dict(body.models or {})
+        if body.kind == "google":
+            base = base or providers_mod.GOOGLE_BASE_URL
+            for k, v in providers_mod.GOOGLE_PRESET_MODELS.items():
+                models.setdefault(k, v)
+        if body.kind not in providers_mod.KINDS:
+            raise HTTPException(status_code=422, detail="kind_unknown")
+        if not base:
+            raise HTTPException(status_code=422, detail="base_url_required")
+        try:
+            row = store.create_provider(conn, name=body.name, kind=body.kind, base_url=base,
+                                        api_key_env=body.api_key_env or "LLM_API_KEY",
+                                        models=models, is_default=body.is_default,
+                                        enabled=body.enabled)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        except Exception:
+            raise HTTPException(status_code=409, detail="provider_name_exists")
+        return _pub_provider(row)
+
+    @app.put("/v1/providers/{provider_id}", tags=["Platform"])
+    async def update_provider_ep(provider_id: str, body: ProviderBody,
+                                 x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if store.get_provider(conn, provider_id) is None:
+            raise HTTPException(status_code=404, detail="provider_not_found")
+        try:
+            row = store.update_provider(conn, provider_id, name=body.name, kind=body.kind,
+                                        base_url=body.base_url, api_key_env=body.api_key_env,
+                                        models=body.models, is_default=body.is_default,
+                                        enabled=body.enabled)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        return _pub_provider(row)
+
+    @app.delete("/v1/providers/{provider_id}", tags=["Platform"])
+    async def delete_provider_ep(provider_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if not store.delete_provider(conn, provider_id):
+            raise HTTPException(status_code=404, detail="provider_not_found")
+        return {"deleted": provider_id}
+
+    @app.put("/v1/providers/{provider_id}/default", tags=["Platform"])
+    async def default_provider_ep(provider_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.update_provider(conn, provider_id, is_default=True)
+        if row is None:
+            raise HTTPException(status_code=404, detail="provider_not_found")
+        return _pub_provider(row)
+
+    @app.post("/v1/providers/{provider_id}/models", tags=["Platform"])
+    async def provider_models_ep(provider_id: str, x_api_key: str | None = Header(default=None)):
+        """Ambil daftar model live (GET /models) dari provider terdaftar."""
+        _authed(x_api_key)
+        row = store.get_provider(conn, provider_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="provider_not_found")
+        try:
+            models = providers_mod.fetch_models(row)
+        except Exception as exc:
+            return JSONResponse(status_code=502, content={"detail": "models_gagal",
+                                                          "reason": type(exc).__name__})
+        return {"provider_id": provider_id, "models": models, "count": len(models)}
+
+    @app.post("/v1/providers/{provider_id}/test", tags=["Platform"])
+    async def provider_test_ep(provider_id: str, body: dict | None = None,
+                               x_api_key: str | None = Header(default=None)):
+        """Tes koneksi: satu panggilan chat minimum ke provider."""
+        _authed(x_api_key)
+        row = store.get_provider(conn, provider_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="provider_not_found")
+        try:
+            result = providers_mod.ping(row, model=(body or {}).get("model"))
+        except Exception as exc:
+            return JSONResponse(status_code=502, content={"detail": "test_gagal",
+                                                          "reason": type(exc).__name__})
+        return result
 
     @app.post("/v1/platform/cache/invalidate", tags=["Platform"])
     async def cache_invalidate(body: dict, x_api_key: str | None = Header(default=None)):

@@ -99,6 +99,28 @@ CREATE TABLE IF NOT EXISTS pantangan (
   id TEXT PRIMARY KEY, siswa_ref TEXT NOT NULL, kategori TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL
 );
+-- F14 rute pasok: satu baris per SPPG (upsert), relasi ke supplier + sekolah.
+CREATE TABLE IF NOT EXISTS routes (
+  sppg_id TEXT PRIMARY KEY, supplier TEXT NOT NULL,
+  sekolah_ids JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL
+);
+-- F15 jadwal mingguan: satu baris per sppg+tanggal (upsert).
+CREATE TABLE IF NOT EXISTS schedules (
+  sppg_id TEXT NOT NULL, tanggal TEXT NOT NULL, menu TEXT NOT NULL,
+  porsi INTEGER NOT NULL, updated_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (sppg_id, tanggal)
+);
+-- F19 evaluasi supplier: banyak baris per supplier, hasil observasi (bukan vonis).
+CREATE TABLE IF NOT EXISTS supplier_evals (
+  id TEXT PRIMARY KEY, supplier_id TEXT NOT NULL, hasil TEXT NOT NULL,
+  catatan TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_supplier_evals_supplier ON supplier_evals(supplier_id, created_at);
+-- F21 pembayaran nota: status menunggu->dibayar; idempoten via cek status.
+CREATE TABLE IF NOT EXISTS invoice_payments (
+  invoice_id TEXT PRIMARY KEY, status TEXT NOT NULL,
+  paid_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL
+);
 CREATE TABLE IF NOT EXISTS coldchain_readings (
   id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, suhu_c DOUBLE PRECISION NOT NULL,
   pelanggaran INTEGER NOT NULL, ts TEXT NOT NULL
@@ -166,6 +188,22 @@ CREATE TABLE IF NOT EXISTS semantic_cache (
 );
 CREATE INDEX IF NOT EXISTS idx_semantic_cache_embedding ON semantic_cache
   USING hnsw (prompt_embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY, value JSONB NOT NULL DEFAULT '{}',
+  updated_by TEXT NOT NULL DEFAULT 'owner', updated_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS providers (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL DEFAULT 'openai_compatible',
+  base_url TEXT NOT NULL DEFAULT '',
+  api_key_env TEXT NOT NULL DEFAULT 'LLM_API_KEY',
+  models JSONB NOT NULL DEFAULT '{}',
+  is_default BOOLEAN NOT NULL DEFAULT false,
+  enabled BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_semantic_cache_expires ON semantic_cache(expires_at);
 CREATE INDEX IF NOT EXISTS idx_semantic_cache_feature ON semantic_cache(feature);
 """
@@ -405,6 +443,77 @@ def create_school(conn, nama, sppg_id, kuota_porsi_per_hari):
     conn.commit()
     return sid
 
+# --- F14/F15/F19/F21: rute, jadwal, evaluasi supplier, pembayaran ---
+def upsert_route(conn, sppg_id, supplier, sekolah_ids):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO routes(sppg_id, supplier, sekolah_ids, updated_at) VALUES (%s,%s,%s,%s) "
+            "ON CONFLICT (sppg_id) DO UPDATE SET supplier=EXCLUDED.supplier, "
+            "sekolah_ids=EXCLUDED.sekolah_ids, updated_at=EXCLUDED.updated_at",
+            (sppg_id, supplier, json.dumps(sekolah_ids), _now()))
+    conn.commit()
+    return {"sppg_id": sppg_id, "supplier": supplier, "sekolah_ids": sekolah_ids}
+
+
+def get_route(conn, sppg_id):
+    with conn.cursor() as cur:
+        cur.execute("SELECT sppg_id, supplier, sekolah_ids FROM routes WHERE sppg_id=%s", (sppg_id,))
+        r = cur.fetchone()
+    if not r:
+        return None
+    return {"sppg_id": r[0], "supplier": r[1], "sekolah_ids": r[2] if isinstance(r[2], list) else json.loads(r[2])}
+
+
+def upsert_schedule(conn, sppg_id, tanggal, menu, porsi):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO schedules(sppg_id, tanggal, menu, porsi, updated_at) VALUES (%s,%s,%s,%s,%s) "
+            "ON CONFLICT (sppg_id, tanggal) DO UPDATE SET menu=EXCLUDED.menu, "
+            "porsi=EXCLUDED.porsi, updated_at=EXCLUDED.updated_at",
+            (sppg_id, tanggal, menu, porsi, _now()))
+    conn.commit()
+    return {"sppg_id": sppg_id, "tanggal": tanggal, "menu": menu, "porsi": porsi}
+
+
+def list_schedules(conn, sppg_id, date_from, date_to):
+    with conn.cursor() as cur:
+        cur.execute("SELECT sppg_id, tanggal, menu, porsi FROM schedules "
+                    "WHERE sppg_id=%s AND tanggal>=%s AND tanggal<=%s ORDER BY tanggal",
+                    (sppg_id, date_from, date_to))
+        rows = cur.fetchall()
+    return [{"sppg_id": r[0], "tanggal": r[1], "menu": r[2], "porsi": r[3]} for r in rows]
+
+
+def add_supplier_eval(conn, supplier_id, hasil, catatan=""):
+    eid = uuid.uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO supplier_evals VALUES (%s,%s,%s,%s,%s)",
+                    (eid, supplier_id, hasil, catatan, _now()))
+    conn.commit()
+    return {"id": eid, "supplier_id": supplier_id, "hasil": hasil, "catatan": catatan}
+
+
+def list_supplier_evals(conn, supplier_id):
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, supplier_id, hasil, catatan, created_at FROM supplier_evals "
+                    "WHERE supplier_id=%s ORDER BY created_at DESC", (supplier_id,))
+        rows = cur.fetchall()
+    return [{"id": r[0], "supplier_id": r[1], "hasil": r[2], "catatan": r[3], "created_at": r[4]} for r in rows]
+
+
+def pay_invoice(conn, invoice_id):
+    """Tandai nota dibayar; idempoten (sudah dibayar -> kembalikan status sama)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT status FROM invoice_payments WHERE invoice_id=%s", (invoice_id,))
+        seen = cur.fetchone()
+        if seen:
+            return {"invoice_id": invoice_id, "status": seen[0]}
+        cur.execute("INSERT INTO invoice_payments VALUES (%s,'dibayar',%s,%s)",
+                    (invoice_id, _now(), _now()))
+    conn.commit()
+    return {"invoice_id": invoice_id, "status": "dibayar"}
+
+
 # --- Pantangan (P4) ---
 def create_pantangan(conn, siswa_ref, kategori):
     pid = uuid.uuid4().hex
@@ -501,8 +610,124 @@ def list_outbox(conn, *, status: str | None = "pending", limit: int = 50):
             cur.execute("SELECT id, kind, payload, status, attempts, last_error, created_at FROM outbox ORDER BY created_at ASC LIMIT %s", (min(200, max(1, limit)),))
         return cur.fetchall()
 
+SETTING_KEYS = {"coldchain", "akg", "rag", "triage", "escalation"}
+
+def _validate_setting(key: str, value: dict):
+    def num(k):
+        v = value.get(k)
+        if v is not None and not isinstance(v, (int, float)):
+            raise ValueError(f"{key}.{k} must be a number")
+        return v
+    if key == "coldchain":
+        lo, hi = num("temp_min_c"), num("temp_max_c")
+        if lo is not None and hi is not None and lo >= hi:
+            raise ValueError("coldchain: temp_min_c must be < temp_max_c")
+    elif key == "akg":
+        lo, hi = num("energy_kcal_min"), num("energy_kcal_max")
+        if lo is not None and hi is not None and lo >= hi:
+            raise ValueError("akg: energy_kcal_min must be < energy_kcal_max")
+    elif key == "rag":
+        s = num("min_similarity")
+        if s is not None and not (0 <= s <= 1):
+            raise ValueError("rag: min_similarity must be between 0 and 1")
+    elif key == "triage":
+        c = num("min_confidence")
+        if c is not None and not (0 <= c <= 1):
+            raise ValueError("triage: min_confidence must be between 0 and 1")
+
+def get_settings(conn) -> dict:
+    with conn.cursor() as cur:
+        cur.execute("SELECT key, value FROM app_settings")
+        return {r[0]: r[1] for r in cur.fetchall()}
+
+def put_setting(conn, key: str, value: dict, updated_by: str = "owner"):
+    _validate_setting(key, value or {})
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO app_settings(key, value, updated_by, updated_at) VALUES (%s,%s,%s,%s) "
+            "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=EXCLUDED.updated_at",
+            (key, json.dumps(value), updated_by, _now()))
+    conn.commit()
+
 def update_outbox(conn, oid: str, *, status: str, last_error: str | None = None, attempts: int | None = None):
     with conn.cursor() as cur:
         cur.execute("UPDATE outbox SET status=%s, last_error=%s, attempts=COALESCE(%s, attempts), updated_at=%s WHERE id=%s",
                     (status, last_error, attempts, _now(), oid))
     conn.commit()
+
+# --- Registry provider LLM (pola pendaftaran, tanpa vendor lock-in) ---
+PROVIDER_KINDS = ("openai_compatible", "google")
+PROVIDER_CAPS = ("chat", "vision", "stt", "embed", "tts", "rerank", "router")
+
+def _provider_row(r) -> dict:
+    return {"id": r[0], "name": r[1], "kind": r[2], "base_url": r[3],
+            "api_key_env": r[4], "models": r[5] if isinstance(r[5], dict) else {},
+            "is_default": bool(r[6]), "enabled": bool(r[7]),
+            "created_at": str(r[8]), "updated_at": str(r[9])}
+
+def list_providers(conn) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, name, kind, base_url, api_key_env, models, is_default, enabled, "
+                    "created_at, updated_at FROM providers ORDER BY is_default DESC, name ASC")
+        return [_provider_row(r) for r in cur.fetchall()]
+
+def get_provider(conn, pid: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, name, kind, base_url, api_key_env, models, is_default, enabled, "
+                    "created_at, updated_at FROM providers WHERE id=%s", (pid,))
+        r = cur.fetchone()
+        return _provider_row(r) if r else None
+
+def create_provider(conn, *, name: str, kind: str, base_url: str, api_key_env: str,
+                    models: dict, is_default: bool = False, enabled: bool = True) -> dict:
+    if kind not in PROVIDER_KINDS:
+        raise ValueError(f"kind tidak dikenal: {kind}")
+    clean = {k: str(v).strip() for k, v in (models or {}).items()
+             if k in PROVIDER_CAPS and str(v).strip()}
+    pid = uuid.uuid4().hex
+    now = _now()
+    with conn.cursor() as cur:
+        if is_default:
+            cur.execute("UPDATE providers SET is_default=false")
+        cur.execute(
+            "INSERT INTO providers(id, name, kind, base_url, api_key_env, models, is_default, enabled, created_at, updated_at) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            (pid, name.strip(), kind, base_url.rstrip("/"), api_key_env.strip() or "LLM_API_KEY",
+             json.dumps(clean), bool(is_default), bool(enabled), now, now))
+    conn.commit()
+    return get_provider(conn, pid)
+
+def update_provider(conn, pid: str, **fields) -> dict | None:
+    allowed = {"name", "kind", "base_url", "api_key_env", "models", "is_default", "enabled"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed or v is None:
+            continue
+        if k == "kind" and v not in PROVIDER_KINDS:
+            raise ValueError(f"kind tidak dikenal: {v}")
+        if k == "models":
+            v = {kk: str(vv).strip() for kk, vv in (v or {}).items()
+                 if kk in PROVIDER_CAPS and str(vv).strip()}
+            vals.append(json.dumps(v))
+        elif k == "base_url":
+            vals.append(str(v).rstrip("/"))
+        else:
+            vals.append(v)
+        sets.append(f"{k}=%s")
+    if not sets:
+        return get_provider(conn, pid)
+    with conn.cursor() as cur:
+        if fields.get("is_default"):
+            cur.execute("UPDATE providers SET is_default=false WHERE id<>%s", (pid,))
+        sets.append("updated_at=%s")
+        vals.append(_now())
+        cur.execute(f"UPDATE providers SET {', '.join(sets)} WHERE id=%s", (*vals, pid))
+    conn.commit()
+    return get_provider(conn, pid)
+
+def delete_provider(conn, pid: str) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM providers WHERE id=%s", (pid,))
+        gone = cur.rowcount > 0
+    conn.commit()
+    return gone

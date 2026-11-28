@@ -1,7 +1,61 @@
 import { useState } from 'react'
-import { useBatchList, useWaste } from './api.js'
+import { useBatchList, useWaste, useSettings } from './api.js'
 
 const API_KEY = import.meta.env.VITE_API_KEY || 'dev-admin-token'
+
+const SETTING_FIELDS = {
+  coldchain: [['temp_min_c', 'Suhu min (°C)'], ['temp_max_c', 'Suhu max (°C)']],
+  akg: [['energy_kcal_min', 'Energi min (kkal)'], ['energy_kcal_max', 'Energi max (kkal)'], ['protein_g_min', 'Protein min (g)']],
+  rag: [['min_similarity', 'Similarity min'], ['top_k', 'Top K']],
+  triage: [['min_confidence', 'Confidence min']],
+  escalation: [['tier1_minutes', 'Tier 1 (mnt)'], ['tier2_minutes', 'Tier 2 (mnt)'], ['tier3_minutes', 'Tier 3 (mnt)']],
+}
+
+function SettingsPage() {
+  const { settings, loading, error, saveSetting } = useSettings()
+  const [drafts, setDrafts] = useState({})
+  const [saving, setSaving] = useState(null)
+  const [msg, setMsg] = useState(null)
+
+  const val = (key, field) => drafts[key]?.[field] ?? settings[key]?.[field] ?? ''
+
+  const save = async (key) => {
+    setSaving(key); setMsg(null)
+    const value = { ...(settings[key] || {}), ...(drafts[key] || {}) }
+    for (const k of Object.keys(value)) value[k] = Number(value[k])
+    try { await saveSetting(key, value); setMsg(`${key} tersimpan`) }
+    catch (e) { setMsg(`Gagal simpan ${key}: ${e.message}`) }
+    setSaving(null)
+  }
+
+  if (loading) return <p className="hint">Memuat settings…</p>
+  if (error) return <p className="hint">Gagal memuat settings: {error}</p>
+
+  return (
+    <div>
+      {msg && <p className="hint">{msg}</p>}
+      {Object.entries(SETTING_FIELDS).map(([key, fields]) => (
+        <section key={key} className="card">
+          <h2>{key}</h2>
+          {fields.map(([field, label]) => (
+            <label key={field} style={{ display: 'block', margin: '8px 0' }}>
+              {label}:{' '}
+              <input
+                type="number"
+                step="any"
+                value={val(key, field)}
+                onChange={(e) => setDrafts((d) => ({ ...d, [key]: { ...(d[key] || {}), [field]: e.target.value } }))}
+              />
+            </label>
+          ))}
+          <button className="btn primary" disabled={saving === key} onClick={() => save(key)}>
+            {saving === key ? 'Menyimpan…' : 'Simpan'}
+          </button>
+        </section>
+      ))}
+    </div>
+  )
+}
 
 function DecisionCard({ decision }) {
   return (
@@ -43,6 +97,7 @@ function SisaTable({ rows }) {
 export default function App() {
   const { data, loading, error } = useBatchList()
   const [selected, setSelected] = useState(null)
+  const [page, setPage] = useState('keputusan')
   const waste = useWaste(selected)
 
   const [decisions] = useState([
@@ -59,9 +114,19 @@ export default function App() {
           <span className="chip">12 sekolah</span>
           <span className="chip">1.240 ompreng</span>
           <span className="chip">Sinkron 12.41</span>
+          <button className="btn" onClick={() => setPage('keputusan')}>Keputusan</button>
+          <button className="btn" onClick={() => setPage('settings')}>Settings</button>
         </nav>
       </header>
       <main>
+        {page === 'settings' ? (
+          <>
+            <h1>Settings — batas yang bisa diubah</h1>
+            <p>Threshold disimpan di Postgres (<code>app_settings</code>) dan dipakai backend. Role: owner.</p>
+            <SettingsPage />
+          </>
+        ) : (
+          <>
         <h1>Keputusan pagi ini</h1>
         <p>Sisa ompreng Q1–Q4 dan sinyal lapangan. Hasil AI bersifat advisory — petugas tetap yang memutuskan.</p>
 
@@ -95,6 +160,8 @@ export default function App() {
         </div>
 
         <p className="hint">Output AI advisory. Setiap angka menunjuk bukti; keputusan tetap di tangan petugas.</p>
+          </>
+        )}
       </main>
     </>
   )
