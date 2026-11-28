@@ -59,7 +59,7 @@ def test_blurry_photo_returns_retake_without_calling_model():
 
 
 def test_good_photo_is_saved_and_audited():
-    inner = AiResult("PASS", 0.93, ("talam: nasi 1/2",), "deepseek-v4.1-flash-1017", "f01-v0")
+    inner = AiResult("PASS", 0.93, ("talam: nasi 1/2",), "test-vision-model", "f01-v0")
     vision = FakeVision(inner)
     app = create_app(vision=vision)
     client = TestClient(app)

@@ -1,19 +1,19 @@
 meta {
-  name: Daftar bukti batch
+  name: Hapus cache kedaluwarsa (F10 FR-1)
   type: http
-  seq: 11
+  seq: 55
 }
 
-get {
-  url: {{baseUrl}}/v1/batches/{batch_id}/evidence
-  body: none
+post {
+  url: {{baseUrl}}/v1/platform/cache/invalidate
+  body: json
   auth: inherit
 }
 
 script:pre-request {
-  const opId = "listEvidence";
+  const opId = "cacheInvalidate";
   const contractStatus = "implemented";
-  const needsBatch = true;
+  const needsBatch = false;
   const isWebhook = false;
   const hasIdem = false;
   // --- auth: satu sumber, dari environment ---
@@ -38,8 +38,8 @@ script:pre-request {
 }
 
 script:post-response {
-  const opId = "listEvidence";
-  const allowed = [200, 401, 404];
+  const opId = "cacheInvalidate";
+  const allowed = [200, 401];
   const got = res.getStatus();
   // Kontrak: status harus salah satu yang didokumentasikan di openapi.yaml
   if (!allowed.includes(got)) {
@@ -49,7 +49,13 @@ script:post-response {
 }
 
 docs {
-  Kontrak: `docs/api/openapi.yaml` — `listEvidence`.
+  Kontrak: `docs/api/openapi.yaml` — `cacheInvalidate`.
   Status implementasi: **implemented**.
-  Status yang diizinkan: 200, 401, 404.
+  Status yang diizinkan: 200, 401.
+}
+
+body:json {
+  {
+    "feature": null
+  }
 }

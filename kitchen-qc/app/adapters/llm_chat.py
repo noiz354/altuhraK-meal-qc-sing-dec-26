@@ -1,9 +1,8 @@
-"""HTTP client chat OpenAI-compatible untuk router (F10 FR-2) dan rerank (F02).
+"""Client chat kompatibel-OpenAI (router, rerank, ekstraksi).
 
-Provider: OpenRouter / OpenAI-compatible ([OI]) — DIPILIH via env
-``ROUTER_BASE_URL``/``ROUTER_API_KEY``/``ROUTER_MODEL`` (ADR-0009). Test
-memakai httpx.MockTransport; tidak menyentuh jaringan. 5xx di-retry 2x lalu
-``RouterError`` — pemanggil wajib fail-open ke model default (P6).
+Dipakai untuk semua provider terdaftar (kind apa pun). Test memakai
+httpx.MockTransport; tidak menyentuh jaringan. 5xx di-retry 2x lalu
+``RouterError`` — pemanggil wajib fail-open ke model default.
 """
 from __future__ import annotations
 
@@ -11,28 +10,29 @@ import time
 
 import httpx
 
-from app import config
+from app import providers
 
 
 class RouterError(RuntimeError):
-    """Chat router/rerank gagal setelah retry."""
+    """Chat gagal setelah retry."""
 
 
-class OpenAIChat:
-    """Client chat [OI]-compatible (menggantikan SystemOne aivokey yang tidak ada)."""
+class GatewayChat:
+    """Client chat kompatibel-OpenAI generik (tanpa nama vendor)."""
 
     def __init__(self, api_key: str, base_url: str | None = None, model: str | None = None,
                  timeout: float = 30.0, transport: httpx.BaseTransport | None = None,
                  sleep=time.sleep) -> None:
         self.api_key = api_key
-        self.base_url = (base_url or config.ROUTER_BASE_URL).rstrip("/")
-        self.model = model or config.ROUTER_MODEL
+        self.base_url = (base_url or "").rstrip("/")
+        self.model = model or ""
         self._sleep = sleep
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
     @classmethod
-    def from_config(cls) -> "OpenAIChat":
-        return cls(api_key=config.ROUTER_API_KEY)
+    def from_provider(cls, conn, capability: str = "router") -> "GatewayChat":
+        row = providers.resolve(conn, capability)
+        return cls(api_key=row["api_key"], base_url=row["base_url"], model=row["model"])
 
     def chat(self, system: str, user: str) -> str:
         last_error = ""
@@ -56,4 +56,4 @@ class OpenAIChat:
             except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
                 last_error = type(exc).__name__
                 break
-        raise RouterError(last_error or "router_gagal")
+        raise RouterError(last_error or "chat_gagal")

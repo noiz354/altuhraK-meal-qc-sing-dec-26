@@ -25,15 +25,19 @@ def test_router_classifies_simple_and_complex():
 def test_router_keeps_default_on_failure():
     class Boom:
         def chat(self, s, u):
-            from app.adapters.openai_chat import RouterError
+            from app.adapters.llm_chat import RouterError
             raise RouterError("down")
 
     assert p3_router.classify(Boom(), "x") == "complex"
 
 
-def test_model_for_kind():
-    assert p3_router.model_for("simple")
-    assert p3_router.model_for("complex")
+def test_model_for_kind(monkeypatch):
+    # Model kini dari konfigurasi/provider terdaftar; test menyetelnya eksplisit.
+    from app import config
+    monkeypatch.setattr(config, "ROUTER_SIMPLE_MODEL", "m-simple")
+    monkeypatch.setattr(config, "ROUTER_COMPLEX_MODEL", "m-complex")
+    assert p3_router.model_for("simple") == "m-simple"
+    assert p3_router.model_for("complex") == "m-complex"
     assert p3_router.model_for("unknown") == p3_router.model_for("complex")
 
 

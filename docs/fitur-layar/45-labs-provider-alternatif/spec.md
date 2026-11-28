@@ -1,47 +1,48 @@
-# SPEC — Layar 45 — Labs Provider alternatif (ekspektasi akhir)
+# SPEC — Layar 45 — Labs Provider alternatif (pensiun)
 
 | Hal | Isi |
 |---|---|
 | Layar | `#screen-45` |
-| Feature ID | alt_provider (LOCKED) |
-| Status | **Final-state** (dokumen ekspektasi; mockup hanya titik awal) |
-| Aktor | — |
-| Tujuan akhir | Dokumen PENOLAKAN: menunjukkan bahwa model/provider selain aivokey dilarang, dengan alasan yang tertera. Satu-satunya penyedia inferensi yang diizinkan adalah aivokey. |
+| Feature ID | alt_provider (RETIRED) |
+| Status | **Pensiun** — bukan LOCKED; ganti provider kini konfigurasi registry |
+| Aktor | Admin |
+| Tujuan akhir | Menjelaskan bahwa mengganti provider dilakukan lewat Admin → Provider, bukan feature flag. Model lokal tetap dilarang. |
 
 ## 1. Kondisi akhir yang diharapkan
 
-Kartu terkunci: ikon lock, judul 'Provider alternatif', chip danger 'LOCKED · P1'. Teks penolakan: 'Tidak bisa diaktifkan lewat flag. Melanggar konstitusi P1; seluruh inferensi wajib aivokey (ADR-0008).' Tidak ada switch; tidak ada demo yang bisa diaktifkan.
+Kartu bertanda **RETIRED · P1**. Tidak ada switch yang mengaktifkan provider
+dari layar ini. Tindakan nyata dilakukan di Admin → Provider: daftarkan
+provider `google` atau `openai_compatible`, pilih model per kemampuan, lalu
+jadikan default bila perlu.
 
 ## 2. Titik awal (mockup sementara)
 
-`mockup/index.html` #screen-45; `data-flag-card='alt_provider'` class `locked`; `renderFlags()` me-label LOCKED tanpa toggle.
+`mockup/index.html` #screen-45; `data-flag-card='alt_provider'` tanpa toggle aktif.
 
 ## 4. API kontrak yang dipakai
 
-Sumber: `docs/api/openapi.yaml`. Status: `implemented` = backend shim sudah jalan;
-`planned` = kontrak jadi, backend menyusul. Lihat `05-TRACEABILITY.md` §2.
+Sumber: `docs/api/openapi.yaml`.
 
-- `LOCKED — tanpa endpoint (P1, aivokey-only)`
-
+- `GET/POST /v1/providers`
+- `PUT/DELETE /v1/providers/{provider_id}`
+- `PUT /v1/providers/{provider_id}/default`
+- `POST /v1/providers/{provider_id}/models`
+- `POST /v1/providers/{provider_id}/test`
 
 ## 5. Production grade (dari agent skills)
 
 | Hal | Nilai |
 |---|---|
-| API version | `LOCKED` |
-| Kontrak keamanan | tanpa auth: P1 (aivokey-only) |
-| Path utama | `—` |
-| Rate limit | 60 req/menit per API key (middleware); upload 30/menit; `Retry-After` header |
-| Logging | `X-Request-Id` (uuid) pada setiap respons, untuk korelasi log <-> client; tanpa token/PII di log |
-| Error | Satu format `{"detail": "<snake_case>"}` (legacy `{"error":...}` hanya di voice F03 + menu) |
-| Pagination | `limit` + cursor; fetch limit+1; tanpa `COUNT(*)` |
-| Idempotency | Header `Idempotency-Key` diprioritaskan sebelum validasi transisi; replay tidak menggandakan |
-| Secret | Hanya dari env; fail-closed di production (`KC_ENV=production`); perbandingan dengan `hmac.compare_digest` |
-| CORS | Whitelist eksplisit dari `CORS_ORIGINS` (tidak `*` dengan kredensial) |
+| API version | `implemented` |
+| Kontrak keamanan | `X-Api-Key`; secret hanya nama env (`api_key_env`) |
+| Path utama | `/v1/providers` |
+| Rate limit | mengikuti middleware API |
+| Logging | tanpa nilai API key/PII di log |
+| Error | Satu format `{"detail": "<snake_case>"}` |
+| Secret | Hanya dari env; registry tidak menyimpan nilai key |
 
 ## 3. Batasan konstitusi
 
-- **P1** — inferensi hanya aivokey (ADR-0008); model lokal dilarang.
+- **P1** — inferensi hanya lewat provider gateway terdaftar (ADR-0010); model lokal hanya bila owner menyetujui (P1).
 - **P4** — output AI advisory; tanpa PII/wajah siswa.
 - **P5** — angka belum diputuskan -> label OPEN-QUESTION, bukan angka final.
-- Pola wajib: **A1** (sheet+aksi+sukses), **A3** (ringkasan dulu), **A4** (60/30/10) dari `04-UX-SPEC.md`.

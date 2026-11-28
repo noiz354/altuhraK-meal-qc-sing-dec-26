@@ -72,7 +72,7 @@ Angka di atas dari hitungan: 640×480, 60 KB/frame, 5 jam masak/hari, 26 hari/bu
 ## Yang dilarang (dari riset + konstitusi)
 
 - **WebRTC/HLS penuh** — kuota 44–139 GB/bulan.
-- **YOLO/PPE lokal di kamera** — melanggar P1 (inferensi harus lewat aivokey).
+- **YOLO/PPE lokal di kamera** — melanggar P1 (inferensi harus lewat provider gateway).
 - **Deteksi wajah** (`deface`) — sistem tidak boleh menilai orang; `verdict` dari frame **belum boleh** (golden 6/15 gagal).
 - **Record kontinu** — frame adalah foto, bukan rekaman; retensi 30 hari.
 

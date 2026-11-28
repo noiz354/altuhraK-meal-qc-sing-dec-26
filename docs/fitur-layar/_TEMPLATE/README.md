@@ -78,7 +78,7 @@ sequenceDiagram
 ```markdown
 | Hal | Isi |
 |---|---|
-| Model | deepseek-v4.1-flash-1017 (aivokey) / TIDAK ADA |
+| Model | <model vision/chat terdaftar> (provider gateway) / TIDAK ADA |
 | Prompt | (ringkas, atau "tidak ada prompt — murni state lokal") |
 | Input | <field> |
 | Output | <field> |

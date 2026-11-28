@@ -364,7 +364,7 @@ paths:
       summary: Unggah bukti (foto/voice)
       description: |
         Bukti selalu menempel pada batch. Untuk foto, jalur ini memakai pipeline F01 yang sama
-        (`precheck` → `AiResult.gate()`); untuk voice, transkripsi lewat STT aivokey (`whisper-large-v3`).
+        (`precheck` → `AiResult.gate()`); untuk voice, transkripsi lewat STT provider terdaftar.
         `Idempotency-Key` wajib di jalur ini karena retry offline adalah kasus normal.
       x-status: implemented
       parameters:
@@ -595,7 +595,7 @@ paths:
       operationId: createKitchenLogVoice
       summary: Voice note dapur → transkrip + field terstruktur
       description: |
-        **Sudah berjalan.** Audio ditranskripsi lewat STT aivokey (P1, ADR-0008), lalu diekstrak menjadi
+        **Sudah berjalan.** Audio ditranskripsi lewat STT provider terdaftar (P1), lalu diekstrak menjadi
         field terstruktur (suhu, porsi, menu, kategori, gejala).
 
         **Drift yang tercatat (A12 di `05-TRACEABILITY.md` §5):** error pada endpoint ini
@@ -1031,7 +1031,7 @@ paths:
       operationId: createInvoice
       summary: Foto nota supplier -> baris terstruktur
       description: |
-        F04/G: VLM aivokey OCR (skema per baris). Field confidence rendah -> label Perlu dicek.
+        F04/G: VLM provider terdaftar untuk OCR (skema per baris). Field confidence rendah -> label Perlu dicek.
       x-status: implemented
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKeyRequired" }
@@ -1163,6 +1163,749 @@ paths:
                   missing: { type: array, items: { type: string } }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /v1/routes/{sppg_id}:
+    parameters:
+      - name: sppg_id
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      tags: [Batch]
+      operationId: upsertRoute
+      summary: Tetapkan relasi SPPG -> supplier -> sekolah (F14)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sppg_id, supplier, sekolah_ids]
+              properties:
+                sppg_id: { type: string, maxLength: 64 }
+                supplier: { type: string, maxLength: 128 }
+                sekolah_ids: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Rute tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sppg_id: { type: string }
+                  supplier: { type: string }
+                  sekolah_ids: { type: array, items: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Batch]
+      operationId: getRoute
+      summary: Ambil rute SPPG (F14)
+      x-status: implemented
+      responses:
+        "200":
+          description: Rute
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sppg_id: { type: string }
+                  supplier: { type: string }
+                  sekolah_ids: { type: array, items: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/schedules/{sppg_id}:
+    parameters:
+      - name: sppg_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Batch]
+      operationId: listSchedules
+      summary: Daftar jadwal mingguan per rentang tanggal (F15)
+      x-status: implemented
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema: { type: string }
+        - name: to
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Jadwal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        sppg_id: { type: string }
+                        tanggal: { type: string }
+                        menu: { type: string }
+                        porsi: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/schedules/{sppg_id}/{tanggal}:
+    parameters:
+      - name: sppg_id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: tanggal
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+    put:
+      tags: [Batch]
+      operationId: upsertSchedule
+      summary: Jadwalkan 1 hari (F15)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sppg_id, tanggal, menu, porsi]
+              properties:
+                sppg_id: { type: string, maxLength: 64 }
+                tanggal: { type: string, pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+                menu: { type: string, maxLength: 256 }
+                porsi: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Jadwal tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sppg_id: { type: string }
+                  tanggal: { type: string }
+                  menu: { type: string }
+                  porsi: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/suppliers/{supplier_id}/evals:
+    parameters:
+      - name: supplier_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Batch]
+      operationId: addSupplierEval
+      summary: Tambah evaluasi supplier observasi, bukan vonis (F19)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [supplier_id, hasil]
+              properties:
+                supplier_id: { type: string, maxLength: 64 }
+                hasil: { type: string, enum: [bersih, perlu_dicek, tidak_layak] }
+                catatan: { type: string, maxLength: 512 }
+      responses:
+        "201":
+          description: Evaluasi tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  supplier_id: { type: string }
+                  hasil: { type: string }
+                  catatan: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Batch]
+      operationId: listSupplierEvals
+      summary: Daftar evaluasi per supplier (F19)
+      x-status: implemented
+      responses:
+        "200":
+          description: Daftar evaluasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        supplier_id: { type: string }
+                        hasil: { type: string }
+                        catatan: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/invoices/{invoice_id}/pay:
+    parameters:
+      - name: invoice_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Evidence]
+      operationId: payInvoice
+      summary: Tandai nota dibayar, idempoten (F21, tanpa uang nyata)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoice_id]
+              properties:
+                invoice_id: { type: string }
+      responses:
+        "200":
+          description: Status pembayaran
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invoice_id: { type: string }
+                  status: { type: string, const: dibayar }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/batches/{batch_id}/waste:
+    parameters:
+      - { $ref: "#/components/parameters/BatchId" }
+    put:
+      tags: [Waste]
+      operationId: putWaste
+      summary: Catat sisa Q1-Q4 (F22)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                Q1: { type: integer }
+                Q2: { type: integer }
+                Q3: { type: integer }
+                Q4: { type: integer }
+      responses:
+        "200":
+          description: Sisa tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch_id: { type: string }
+                  total_persen: { type: number }
+                  kuadran_terisi: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Unprocessable" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Waste]
+      operationId: getWaste
+      summary: Ambil sisa Q1-Q4 (F22)
+      x-status: implemented
+      responses:
+        "200":
+          description: Sisa
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch_id: { type: string }
+                  Q1: { type: integer, nullable: true }
+                  Q2: { type: integer, nullable: true }
+                  Q3: { type: integer, nullable: true }
+                  Q4: { type: integer, nullable: true }
+                  total_persen: { type: number }
+                  kuadran_terisi: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/batches/{batch_id}/evidence:
+    parameters:
+      - { $ref: "#/components/parameters/BatchId" }
+    post:
+      tags: [Evidence]
+      operationId: uploadEvidence
+      summary: Unggah bukti foto/klip (F23, F42 konteks)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [kind, file]
+              properties:
+                kind: { type: string, enum: [photo, clip] }
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Bukti tercatat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  record_id: { type: string }
+                  kind: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/batches/{batch_id}/events:
+    parameters:
+      - { $ref: "#/components/parameters/BatchId" }
+    get:
+      tags: [Batch]
+      operationId: batchEvents
+      summary: SSE status batch (F29 konteks)
+      x-status: implemented
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/kitchen-logs/tts:
+    post:
+      tags: [Evidence]
+      operationId: kitchenLogTTS
+      summary: TTS konfirmasi 2 kalimat, fail-open 503 bila model kosong (F03 FR-2)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Audio MP3
+          content:
+            audio/mpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503":
+          description: Provider TTS kosong
+          content:
+            application/json:
+              schema: { $ref: "#/components/responses/Unprocessable" }
+  /v1/copilot/ingest:
+    post:
+      tags: [RAG]
+      operationId: copilotIngest
+      summary: Ingest dokumen SOP ke korpus (F02)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                version: { type: string }
+                chunks:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      page: { type: integer }
+                      content: { type: string }
+      responses:
+        "201":
+          description: Dokumen tersimpan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  doc_id: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/copilot/ask:
+    post:
+      tags: [RAG]
+      operationId: copilotAsk
+      summary: Tanya korpus → sitasi atau no_evidence (F02 FR-2)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string }
+                top_k: { type: integer, default: 5 }
+      responses:
+        "200":
+          description: Jawaban + sitasi atau no_evidence
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok, no_evidence] }
+                  answer: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/platform/router/classify:
+    post:
+      tags: [Platform]
+      operationId: routerClassify
+      summary: Klasifikasi simple|complex + model (F10 FR-2)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string }
+      responses:
+        "200":
+          description: Klasifikasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind: { type: string }
+                  model: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/providers:
+    get:
+      tags: [Platform]
+      operationId: listProviders
+      summary: Daftar provider LLM terdaftar + metadata pilihan model
+      x-status: implemented
+      responses:
+        "200":
+          description: Registry provider (tanpa nilai API key)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Provider" } }
+                  capabilities: { type: array, items: { type: string } }
+                  kinds: { type: array, items: { type: string } }
+                  google_base_url: { type: string }
+                  google_preset_models: { type: object, additionalProperties: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Platform]
+      operationId: createProvider
+      summary: Daftarkan provider Google / kompatibel-OpenAI
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProviderInput" }
+      responses:
+        "201":
+          description: Provider tersimpan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Provider" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/providers/{provider_id}:
+    parameters:
+      - name: provider_id
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      tags: [Platform]
+      operationId: updateProvider
+      summary: Ubah provider terdaftar
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProviderInput" }
+      responses:
+        "200":
+          description: Provider terbarui
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Provider" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [Platform]
+      operationId: deleteProvider
+      summary: Hapus provider terdaftar
+      x-status: implemented
+      responses:
+        "200":
+          description: Provider terhapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/providers/{provider_id}/default:
+    parameters:
+      - name: provider_id
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      tags: [Platform]
+      operationId: setDefaultProvider
+      summary: Jadikan provider sebagai default
+      x-status: implemented
+      responses:
+        "200":
+          description: Provider default terbarui
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Provider" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/providers/{provider_id}/models:
+    parameters:
+      - name: provider_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Platform]
+      operationId: fetchProviderModels
+      summary: Ambil daftar model live dari provider (GET /models)
+      x-status: implemented
+      responses:
+        "200":
+          description: Daftar model provider
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  provider_id: { type: string }
+                  models: { type: array, items: { type: string } }
+                  count: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502":
+          description: Provider tidak terjangkau
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /v1/providers/{provider_id}/test:
+    parameters:
+      - name: provider_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Platform]
+      operationId: testProvider
+      summary: Tes koneksi provider (satu panggilan chat minimum)
+      x-status: implemented
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model: { type: string }
+      responses:
+        "200":
+          description: Provider merespons
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  model: { type: string }
+                  reply: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502":
+          description: Tes provider gagal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /v1/platform/cache/invalidate:
+    post:
+      tags: [Platform]
+      operationId: cacheInvalidate
+      summary: Hapus cache kedaluwarsa (F10 FR-1)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                feature: { type: string }
+      responses:
+        "200":
+          description: Jumlah terhapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  removed: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/platform/eval/ragas:
+    post:
+      tags: [Platform]
+      operationId: platformEval
+      summary: Eval RAG + release gate (F10 FR-3)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rows, prev_mrr]
+              properties:
+                rows:
+                  type: array
+                  items: { type: object }
+                prev_mrr: { type: number }
+      responses:
+        "200":
+          description: Metrik eval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mrr: { type: number }
+                  release_gate: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/platform/metrics:
+    get:
+      tags: [Platform]
+      operationId: platformMetrics
+      summary: Cache hit ratio + inference calls (F10 FR-1)
+      x-status: implemented
+      responses:
+        "200":
+          description: Metrik
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cache_hit_ratio: { type: number }
+                  inference_calls: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/qc/live/purge:
+    post:
+      tags: [Live]
+      operationId: purgeLive
+      summary: Hapus frame > retensi (FR-6)
+      x-status: implemented
+      responses:
+        "200":
+          description: Jumlah terhapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  purged: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/qc/live/{camera_id}/events:
+    parameters:
+      - name: camera_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Live]
+      operationId: liveEvents
+      summary: SSE frame tersedia (F11)
+      x-status: implemented
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/jobs/{job_id}/events:
+    parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Platform]
+      operationId: jobEvents
+      summary: SSE status job (F10 async)
+      x-status: implemented
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/sse/tickets:
+    post:
+      tags: [Platform]
+      operationId: createSSETicket
+      summary: Tiket sekali pakai EventSource (F10 async)
+      x-status: implemented
+      responses:
+        "200":
+          description: Tiket
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ticket: { type: string }
+                  ttl_s: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /v1/batches/{batch_id}/redistribute:
     parameters:
       - { $ref: "#/components/parameters/BatchId" }
@@ -1231,7 +1974,7 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
           examples:
             corpus_unavailable: { value: { detail: corpus_unavailable } }
-            provider_unavailable: { value: { detail: provider_unavailable, reason: "TTS/embedding/rerank/router tidak tersedia di aivokey (ADR-0008)" } }
+            provider_unavailable: { value: { detail: provider_unavailable, reason: "TTS/embedding/rerank/router belum terdaftar pada provider aktif" } }
 
   x-security-headers:
     # Setiap respons wajib membawa (django-ish production minimal):
@@ -1291,6 +2034,50 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    ProviderInput:
+      type: object
+      required: [name]
+      description: |
+        Registry hanya menyimpan nama env secret (`api_key_env`); nilai API key
+        tidak pernah dikirim ke registry atau disimpan di database.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        kind: { type: string, enum: [openai_compatible, google], default: openai_compatible }
+        base_url: { type: string, maxLength: 500, description: "Boleh kosong untuk kind=google (preset resmi Google)" }
+        api_key_env: { type: string, maxLength: 80, default: LLM_API_KEY }
+        models:
+          type: object
+          description: Model per kemampuan; kunci kosong berarti kemampuan tidak dilayani provider ini
+          properties:
+            chat: { type: string }
+            vision: { type: string }
+            stt: { type: string }
+            embed: { type: string }
+            tts: { type: string }
+            rerank: { type: string }
+            router: { type: string }
+          additionalProperties: false
+        is_default: { type: boolean, default: false }
+        enabled: { type: boolean, default: true }
+
+    Provider:
+      type: object
+      required: [id, name, kind, base_url, api_key_env, models, is_default, enabled, has_key]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [openai_compatible, google] }
+        base_url: { type: string }
+        api_key_env: { type: string }
+        models:
+          type: object
+          additionalProperties: { type: string }
+        is_default: { type: boolean }
+        enabled: { type: boolean }
+        has_key: { type: boolean, description: "Apakah env bernama api_key_env terisi di server" }
+        created_at: { type: string }
+        updated_at: { type: string }
+
     Error:
       type: object
       required: [detail]

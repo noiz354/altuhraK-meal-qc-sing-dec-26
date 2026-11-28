@@ -13,7 +13,7 @@ terverifikasi dari repo; target yang belum diputuskan ditandai OPEN.
 |---|---|
 | Framework | FastAPI 0.163.1 + httpx + Pillow + pillow-heif |
 | Endpoint | **1**: `POST /v1/qc/photos` |
-| Modul | `app/` 4 file inti + `ml/m1..m8` + adaptor aivokey — 858 baris (2026-11-27) |
+| Modul | `app/` + `ml/m1..m9` + adapter gateway `llm_*` + registry provider (lihat §3/§4) |
 | Test | **74 lulus** (`pytest kitchen-qc/tests -q`), tanpa jaringan |
 | Data | SQLite (`qc_records`, `audit_logs` hash chain) |
 | Auth | `X-Api-Key` = `QC_API_KEY` (dev: `dev-admin-token`) |
@@ -29,7 +29,7 @@ flowchart LR
   S["Sekolah (link)<br/>terima / hitung sisa"] -.-> API
   O["Owner (web)<br/>keputusan"] --> API
   API --> PRE["precheck<br/>blur/gelap/dHash"]
-  PRE -->|ok| V["aivokey<br/>vision / chat / STT"]
+  PRE -->|ok| V["Provider terdaftar<br/>vision / chat / STT"]
   PRE -->|retake| D
   V --> GATE["AiResult.gate()<br/>evidence + confidence"]
   GATE --> DB[("qc_records + audit_logs<br/>SQLite now / Postgres target")]
@@ -43,7 +43,7 @@ flowchart LR
 |---|---|---|
 | `app/api.py` | validasi upload, auth, panggil precheck+vision, gate, simpan | BUILD |
 | `app/ai_contract.py` | `AiResult` + gate `auto/needs_review` | BUILD |
-| `app/adapters/aivokey_vision.py` | chat/vision aivokey, retry 2×, fail-open | BUILD |
+| `app/providers.py` + `app/adapters/llm_*.py` | registry provider + gateway kompatibel-OpenAI/Google, retry 2×, fail-open | BUILD |
 | `app/security.py` | HMAC sign/verify, anti-replay 300 dtk, send webhook | BUILD (library) |
 | `app/store.py` | `qc_records`, `audit_logs` hash chain + trigger immutability | BUILD |
 | `app/ml/m1_vision_qc.py` | precheck blur/gelap, dHash, prompt vision | BUILD |
@@ -69,7 +69,7 @@ flowchart LR
   "confidence": 0.82,
   "gate": "auto|needs_review",
   "evidence": ["talam: nasi tersisa ±40%"],
-  "model": "deepseek-v4.1-flash-1017",
+  "model": "<model vision/chat terdaftar>",
   "prompt_version": "f01-v0",
   "reasons": ["blur"],
   "dhash": "1234567890"
@@ -190,8 +190,8 @@ Golden set 20 per fitur (P5) baru terpenuhi untuk F01; fitur lain belum.
 
 ## 10. ADR
 
-- `adr/0001-vultr-only-inference.md` (digantikan ADR-0008)
-- `adr/0008-aivokey-inference.md`
+- ADR lama inferensi (arsip historis; *Superseded*)
+- `adr/0010-provider-registry-no-vendor-lock-in.md`
 - `adr/0002-hmac-webhook.md`
 - `adr/0003-ai-advisory-gate.md`
 - `adr/0004-sqlite-prototype-deviation.md`

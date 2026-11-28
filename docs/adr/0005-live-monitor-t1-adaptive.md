@@ -27,7 +27,7 @@ insiden — siklus jam, bukan detik. Tidak ada aktuator yang dikendalikan dari j
   kamera CCTV lewat **URL snapshot ONVIF** — tanpa RTSP, tanpa ffmpeg, tanpa transcoder.
 - Burst T2 hanya bila kamera **sendiri** menyajikan MJPEG, dibatasi 60 detik (15 MB) dan hanya
   pada rung `L3`/`L4`.
-- Analisis frame = `mode=qc` (aivokey, P1, ADR-0008). `mode=monitoring` **tidak** memanggil model.
+- Analisis frame = `mode=qc` (provider terdaftar, P1, ADR-0010). `mode=monitoring` **tidak** memanggil model.
 
 ## Konsekuensi
 

@@ -23,7 +23,7 @@ sequenceDiagram
     participant F as Frontend mockup
     participant B as Backend FastAPI
     participant DB as SQLite + Audit
-    participant AI as aivokey Vision/STT
+    participant AI as provider gateway Vision/STT
 
     Note over U,AI: LANGKAH 1 - Pasang fondasi dulu sudah jadi sebagian
     U->>B: GET /openapi.json
@@ -34,7 +34,7 @@ sequenceDiagram
     U->>F: buka #screen-09
     F->>B: POST /v1/qc/photos (foto)
     B->>DB: simpan hash chain
-    B->>AI: vision deepseek-v4.1-flash-1017
+    B->>AI: vision <model vision/chat terdaftar>
     AI-->>B: verdict + confidence + evidence
     B-->>F: verdict, evidence, model, prompt_version
     F-->>U: chip PASS/WARN/FAIL + advisory

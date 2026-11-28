@@ -1,6 +1,7 @@
-"""Adaptor aivokey vision (P1) — OpenAI-compatible, retry 2x lalu fail-open ke manusia.
+"""Client vision kompatibel-OpenAI — foto ompreng → AiResult (F01).
 
-Tidak ada model lokal. Test memakai httpx.MockTransport; tidak menyentuh jaringan.
+Retry 2x lalu fail-open ke manusia (needs_review). Model lokal hanya bila owner menyetujui (P1).
+Test memakai httpx.MockTransport; tidak menyentuh jaringan.
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import time
 
 import httpx
 
-from app import config
+from app import providers
 from app.ai_contract import AiResult
 
 SYSTEM = (
@@ -21,19 +22,20 @@ SYSTEM = (
 )
 
 
-class AivokeyVision:
+class GatewayVision:
     def __init__(self, api_key: str, base_url: str | None = None, model: str | None = None,
                  timeout: float = 30.0, transport: httpx.BaseTransport | None = None,
                  sleep=time.sleep):
         self.api_key = api_key
-        self.base_url = (base_url or config.API_BASE).rstrip("/")
-        self.model = model or config.VISION_MODEL
+        self.base_url = (base_url or "").rstrip("/")
+        self.model = model or ""
         self._sleep = sleep
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
     @classmethod
-    def from_config(cls) -> "AivokeyVision":
-        return cls(api_key=config.API_KEY)
+    def from_provider(cls, conn) -> "GatewayVision":
+        row = providers.resolve(conn, "vision")
+        return cls(api_key=row["api_key"], base_url=row["base_url"], model=row["model"])
 
     def _payload(self, image_bytes: bytes, prompt_version: str) -> dict:
         image = base64.b64encode(image_bytes).decode()

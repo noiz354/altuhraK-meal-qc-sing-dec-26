@@ -1,8 +1,8 @@
-"""Endpoint F02/F03-FR2/F10 (ADR-0009) + Phoenix eval server — mock, nol jaringan."""
+"""Endpoint F02/F03-FR2/F10 + Phoenix eval server — mock, nol jaringan."""
 import httpx
 
-from app.adapters.openai_embed import EmbedError, OpenAIEmbed
-from app.adapters.openai_tts import OpenAITTS
+from app.adapters.llm_embed import EmbedError, GatewayEmbed
+from app.adapters.llm_tts import GatewayTTS
 
 
 def _request(app, method: str, path: str, json=None, headers=None):
@@ -22,7 +22,7 @@ def test_copilot_ingest_rejects_when_embed_kosong(monkeypatch):
     from app.api import create_app
 
     app = create_app(vision=None, stt=None)
-    # EMBED_MODEL default kosong di test env -> 503
+    # Registry provider kosong di test env -> embed tidak tersedia -> 503
     resp = _request(app, "POST", "/v1/copilot/ingest",
                     json={"doc_title": "SOP", "content": "halo dunia " * 60},
                     headers=AUTH)
@@ -70,7 +70,18 @@ def test_platform_eval_local_with_phoenix_evaluators():
 
 def test_router_classify_endpoint():
     from app.api import create_app
+    from app import store as store_mod
 
+    # Daftarkan provider router agar pilihan model terisi dari registry.
+    conn = store_mod.connect()
+    try:
+        store_mod.create_provider(conn, name="router-test", kind="openai_compatible",
+                                  base_url="https://example.test/v1",
+                                  api_key_env="LLM_API_KEY",
+                                  models={"router": "m-router", "chat": "m-router"},
+                                  is_default=True)
+    finally:
+        conn.close()
     app = create_app(vision=None, stt=None)
     resp = _request(app, "POST", "/v1/platform/router/classify",
                     json={"question": "apakah nasi boleh 2 jam?"},

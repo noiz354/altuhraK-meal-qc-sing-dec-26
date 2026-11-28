@@ -1,4 +1,6 @@
-# MATRIKS 45 FITUR + FRONTEND + REFERENSI UI/UX — Penjelasan Level SMA
+# MATRIKS 45 LAYAR + FRONTEND + REFERENSI UI/UX — Penjelasan Level SMA
+
+> Aturan induk: fitur backend tetap F01–F11 (`docs/specs/F01..F11`, `docs/05-TRACEABILITY.md` §2). Setiap layar 00–45 menginduk ke satu Fitur via `Feature ID` di `docs/fitur-layar/NN-*/spec.md`; layar tanpa induk mendapat F12–F45 (`docs/specs/F12..F45`). Layar bukan fitur baru yang berdiri sendiri.
 
 Tanggal: 2026-11-28 · Bahasa: Indonesia sederhana
 Sumber: `docs/05-TRACEABILITY.md`, `docs/TECH-STACK-TERPASANG.md`, `mockup/app.js`
@@ -25,7 +27,7 @@ benar. Semua angka test di file ini diambil dari `docs/05-TRACEABILITY.md`.
 |---|---|---|
 | Python + FastAPI | Bahasa pemrograman + alat membuat web server | **Dipakai** |
 | SQLite | Buku catatan digital kecil | **Dipakai** |
-| httpx ke aivokey | Alat telepon ke "otak AI" (penyedia model) | **Dipakai** |
+| httpx ke provider gateway | Alat telepon ke "otak AI" (penyedia model) | **Dipakai** |
 | Pillow + HEIC | Alat melihat foto, termasuk foto iPhone | **Dipakai** |
 | pytest | Alat memeriksa otomatis | **98 lulus** (lihat alasan di bawah) |
 | React, Vite, Next, Tailwind | Alat membuat tampilan web modern | Terpasang, **belum dipakai** |
@@ -40,7 +42,7 @@ yang masih di kardus — sudah beli, belum dipakai.
 | Fitur | Cerita 1 kalimat | Status | Keterangan |
 |---|---|---|---|
 | F01 Vision QC | Foto makanan dilihat AI, nilainya PASS/WARN/FAIL | **BUILD** | Satu-satunya yang selesai penuh. Ada endpoint `POST /v1/qc/photos` + 20 contoh uji lulus |
-| F02 SOP Halal RAG | Tanya aturan halal dari dokumen | **PARTIAL** | Logikanya ada, belum ada API/UI; juga **terblokir**: aivokey tidak punya embedding/rerank |
+| F02 SOP Halal RAG | Tanya aturan halal dari dokumen | **PARTIAL** | Logikanya ada, belum ada API/UI; juga **terblokir**: provider gateway tidak punya embedding/rerank |
 | F03 Voice log | Dapur kirim catatan suara, jadi teks + log | **PARTIAL** | Bagian suara (FR-1) sudah ada endpoint; TTS (FR-2) **terblokir**; triase/webhook belum |
 | F04 Invoice OCR | Foto nota dihitung otomatis | **SPEC_ONLY** | Baru di kertas, belum ada kode |
 | F05 Menu planner | Buat menu 2 mingguan | **PARTIAL** | Logika ada, belum ada endpoint |
@@ -53,12 +55,12 @@ yang masih di kardus — sudah beli, belum dipakai.
 
 Ringkasan: **1 BUILD · 6 PARTIAL · 4 SPEC_ONLY** (dari 11 fitur).
 
-Kenapa aivokey terblokir di 3 tempat? Karena ia adalah satu-satunya "otak AI"
-yang diizinkan (aturan P1): semua AI wajib lewat aivokey. Tapi aivokey tidak
+Kenapa provider gateway terblokir di 3 tempat? Karena ia adalah satu-satunya "otak AI"
+yang diizinkan (aturan P1): semua AI wajib lewat provider gateway. Tapi provider gateway tidak
 punya kemampuan embedding, rerank, TTS, dan decision router. Jadi fitur yang
 butuh itu tidak boleh diam-diam pakai AI lain. Mereka harus menunggu.
 
-## Matriks frontend (45 layar di `mockup/`)
+## Matriks layar (45 layar di `mockup/`, menginduk ke F01–F45)
 
 Semua 45 layar ini **semuanya FAKE/SIMULASI**: data contoh, kamera tidak nyata,
 tidak ada yang benar-benar terkirim ke server. Hanya layar 09 yang punya jalur

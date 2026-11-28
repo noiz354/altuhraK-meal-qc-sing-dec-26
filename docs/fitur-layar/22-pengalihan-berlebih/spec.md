@@ -41,7 +41,7 @@ Sumber: `docs/api/openapi.yaml`. Status: `implemented` = backend shim sudah jala
 
 ## 3. Batasan konstitusi
 
-- **P1** — inferensi hanya aivokey (ADR-0008); model lokal dilarang.
+- **P1** — inferensi hanya lewat provider gateway terdaftar (ADR-0010); model lokal hanya bila owner menyetujui (P1).
 - **P4** — output AI advisory; tanpa PII/wajah siswa.
 - **P5** — angka belum diputuskan -> label OPEN-QUESTION, bukan angka final.
 - Pola wajib: **A1** (sheet+aksi+sukses), **A3** (ringkasan dulu), **A4** (60/30/10) dari `04-UX-SPEC.md`.

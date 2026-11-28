@@ -1,7 +1,7 @@
 """M2 — chunking, retrieval (cosine), dan jawaban bersitasi.
 
 Semua model lewat client yang di-inject; file ini tidak mengimpor SDK (P1).
-Repositori embedding persisten: `app/adapters/openai_embed.py` (ADR-0009) —
+Repositori embedding persisten: `app/adapters/llm_embed.py` —
 penyimpanan vector di pgvector lewat `app/store.py`.
 """
 from __future__ import annotations

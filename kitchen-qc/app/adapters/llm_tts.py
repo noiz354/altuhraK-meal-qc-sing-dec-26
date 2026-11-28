@@ -1,9 +1,7 @@
-"""Adapter TTS OpenAI-compatible (F03 FR-2) — konfirmasi 2 kalimat via provider.
+"""Client TTS kompatibel-OpenAI — konfirmasi 2 kalimat (F03 FR-2).
 
-Provider: OpenRouter / OpenAI-compatible ([OI]) — DIPILIH via env
-``TTS_BASE_URL``/``TTS_API_KEY``/``TTS_MODEL`` (ADR-0009). Test memakai
-httpx.MockTransport; tidak menyentuh jaringan. 5xx di-retry 2x lalu
-``TTSError`` — pemanggil wajib fail-open (teks saja, tanpa audio).
+Test memakai httpx.MockTransport; tidak menyentuh jaringan. 5xx di-retry
+2x lalu ``TTSError`` — pemanggil wajib fail-open (teks saja, tanpa audio).
 """
 from __future__ import annotations
 
@@ -11,7 +9,7 @@ import time
 
 import httpx
 
-from app import config
+from app import config, providers
 
 
 class TTSError(RuntimeError):
@@ -22,22 +20,23 @@ class TTSError(RuntimeError):
         self.status = status
 
 
-class OpenAITTS:
-    """Client TTS [OI]-compatible (OpenRouter/OpenAI atau setara)."""
+class GatewayTTS:
+    """Client TTS kompatibel-OpenAI generik."""
 
     def __init__(self, api_key: str, base_url: str | None = None, model: str | None = None,
                  voice: str | None = None, timeout: float = 60.0,
                  transport: httpx.BaseTransport | None = None, sleep=time.sleep) -> None:
         self.api_key = api_key
-        self.base_url = (base_url or config.TTS_BASE_URL).rstrip("/")
-        self.model = model or config.TTS_MODEL
+        self.base_url = (base_url or "").rstrip("/")
+        self.model = model or ""
         self.voice = voice or config.TTS_VOICE
         self._sleep = sleep
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
     @classmethod
-    def from_config(cls) -> "OpenAITTS":
-        return cls(api_key=config.TTS_API_KEY)
+    def from_provider(cls, conn) -> "GatewayTTS":
+        row = providers.resolve(conn, "tts")
+        return cls(api_key=row["api_key"], base_url=row["base_url"], model=row["model"])
 
     def speak(self, text: str, prompt_version: str = "f03-tts-v1") -> bytes:
         """Sintesis audio; kembalikan bytes audio (format tergantung model).

@@ -4,16 +4,16 @@ Platform **Meal QC / MBG-SPPG** untuk AI Builder Cup '26. Hero flow: **Kitchen O
 
 Berkas ini untuk agen yang menulis kode di folder ini. Sumber requirement: `docs/research/source/meal-qc-requirements.txt`; inferensi: `docs/archive/MEAL-QC-INFERENCE.md`; 25 alur: `docs/specs/SEQUENCES.md`.
 
-## 1. Kondisi kode (terverifikasi 2026-11-25)
+## 1. Kondisi kode (terverifikasi 2026-11-28)
 
 | Hal | Nilai |
 |---|---|
-| Test | **98 lulus** (`.venv/bin/python -m pytest kitchen-qc/tests -q` → `98 passed`, termasuk F03 voice, adapter STT/aivokey, kontrak prototipe) |
-| Endpoint | 2: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03 FR-1) |
-| Kode | `kitchen-qc/app/` 4 modul + `app/ml/m1..m8` + `app/adapters/{aivokey_vision,aivokey_stt}.py` ≈ 1.040 baris (2026-11-27) |
-| Framework | FastAPI 0.163.1, httpx, Pillow, pillow-heif, SQLite (`store.py`) |
-| UI | prototipe statis `docs/inspiration/`; desain kanonik `docs/design-system/00-MASTER.md` |
-| Deploy | **belum ada** (tidak ada Dockerfile, bukan git repo) |
+| Test | **191 lulus, 1 dilewati** (dengan `DATABASE_URL` PostgreSQL ter-set: `env DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5434/mealqc .venv/bin/python -m pytest kitchen-qc/tests -q` → `191 passed, 1 skipped`) |
+| Endpoint | **57 route** di `kitchen-qc/app/api.py` (1.340 baris) — hero: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03 FR-1); kontrak: `docs/api/openapi.yaml` |
+| Kode | `kitchen-qc/app/` — `api.py`, `config.py`, `store.py` (PostgreSQL via `psycopg`), `cache.py`, `metrics.py`, `otlp.py`, `ml/m1..m9`, `adapters/` (gateway OpenAI-compatible), `workers/` (ARQ) |
+| Framework | FastAPI 0.163.1, httpx, Pillow, pillow-heif, PostgreSQL (`store.py`) |
+| UI | aplikasi Vite + React 19 per-peran di `frontend/` (admin/dapur/medis/owner/sekolah/sopir/public); prototipe statis `docs/inspiration/`; desain kanonik `docs/design-system/00-MASTER.md` |
+| Deploy | `Dockerfile` + `docker-compose.yml` ada (Valkey, Postgres+pgvector); git repo aktif; container **belum pernah dijalankan** |
 
 Status fitur (level fitur): **1 BUILD, 6 PARTIAL, 4 SPEC_ONLY** — matriks di `docs/05-TRACEABILITY.md`. Level requirement lebih tinggi (5 BUILD). Jangan menaikkan status tanpa test.
 
@@ -45,13 +45,13 @@ Tidak ada linter/typecheck/CI. Jangan menambah `ruff`/`alembic`/`pytest-cov` tan
 ## 3. Batasan keras
 
 - **Port DB wajib 5432 di dalam container.** Dari host, container `mealqc-postgres` dipetakan ke **5434** (`docker-compose.yml:31` `5434:5432`) karena host postgres 16 mengikat 5432. `DATABASE_URL` host = `postgresql://mealqc:mealqc-local-only@127.0.0.1:5434/mealqc`. Di dalam jaringan Docker (`postgres:5432`), URL internal tetap 5432. **Dilarang** pakai port 5433 — DB 5433 tidak punya extension `vector`, `mealqc` di sana bukan superuser, dan `CREATE EXTENSION vector` ditolak (`InsufficientPrivilege`). Semua test dan `docker compose` harus lewat port 5434 dari host (5432 di dalam container). Panduan lengkap: `docs/DATABASE-ACCESS.md`.
-- **P1 — satu provider inferensi:** semua model lewat **aivokey** `https://api.aivokey.dev/v1` (`app/config.py`, ADR-0008). Dilarang model lokal, Anthropic, Bedrock, atau provider lain.
-  **aivokey tidak punya embedding/rerank/TTS/decision router** — fitur yang butuh itu (F02, F03 FR-2, F10) **diblokir penyedia**, jangan dialihkan ke model lokal.
+- **P1 — registry provider, tanpa vendor lock-in:** semua inferensi (chat, vision, STT, embedding, TTS, rerank, router) lewat provider yang didaftarkan di `/v1/providers` dengan API **kompatibel-OpenAI**. Google memakai endpoint kompatibel-OpenAI resminya; provider lain memakai `base_url` bebas. Registry menyimpan hanya nama env secret (`api_key_env`), bukan nilai key. Orkestrasi agen/tool-calling memakai **Google ADK** (`google-adk`) di atas gateway yang sama. **Model lokal (mis. YOLOv11, Whisper lokal, ONNX) BOLEH dipakai bila owner menyetujui** — approval dicatat di work log + `03-ARCHITECTURE-SPEC.md`; yang dilarang hanya memanggil model secara langsung dari `app/` di luar adapter registry (tetap wajib lewat adapter agar tidak vendor lock-in dan tetap advisory `AiResult`).
+  **Kemampuan per modalitas bergantung vendor yang dikonfigurasi** — periksa `GET /v1/models` pada `base_url` aktif sebelum mengklaim fitur bisa jalan. Fitur yang modalitasnya belum tersedia (mis. embedding/rerank/TTS/router pada konfigurasi saat ini: F02, F03 FR-2, F10) ditandai **terbatas konfigurasi**, bukan diblokir permanen; boleh dialihkan ke model lokal yang sudah disetujui owner.
 - **P2 — secret hanya dari env.** `.env` tidak ada di folder ini; mulai dari `.env.example`. `KC_ENV=production` membuat `import config` gagal bila secret kosong/lemah (fail-closed).
 - **P3 — webhook wajib HMAC + anti-replay** (`security.verify()`, toleransi 300 dtk). Jangan bikin jalur webhook tanpa `verify()`.
 - **P4/A1–A5 — output AI advisory.** Setiap hasil memakai `AiResult` (confidence + evidence + model + prompt_version); tanpa `evidence` → `needs_review`.
 - **Observasi ≠ kesimpulan.** Sisa Q4 bukan bukti selera; foto bukan bukti gizi/keracunan/fraud; sisa piring bukan otomatis layak donasi.
-- **Jangan menambah framework/stack baru** (ERPNext, Next.js, React, Redis, dsb.) kecuali diminta eksplisit — 98 test yang ada bergantung pada FastAPI murni.
+- **Jangan menambah framework/stack baru** (ERPNext, framework frontend kedua, queue kedua, dsb.) kecuali diminta eksplisit — test yang ada bergantung pada FastAPI + gateway OpenAI-compatible + ARQ yang sudah terpasang.
 - **Aset 753 MB** (`assets/`) jangan di-`git add`; cukup sampel kecil.
 
 ## 3A. Fitur media & spasial — wajib flag, wajib bukti
@@ -66,8 +66,8 @@ bukan setelah fitur jadi.
 | Visual | Tile CCTV + skor kru | mock di `docs/inspiration/` | `cctv_analytics` | OFF | Lab, placeholder; test: `test_prototype_contracts` |
 | Visual | Live pantau dapur (F11) | belum ada | `live_monitor` | OFF | **SPEC_ONLY** (ADR-0005: snapshot, bukan WebRTC); test: `test_prototype_contracts` |
 | Spasial | Dapur 3D 6 zona | `docs/inspiration/kitchen-3d.js` | `kitchen3d` | OFF | **BUILD di prototipe**, Labs; test: `test_3d_module_contract`, `test_feature_modules_are_lazy_loaded` |
-| Audio | Voice note → log (F03 FR-1) | `app/api.py` + `adapters/aivokey_stt.py` + `docs/inspiration/media-capture.js` | `voice_note` | OFF | **BUILD** rekam+validasi+STT+ekstraksi; TTS/triase/webhook belum; test: `test_api_f03_voice`, `test_adapter_stt`, `test_wav_encoder_writes_valid_riff_header` |
-| Audio | TTS konfirmasi 2 kalimat (F03 FR-2) | belum ada | `voice_note` (sama) | OFF | **SPEC_ONLY** |
+| Audio | Voice note → log (F03 FR-1) | `app/api.py` + `adapters/` (STT via gateway) + `docs/inspiration/media-capture.js` | `voice_note` | OFF | **BUILD** rekam+validasi+STT+ekstraksi; TTS/triase/webhook belum; test: `test_api_f03_voice`, `test_adapter_stt`, `test_wav_encoder_writes_valid_riff_header` |
+| Audio | TTS konfirmasi 2 kalimat (F03 FR-2) | adaptor TTS gateway (`adapters/openai_tts.py`) | `voice_note` (sama) | OFF | **PARTIAL** — adaptor+endpoint ada; butuh model TTS pada konfigurasi aktif (P1) |
 | Video | Klip insiden 10–30 dtk | `docs/inspiration/media-capture.js` (MediaRecorder) | `incident_clip` | OFF | **BUILD di prototipe**: rekam+simpan antrean lokal, tanpa endpoint/analisis; test: `test_media_module_contract` |
 
 Aturan:
@@ -79,8 +79,9 @@ Aturan:
 3. **OFF = 0 byte.** Tidak ada `three.js`, muxer, ONNX, atau worker yang dimuat sebelum flag
    dinyalakan. Bukti: daftar request `script` di Chrome DevTools.
 4. **P1 berlaku untuk semua kategori.** VAD lokal, Whisper lokal, pose/face lokal, ffmpeg.wasm
-   dengan model lokal = pelanggaran. Audio/video diproses di klien hanya untuk format/ukuran,
-   bukan untuk menyimpulkan.
+   dengan model lokal **boleh bila owner menyetujui** (dicatat di work log + ADR). Inferensi
+   tetap lewat adapter registry (`app/adapters/`); audio/video diproses di klien hanya untuk
+   format/ukuran, inferensi berat di server/adapter bila memungkinkan.
 5. **Tidak ada klaim “sudah dibangun”.** Status hanya naik lewat `05-TRACEABILITY.md` dengan
    bukti: test lulus, atau tangkapan layar + perintah yang bisa diulang. AGENTS.md mencatat
    kebijakan, bukan menyelesaikan pekerjaan.
@@ -98,10 +99,10 @@ Aturan:
 Dua lokasi, keduanya sudah ada di folder ini:
 
 - `.agents/skills/<id>/` — 24 skill pihak ketiga (dipin `skills-lock.json`).
-- `.opencode/skills/vultr-inference-{core,media,rag}/` — skill proyek lama (Vultr). **Tidak dipakai lagi**: penyedia kini aivokey (ADR-0008). Dipertahankan sebagai referensi bentuk API [OI]-compatible.
+- `.opencode/skills/` — skill proyek lama bentuk API kompatibel-OpenAI. Dipertahankan sebagai referensi bentuk API saja; **bukan** ketergantungan vendor (P1 kini gateway generik).
 - Global `~/.agents/skills/` (167 skill) juga terlihat; muat lewat ID nama direktori.
 
-**Aturan:** maksimal **2 skill per task**; muat hanya jika task benar-benar menyentuh domainnya; jangan `npx skills add` ulang; jangan mengubah isi `.agents/skills/`.
+**Aturan:** maksimal **2 skill per task**; muat hanya jika task benar-benar menyentuh domainnya; jangan `npx skills add` ulang (skill global di `~/.agents/skills/` sudah cukup; jangan pasang ke `.agents/skills/` lokal kecuali diminta); jangan mengubah isi `.agents/skills/`.
 
 ### Peta skill → pekerjaan
 
@@ -119,9 +120,7 @@ Dua lokasi, keduanya sudah ada di folder ini:
 | Keamanan | `api-security-best-practices` | auth, rate limit, upload | — |
 | Keamanan | `prompt-injection-test` | input lapangan dipakai di prompt | foto/voice note = input tidak tepercaya |
 | Async | `python-background-jobs` | analisis > 2 dtk, batch 100 foto | demo tetap butuh hasil sinkron |
-| ~~Vultr~~ | ~~`vultr-inference-core`~~ | — | **tidak dipakai** — penyedia kini aivokey (ADR-0008). Untuk panggilan model, lihat `app/adapters/aivokey_*.py` |
-| ~~Vultr~~ | ~~`vultr-inference-media`~~ | — | **tidak dipakai**; TTS tidak tersedia di aivokey (ADR-0008) |
-| ~~Vultr~~ | ~~`vultr-inference-rag`~~ | — | **tidak dipakai**; aivokey tidak punya embedding → F02 terblokir |
+| Gateway | *(tanpa skill vendor)* | memanggil model chat/vision/STT/embedding/TTS | semua lewat `app/adapters/` (gateway OpenAI-compatible, env); orkestrasi agen via Google ADK (`google-adk`) bila perlu tool-calling |
 | Vision | `image-processing` | resize/EXIF/HEIC/thumbnail foto ompreng | jangan ganti `precheck()` tanpa kalibrasi ulang |
 | Eval | `ragas` + `phoenix-evals` | mengukur kualitas jawaban/SOP | butuh dataset; maks 2 skill ini bersamaan |
 | Observability | `phoenix-tracing` | trace panggilan model saat debug | hanya jika Phoenix tersedia |
@@ -129,20 +128,25 @@ Dua lokasi, keduanya sudah ada di folder ini:
 | Integrasi | `whatsapp-webhooks` | laporan masuk via WhatsApp | opsional, di luar hero flow |
 | UI | `shadcn` / `vercel-react-best-practices` | **hanya** jika memilih React | default: HTML + HTMX tanpa build |
 | Laporan | `pdf`, `xlsx` | ekspor laporan owner | jangan taruh di jalur demo utama |
+| Publikasi | `engineering-blog-post` | menulis/editing Medium (technical blog, "how we built it", postmortem, benchmark) untuk developer sceptical | pilih ini **atau** `blog-writing-guide`, jangan dua-duanya; cocok untuk draft Top 50 Stories |
+| Publikasi | `blog-writing-guide` | review/improve blog teknis gaya Sentry | alternatif `engineering-blog-post` |
+| Publikasi | `data-storytelling` | narasi angka/impact untuk stakeholder (angin benchmark, dampak ke anak/dapur) | pelengkap blog/LinkedIn, bukan pengganti engineering post |
+| Publikasi | `linkedin-posts` | copy LinkedIn post (feed, engagement) | dipasang setelah Medium terbit; format 1080×1080 |
+| Publikasi | `banner-design` | thumbnail/banner sosial (Medium 1200×630, LinkedIn 1080×1080) | platform LinkedIn/Medium; gaya bold typography |
 
-**Jangan pakai untuk proyek ini:** semua `aws-*`, `amazon-bedrock`, `cloudflare-*`, `vercel-*` (deploy), model lokal/`ollama`. Melanggar P1.
+**Jangan pakai untuk proyek ini:** semua `aws-*`, `amazon-bedrock`, `cloudflare-*`, `vercel-*` (deploy). Model lokal/`ollama` **boleh bila owner menyetujui** (P1 baru) — dicatat di work log + ADR; tetap wajib lewat adapter registry.
 
 ## 5. Peta folder
 
 ```
-kitchen-qc/app/api.py            POST /v1/qc/photos (satu-satunya endpoint)
-kitchen-qc/app/config.py         semua env, dibaca saat import
+kitchen-qc/app/api.py            57 route FastAPI (hero: POST /v1/qc/photos, POST /v1/kitchen-logs/voice)
+kitchen-qc/app/config.py         semua env, dibaca saat import (gateway: *_BASE_URL/*_API_KEY/*_MODEL)
 kitchen-qc/app/ai_contract.py    AiResult + gate()
 kitchen-qc/app/security.py       HMAC sign/verify, send_webhook retry
-kitchen-qc/app/store.py          SQLite + record_id + log JSON
-kitchen-qc/app/adapters/aivokey_stt.py  STT id-ID + ekstraksi log (F03, P1)
-kitchen-qc/app/ml/m1..m8         precheck, RAG, triage, menu, forecast, risk, coldchain, eval
-kitchen-qc/tests/                98 test; pola test baru ikuti test_api_f01.py / test_api_f03_voice.py
+kitchen-qc/app/store.py          PostgreSQL (psycopg) + audit hash-chain + tabel batch/live/invoice
+kitchen-qc/app/adapters/         gateway OpenAI-compatible: vision, STT, chat, embedding, TTS (semua via env)
+kitchen-qc/app/ml/m1..m9         precheck, RAG, triage, menu, forecast, risk, coldchain, eval, live ladder
+kitchen-qc/tests/                191 test lulus; pola test baru ikuti test_api_f01.py / test_api_f03_voice.py
 kitchen-qc/tests/test_prototype_contracts.py  kontrak JS prototipe: flag↔toggle, lazy-load, encoder WAV, cleanup
 kitchen-qc/tests/fixtures/       foto nyata + HEIC + blur-calibration.json
 docs/                            00–06 SDD, specs/, adr/, design-system/, research/, archive/, inspiration/
@@ -158,7 +162,7 @@ assets/                          753 MB media demo (video/foto/audio)
 - Test tidak boleh menyentuh jaringan. `httpx.MockTransport` untuk adaptor; jangan set `WEBHOOK_OUT_URL`.
 - `MAX_UPLOAD_MB=8`; HEIC butuh `pillow_heif.register_heif_opener()` (sudah dipanggil di `m1`).
 - Endpoint mengembalikan 401 tanpa `X-Api-Key` (`QC_API_KEY`, dev: `dev-admin-token`).
-- Repo kecil (±1.000 baris) dan tidak punya `.codegraph/`: baca file langsung; `rg` untuk mencari. Tidak perlu indexing.
+- Repo ini **punya `.codegraph/`** (daemon berjalan): pencarian simbol/flow wajib `codegraph_explore` dulu; `rg` hanya setelah 5 query codegraph berbeda gagal (catat ke-5 query itu).
 
 ## 7. Dokumentasi pengerjaan (wajib)
 
@@ -240,7 +244,7 @@ Diputuskan **2026-11-28** (sesi observability + Valkey + F11 live).
 | `app/config.py` | **Semua env satu tempat**, dibaca sekali saat import; fail-closed bila kosong | `DATABASE_URL`, `RATE_LIMIT_*`, `VALKEY_*`, `QC_CAMERAS`, `CACHE_*`, `OTEL_*` |
 | `app/store.py` | Persistensi PostgreSQL (tabel + audit hash-chain + `live_frames`/`invoices`/`incidents`/`redistributions`) | `create_batch`, `put_waste`, `purge_live_frames` |
 | `app/ml/m1..m9` | Logika ML/aturan terisolasi dari HTTP | `m1.precheck`, `m9_live_ladder.choose_rung` |
-| `app/adapters/` | Adaptor provider aivokey (vision/STT chat) | `aivokey_vision`, `aivokey_stt` |
+| `app/adapters/` | Adaptor gateway OpenAI-compatible (vision/STT/chat/embedding/TTS, semua via env) | `openai_chat`, `openai_embed`, `openai_tts` + adaptor vision/STT |
 | `app/api_layar/` | State machine batch + rate limiter (Redis/Valkey) | `BatchStateMachine`, `RateLimiter` |
 | `app/cache.py` + `app/metrics.py` + `app/otlp.py` | Cache Valkey (`live:policy`, `batch:*`), metrics Prometheus (`http_requests_total`, histogram), trace OTLP | `ValkeyCache`, `MetricsRegistry` |
 | `app/workers/` | ARQ task (8 fungsi) + `WorkerSettings` (max_jobs=4, retry 3x) | `vision_job`, `stt_extract_job` |
@@ -262,7 +266,7 @@ Diputuskan **2026-11-28** (sesi observability + Valkey + F11 live).
 
 1. `api.py` > 1.500 baris atau > 50 endpoint → pecah jadi `routers/`.
 2. Ada 2+ instance API (rate limit/cache harus shared — sudah ke Valkey; berikutnya `store` harus pakai connection pool, bukan `psycopg.connect` per request).
-3. Menambah provider kedua (selain aivokey, P1) → wajib port/adapter untuk `adapters/`.
+3. Menambah modalitas/vendor gateway baru → tetap lewat `adapters/` + env (`*_BASE_URL`/`*_API_KEY`/`*_MODEL`); dilarang hardcode URL vendor atau memanggil API non-kompatibel-OpenAI langsung dari `api.py`/`ml/`.
 
 ### Yang sudah di luar kode (konfig, bukan hardcode)
 
@@ -273,6 +277,6 @@ Semua nilai operasional sekarang dari env — jangan taruh di `api.py`:
 
 1. `git init` + commit tanpa `.env`, `.venv`, `assets/` besar.
 2. Prototipe 3 peran + Labs sudah ada di `docs/inspiration/`; sambungkan ke API sebelum submit.
-3. Satu panggilan **aivokey** nyata dengan foto dari `assets/5-foto-foto-kafe-dapur-kota-desa/`, simpan bukti.
+3. Satu panggilan **gateway nyata** (vendor sesuai env aktif) dengan foto dari `assets/5-foto-foto-kafe-dapur-kota-desa/`, simpan bukti.
 4. Dockerfile + URL demo.
 5. README demo 3 menit; tandai item FAKE sebagai data simulasi.

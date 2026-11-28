@@ -9,7 +9,7 @@ sequenceDiagram
     participant F as Frontend (jadi)
     participant B as Backend FastAPI
     participant DB as DB + Audit
-    participant AI as aivokey (vision/stt/chat)
+    participant AI as provider gateway (vision/stt/chat)
 
     Note over U,AI: Jalur normal (halaman sudah ada & data real)
     U->>F: buka layar Labs CCTV analytics
@@ -46,5 +46,5 @@ sequenceDiagram
 | Sumber data | `localStorage mealqc.mockup.v1` + `DEMO.*` | `GET` endpoint nyata; `DEMO.*` dihapus |
 | Audit | `S.audit` ringkas | Event audit di DB + hash chain (layar 13) |
 | Antrean | lokal saja | IndexedDB + `idempotency_key` di server |
-| AI (bila ada) | string hardcode | `AiResult` (confidence+evidence+model+prompt_version) via aivokey |
+| AI (bila ada) | string hardcode | `AiResult` (confidence+evidence+model+prompt_version) via provider gateway |
 | Jaringan | nol (tanpa fetch) | fetch nyata; tetap 0 byte dari CDN/eksternal |

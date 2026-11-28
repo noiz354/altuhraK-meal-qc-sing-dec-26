@@ -92,7 +92,7 @@ def test_assess_short_circuits_bad_photo():
 
 
 def test_assess_passes_through_when_ok():
-    inner = AiResult("PASS", 0.90, ("img:1",), "deepseek-v4.1-flash-1017", "v1")
+    inner = AiResult("PASS", 0.90, ("img:1",), "test-vision-model", "v1")
     result = assess(FakeVision(inner), _texture(), prompt_version="v1")
     assert result == inner
     assert result.gate() == "auto"

@@ -16,7 +16,7 @@ sebelum menulis baris mockup** — bukan sekadar ringkasan di
 `01-FITUR-DAN-LAYAR.md`. §14 dan §15 adalah hasil baca penuh itu:
 lihat §14 (26 alur S01–S26) dan §15 (M01–M25 + CAM-01–08 + 7 keputusan
 UX) sebelum memutuskan apa yang diklik di mockup. Tiga screenshot
-Labs/voice **basi** (bertuliskan Vultr; tombol tak ada di kode; tanpa
+Labs/voice **basi** (bertuliskan pendekatan lama; tombol tak ada di kode; tanpa
 label simulasi) — catat sebagai S1/S2/S5 dan ambil ulang.
 
 Prompt induk tetap `docs/PROMPT-MOCKUP-NO-API.md`. Prompt teknis
@@ -219,15 +219,15 @@ ganti judul pendek + detail (S4).
   supplier` saldo `Rp 2.450.000` + tombol `Cairkan (simulasi)`,
   `Fraud …` variance merah `Variance 18%` + `Indikasi untuk audit —
   bukan tuduhan.`). **Basi di screenshot:** masih bertuliskan
-  `P1 (Vultr-only)` dan `seluruh inferensi wajib Vultr` — salah sejak
-  ADR-0008 (kini aivokey, `00-CONSTITUTION.md:8-10`). Ambil ulang
+  `P1 (pendekatan satu-vendor lama)` dan `seluruh inferensi wajib pendekatan lama` — salah sejak
+  ADR-0010 (kini provider gateway, `00-CONSTITUTION.md:8-10`). Ambil ulang
   semua screenshot yang memuat nama provider.
 - **Kartu LOCKED** (`labs-flags.png`): latar merah muda pucat, border
   merah muda, ikon merah, chip merah `LOCKED · P4`/`LOCKED · P1`,
   judul tebal, hint, paragraf merah `Ditolak: butuh DPIA/consent…
   Pakai passkey perangkat (ADR-0007).` / `Tidak bisa diaktifkan…
-  Melanggar konstitusi P1; seluruh inferensi wajib aivokey
-  (ADR-0008).` **Wajib render ulang** dengan teks aivokey.
+  Melanggar konstitusi P1; seluruh inferensi wajib lewat provider gateway terdaftar
+  (ADR-0010).` **Wajib render ulang** dengan teks provider gateway.
 - **Dialog perekam** (`voice-recorder.png`): header chip kuning
   `Eksperimen · data simulasi` kiri, teks abu kecil kanan, tombol
   `Tutup` ghost kanan; kartu putih tengah: timer mono besar `0:00`,
@@ -275,7 +275,7 @@ ganti judul pendek + detail (S4).
 | SC06 Onboarding | Grid 4 slot foto 2×2 centang hijau / `Belum ada`, indikator `3/4`. Tombol `Ajukan verifikasi` abu-mati + alasan `foto operator belum ada`. | 3/4 slot → tombol disabled **dengan alasan**, bukan tombol mati tanpa penjelasan. **Tidak ada** field KTP/SIM. |
 | D01 QC foto | Kotak kamera garis putus, tombol `Ambil foto`, verdict chip + temuan + strip advisory (confidence, model, prompt_version). | Blur → chip `Foto perlu diulang` + alasan (`blur`/`gelap`); **tanpa panggilan model**. Setiap verdict: strip advisory verbatim. |
 | D02 Retake | Thumbnail gagal + alasan mono `blur` + kotak panduan 1 kalimat konkret `Dekatkan kamera, tahan 1 detik` + `Ambil ulang`. | Satu tindakan konkret (bukan kalimat umum). `vision.calls == 0` untuk retake. |
-| D03 APD | 4 checklist (kepala/masker/sarung tangan/celemek) chip hijau terpakai / merah tidak. Kotak timelapse + `Ambil snapshot`. | Item tidak terpakai: ikon `warning-circle` + teks, bukan hanya merah. Penilaian APD wajib aivokey vision (P1); kamera tidak ada → WARN + input manual. |
+| D03 APD | 4 checklist (kepala/masker/sarung tangan/celemek) chip hijau terpakai / merah tidak. Kotak timelapse + `Ambil snapshot`. | Item tidak terpakai: ikon `warning-circle` + teks, bukan hanya merah. Penilaian APD wajib lewat provider gateway terdaftar vision (P1); kamera tidak ada → WARN + input manual. |
 | D04 Nota | Kotak foto nota, tabel baris (Beras 50kg), chip hijau/kuning `Perlu dicek`, `Koreksi` per baris, total `— belum final`. | F04 SPEC_ONLY; total tidak final sampai dikonfirmasi; OCR simulasi + koreksi manual. |
 | D05 Live pantau | Frame 4:3 gelap + chip `L2` + teks `Pemantauan — bukan bukti QC`, interval/byte + antrean, ghost `Lihat langsung · 60 dtk`, tombol mati bila rung rendah. | 7 state (`04-UX-SPEC.md:109-119`); chip rung + teks interval; `Analisis frame ini` hanya bila long edge ≥480; frame `monitoring_only` tidak pernah `auto` (I11). |
 | A01 Sidak | 3 kartu sekolah (prioritas merah, terlalu bagus kuning, acak biru), kotak alasan stratifikasi, `Jadwalkan sidak`. | Alasan pemilihan tampil eksplisit (mis. “Skor konsisten tinggi 14 hari”). |
@@ -319,7 +319,7 @@ menyimpulkan adalah bug:
 | I4 | Tanpa nama/wajah siswa; tanpa face recognition server. | `siswa_ref` pseudonim (`A7F2`); staf = PIN + passkey perangkat (ADR-0007). |
 | I5 | Sisa piring bukan otomatis layak donasi. | Pengalihan berlebih wajib “verifikasi suhu + kondisi fisik”. |
 | I6 | Foto QC retensi 30 hari lalu purge. | Tampilkan tanggal kedaluwarsa di kartu bukti. |
-| I7 | Satu provider: aivokey. | **Jangan** tulis “Vultr” di render baru; F02/F03-FR2/F10 terblokir provider. |
+| I7 | Provider: gateway terdaftar (tanpa lock-in). | **Jangan** tulis “pendekatan lama” di render baru; F02/F03-FR2/F10 terblokir provider. |
 | I8 | Audit append-only hash chain. | Verifikasi rantai: “mendeteksi”, bukan “tamper-proof”. |
 | I9 | Unggahan idempoten. | Dua kali kirim = satu baris (antrean menampilkan `idempotency_key`). |
 | I10 | Status tidak pernah hanya warna. | Selalu teks/ikon (donat 0.72 + label; bar + persen). |
@@ -345,9 +345,9 @@ untuk fitur di luar MVP. Jangan bikin flag ad-hoc.
      (LOCKED · P4, “Ditolak: butuh DPIA/consent, liveness, template
      biometrik. Pakai passkey perangkat (ADR-0007).”) dan `alt_provider`
      (LOCKED · P1, “Tidak bisa diaktifkan lewat flag. Melanggar
-     konstitusi P1; seluruh inferensi wajib aivokey (ADR-0008).”).
+     konstitusi P1; seluruh inferensi wajib lewat provider gateway terdaftar.”).
 4. **Batasan keras** (`FEATURE-FLAGS.md:68-77`): flag tidak boleh
-   mengaktifkan model lokal/provider selain aivokey (P1), wajah/
+   mengaktifkan model lokal/provider selain provider gateway (P1), wajah/
    biometrik siswa + face recognition server (P4), output AI sebagai
    vonis (P4), donasi otomatis dari sisa piring (I5), uang nyata
    (payout hanya simulasi), pengiriman data ke pihak ketiga tanpa DPA.
@@ -423,7 +423,7 @@ Folder tujuan: `mockup/{index.html,styles.css,app.js,demo-data.js,assets/}`.
 3. **Satu screenshot per state**: Normal, Memuat, Kosong, Gagal —
    tunjukkan empat gambar itu; kalau kosong/gagal tidak ada di layar,
    nyatakan. Tiga state itu wajib ada di setiap layar per §5.
-4. **Jangan taruh** teks provider lama (Vultr) di render baru; ambil
+4. **Jangan taruh** teks pendekatan lama (pendekatan lama) di render baru; ambil
    ulang screenshot basi (S1); label `Mode simulasi` di Labs/voice
    (S5); judul alert jangan terpotong di 390px (S4); putuskan segmented
    vs bottom nav sekali (S3) dan tulis di laporan.
@@ -448,7 +448,7 @@ tanpa bukti baru:**
 
 | ID | Selisih | Bukti | Perintah |
 |---|---|---|---|
-| S1 | `labs-flags.png` bertuliskan “P1 (Vultr-only)” / “seluruh inferensi wajib Vultr” | vs `index.html:638,838` (sudah aivokey, ADR-0008) | Screenshot 19:05, kode diubah 20:23. **Ambil ulang** semua screenshot yang memuat teks penyedia. |
+| S1 | `labs-flags.png` bertuliskan “P1 (pendekatan satu-vendor lama)” / “seluruh inferensi wajib pendekatan lama” | vs `index.html:638,838` (sudah provider gateway, ADR-0010) | Screenshot 19:05, kode diubah 20:23. **Ambil ulang** semua screenshot yang memuat teks penyedia. |
 | S2 | `voice-recorder.png` menampilkan tombol “Simpan ke antrean” | tombol itu tidak ada di `index.html`/`app.js` (`rg` kosong); ada hanya `voice-rec-open` → `openMedia` | Buktikan tombol ada di kode yang berjalan, atau hapus dari dokumen. |
 | S3 | Mobile pakai segmented control 3 peran di atas (`role-switch`) | `00-MASTER.md` §6.2 menetapkan bottom nav ≤5 slot | Putuskan satu: bottom nav atau segmented. Tulis keputusan + alasan di laporan. |
 | S4 | `owner-mobile.png` memotong judul alert (“Q4 SDN 05 di bawah…”) | `owner-desktop.png` penuh “Q4 SDN 05 di bawah 35% tiga hari berturut” | Buktikan tidak terpotong di 390px, atau ubah jadi judul pendek + detail (seperti `dapur-mobile.png`). |
@@ -559,7 +559,7 @@ ke audit; tanda ⚠️ adalah catatan yang wajib muncul di copy UI.
 | S06 | Jemput ompreng (fase 2) | FAKE | layar 06: hitung kembali; selisih → event + laporan rusak; foto bongkar. |
 | S07 | Serah terima + TTD digital | FAKE | layar 04: satpam cek jadwal; guru TTD; bukti serah terima. |
 | S08 | QC Q1–Q4 before/after | **BUILD** | layar 01: pasangan foto per kuadran; <10 sampel / blur → `perlu verifikasi manual`; ⚠️ “Sisa bukan bukti selera siswa” (I1). |
-| S09 | Triase voice note | PARTIAL | layar 02/10: STT `whisper-large-v3`; urgensi; kata kunci gejala berat → eskalasi; ⚠️ tanya “#siswa berapa?” vs sinyal. |
+| S09 | Triase voice note | PARTIAL | layar 02/10: STT `<model STT terdaftar>`; urgensi; kata kunci gejala berat → eskalasi; ⚠️ tanya “#siswa berapa?” vs sinyal. |
 | S10 | Action-to-Ack tiket | PARTIAL | layar 02: tiket wajib ACK; tenggat tercatat; lewat tenggat → eskalasi hidden ke Owner. |
 | S11 | Pengalihan sisa ke Food Bank | CUT | layar 22: jangan klaim “layak donasi”; ⚠️ “Sisa piring bukan otomatis layak donasi” (I5). |
 | S12 | Re-optimasi menu (jarak + musim) | PARTIAL | layar 03/21: 3 usulan + alasan; ⚠️ “Bukti belum cukup bila sampel sedikit”. |
@@ -586,8 +586,8 @@ ke audit bila tombol diklik; (3) catatan ⚠️ apa yang tersimpan di copy.
 
 **Sumber:** `docs/archive/USER-JOURNEY-AND-UX.md:1-577` dan
 `USER-JOURNEY-MOBILE-CCTV.md:1-591`. Arsip ini ditulis saat provider
-masih Vultr — **jangan kutip angka/model/harga lama** sebagai kebenaran
-baru (kini aivokey, ADR-0008). Yang dipakai di mockup adalah **struktur
+masih pendekatan lama — **jangan kutip angka/model/harga lama** sebagai kebenaran
+baru (kini provider gateway, ADR-0010). Yang dipakai di mockup adalah **struktur
 journey, nama layar, dan literal teks yang wajib tampil**.
 
 ### 15.1 Tujuh keputusan UX mengikat (dari `USER-JOURNEY-AND-UX.md:24-32`)
@@ -789,7 +789,7 @@ dan tanpa memindahkan flag Labs.
 | 04–06 | S05–S07 | M19, M21 | Fase antar/jemput dispatcher |
 | 07 | S01, S26 | M13, M25 | `LIVE-STREAMING.md` histeresis/antrean |
 | 08 | — | — | I4 (tanpa nama/wajah) |
-| 09 | S02, S08 | M03, M07 | P1 wajib aivokey |
+| 09 | S02, S08 | M03, M07 | P1 wajib lewat provider gateway terdaftar |
 | 10 | S09 | M08 | transkrip sebelum kirim |
 | 11 | S03–S04 | M05, M10 | OCR simulasi; FO regress |
 | 12 | S15–S16 | M12 | stratifikasi |

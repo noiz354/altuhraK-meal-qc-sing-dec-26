@@ -1,23 +1,28 @@
 # SDD Constitution — Kitchen QC & National School Meal (SPPG/MBG)
 
-Tanggal: 2026-11-17 · Diperbarui: 2026-11-27 · Ticket: SDD-KITCHEN-QC · Cakupan: 10 fitur (F01–F10) · Status: Draft
+Tanggal: 2026-11-17 · Diperbarui: 2026-11-28 · Ticket: SDD-KITCHEN-QC · Cakupan: 10 fitur (F01–F10) · Status: Draft
 
 Prinsip di bawah mengikat semua spec F01–F11. Perubahan prinsip = amandemen dicatat di file ini.
 
 ## P1. Inferensi
-- SEMUA inferensi (LLM, vision, embeddings, rerank, STT, TTS, image, video) WAJIB lewat **aivokey** ([OI]-compatible, `https://api.aivokey.dev/v1`) — **amandemen 2026-11-27**, ADR-0008.
-- DILARANG menjalankan model lokal (Ollama, ONNX, whisper.cpp lokal, LoRA lokal) atau clone bobot model.
-- **Modalitas yang tidak tersedia di penyedia tidak boleh diganti model lokal.** Kalau aivokey tidak punya embedding/rerank/TTS (terverifikasi 2026-11-27: tidak ada), fitur yang membutuhkannya **diblokir**, bukan dialihkan ke model lokal.
+- SEMUA inferensi (LLM, vision, embeddings, rerank, STT, TTS, image, video) WAJIB lewat **provider yang terdaftar di registry provider** (`/v1/providers`) dengan antarmuka kompatibel-OpenAI — **amandemen 2026-11-28**, ADR-0010.
+- Provider boleh berupa layanan Google lewat endpoint kompatibel-OpenAI resminya atau penyedia kompatibel-OpenAI lain. Tidak ada vendor yang dikunci; mengganti provider adalah perubahan konfigurasi registry/env, bukan perubahan kode.
+- Registry hanya menyimpan nama env (`api_key_env`); nilai secret dibaca dari environment dan tidak pernah masuk database/UI (P2).
+- Orkestrasi agen/tool-calling, bila dipakai, memakai **Google ADK** di atas gateway yang sama. ADK tidak menggantikan registry provider dan tidak boleh mem-bypass-nya.
+- Model lokal (mis. YOLOv11, Whisper lokal, ONNX, Ollama) **boleh bila owner menyetujui** — approval dicatat di work log + `docs/adr/0013-local-model-allowed-by-owner.md`. Tanpa persetujuan itu, model lokal dilarang; clone bobot model selalu dilarang.
+- **Modalitas yang tidak tersedia pada provider terdaftar boleh dialihkan ke model lokal yang sudah disetujui owner;** tanpa itu fiturnya berstatus **terbatas konfigurasi** sampai admin mendaftarkan provider/model yang melayani modalitas itu.
 
 ## Amandemen
 
 | Tanggal | Prinsip | Perubahan | Alasan |
 |---|---|---|---|
-| 2026-11-27 | **P1** | Penyedia inferensi: Vultr → **aivokey** (`https://api.aivokey.dev/v1`) | Kredensial Vultr tidak valid (401); aivokey terbukti bekerja untuk chat, vision, STT. ADR-0008. |
-| 2026-11-27 | **P2** | Penyedia Postgres/Object Storage tidak lagi disebut "Vultr Managed" | Ikut perubahan penyedia; penyedia terkelola belum ditetapkan |
+| 2026-11-27 | **P1** | Penyedia inferensi diganti ke satu vendor yang dikunci | Keputusan lama dicabut oleh amandemen 2026-11-28; lihat ADR-0010. |
+| 2026-11-27 | **P2** | Penyedia Postgres/Object Storage tidak lagi disebut sebagai layanan terkelola vendor tertentu | Ikut penghapusan lock-in; penyedia terkelola belum ditetapkan |
+| 2026-11-28 | **P1** | Provider didaftarkan lewat registry; gateway kompatibel-OpenAI/Google; tanpa vendor lock-in | Pemilik produk meminta pola pendaftaran provider + pilihan model per kemampuan. ADR-0010. |
 
-Konsekuensi amandemen P1 yang **wajib diingat**: aivokey tidak punya model embedding, rerank,
-TTS, maupun decision router. F02 (RAG), F03 FR-2 (TTS), dan F10 (router) terblokir penyedia.
+Konsekuensi amandemen P1 yang **wajib diingat**: tidak ada daftar model/vendor
+yang dianggap permanen. Kemampuan tiap fitur ditentukan oleh provider/model yang
+sedang terdaftar dan hasil `GET /models` provider itu.
 
 ## P2. Data & Secret
 - Managed PostgreSQL + pgvector → metadata + indeks RAG. Object Storage (S3-compatible) → foto, nota, audio, video.
@@ -50,11 +55,11 @@ TTS, maupun decision router. F02 (RAG), F03 FR-2 (TTS), dan F10 (router) terblok
 ## Daftar Open Question global
 | ID | Pertanyaan | Dampak |
 |---|---|---|
-| D1 | ~~Daftar model persis penyedia inferensi~~ **RESOLVED 2026-11-27 via aivokey `GET /v1/models` (245 model)**: chat/vision `deepseek-v4.1-flash-1017` (primer) + `glm-5.3` (kompleks/sekunder) · STT `whisper-large-v3` · image `gpt-image-1.5` · video `minimax-m3` · **TIDAK ADA**: embedding, rerank, TTS, decision router | Semua fitur — nama model & batas kemampuan |
+| D1 | Daftar model persis ditentukan dari provider yang terdaftar di registry dan `GET /models` saat konfigurasi; tidak ada katalog vendor yang dikunci | Semua fitur — nama model & batas kemampuan |
 | D2 | Ambang skor QC (porsi/higiene/kesegaran) per jenis menu — kalibrasi ahli gizi SPPG | F01 |
 | D3 | Korpus dokumen resmi: SOP SPPG/BGN, HACCP, halal MUI, aturan label BPOM — versi & hak pakai | F02 |
 | D4 | Tabel AKG Kemenkes per kelompok usia + komposisi gizi bahan lokal per 100 g | F05, F04 |
-| D5 | Batas durasi/ukuran & harga job text-to-image / text-to-video aivokey | F09 |
+| D5 | Batas durasi/ukuran & harga job text-to-image / text-to-video pada provider terdaftar | F09 |
 | D6 | Kanal & format integrasi resmi BGN / dinas pendidikan (asumsi sementara: webhook + JSON/CSV) | F06, F07, F08 |
 
 ## Struktur artefak

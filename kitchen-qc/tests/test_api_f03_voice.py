@@ -35,7 +35,7 @@ class FakeSTT:
     def transcribe(self, audio_bytes, filename, content_type=""):
         self.calls += 1
         if self.fail:
-            from app.adapters.aivokey_stt import STTError
+            from app.adapters.llm_stt import STTError
             raise STTError("http_500")
         return self.transcript
 

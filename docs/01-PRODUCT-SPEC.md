@@ -67,6 +67,15 @@ Semua transisi menulis satu event audit (lihat `02-DOMAIN-SPEC.md` §5).
 | F10 | Platform: cache, router, RAG-eval | `specs/F10-platform-cache-router-eval.md` | **PARTIAL** — `m8_eval` saja |
 | F11 | Live pantau dapur (T1 snapshot adaptif) | `specs/F11-live-kitchen-monitor.md` | **SPEC_ONLY** — ADR-0005, 0 endpoint |
 
+### 4A. Layar 00–45 menginduk ke Fitur F01–F45 (bukan 45 backend baru)
+
+Backend kanonik tetap F01–F11 (`docs/specs/F01..F11`). Layar 00–45 di `mockup/` +
+`docs/fitur-layar/NN-*/spec.md` masing-masing menginduk ke satu Fitur lewat kolom
+`Feature ID`; layar yang tidak punya induk (admin flow, siklus, Labs) mendapat
+F12–F45 (`docs/specs/F12..F45-*.md`, SPEC_ONLY/FLAG/LOCKED kecuali yang endpointnya
+sudah jalan). `docs/05-TRACEABILITY.md` §2 mencatat keduanya: baris F01–F11 induk +
+baris F12–F45 inferensi.
+
 Urutan demo yang disarankan: **F01 → F03 → F02** (paling siap), lalu F05/F08 bila endpoint
 ditambahkan. F04, F07, F09, F10, F11 tetap kertas sampai ada kebutuhan pilot.
 
@@ -113,7 +122,7 @@ data simulasi, dan tidak masuk jalur demo utama. Registry lengkap: `FEATURE-FLAG
 | `native_apps` | Aplikasi native per aktor | OFF | status “link/QR” |
 | `passkey_login` | Login staf Face ID/fingerprint (passkey) | OFF | layar kunci Dapur (simulasi) |
 | `face_login_server` | Face recognition di server | **LOCKED** | ditolak P4/DPIA — ADR-0007 |
-| `alt_provider` | Model/provider selain aivokey | **LOCKED** | tidak bisa diaktifkan — P1 (ADR-0008) |
+| `alt_provider` | Ganti vendor gateway (OpenAI-compatible/Google, via registry) | **RETIRED** | bukan fitur — konfigurasi provider sejak 2026-11-28 |
 
 Aturan flag:
 
@@ -123,13 +132,13 @@ Aturan flag:
 4. `alt_provider` permanen terkunci: mengaktifkannya = pelanggaran konstitusi, bukan sekadar flag.
 5. Flag disimpan di `localStorage` prototipe; produksi memakai konfigurasi server + audit.
 
-**Non-goals keras (tidak bisa di-flag):** model lokal/provider lain (P1), PII/wajah siswa (P4),
+**Non-goals keras (tidak bisa di-flag):** model lokal tanpa persetujuan owner / provider lain di luar adapter registry (P1), PII/wajah siswa (P4),
 face recognition di server (P4), AI sebagai vonis (P4), donasi otomatis dari sisa piring (I5),
 perpindahan uang nyata.
 
 ## 8. Batasan mengikat
 
-P1 aivokey-only · P2 secret via env · P3 webhook HMAC + anti-replay · P4 privasi & advisory ·
+P1 gateway provider terdaftar (OpenAI-compatible/Google) · P2 secret via env · P3 webhook HMAC + anti-replay · P4 privasi & advisory ·
 P5 AC dengan nilai eksak/golden set · P6 id-ID + retry/fail-open. Detail:
 `00-CONSTITUTION.md`.
 

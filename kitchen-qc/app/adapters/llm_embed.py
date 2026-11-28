@@ -1,10 +1,8 @@
-"""Adapter embedding OpenAI-compatible (F02, pengganti aivokey yang tidak ada).
+"""Client embedding kompatibel-OpenAI untuk RAG (F02).
 
-Provider: OpenRouter / OpenAI-compatible ([OI]) — DIPILIH via env
-``EMBED_BASE_URL``/``EMBED_API_KEY``/``EMBED_MODEL`` (ADR-0009: aivokey-first,
-provider tambahan seperlunya). Test memakai httpx.MockTransport; tidak
-menyentuh jaringan. 5xx di-retry 2x lalu ``EmbedError`` — pemanggil wajib
-fail-open (BM25 atau no_evidence), bukan diam-diam menjawab.
+Test memakai httpx.MockTransport; tidak menyentuh jaringan. 5xx di-retry
+2x lalu ``EmbedError`` — pemanggil wajib fail-open (BM25 atau no_evidence),
+bukan diam-diam menjawab.
 """
 from __future__ import annotations
 
@@ -12,7 +10,7 @@ import time
 
 import httpx
 
-from app import config
+from app import providers
 
 
 class EmbedError(RuntimeError):
@@ -23,21 +21,22 @@ class EmbedError(RuntimeError):
         self.status = status
 
 
-class OpenAIEmbed:
-    """Client embedding [OI]-compatible (OpenRouter/OpenAI atau setara)."""
+class GatewayEmbed:
+    """Client embedding kompatibel-OpenAI generik."""
 
     def __init__(self, api_key: str, base_url: str | None = None, model: str | None = None,
                  timeout: float = 30.0, transport: httpx.BaseTransport | None = None,
                  sleep=time.sleep) -> None:
         self.api_key = api_key
-        self.base_url = (base_url or config.EMBED_BASE_URL).rstrip("/")
-        self.model = model or config.EMBED_MODEL
+        self.base_url = (base_url or "").rstrip("/")
+        self.model = model or ""
         self._sleep = sleep
         self._client = httpx.Client(timeout=timeout, transport=transport)
 
     @classmethod
-    def from_config(cls) -> "OpenAIEmbed":
-        return cls(api_key=config.EMBED_API_KEY)
+    def from_provider(cls, conn) -> "GatewayEmbed":
+        row = providers.resolve(conn, "embed")
+        return cls(api_key=row["api_key"], base_url=row["base_url"], model=row["model"])
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:

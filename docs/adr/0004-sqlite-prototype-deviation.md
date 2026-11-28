@@ -4,7 +4,7 @@ Status: **Accepted sementara** · Tanggal 2026-11-27 · Pemilik: Tech lead
 
 ## Konteks
 
-Konstitusi P2 (sebelum amandemen 2026-11-27) menetapkan Vultr Managed PostgreSQL + pgvector; kini penyedia terkelola belum ditetapkan. Kode prototipe
+Konstitusi P2 (sebelum amandemen 2026-11-27) menetapkan pendekatan lama Managed PostgreSQL + pgvector; kini penyedia terkelola belum ditetapkan. Kode prototipe
 memakai SQLite (`app/store.py`) agar bisa dijalankan tanpa kredensial database dan test cepat.
 Database belum dipakai multi-user; belum ada vektor.
 

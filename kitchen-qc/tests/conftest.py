@@ -12,7 +12,7 @@ from app import config
 
 _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg", "schools",
            "signals", "pantangan", "coldchain_readings", "idempotency_keys",
-           "jobs", "outbox", "invoices", "live_frames", "incidents", "redistributions"]
+           "jobs", "outbox", "invoices", "live_frames", "incidents", "redistributions", "providers"]
 
 @pytest.fixture(autouse=True)
 def _truncate_tables():

@@ -1,6 +1,6 @@
 """Task ARQ — fungsi yang dipanggil worker, bukan request handler.
 
-Semua task memakai adaptor yang sudah ada (aivokey vision/STT chat) + store.
+Semua task memakai adaptor gateway provider terdaftar (vision/STT) + store.
 Precheck STT ringan (format/size) tetap di API sync; hanya panggilan AI yang di
 queue (flow #1, #2). Idempotency: setiap job mencatat di idempotency_keys
 sebelum menulis hasil, replay tidak menggandakan.
@@ -15,13 +15,13 @@ from app import config, store
 
 async def vision_job(ctx, image_bytes: bytes | str, prompt_version: str = "f01-v0", batch_id: str | None = None, job_id: str | None = None):
     """Flow #1: QC foto. image_bytes harus bytes (bukan path) — API harus simpan dulu."""
-    from app.adapters.aivokey_vision import AivokeyVision
+    from app.adapters.llm_vision import GatewayVision
 
     conn = store.connect()
     if job_id:
         store.update_job(conn, job_id, status="running")
     try:
-        vision = AivokeyVision.from_config()
+        vision = GatewayVision.from_provider(conn)
         result = vision.classify(image_bytes if isinstance(image_bytes, bytes) else bytes(image_bytes), prompt_version)
         gate = result.gate()
         record_id = store.save_result(
@@ -44,14 +44,14 @@ async def vision_job(ctx, image_bytes: bytes | str, prompt_version: str = "f01-v
 
 async def stt_extract_job(ctx, audio_bytes: bytes | str, sppg_id: str = "SPPG-001", job_id: str | None = None):
     """Flow #2: STT + extract (2 panggilan berurutan dipisah dari request)."""
-    from app.adapters.aivokey_stt import AivokeySTT
+    from app.adapters.llm_stt import GatewaySTT
     from app.ai_contract import AiResult
 
     conn = store.connect()
     if job_id:
         store.update_job(conn, job_id, status="running")
     try:
-        stt = AivokeySTT.from_config()
+        stt = GatewaySTT.from_provider(conn)
         raw = audio_bytes if isinstance(audio_bytes, bytes) else bytes(audio_bytes)
         transcript = stt.transcribe(raw, "log.wav", "audio/wav")
         result, fields = stt.extract(transcript, config.LOG_PROMPT_VERSION)
@@ -118,7 +118,7 @@ async def ocr_job(ctx, photo_bytes: bytes | str, batch_id: str | None = None, jo
     if job_id:
         store.update_job(conn, job_id, status="running")
     try:
-        # Nota asli belum didukung vision aivokey untuk OCR per baris; return stub jujur.
+        # Nota asli belum didukung vision gateway untuk OCR per baris; return stub jujur.
         rows = []
         total = 0
         result = {"rows": rows, "total_rp": total, "basis": "estimasi", "note": "F04 planned — hasil OCR nyata menyusul"}

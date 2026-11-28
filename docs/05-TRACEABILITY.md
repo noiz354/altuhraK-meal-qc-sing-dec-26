@@ -21,22 +21,56 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 
 | Fitur | Spec | Layar | Endpoint / modul | Test | Status | Blocker |
 |---|---|---|---|---|---|---|
-| F01 Vision QC | `specs/F01-vision-qc-sentinel.md` | D01–D02, O01 | `POST /v1/qc/photos` · m1 | `test_api_f01`, `test_ml_m1_*`, `test_golden_f01` | **BUILD** | idempotency, retensi, golden 20 |
-| F02 SOP/Halal RAG | `specs/F02-sop-halal-compliance-copilot.md` | — | `POST /v1/rag/ask` · `POST /v1/copilot/ingest` · `POST /v1/copilot/ask` · m2 | `test_ml_m2_rag` | **PARTIAL** | D3 korpus nyata belum ada, **dan terblokir penyedia: aivokey tidak punya embedding/rerank (ADR-0008); via OpenRouter (ADR-0009) adaptor sudah ada** |
-| F03 Voice log | `specs/F03-voice-kitchen-log-triage.md` | O02 | `POST /v1/kitchen-logs/voice` · `adapters/aivokey_stt.py` · `POST /v1/kitchen-logs/tts` · `adapters/openai_tts.py` | `test_api_f03_voice`, `test_adapter_stt` | **PARTIAL** (FR-1 BUILD; TTS adaptor + endpoint ada, butuh `TTS_MODEL` nyata) | D9 golden set, `Q-MED-1`, **TTS butuh provider (ADR-0009)** |
-| F04 Invoice OCR | `specs/F04-invoice-ocr-to-erp.md` | D04 | `POST /v1/invoices` (rows/total_rp/basis, idempoten, P4) | `test_11_invoice_stub` | **PARTIAL** (storage + endpoint jalan; OCR per baris belum nyata) | D10, VLM = aivokey |
+| F01 Vision QC | `specs/F01-vision-qc-sentinel.md` | D01–D02, O01 | `POST /v1/qc/photos` · m1 | `test_api_f01`, `test_ml_m1_*`, `test_golden_f01.py::test_golden_accuracy_at_least_18_of_20` | **PARTIAL** (turun dari BUILD — kontrak drift A1 + idempotency mode=qc belum ada) | idempotency mode=qc, retensi, kontrak A1 diputuskan |
+| F02 SOP/Halal RAG | `specs/F02-sop-halal-compliance-copilot.md` | — | `POST /v1/rag/ask` · `POST /v1/copilot/ingest` · `POST /v1/copilot/ask` · m2 | `test_ml_m2_rag` | **PARTIAL** | D3 korpus nyata belum ada; embedding/rerank menunggu provider/model terdaftar di registry |
+| F03 Voice log | `specs/F03-voice-kitchen-log-triage.md` | O02 | `POST /v1/kitchen-logs/voice` · `adapters/llm_stt.py` · `POST /v1/kitchen-logs/tts` · `adapters/llm_tts.py` | `test_api_f03_voice`, `test_adapter_stt` | **PARTIAL** (FR-1 BUILD; TTS adapter + endpoint ada, butuh model TTS terdaftar) | D9 golden set, `Q-MED-1`, **TTS butuh provider terdaftar** |
+| F04 Invoice OCR | `specs/F04-invoice-ocr-to-erp.md` | D04 | `POST /v1/invoices` (rows/total_rp/basis, idempoten, P4) | `test_11_invoice_stub` | **PARTIAL** (storage + endpoint jalan; OCR per baris belum nyata) | D10, VLM = provider vision terdaftar |
 | F05 Menu planner | `specs/F05-menu-2mingguan-planner.md` | O03 | m4 · `POST /v1/batches/{id}/menu-plan` (stub akg unverified) · `GET /v1/stats/waste-aggregation` | `test_ml_m4_menu` | **PARTIAL** | D4/D11, endpoint menu nyata |
 | F06 Cold chain | `specs/F06-rantai-coldchain-distribution.md` | X01 | m7 + `security` · `POST /v1/webhooks/coldchain` · outbox `POST /v1/outbox` | `test_ml_m7`, `test_security` | **PARTIAL** | D12, webhook keluar durable (outbox ada) |
 | F07 NL-to-SQL | `specs/F07-nl-to-sql-analyst.md` | A01–A02 | — | — | **SPEC_ONLY** | D13, read-only policy |
 | F08 Complaint triage | `specs/F08-complaint-triage.md` | O02, X01 | m3 · `POST /v1/batches/{id}/signals` · `GET .../signals` · `POST .../signals/{id}/follow-up` | `test_ml_m3_triage` | **PARTIAL** | D14, endpoint triase ML |
 | F09 Training media | `specs/F09-kitchen-training-media.md` | — | — | — | **SPEC_ONLY** | D5/D15 |
-| F10 Platform | `specs/F10-platform-cache-router-eval.md` | — | m8 · `POST /v1/platform/router/classify` · `POST /v1/platform/cache/invalidate` · `POST /v1/platform/eval/ragas` · `GET /v1/platform/metrics` | `test_ml_m8_eval` | **PARTIAL** | D16, cache/router adaptor ada, **decision router via OpenRouter (ADR-0009)** |
+| F10 Platform | `specs/F10-platform-cache-router-eval.md` | — | m8 · `POST /v1/platform/router/classify` · `POST /v1/platform/cache/invalidate` · `POST /v1/platform/eval/ragas` · `GET /v1/platform/metrics` · `/v1/providers` | `test_ml_m8_eval`, `test_providers_registry` | **PARTIAL** | D16, registry provider + router adapter ada |
 | F11 Live pantau | `specs/F11-live-kitchen-monitor.md` | D05 | `GET /v1/qc/live/policy` · `GET .../frames` · `GET .../{id}.jpg` · `GET .../{id}.mjpeg` (multipart) · `POST /v1/qc/photos mode=monitoring` · `POST .../purge` · m9 | `test_40_live_*` (7 test), `test_ml_m9_live_ladder`, `scripts/measure_live_frame_sizes.py` (20 kasus) | **PARTIAL** | ADR-0005: policy+proxy+mode monitoring jalan; Q-F11-1/Q-F11-3 belum diukur; verdict dari frame belum boleh |
-| Platform | `specs/F10-platform-cache-router-eval.md` | 29 | `GET /v1/health` · `POST /v1/jobs` · `GET /v1/jobs` · `GET /v1/jobs/{id}` · `GET /v1/jobs/{id}/events` (SSE) · `GET /v1/outbox` · `POST /v1/sse/tickets` · `GET /v1/batches/{id}/events` (SSE) · `GET /v1/qc/live/{id}/events` (SSE) | `test_11_15_async_enqueued`, `test_metrics` | **PARTIAL** | jobs/outbox/SSE jalan; worker ARQ belum di-up compose |
+| Platform | `specs/F10-platform-cache-router-eval.md` | 29 | `GET /v1/health` · `POST /v1/jobs` · `GET /v1/jobs` · `GET /v1/jobs/{id}` · `GET /v1/jobs/{id}/events` (SSE) · `GET /v1/outbox` · `POST /v1/sse/tickets` · `GET /v1/batches/{id}/events` (SSE) · `GET /v1/qc/live/{id}/events` (SSE) | `test_11_15_async_enqueued`, `test_metrics` | **PARTIAL** | jobs/outbox/SSE jalan; worker ARQ `mealqc-worker Up` (8 fungsi); SSE masih heartbeat polling, bukan Valkey pub/sub |
 | Batch/Waste/Audit | — | 01,04–07,13,20,21 | `POST/GET /v1/batches` · `GET /v1/batches/{id}` (cache Valkey) · `POST .../transitions` (cache invalidation) · `PUT/GET .../waste` · `GET .../audit` · `POST .../evidence` · `POST .../redistribute` · `GET /v1/stats/waste-aggregation` | `test_04_20`, `test_05`, `test_13`, `test_22` | **BUILD** | cache invalidation baru ditambah |
 | Master data | — | 08,15–17 | `POST/GET /v1/sppg` · `POST /v1/schools` · `POST /v1/pantangan` · `POST /v1/onboarding/schools` · `POST /v1/inspection` | `test_08`, `test_12`, `test_16_17`, `test_15` | **BUILD** | — |
+| F12 Pendaftaran SPPG | `specs/F12-pendaftaran-sppg.md` | 16 | `POST /v1/sppg` | `test_16_17` | **BUILD** | — |
+| F13 Pendaftaran sekolah | `specs/F13-pendaftaran-sekolah.md` | 17 | `POST /v1/schools` | `test_16_17` | **BUILD** | — |
+| F14 Rute pasok | `specs/F14-rute-pasok.md` | 18 | `PUT/GET /v1/routes/{sppg_id}` | `test_golden_f12_f30.py::test_golden_f14_*` + `test_api_f14_f15_f19_f21.py::test_f14_*` | **BUILD** | — |
+| F15 Jadwal mingguan | `specs/F15-jadwal-mingguan.md` | 19 | `PUT /v1/schedules/{sppg_id}/{tanggal}` + `GET ...` | `test_golden_f12_f30.py::test_golden_f15_*` + `test_api_f14_f15_f19_f21.py::test_f15_*` | **BUILD** | — |
+| F16 Pemberangkatan batch | `specs/F16-pemberangkatan-batch.md` | 20 | `POST /v1/batches` + `POST .../transitions` | `test_04_20` | **BUILD** | — |
+| F17 Dasar keputusan | `specs/F17-dasar-keputusan.md` | 21 | `GET /v1/stats/waste-aggregation` | agregat jalan | **PARTIAL** | panel evidence belum |
+| F18 Pengalihan berlebih | `specs/F18-pengalihan-berlebih.md` | 22 | `POST /v1/batches/{id}/redistribute` | `test_22` | **BUILD** | I5 verifikasi suhu wajib |
+| F19 Evaluasi supplier | `specs/F19-evaluasi-supplier.md` | 23 | `POST/GET /v1/suppliers/{id}/evals` | `test_golden_f12_f30.py::test_golden_f19_*` + `test_api_f14_f15_f19_f21.py::test_f19_*` | **BUILD** | observasi, bukan vonis |
+| F20 Nota tercatat supplier | `specs/F20-nota-tercatat-supplier.md` | 24 | `POST /v1/invoices` | `test_11_invoice_stub` | **PARTIAL** | OCR per baris belum |
+| F21 Rekap pembayaran | `specs/F21-rekap-pembayaran.md` | 25 | `POST /v1/invoices/{id}/pay` | `test_golden_f12_f30.py::test_golden_f21_*` + `test_api_f14_f15_f19_f21.py::test_f21_*` | **BUILD** | idempoten; tanpa uang nyata |
+| F22 Siklus ompreng | `specs/F22-siklus-ompreng.md` | 04–06 | `POST .../transitions` | `test_05` | **BUILD** | selisih = temuan |
+| F23 Antrean sinkron | `specs/F23-antrean-sinkron.md` | 07 | `POST .../evidence` + `POST /v1/jobs` + `GET /v1/jobs/{id}` | pola offline + job durable | **PARTIAL** | retry/backoff di mockup |
+| F24 Pantangan siswa | `specs/F24-pantangan-siswa.md` | 08 | `POST /v1/pantangan` | `test_08` | **BUILD** | tanpa nama (P4) |
+| F25 Retake precheck | `specs/F25-retake-precheck.md` | 10 | — (precheck lokal) | `test_ml_m1_*` | **BUILD** | `vision.calls == 0` |
+| F26 Nota supplier dapur | `specs/F26-nota-supplier-dapur.md` | 11 | `POST /v1/invoices` | `test_11_invoice_stub` | **PARTIAL** | OCR per baris belum |
+| F27 Sidak stratifikasi | `specs/F27-sidak-stratifikasi.md` | 12 | `POST /v1/inspection` | `test_12` | **BUILD** | 3 strata + alasan |
+| F28 Verifikasi rantai | `specs/F28-verifikasi-rantai.md` | 13 | `GET .../audit` | `test_13` + `test_store.py` | **BUILD** | mendeteksi, bukan tamper-proof |
+| F29 Alert eskalasi | `specs/F29-alert-eskalasi.md` | 14 | `POST .../incidents` + `.../ack` | backend sebagian | **PARTIAL** | eskalasi instan belum |
+| F30 Onboarding sekolah | `specs/F30-onboarding-sekolah.md` | 15 | `POST /v1/onboarding/schools` | `test_15` | **BUILD** | tanpa KTP/SIM (P4) |
+| F31 Kitchen Cup | `specs/F31-kitchen-cup.md` | 31 | — (flag) | toggle | **FLAG** | OFF default, simulasi |
+| F32 Opt-out realokasi | `specs/F32-optout-realokasi.md` | 32 | — (flag) | toggle | **FLAG** | butuh D6 |
+| F33 Pencairan supplier | `specs/F33-pencairan-supplier.md` | 33 | — (flag) | toggle | **FLAG** | tanpa uang nyata |
+| F34 Kuota plans | `specs/F34-kuota-plans.md` | 34 | — (flag) | toggle | **FLAG** | angka simulasi |
+| F35 Fraud detection | `specs/F35-fraud-detection.md` | 35 | — (flag) | toggle | **FLAG** | indikasi, bukan tuduhan |
+| F36 Portal medis | `specs/F36-portal-medis.md` | 36 | — (flag) | toggle | **FLAG** | seed, tanpa identitas |
+| F37 CCTV analytics | `specs/F37-cctv-analytics.md` | 37 | — (flag) | toggle | **FLAG** | tidak menilai orang (P4) |
+| F38 Native apps | `specs/F38-native-apps.md` | 38 | — (flag) | toggle | **FLAG** | link/QR |
+| F39 Dapur 3D | `specs/F39-dapur-3d.md` | 39 | — (flag) | `test_3d_module_contract` | **FLAG** | geometri fiktif |
+| F40 Live pantau Lab | `specs/F40-live-pantau-lab.md` | 40 | F11 endpoints | `test_ml_m9_live_ladder` | **PARTIAL** | snapshot T1 (induk F11) |
+| F41 Voice note Lab | `specs/F41-voice-note-lab.md` | 41 | `POST /v1/kitchen-logs/voice` | `test_api_f03_voice` | **PARTIAL** | induk F03; TTS adaptor ada, butuh `TTS_MODEL` nyata |
+| F42 Klip insiden | `specs/F42-klip-insiden.md` | 42 | — (flag) | `test_media_module_contract` | **FLAG** | tanpa analisis |
+| F43 Passkey login | `specs/F43-passkey-login.md` | 43 | — (flag) | `test_passkey_lock_contract` | **FLAG** | simulasi 0,9 dtk |
+| F44 Face server | `specs/F44-face-server-locked.md` | 44 | — (LOCKED) | — | **LOCKED** | DITOLAK P4 |
+| F45 Provider alternatif | `specs/F45-provider-alt-locked.md` | 45 | — (RETIRED) | — | **RETIRED** | usang 2026-11-28: ganti vendor = konfigurasi gateway env (P1 baru); model lokal tetap wajib lewat adapter + approval owner |
 
-**Ringkasan fitur:** 3 BUILD · 7 PARTIAL · 3 SPEC_ONLY · 2 FLAG/LOCKED (Labs 44/45 P4/P1).
+**Ringkasan fitur:** F01–F11 induk (0 BUILD · 9 PARTIAL · 2 SPEC_ONLY; F01 PARTIAL per sesi paralel — drift A1 + idempotency mode=qc) + F12–F45 inferensi layar: 16 BUILD · 5 PARTIAL · 0 SPEC_ONLY · 11 FLAG · 1 LOCKED · 1 RETIRED. Total F01–F45: 16 BUILD · 14 PARTIAL · 2 SPEC_ONLY · 11 FLAG · 1 LOCKED · 1 RETIRED.
 
 Level requirement (bukan fitur): 5 komponen **BUILD** — foto→verdict, gate confidence,
 precheck blur/gelap, audit hash chain, HMAC library. 5 **PARTIAL** (RAG, triage, menu,
@@ -65,9 +99,9 @@ Wireframe low-fi 17/17 layar: `design-system/wireframes.html` (tabel audit gap d
 
 | Cek | Perintah | Hasil |
 |---|---|---|
-| Test suite | `.venv/bin/python -m pytest kitchen-qc/tests -q` | **149 passed, 1 skipped** (2026-11-28; +jobs/outbox/SSE/MJPEG/TTS, worker ARQ) |
+| Test suite | `.venv/bin/python -m pytest kitchen-qc/tests -p no:xdist -q` | **174 passed, 1 skipped** (2026-11-28; audit F01–F11 oleh verification-methodology; tanpa `-p no:xdist` flaky 6/168 karena data bersama) |
 | Test tanpa jaringan | `httpx.MockTransport` | ya |
-| Golden F01 | `test_golden_f01.py` | ada, 20 kasus (P5) |
+| Golden F01 | `test_golden_f01.py::test_golden_accuracy_at_least_18_of_20` | **PASSED** 1 passed, 7,18s |
 | Audit chain | `test_store.py` | hash chain + trigger immutability |
 | Blur calibration | `blur-calibration.json` | 36 foto, `FOCUS_MIN=1.545` |
 | Golden F11 (ukuran frame) | `scripts/measure_live_frame_sizes.py --check` | **20 kasus**, 5/5 rung OK (58–87% anggaran), exit 0 |
@@ -103,7 +137,7 @@ Wireframe low-fi 17/17 layar: `design-system/wireframes.html` (tabel audit gap d
 | CORS | `access-control-allow-origin: http://localhost:8033` | `curl -H "Origin: ..."` |
 | Prototipe → API | verdict + confidence + model tampil, 0 error halaman | uji end-to-end Chromium |
 | URL publik | **belum ada** | `Q-DEPLOY2` |
-| Panggilan aivokey nyata | **BERHASIL** — verdict WARN, confidence 0,7, gate auto, 8.658 ms | ADR-0008 |
+| Panggilan provider nyata (historis) | **BERHASIL** — verdict WARN, confidence 0,7, gate auto, 8.658 ms | bukti lama sebelum registry; bukan konfigurasi aktif |
 
 ## 5A. Kontrak API
 
@@ -125,14 +159,14 @@ kode + test. Yang berubah hanya: bentuk wire sudah disepakati dan bisa diuji leb
 
 ## 6. Feature flag
 
-Registry: `FEATURE-FLAGS.md`. Ringkas: 13 flag lab (default OFF; `live_monitor` tanpa kamera nyata, perekam voice/klip lazy-load) + `face_login_server`/`alt_provider` **LOCKED** (P4/P1, ADR-0007).
+Registry: `FEATURE-FLAGS.md`. Ringkas: 13 flag lab (default OFF; `live_monitor` tanpa kamera nyata, perekam voice/klip lazy-load) + `face_login_server` **LOCKED** (P4, ADR-0007) + `alt_provider` **RETIRED** (2026-11-28: ganti vendor = konfigurasi gateway env).
 Flag tidak menaikkan status fitur; eksperimen tetap FLAG sampai punya AC + golden set.
 
 ## 7. Log verifikasi 2026-11-27
 
 Diisi setelah konsolidasi:
 
-- `pytest kitchen-qc/tests -q` → **87 passed, 8,93 dtk** (terakhir; termasuk F03 voice + adapter STT/aivokey; F11 belum ada kode).
+- `pytest kitchen-qc/tests -q` → **87 passed, 8,93 dtk** (terakhir saat log ditulis; termasuk F03 voice + adapter STT gateway; F11 belum ada kode).
 - `./render-diagrams.sh` → **56 blok, 0 gagal, 113 SVG** (termasuk passkey + media paralel; 49/106 sebelum F11).
 - `node --check docs/inspiration/app.js` → exit 0.
 - `python3 scripts/verify_docs.py` → **PASS penuh** (dokumen, link, spec, work log, traceability, flag, ikon, JS, pytest, mermaid).
@@ -171,7 +205,7 @@ Diisi setelah konsolidasi:
 | `docs/TECH-STACK-NOV2026-RECOMMENDATION.md` | `docs/research/` | riset |
 | `docs/ML-CAPABILITY-MAP.md` | `docs/research/` | riset |
 | `docs/AI-FIRST-GAP-ANALYSIS-SELLABLE.md` | `docs/research/` | riset |
-| `docs/SKILLS-AND-VULTR-BUDGET.md` | `docs/research/` | riset |
+| `docs/SKILLS-AND-pendekatan lama-BUDGET.md` | `docs/research/` | riset historis (nama file lama dipertahankan sebagai arsip) |
 | `docs/RAW-*.md` | `docs/research/` | bukti pengukuran |
 | `docs/PROMPT-*.md` | `docs/research/prompts/` | prompt riset |
 | `docs/raw/` (mindmap, PDF/zip mentah, hasil ekstraksi) | `docs/archive/raw/` | arsip sumber mentah — baca untuk konteks, bukan sumber kebenaran desain |

@@ -3,13 +3,13 @@ import json
 import httpx
 import pytest
 
-from app.adapters.aivokey_stt import STTError, AivokeySTT
+from app.adapters.llm_stt import STTError, GatewaySTT
 
-BASE = "https://api.aivokey.dev/v1"
+BASE = "https://example.test/v1"
 
 
-def _stt(handler) -> AivokeySTT:
-    return AivokeySTT(api_key="k", base_url=BASE, model="whisper-test", chat_model="chat-test",
+def _stt(handler) -> GatewaySTT:
+    return GatewaySTT(api_key="k", base_url=BASE, model="whisper-test", chat_model="chat-test",
                     transport=httpx.MockTransport(handler), sleep=lambda _s: None)
 
 

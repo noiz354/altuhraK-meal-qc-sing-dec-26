@@ -13,7 +13,7 @@ uv pip install --python .venv/bin/python -r kitchen-qc/requirements.txt
 npm install
 
 # Secret
-cp .env.example .env      # isi AIVOKEY_API_KEY; .env tidak di-commit
+cp .env.example .env      # isi LLM_API_KEY/GOOGLE_API_KEY sesuai provider; .env tidak di-commit
 
 # Git hook (warning saja)
 bash scripts/install_hooks.sh
@@ -67,7 +67,7 @@ tidak ada `three.js`/muxer/ONNX yang dimuat sebelum flag dinyalakan.
 ## 6. Konvensi kode
 
 - Python 3.12, FastAPI murni. **Jangan** tambah framework tanpa diminta.
-- Semua inferensi lewat `app/adapters/` → **aivokey** (P1, ADR-0008). Tidak ada model lokal.
+- Semua inferensi lewat `app/adapters/` → provider terdaftar (gateway kompatibel-OpenAI/Google, P1). Model lokal hanya bila owner menyetujui (P1).
 - Secret hanya dari `config.py` (env). Jangan hardcode.
 - `config.py` membaca env **sekali saat import** — untuk test, spawn subprocess
   (lihat `test_config_escalation.py`).
@@ -75,7 +75,7 @@ tidak ada `three.js`/muxer/ONNX yang dimuat sebelum flag dinyalakan.
 - Test yang **tidak bisa dijalankan** tanpa sesuatu (key model, kamera, perangkat)
   memakai marker (`pytest.ini`) dan **skip dengan alasan**, bukan `fail`.
   Marker tersedia: `live_model`, `needs_device`, `slow`. Lihat `test_live_verdict.py`
-  sebagai pola: tanpa `AIVOKEY_API_KEY` valid → `SKIPPED`, bukan `FAILED`.
+  sebagai pola: tanpa `LLM_API_KEY` + `VISION_MODEL` valid → `SKIPPED`, bukan `FAILED`.
 - `verify()` punya parameter `now=` — pakai itu untuk test replay, jangan `sleep`.
 
 ## 7. Git

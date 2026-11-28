@@ -1,1 +1,2 @@
-"""Adaptor vendor (aivokey) — semua inferensi lewat API, tanpa model lokal (P1)."""
+"""Adaptor gateway LLM — semua inferensi lewat provider terdaftar
+(kompatibel-OpenAI) tanpa vendor lock-in (P1); model lokal hanya bila owner menyetujui."""

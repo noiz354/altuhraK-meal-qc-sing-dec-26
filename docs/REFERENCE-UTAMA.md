@@ -52,7 +52,7 @@ acuan kedua.
 | Lapisan | Yang dipakai | Alasan tetap |
 |---|---|---|
 | Backend | FastAPI 0.163.1 + uvicorn 0.54.0 + python-multipart | 98 test hijau di versi ini |
-| Inferensi | **aivokey** via `httpx` (ADR-0008) | Satu provider (P1); vision `deepseek-v4.1-flash-1017`, STT `whisper-large-v3` |
+| Inferensi | **provider gateway** via `httpx` (ADR-0010) | Satu provider (P1); vision `<model vision/chat terdaftar>`, STT `<model STT terdaftar>` |
 | Media | Pillow 13 + pillow-heif 1.8.1 | HEIC iPhone + precheck terkalibrasi |
 | Storage | SQLite (`store.py`) + hash chain | ADR-0004 deviasi sementara |
 | Test | pytest 9.2.0 | 98 lulus, 1 skip |
@@ -69,9 +69,9 @@ Dua aturan dari T2 yang tetap berlaku:
 2. **"Terpasang" ≠ "dipakai".** Tiap klaim pakai wajib menunjuk import nyata.
 
 Keputusan arsitektur yang mengikat semua stack:
-`00-CONSTITUTION.md` (P1 aivokey-only, P2 secret env, P3 HMAC webhook,
+`00-CONSTITUTION.md` (P1 provider gateway terdaftar, P2 secret env, P3 HMAC webhook,
 P4 advisory + tanpa PII siswa, P5 AC nilai eksak, P6 id-ID + retry),
-`03-ARCHITECTURE-SPEC.md`, `adr/0001-0008-*.md`.
+`03-ARCHITECTURE-SPEC.md`, `adr/0010-*.md`.
 
 ### 2.2 UI/UX resmi
 

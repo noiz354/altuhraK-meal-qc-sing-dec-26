@@ -3,10 +3,10 @@
 Tanggal: 2026-11-28 · Status: **Rencana integrasi** (bukan klaim selesai)
 Sumber: GitHub live (deskripsi repo diambil saat sesi ini) + `docs/research/PETA-INSPIRASI-GITHUB-FITUR.md` (180 repo, 9 dibuka) + `docs/api/openapi.yaml` (kontrak sudah jadi).
 
-Dokumen ini menjawab: "ada lagi yang bisa ditingkatkan dari GitHub supaya 45 layar di `docs/fitur-layar/NN-*/spec.md` benar-benar terimplementasi?" Jawabannya **ya, tapi bukan meng-copy kode** — yang diambil adalah pola arsitektur + skema, ditulis ulang mengikuti kontrak Meal QC yang sudah ada (P1 aivokey-only, P4 advisory, P5 AC eksak).
+Dokumen ini menjawab: "ada lagi yang bisa ditingkatkan dari GitHub supaya 45 layar di `docs/fitur-layar/NN-*/spec.md` benar-benar terimplementasi?" Jawabannya **ya, tapi bukan meng-copy kode** — yang diambil adalah pola arsitektur + skema, ditulis ulang mengikuti kontrak Meal QC yang sudah ada (P1 provider gateway terdaftar, P4 advisory, P5 AC eksak).
 
 > **Dua aturan keras sebelum mengambil apa pun dari GitHub:**
-> 1. **P1** — semua inferensi lewat aivokey. Repo yang membawa model lokal (YOLO/ONNX/whisper.cpp/llama.cpp) berarti meninggalkan satu-satunya penyedia yang diizinkan. Hanya boleh ambil: skema data, urutan panggilan, dan contoh prompt.
+> 1. **P1** — semua inferensi lewat provider gateway. Repo yang membawa model lokal (YOLO/ONNX/whisper.cpp/llama.cpp) berarti meninggalkan penyedia harus terdaftar. Hanya boleh ambil: skema data, urutan panggilan, dan contoh prompt.
 > 2. **Lisensi** — 70 dari 180 repo = NO-LICENSE. **Dilarang copy kode dari repo tanpa lisensi.** Baca polanya, tulis sendiri. Cara mengecek: `gh api repos/{owner}/{repo} --jq .license.spdx_id`.
 
 ## 1. Gap utama hari ini (kenapa 45 layar masih simulasi)
@@ -15,7 +15,7 @@ Dokumen ini menjawab: "ada lagi yang bisa ditingkatkan dari GitHub supaya 45 lay
 |---|---|---|
 | Kontrak API sudah jadi (18 path, 21 operasi), `implemented` baru 2 (`POST /v1/qc/photos`, `POST /v1/kitchen-logs/voice`) | `docs/api/openapi.yaml` | 16 endpoint `planned` belum ada → 43 dari 45 layar tidak punya sumber data nyata |
 | Backend dashboard masih HTML murni tanpa build | `mockup/`, `docs/inspiration/` | Tidak ada komponen yang bisa diuji ulang otomatis per layar |
-| Tiga fitur terblokir penyedia (ADR-0008) | `docs/00-CONSTITUTION.md` | F02 RAG (butuh embedding/rerank), F03 FR-2 TTS, F10 router — layar 26, 29 tidak bisa "dibangun" tanpa pelanggaran P1 |
+| Tiga fitur terblokir penyedia (ADR-0010) | `docs/00-CONSTITUTION.md` | F02 RAG (butuh embedding/rerank), F03 FR-2 TTS, F10 router — layar 26, 29 tidak bisa "dibangun" tanpa pelanggaran P1 |
 | Antrean offline masih `localStorage` | `mockup/app.js`, GATING #2 di riset | Maks 0,75 foto JPEG; SC04 butuh IndexedDB |
 
 ## 2. Peta integrasi (7 pola GitHub → layar)
@@ -52,7 +52,7 @@ Sortir berdasarkan layar yang langsung terbuka setelah pola dipasang.
 
 **Yang diambil untuk Meal QC (7x tidak mengambil model lokalnya):**
 
-- API dua-tahap: modul `labeling/regionalisasi` JANGAN diimport (YOLO/ONNX). Sebaliknya: satu forward ke aivokey vision dengan prompt sisa per kuadran — metoda yang sudah dipakai F01 (`m1_vision_qc`). Per kuadran: `sisa_persen: 0-100` + `confidence` + `evidence[]`.
+- API dua-tahap: modul `labeling/regionalisasi` JANGAN diimport (YOLO/ONNX). Sebaliknya: satu forward ke vision provider terdaftar dengan prompt sisa per kuadran — metoda yang sudah dipakai F01 (`m1_vision_qc`). Per kuadran: `sisa_persen: 0-100` + `confidence` + `evidence[]`.
 - Koridor: `source` di `WasteInput` sudah `manual | vision` (`openapi.yaml` line 968) — jadi input vision dan input manual adalah kolom yang sama, saling melengkapi.
 - Konvensi angka: persen sisa adalah **estimasi vision, bukan timbangan** (harus berlabel advisory, P4). Layar 01 sudah menampilkan ini ("Sisa tinggi bukan bukti selera").
 
@@ -103,7 +103,7 @@ Stack ini **menjawab Q-REF-1** dari REFERENCE-UTAMA: UI dibangun dengan React + 
 **Yang diambil untuk Meal QC:**
 
 - Menu metadata: `bahan_lokal(nama, per_100g jsonb, harga_per_kg)` — skema ini sudah dirancang di spec F05 (`specs/F05-menu-2mingguan-planner.md` §4). **Data TKPI/AKG Indonesia (D4) belum diunduh** — tanpa data, layar 03 tetap `basis: estimasi`.
-- Chat aivokey hanya memilih kombinasi bahan; kalkulasi gizi tetap deterministik (F05 FR-2). Ini sama dengan Pola di DSNMUI: RAG sederhana (BM25) bisa jalan tanpa embedding — klaim kecil untuk F02, bukan menu.
+- Chat provider gateway hanya memilih kombinasi bahan; kalkulasi gizi tetap deterministik (F05 FR-2). Ini sama dengan Pola di DSNMUI: RAG sederhana (BM25) bisa jalan tanpa embedding — klaim kecil untuk F02, bukan menu.
 - Daftar belanja agregat 2 mingguan = view agregat atas `menu_plan` (satu query).
 
 **Effort:** 2 hari + waktu unduh D4 · **Buka layar:** 03, 21 (jadi bila D4 selesai).
@@ -111,8 +111,8 @@ Stack ini **menjawab Q-REF-1** dari REFERENCE-UTAMA: UI dibangun dengan React + 
 ## 3. Tiga hal yang TIDAK bisa diimplementasikan dari GitHub mana pun
 
 1. **F02 RAG SOP/halal (layar 26)** — butuh embedding + rerank. `DSNMUI_RAG` yang memakai BGE-M3 + BM25 + RRF adalah pola yang bisa ditiru, tapi biner embedding lokal melanggar P1. Jalur yang patuh: embedding via penyedia (butuh amandemen P1) atau pencarian keyword sederhana (BM25 murni) sebagai frontend sementara. Korpus (D3) juga belum ada — dua blocker.
-2. **F03 FR-2 TTS konfirmasi (layar 41)** — aivokey tidak punya TTS (ADR-0008). Tidak ada repo yang bisa mengubah itu tanpa meninggalkan P1. Layar 41 tetap simulasi.
-3. **F10 Router (layar 29)** — decision router tidak ada di aivokey. Tidak bisa dibangun tanpa P1.
+2. **F03 FR-2 TTS konfirmasi (layar 41)** — provider gateway tidak punya TTS (ADR-0010). Tidak ada repo yang bisa mengubah itu tanpa meninggalkan P1. Layar 41 tetap simulasi.
+3. **F10 Router (layar 29)** — decision router tidak ada di provider gateway. Tidak bisa dibangun tanpa P1.
 
 ## 4. urutan kerja yang disarankan (8 minggu kerangka)
 

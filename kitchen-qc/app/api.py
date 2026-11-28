@@ -229,14 +229,14 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
 
     def _embed_ready() -> bool:
         try:
-            providers.resolve(conn, "embed")
+            providers_mod.resolve(conn, "embed")
             return True
         except Exception:
             return False
 
     def _router_ready() -> bool:
         try:
-            providers.resolve(conn, "router")
+            providers_mod.resolve(conn, "router")
             return True
         except Exception:
             return False
@@ -869,7 +869,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         """Foto nota -> baris terstruktur (F04). Idempoten: key sama -> baris sama, tidak dobel.
 
         P4: total tidak final sampai manusia konfirmasi; confidence rendah -> label "Perlu dicek".
-        OCR nyata butuh VLM per baris — di sini dipanggil via aivokey vision (P1) bila
+        OCR nyata butuh VLM per baris — di sini dipanggil via vision gateway (P1) bila
         terjangkau; bila tidak, simpan stub jujur dengan basis "estimasi".
         """
         _authed(x_api_key)
@@ -1236,7 +1236,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         if not _embed_ready():
             return JSONResponse(status_code=503, content={"detail": "provider_unavailable",
                                                            "basis": "embed_kosong"})
-        _embed_row = providers.resolve(conn, "embed")
+        _embed_row = providers_mod.resolve(conn, "embed")
         text = body.content.strip()
         n = len(text)
         size, overlap = 512, 64
@@ -1354,7 +1354,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
             kind = p3_router.classify(_chat("router"), body.question)
         except Exception:
             kind = "complex"
-        return {"kind": kind, "model": p3_router.model_for(kind)}
+        model = p3_router.model_for(kind)
+        if not model:
+            try:
+                model = providers_mod.resolve(conn, "router")["model"]
+            except Exception:
+                model = ""
+        return {"kind": kind, "model": model}
 
     # --- Registry provider (pola pendaftaran; ganti provider tanpa restart) ---
     def _pub_provider(row: dict) -> dict:

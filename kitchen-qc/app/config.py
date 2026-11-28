@@ -1,49 +1,43 @@
 """Konfigurasi tunggal — semua nilai dari env.
 
-Provider inferensi: **aivokey** ([OI]-compatible) — ADR-0008, menggantikan Vultr (ADR-0001).
-Model ID diverifikasi lewat `GET /v1/models` pada 2026-11-27 (245 model).
-
-ADR-0009 (2026-11-28): aivokey TIDAK menyediakan embedding/rerank/TTS/decision-router,
-jadi F02 (embedding/RAG), F03 FR-2 (TTS), F10 (decision router) lewat provider
-OpenAI-compatible tambahan (OpenRouter/OpenAI) via `app/adapters/openai_*.py`.
-P1 diperbarui: aivokey-first, provider tambahan seperlunya, boleh ganti vendor
-tanpa ubah konstitusi. Tiga grup env terpisah di bawah.
+Provider inferensi: **gateway kompatibel-OpenAI** yang didaftarkan lewat
+registry provider (`app/providers.py` + tabel `providers`). Tidak ada
+vendor yang dikunci: `kind=google` memakai endpoint kompatibel-OpenAI
+resmi Google; `kind=openai_compatible` memakai base_url bebas. Nilai di
+bawah ini hanya fallback env generik (``LLM_*`` + ``*_MODEL`` opsional)
+bila registry kosong. Secret hanya dari env (P2).
 """
 import os
 
-API_BASE = os.environ.get("AIVOKEY_BASE", "https://api.aivokey.dev/v1")
-API_KEY = os.environ.get("AIVOKEY_API_KEY") or os.environ.get("KEY", "")
+# --- Fallback gateway generik (dipakai hanya bila registry provider kosong) ---
+LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "")
+LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 
-# Model — diverifikasi ada di aivokey 2026-11-27.
-CHAT_MODEL = os.environ.get("CHAT_MODEL", "deepseek-v4.1-flash-1017")       # primer / simple
-CHAT_MODEL_COMPLEX = os.environ.get("CHAT_MODEL_COMPLEX", "glm-5.3")        # kompleks + fallback sekunder
-VISION_MODEL = os.environ.get("VISION_MODEL", "deepseek-v4.1-flash-1017")
-STT_MODEL = os.environ.get("STT_MODEL", "whisper-large-v3")                 # aivokey: tanpa varian -turbo
-IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "gpt-image-1.5")
-VIDEO_MODEL = os.environ.get("VIDEO_MODEL", "minimax-m3")
-
-# TIDAK TERSEDIA di aivokey (diverifikasi 245 model, 2026-11-27):
-#   embedding (F02 RAG), rerank (F02), TTS (F03 FR-2), decision router (F10).
-# ADR-0009: ketiganya lewat provider OpenAI-compatible tambahan (OpenRouter/OpenAI).
-# Tiga grup env terpisah; kosong = fitur menolak jalan, bukan diam-diam memakai
-# model yang tidak ada. Lihat Q-AIVOKEY1..3 di work log.
-EMBED_MODEL = os.environ.get("EMBED_MODEL", "")      # KOSONG: tidak ada model embedding di aivokey
-RERANK_MODEL = os.environ.get("RERANK_MODEL", "")    # KOSONG: tidak ada model rerank di aivokey
-TTS_MODEL = os.environ.get("TTS_MODEL", "")          # KOSONG: tidak ada model TTS di aivokey
-ROUTER_MODEL = os.environ.get("ROUTER_MODEL", "")    # KOSONG: tidak ada decision router di aivokey
-
-# --- Provider tambahan [OI]-compatible (ADR-0009) ---
-# Satuan grup: EMBED_*, TTS_*, ROUTER_*. Default OpenRouter; diganti per deploy.
-# Secret hanya dari env (P2); kosong = adaptor menolak jalan.
-EMBED_BASE_URL = os.environ.get("EMBED_BASE_URL", "https://openrouter.ai/api/v1")
-EMBED_API_KEY = os.environ.get("EMBED_API_KEY", "")
-TTS_BASE_URL = os.environ.get("TTS_BASE_URL", "https://openrouter.ai/api/v1")
-TTS_API_KEY = os.environ.get("TTS_API_KEY", "")
+# Default model per kemampuan (fallback env; registry provider menimpanya).
+# Kosong = kemampuan menolak jalan secara eksplisit, bukan menebak model.
+CHAT_MODEL = os.environ.get("CHAT_MODEL", "")
+CHAT_MODEL_COMPLEX = os.environ.get("CHAT_MODEL_COMPLEX", "")
+VISION_MODEL = os.environ.get("VISION_MODEL", "")
+STT_MODEL = os.environ.get("STT_MODEL", "")
+IMAGE_MODEL = os.environ.get("IMAGE_MODEL", "")
+VIDEO_MODEL = os.environ.get("VIDEO_MODEL", "")
+EMBED_MODEL = os.environ.get("EMBED_MODEL", "")
+RERANK_MODEL = os.environ.get("RERANK_MODEL", "")
+TTS_MODEL = os.environ.get("TTS_MODEL", "")
+ROUTER_MODEL = os.environ.get("ROUTER_MODEL", "")
 TTS_VOICE = os.environ.get("TTS_VOICE", "alloy")
-ROUTER_BASE_URL = os.environ.get("ROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-ROUTER_API_KEY = os.environ.get("ROUTER_API_KEY", "")
 
-# F02 — pgvector (ADR-0009): embedding disimpan sebagai vector; dimensi ikut model.
+
+def default_model_for(capability: str) -> str:
+    """Model fallback env untuk satu kemampuan registry."""
+    return {
+        "chat": CHAT_MODEL, "vision": VISION_MODEL, "stt": STT_MODEL,
+        "embed": EMBED_MODEL, "tts": TTS_MODEL, "rerank": RERANK_MODEL,
+        "router": ROUTER_MODEL or CHAT_MODEL,
+    }.get(capability, "")
+
+
+# F02 — pgvector: embedding disimpan sebagai vector; dimensi ikut model.
 RAG_VECTOR_DIM = int(os.environ.get("RAG_VECTOR_DIM", "1536"))
 RAG_TOP_K_HYBRID = int(os.environ.get("RAG_TOP_K_HYBRID", "20"))
 RAG_TOP_K_RERANK = int(os.environ.get("RAG_TOP_K_RERANK", "5"))
@@ -75,7 +69,7 @@ ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "" if _is_prod else "dev-admin-token
 
 # Fail-closed: production tanpa secret kuat = menolak start (jangan fail-open).
 if _is_prod:
-    _missing = [n for n, v in (("AIVOKEY_API_KEY/KEY", API_KEY),
+    _missing = [n for n, v in (("LLM_API_KEY", LLM_API_KEY),
                                ("WEBHOOK_SECRET", WEBHOOK_SECRET),
                                ("ADMIN_TOKEN", ADMIN_TOKEN)) if not v or v.startswith("dev-")]
     if _missing:

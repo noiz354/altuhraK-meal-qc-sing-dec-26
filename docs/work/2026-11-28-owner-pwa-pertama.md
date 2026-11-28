@@ -1,4 +1,55 @@
-# Web Owner — Build pertama (Vite PWA)
+# Bangun PWA Owner (Vite) — view Web owner O01–O03 dari mockup — 2026-11-28
+
+Status: **Selesai** · Pemilik: agen (sesi paralel 2026-11-28; dinormalisasi ke template AGENTS.md §7.1)
+Terkait: `docs/fitur-layar/01-audit-sisa-q1-q4/spec.md` · `docs/03-ARCHITECTURE-SPEC.md`
+
+## 1. Tujuan
+
+Bangun PWA Owner (Vite) — view Web owner O01–O03 dari mockup
+
+## 2. Perubahan
+
+| File | Perubahan |
+|---|---|
+| `frontend/owner/` | PWA Owner: App O01–O03, api waste/batch, Dexie queue |
+
+## 3. Bukti
+
+```bash
+cd frontend/owner && npm install && npm run build
+```
+Hasil: vite 6.4.6, 30 modules, dist/sw.js exit 0; pytest 174 passed, 1 skipped (DATABASE_URL 5434)
+
+## 4. Keputusan
+
+- **React SPA + Vite proxy /v1**: dev ke API 8000; data decision mock hard-coded, batch dari API nyata.
+- **Waste click-to-load**: sesuai AGENTS §7.
+
+## 5. Open question
+
+- `Q-OWNER-1` — wiring decision ke signals/menu-plan/redistribute: Next iterasi; dampak: keputusan belum tulis ke backend.
+- `Q-OWNER-2` — auth header hardcode dev-admin-token: ganti env; dampak: secret di kode bila lupa.
+
+## 6. Yang dilewati
+
+- `bru run` e2e dan vite build frontend React sesi lain — digantikan pytest; dampak: tidak ada bukti browser-run di sesi ini (lihat Next).
+
+## 7. Next step
+
+- [ ] Wire decisions ke `POST /v1/batches/{id}/signals` + menu-plan/redistribute
+- [ ] Auth header dari env
+- [ ] Gambar mermaid arsitektur PWA (opsional)
+
+## 8. Dampak per fitur
+
+| Fitur | Test (nama eksak) | Dampak bila rusak |
+|---|---|---|
+| O01–O03 PWA Owner | `test_04_20_batch_lifecycle` (backend batch) | Batch tidak tercatat → keputusan owner tanpa pangkal |
+
+---
+## Lampiran: catatan asli sesi paralel (tidak diubah, hanya dibungkus)
+
+> Judul asli: Web Owner — Build pertama (Vite PWA)
 
 **Status:** BUILD · Referensi mockup: `docs/inspiration/index.html` `#view-owner` (baris 280–504).
 

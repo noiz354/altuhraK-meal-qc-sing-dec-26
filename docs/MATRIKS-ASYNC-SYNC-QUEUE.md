@@ -10,7 +10,7 @@ Dokumen ini menjawab pertanyaan itu. Prinsipnya: **hanya flow yang (a) panggilan
 | Hal | Nilai |
 |---|---|
 | Endpoint terpasang | 26 handler `async def` di `app/api.py` + 2 lama F01/F03 |
-| Yang sebenarnya async | **Hanya 2**: `adapters/aivokey_vision.classify` (httpx sync, retry 2x, timeout 30s) dan `adapters/aivokey_stt.transcribe+extract` (httpx sync, timeout 60s) |
+| Yang sebenarnya async | **Hanya 2**: `adapters/provider gateway_vision.classify` (httpx sync, retry 2x, timeout 30s) dan `adapters/llm_stt.transcribe+extract` (httpx sync, timeout 60s) |
 | Yang sudah queue-ready | `store.append_audit` (hash chain atomik), HMAC webhook `security.verify()`, idempotency di `/v1/batches/{id}/transitions` |
 | Broker terpasang | **tidak ada**. `arq`, `celery`, `dramatiq`, `huey` hanya terpasang (`TECH-STACK-TERPASANG.md` §3) — tidak ada worker, tidak ada koneksi Redis/Valkey |
 | Konstitusi | `AGENTS.md` §4: rule-nya adalah "jangan menambah framework/stack baru kecuali diminta eksplisit". **Message queue = stack baru.** |
@@ -24,7 +24,7 @@ flowchart TB
         CRUD --> AUDIT
     end
     subgraph ASYNC["Async / queue (layak)"]
-        AI["aivokey vision + STT chat<br/>30-60 detik, retry 2x"]
+        AI["vision provider terdaftar + STT chat<br/>30-60 detik, retry 2x"]
         VLM["OCR nota (F04) planned<br/>estimasi > 2 detik"]
         RAG["RAG embed + retrieve<br/>planned, korpus D3 belum ada"]
         WEBHOOK["webhook keluar WEBHOOK_OUT_URL<br/>retry 3x per security.send_webhook"]
@@ -58,7 +58,7 @@ flowchart TB
 | 00 | Peta fitur | `GET /v1/health` | sync | sync |
 | 01 | Audit sisa Q1–Q4 | `GET waste` + `GET audit` | sync | sync (baca) |
 | 02 | Triase sinyal | `POST /signals` + `GET /signals` | sync (`m3_triage` API belum ada) | **queue `triage`** saat m3 disambungkan (embedding + cluster) |
-| 03 | Keputusan menu | `POST /menu-plan` | stub `akg_source: unverified` | **queue `menu-plan`** bila dipanggil aivokey chat (> 2 dtk) |
+| 03 | Keputusan menu | `POST /menu-plan` | stub `akg_source: unverified` | **queue `menu-plan`** bila dipanggil chat provider terdaftar (> 2 dtk) |
 | 04 | Terima ompreng | `POST /transitions` | sync + idempoten | sync |
 | 05 | Hitung sisa | `PUT /waste` | sync | sync |
 | 06 | Balikin ompreng | `POST /transitions` | sync | sync |
@@ -141,7 +141,7 @@ Keputusan yang sudah tercatat di `TECH-STACK-TERPASANG.md` §5: **redis 5.3.1** 
 |---|---|---|
 | Q-ASYNC-1 | Pilih queue: **ARQ** (rekomendasi), Celery, atau tetap sync + timeout? | Menentukan 1 broker baru; konflik versi terpin (`redis 5.3.1` karena arq) |
 | Q-ASYNC-2 | Boleh tambah stack baru? `AGENTS.md` §3 bilang framework baru dilarang kecuali diminta eksplisit | Kalau tidak boleh: dipakai `BackgroundTasks` (best-effort, tidak durable) |
-| Q-ASYNC-3 | Upload foto 100x: paralel worker berapa? | Menentukan biaya aivokey per batch |
+| Q-ASYNC-3 | Upload foto 100x: paralel worker berapa? | Menentukan biaya provider gateway per batch |
 | Q-ASYNC-4 | Webhook keluar: pakai `WEBHOOK_OUT_URL` yang sudah ada, atau tambah Valkey untuk antrian? | Menentukan apakah `docker compose up -d valkey` wajib sebelum submit |
 
 ## 8. Verifikasi cepat
