@@ -13,7 +13,7 @@ services:
     image: valkey/valkey:8-alpine
     container_name: mealqc-valkey
     command: ["valkey-server", "--save", "", "--appendonly", "no"]
-    ports: ["6379:6379"]
+    ports: ["${DOCKER_VALKEY_HOSTPORT:-6379:6379}"]
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 10s
@@ -28,7 +28,7 @@ services:
       POSTGRES_USER: mealqc
       POSTGRES_PASSWORD: mealqc-local-only
       POSTGRES_DB: mealqc
-    ports: ["5434:5432"]
+    ports: ["${DOCKER_DB_HOSTPORT:-5434:5432}"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./scripts/db-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
@@ -58,7 +58,7 @@ services:
       GOTRUE_JWT_EXP: 3600
       GOTRUE_DISABLE_SIGNUP: "false"
       GOTRUE_MAILER_AUTOCONFIRM: "true"
-    ports: ["9999:9999"]
+    ports: ["${AUTH_PORT:-9999}:${AUTH_PORT:-9999}"]
     restart: unless-stopped
 
   # Meal QC API — service utama (profil default, bukan "ops")
@@ -67,6 +67,7 @@ services:
     container_name: mealqc-api
     command: ["python", "-m", "uvicorn", "app.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     environment:
+      ENV: DOCKER
       DATABASE_URL: postgres://mealqc:mealqc-local-only@postgres:5432/mealqc
       VALKEY_HOST: valkey
       VALKEY_PORT: "6379"
@@ -76,7 +77,7 @@ services:
       OTEL_SERVICE_NAME: meal-qc-api
       PHOENIX_COLLECTOR_ENDPOINT: https://v73169.tail3689cd.ts.net/phoenix
       PHOENIX_PROJECT_NAME: meal-qc
-    ports: ["8023:8000"]
+    ports: ["${DOCKER_API_HOSTPORT:-8023:8000}"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -95,6 +96,7 @@ services:
     container_name: mealqc-worker
     command: ["python", "-m", "arq", "app.workers.settings.WorkerSettings"]
     environment:
+      ENV: DOCKER
       DATABASE_URL: postgres://mealqc:mealqc-local-only@postgres:5432/mealqc
       VALKEY_HOST: valkey
       VALKEY_PORT: "6379"
@@ -116,7 +118,7 @@ services:
     image: prom/prometheus:v3.6.0
     container_name: mealqc-prometheus
     profiles: ["obs"]
-    ports: ["9090:9090"]
+    ports: ["${PROMETHEUS_PORT:-9090}:${PROMETHEUS_PORT:-9090}"]
     volumes:
       - ./grafana/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./grafana/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
@@ -128,7 +130,7 @@ services:
     image: grafana/grafana:11.4.0
     container_name: mealqc-grafana
     profiles: ["obs"]
-    ports: ["3001:3000"]
+    ports: ["${GRAFANA_PORT:-3001}:3000"]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
@@ -143,7 +145,7 @@ services:
     image: grafana/loki:3.3.2
     container_name: mealqc-loki
     profiles: ["obs"]
-    ports: ["3100:3100"]
+    ports: ["${LOKI_PORT:-3100}:${LOKI_PORT:-3100}"]
     command: ["-config.expand-env=true", "-config.file=/etc/loki/loki.yml"]
     volumes:
       - ./grafana/loki/loki.yml:/etc/loki/loki.yml:ro
@@ -168,7 +170,7 @@ services:
       REDIS_HOST: valkey
       REDIS_PORT: 6379
       QUEUE_CONNECTION: redis
-    ports: ["8001:8080"]
+    ports: ["${COOLIFY_PORT:-8001}:8080"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - coolify-data:/data
@@ -185,7 +187,7 @@ services:
       args: { APP: owner }
     image: meal-qc-owner:local
     container_name: mealqc-owner
-    ports: ["5173:80"]
+    ports: ["${FE_OWNER_PORT:-5173}:80"]
     depends_on: [meal-qc-api]
 
   frontend-dapur:
@@ -195,7 +197,7 @@ services:
       args: { APP: dapur }
     image: meal-qc-dapur:local
     container_name: mealqc-dapur
-    ports: ["5174:80"]
+    ports: ["${FE_DAPUR_PORT:-5174}:80"]
     depends_on: [meal-qc-api]
 
   frontend-sekolah:
@@ -205,7 +207,7 @@ services:
       args: { APP: sekolah }
     image: meal-qc-sekolah:local
     container_name: mealqc-sekolah
-    ports: ["5175:80"]
+    ports: ["${FE_SEKOLAH_PORT:-5175}:80"]
     depends_on: [meal-qc-api]
 
   frontend-public:
@@ -215,7 +217,7 @@ services:
       args: { APP: public }
     image: meal-qc-public:local
     container_name: mealqc-public
-    ports: ["5176:80"]
+    ports: ["${FE_PUBLIC_PORT:-5176}:80"]
     depends_on: [meal-qc-api]
 
   frontend-sopir:
@@ -225,7 +227,7 @@ services:
       args: { APP: sopir }
     image: meal-qc-sopir:local
     container_name: mealqc-sopir
-    ports: ["5177:80"]
+    ports: ["${FE_SOPIR_PORT:-5177}:80"]
     depends_on: [meal-qc-api]
 
   frontend-admin:
@@ -235,7 +237,7 @@ services:
       args: { APP: admin }
     image: meal-qc-admin:local
     container_name: mealqc-admin
-    ports: ["5178:80"]
+    ports: ["${FE_ADMIN_PORT:-5178}:80"]
     depends_on: [meal-qc-api]
 
   frontend-medis:
@@ -245,7 +247,7 @@ services:
       args: { APP: medis }
     image: meal-qc-medis:local
     container_name: mealqc-medis
-    ports: ["5179:80"]
+    ports: ["${FE_MEDIS_PORT:-5179}:80"]
     depends_on: [meal-qc-api]
 
 volumes:

@@ -193,7 +193,7 @@ sequenceDiagram
   participant P as HP kru
   participant A as FastAPI
   participant S as SQLite
-  participant V as Vultr Vision
+  participant V as pendekatan lama Vision
   P->>A: POST /v1/qc/photos mode=monitoring Idempotency-Key k-1
   A->>S: SELECT record_id FROM idempotency_keys WHERE key='k-1'
   alt key ada dan < 24 jam
@@ -203,7 +203,7 @@ sequenceDiagram
     A->>A: precheck() + rate limit 5 dtk per kamera
     A->>S: INSERT live_frames + qc_records + idempotency_keys
     alt mode=qc
-      A->>V: classify() (wajib Vultr)
+      A->>V: classify() (wajib pendekatan lama)
       V-->>A: AiResult
     end
     A-->>P: 200 {id, frame_id, gate, …}

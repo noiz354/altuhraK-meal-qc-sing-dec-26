@@ -7,7 +7,7 @@
 ## 1. Aturan uji (mengikat)
 
 1. **Tanpa jaringan.** Semua panggilan keluar lewat injeksi: kamera → `httpx.MockTransport`,
-   Vultr → `FakeVision` (pola `tests/test_api_f01.py`). Tidak ada `sleep`; waktu diinjeksi
+   pendekatan lama → `FakeVision` (pola `tests/test_api_f01.py`). Tidak ada `sleep`; waktu diinjeksi
    lewat parameter `now`.
 2. **Nilai eksak.** Setiap assert memakai angka, kode status, atau nilai kolom — bukan
    "tidak error".

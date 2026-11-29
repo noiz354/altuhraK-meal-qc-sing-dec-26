@@ -97,13 +97,20 @@ def traceability_text() -> str:
 
 
 def check_traceability() -> None:
-    spec_ids = {p.name[:3] for p in (DOCS / "specs").glob("F*.md")}
+    # ID fitur: F + digit (F01..F45); sub-dok F11-* dan file lowercase f12..f45 dinormalisasi ke Fxx
+    def fid_of(path: Path) -> str | None:
+        m = __import__("re").match(r"[Ff](\d+)-", path.name)
+        return f"F{m.group(1).zfill(2)}" if m else None
+    allspec = list((DOCS / "specs").glob("F*.md")) + list((DOCS / "specs").glob("f*.md"))
+    spec_ids = {f for f in (fid_of(p) for p in allspec) if f}
     text = traceability_text()
     start = text.find("## 2.")
     end = text.find("## 3.")
     matrix = text[start:end] if start >= 0 and end > start else text
     for fid in sorted(spec_ids):
-        rows = len(re.findall(rf"\| {fid} ", matrix))
+        # kolom pertama = "| Fnn " (tepat, bukan prefix F1/F4); baris F40/F44 tidak dihitung untuk F11/F04
+        rows = len(re.findall(rf"\| {fid}(?= )", matrix))
+        rows = sum(1 for ln in matrix.splitlines() if ln.startswith(f"| {fid} "))
         if rows == 0:
             fail(f"{fid} tidak ada di matriks 05-TRACEABILITY §2")
         elif rows > 1:
@@ -142,11 +149,17 @@ def check_icons_and_alt() -> None:
 
 
 def check_pytest() -> None:
+    import os as _os
     py = ROOT / ".venv" / "bin" / "python"
     cmd = [str(py) if py.exists() else sys.executable, "-m", "pytest", "kitchen-qc/tests", "-q"]
     t0 = time.time()
+    env = dict(_os.environ)
+    # AGENTS.md §3 + docs/DATABASE-ACCESS.md: test wajib lewat port 5434 dari host
+    # (container mealqc-postgres: 5432 di dalam, 5434 di host). Tanpa ini config.py
+    # fail-closed (RuntimeError DATABASE_URL) dan verify selalu FAIL.
+    env.setdefault("DATABASE_URL", "postgresql://mealqc:mealqc-local-only@127.0.0.1:5434/mealqc")
     try:
-        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=300)
+        r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=300, env=env)
     except subprocess.TimeoutExpired:
         fail("pytest timeout >300 dtk")
         return

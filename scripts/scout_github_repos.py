@@ -138,10 +138,10 @@ PER_PAGE = int(os.getenv("SCOUT_PER_PAGE", "15"))
 SLEEP_SEC = float(os.getenv("SCOUT_SLEEP", "2.2" if TOKEN else "6.5"))
 STALE_CUTOFF = datetime.now(timezone.utc) - timedelta(days=730)
 
-# Providers that violate P1 (all inference must go through aivokey, ADR-0008). A repo that
+# Pola yang melanggar P1 (inferensi harus lewat provider gateway terdaftar). A repo that
 # only works against one of these is still recorded, but flagged.
 CONFLICT_RE = re.compile(r"\b(bedrock|azure[\s-]?openai|vertex[\s-]?ai|ollama-only|on-device-only)\b", re.I)
-COMPAT_RE = re.compile(r"\b(openai|litellm|openrouter|vllm|openai-compatible)\b", re.I)
+COMPAT_RE = re.compile(r"\b(openai|litellm|vllm|openai-compatible)\b", re.I)
 
 
 def _request(url: str) -> dict:

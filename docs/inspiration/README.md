@@ -41,7 +41,7 @@ docs/inspiration/
   app.js                state, sheet, chart, capture, localStorage
   assets/fonts/         Inter 400–800, JetBrains Mono 400/600 (woff2)
   assets/vendor/        chart.umd.min.js, lucide-sprite.svg
-  assets/meal-demo-2.jpg  foto ompreng (simulasi, model image; penyedia kini aivokey, bukan Vultr)
+  assets/meal-demo-2.jpg  foto ompreng (simulasi, model image dari provider terdaftar)
   assets/refs/          3 potongan frame referensi internal
   screenshots/          bukti render (desktop + mobile + sheet + Labs)
 ```
@@ -73,5 +73,5 @@ accent `#EA580C`, fg `#1E293B`, bg `#F8FAFC`, FAIL `#B91C1C`, hint `#64748B`.
 ## Lisensi aset
 
 Chart.js (MIT), Lucide (ISC), Inter & JetBrains Mono (SIL OFL). Foto ompreng dihasilkan
-untuk demo (model image penyedia aivokey; sebelumnya Vultr) dan diberi label simulasi. Tiga potongan frame referensi
+untuk demo (model image dari provider terdaftar) dan diberi label simulasi. Tiga potongan frame referensi
 berasal dari korpus internal `docs/archive/raw`; jangan dipakai di materi publik.

@@ -8,26 +8,35 @@ Berkas ini untuk agen yang menulis kode di folder ini. Sumber requirement: `docs
 
 | Hal | Nilai |
 |---|---|
-| Test | **191 lulus, 1 dilewati** (dengan `DATABASE_URL` PostgreSQL ter-set: `env DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5434/mealqc .venv/bin/python -m pytest kitchen-qc/tests -q` → `191 passed, 1 skipped`) |
+| Test | **200 lulus, 1 dilewati** (dengan `ENV=LOCAL` + `DATABASE_URL` PostgreSQL ter-set: `env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc .venv/bin/python -m pytest kitchen-qc/tests -q` → `200 passed, 1 skipped`) |
 | Endpoint | **57 route** di `kitchen-qc/app/api.py` (1.340 baris) — hero: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03 FR-1); kontrak: `docs/api/openapi.yaml` |
 | Kode | `kitchen-qc/app/` — `api.py`, `config.py`, `store.py` (PostgreSQL via `psycopg`), `cache.py`, `metrics.py`, `otlp.py`, `ml/m1..m9`, `adapters/` (gateway OpenAI-compatible), `workers/` (ARQ) |
 | Framework | FastAPI 0.163.1, httpx, Pillow, pillow-heif, PostgreSQL (`store.py`) |
 | UI | aplikasi Vite + React 19 per-peran di `frontend/` (admin/dapur/medis/owner/sekolah/sopir/public); prototipe statis `docs/inspiration/`; desain kanonik `docs/design-system/00-MASTER.md` |
-| Deploy | `Dockerfile` + `docker-compose.yml` ada (Valkey, Postgres+pgvector); git repo aktif; container **belum pernah dijalankan** |
+| Deploy | **`ENV=LOCAL|DOCKER|CLOUD`** (default LOCAL) memilih target semua koneksi; `.env` = LOCAL; Docker hanya bila `ENV=DOCKER`; cloud bila `ENV=CLOUD` (DATABASE_URL wajib eksplisit). Lihat §3 |
 
 Status fitur (level fitur): **1 BUILD, 6 PARTIAL, 4 SPEC_ONLY** — matriks di `docs/05-TRACEABILITY.md`. Level requirement lebih tinggi (5 BUILD). Jangan menaikkan status tanpa test.
 
 ## 2. Command (jangan mengarang yang lain)
 
 ```bash
-# test — WAJIB dari root folder ini
-.venv/bin/python -m pytest kitchen-qc/tests -q
+# test — WAJIB dari root folder ini (ENV=LOCAL + DATABASE_URL test)
+env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
+  .venv/bin/python -m pytest kitchen-qc/tests -q
 
 # satu test
-.venv/bin/python -m pytest kitchen-qc/tests -q -k replay
+env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
+  .venv/bin/python -m pytest kitchen-qc/tests -q -k replay
 
-# server dev (terverifikasi: /openapi.json → 200, POST tanpa file → 422)
-cd kitchen-qc && ../.venv/bin/python -m uvicorn app.api:create_app --factory --port 8000
+# server dev LOCAL (terverifikasi: /openapi.json → 200, POST tanpa file → 422)
+cd kitchen-qc && env ENV=LOCAL ../.venv/bin/python -m uvicorn app.api:create_app --factory --port 8000
+
+# server Docker (ENV=DOCKER) — hanya bila butuh compose
+docker compose up -d valkey postgres
+
+# server CLOUD (ENV=CLOUD) — DB & co. di managed cloud; set DATABASE_URL eksplisit dulu
+# env ENV=CLOUD DATABASE_URL=postgresql://user:pass@host-cloud:5432/mealqc \
+#   cd kitchen-qc && ../.venv/bin/python -m uvicorn app.api:create_app --factory --port 8000
 
 # render semua blok mermaid di docs/*.md → docs/diagrams/ (exit non-zero bila gagal)
 ./render-diagrams.sh
@@ -44,7 +53,7 @@ Tidak ada linter/typecheck/CI. Jangan menambah `ruff`/`alembic`/`pytest-cov` tan
 
 ## 3. Batasan keras
 
-- **Port DB wajib 5432 di dalam container.** Dari host, container `mealqc-postgres` dipetakan ke **5434** (`docker-compose.yml:31` `5434:5432`) karena host postgres 16 mengikat 5432. `DATABASE_URL` host = `postgresql://mealqc:mealqc-local-only@127.0.0.1:5434/mealqc`. Di dalam jaringan Docker (`postgres:5432`), URL internal tetap 5432. **Dilarang** pakai port 5433 — DB 5433 tidak punya extension `vector`, `mealqc` di sana bukan superuser, dan `CREATE EXTENSION vector` ditolak (`InsufficientPrivilege`). Semua test dan `docker compose` harus lewat port 5434 dari host (5432 di dalam container). Panduan lengkap: `docs/DATABASE-ACCESS.md`.
+- **ENV={LOCAL,DOCKER,CLOUD} (default LOCAL)** — satu env var memilih target semua koneksi di `config.py`. **LOCAL**: host `127.0.0.1` (DB port host **5433**, Valkey `localhost:6379`); **DOCKER**: nama service compose (`postgres:5432`, `valkey:6379`, port internal); **CLOUD**: managed cloud — `DATABASE_URL` (dan `VALKEY_HOST` bila dipakai) wajib eksplisit, tanpa default lokal, secret `dev-*` ditolak fail-closed. `KC_ENV=dev|production` tetap ada untuk fail-closed secret; `ENV` ≠ `KC_ENV`. **DB host 5433 (LOCAL) sudah vector-ready**: `mealqc` superuser, extension `vector`+`pgcrypto` terpasang (`CREATE EXTENSION` lulus, smoke `[1,2,3]::vector` ok). **Port 5433 dilarang hanya untuk DB host lama** sebelum migrasi 2026-11-29 (tanpa `vector`). Host→container mapping Docker tetap `5434:5432` (`docker-compose.yml:31`) karena host postgres 16 mengikat 5432; DB host 5433 ≠ container 5434. Panduan lengkap: `docs/DATABASE-ACCESS.md`. **`.env` = LOCAL** (di-`.gitignore`, jangan commit).
 - **P1 — registry provider, tanpa vendor lock-in:** semua inferensi (chat, vision, STT, embedding, TTS, rerank, router) lewat provider yang didaftarkan di `/v1/providers` dengan API **kompatibel-OpenAI**. Google memakai endpoint kompatibel-OpenAI resminya; provider lain memakai `base_url` bebas. Registry menyimpan hanya nama env secret (`api_key_env`), bukan nilai key. Orkestrasi agen/tool-calling memakai **Google ADK** (`google-adk`) di atas gateway yang sama. **Model lokal (mis. YOLOv11, Whisper lokal, ONNX) BOLEH dipakai bila owner menyetujui** — approval dicatat di work log + `03-ARCHITECTURE-SPEC.md`; yang dilarang hanya memanggil model secara langsung dari `app/` di luar adapter registry (tetap wajib lewat adapter agar tidak vendor lock-in dan tetap advisory `AiResult`).
   **Kemampuan per modalitas bergantung vendor yang dikonfigurasi** — periksa `GET /v1/models` pada `base_url` aktif sebelum mengklaim fitur bisa jalan. Fitur yang modalitasnya belum tersedia (mis. embedding/rerank/TTS/router pada konfigurasi saat ini: F02, F03 FR-2, F10) ditandai **terbatas konfigurasi**, bukan diblokir permanen; boleh dialihkan ke model lokal yang sudah disetujui owner.
 - **P2 — secret hanya dari env.** `.env` tidak ada di folder ini; mulai dari `.env.example`. `KC_ENV=production` membuat `import config` gagal bila secret kosong/lemah (fail-closed).

@@ -28,7 +28,7 @@ Pertanyaan operasional ("bolehkah saus dipanaskan ulang?", "logo halal wajib di 
 ## 5. Antarmuka
 - `POST /v1/copilot/documents` (upload, 201) · `POST /v1/copilot/ask` (200) · `GET /v1/copilot/documents` (daftar + versi).
 
-## 6. Pemetaan aivokey (ADR-0008)
+## 6. Pemetaan provider gateway (ADR-0010)
 Serverless Inference: embeddings + rerank + chat (RAG) · Managed PostgreSQL + pgvector · Object Storage (dokumen asli).
 
 ## 7. Non-Goals

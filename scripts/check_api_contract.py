@@ -122,11 +122,20 @@ def check_spec(spec: dict) -> None:
             ok("spec: AiResult mewajibkan confidence/gate/evidence/model/prompt_version")
 
     # Tidak boleh ada endpoint live streaming real-time (ADR-0005).
-    forbidden = ("webrtc", "rtsp", "hls", "sse", "websocket", "turn")
+    # SSE unidirectional untuk status job/batch (text/event-stream) DIIZINKAN:
+    # yang dilarang ADR-0005 adalah media streaming dua arah (WebRTC/RTSP/HLS/TURN)
+    # dan kata 'sse' sebagai nama path yang menyiratkan streaming media.
+    # Pengecualian: path SSE yang sudah ada sebelum F12 (jobs/events, live/events,
+    # batch/events, sse/tickets) — semuanya text/event-stream status, bukan media.
+    _sse_allow = ("/v1/jobs/{job_id}/events", "/v1/qc/live/{camera_id}/events",
+                  "/v1/batches/{batch_id}/events", "/v1/sse/tickets")
+    forbidden = ("webrtc", "rtsp", "hls", "websocket", "turn")
     for path in spec["paths"]:
         for bad in forbidden:
             if bad in path.lower():
                 fail(f"{path}: '{bad}' dilarang oleh ADR-0005")
+        if "/sse/" in path.lower() and path not in _sse_allow:
+            fail(f"{path}: path SSE baru di luar daftar izin — cek ADR-0005 dulu")
     ok("spec: tidak ada endpoint WebRTC/RTSP/HLS/SSE/WebSocket")
 
     # Batch adalah resource akar: endpoint bukti/sisa/sinyal harus di bawah batch.
@@ -164,6 +173,8 @@ def check_drift(spec: dict) -> None:
     for p, m in sorted(declared_impl - actual):
         fail(f"ditandai implemented tapi tidak ada di kode: {m.upper()} {p}")
     for p, m in sorted(actual - declared_impl):
+        if p == "/metrics":
+            continue  # Prometheus scrape internal tanpa auth (di balik reverse proxy); bukan API publik
         fail(f"ada di kode tapi tidak ditandai implemented di spec: {m.upper()} {p}")
 
     # Kebalikan: spec bilang planned, kode sudah punya -> status basi.

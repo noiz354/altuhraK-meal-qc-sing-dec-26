@@ -29,7 +29,7 @@ Distribusi makanan SPPG dari dapur ke sekolah rawan pelanggaran suhu (rantai din
 ## 5. Antarmuka
 - `POST /webhooks/sensors` (202/401) · `POST /v1/deliveries` (201) · `POST /v1/webhook-tools/verify` (200) · `GET /v1/deliveries?sekolah_id=&date=`.
 
-## 6. Pemetaan aivokey (ADR-0008)
+## 6. Pemetaan provider gateway (ADR-0010)
 Cloud Compute + Load Balancer (endpoint webhook publik) · Managed PostgreSQL (PostGIS point untuk geofence) · Object Storage (foto PoD).
 
 ## 7. Non-Goals

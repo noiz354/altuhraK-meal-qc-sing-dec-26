@@ -1,6 +1,7 @@
 # Dapur — Aplikasi Dapur (Mobile/PIN)
 
-Status: **Spec** · Aktor: Chef/kru dapur (`docs/01-PRODUCT-SPEC.md:30`).
+**Status: BUILT** (Vite PWA; layar unggah bukti wire `POST /v1/qc/photos` + `POST /v1/kitchen-logs/voice`).
+
 Perangkat: tablet dapur + HP Android. Jalur utama: foto → verdict → bukti
 (`docs/03-ARCHITECTURE-SPEC.md:28`).
 

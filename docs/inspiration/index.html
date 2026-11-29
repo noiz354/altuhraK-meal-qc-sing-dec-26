@@ -635,7 +635,7 @@
             <p class="eyebrow">Mode lomba · eksperimen · default OFF</p>
             <h1 id="labs-title">Labs &amp; feature flag</h1>
             <p class="lede">Fitur di luar MVP tetap bisa didemokan tanpa mengganggu jalur utama.
-              Semua kartu memakai data simulasi; flag tidak boleh melanggar P1 (aivokey-only, ADR-0008) dan P4 (privasi/advisory).</p>
+              Semua kartu memakai data simulasi; flag tidak boleh melanggar P1 (provider gateway terdaftar; model lokal hanya bila owner menyetujui (P1)) dan P4 (privasi/advisory).</p>
             <div class="head-meta">
               <span class="chip warn"><svg class="ic"><use href="#info"/></svg>Data simulasi</span>
               <span class="chip muted">13 flag lab · 2 terkunci</span>
@@ -832,10 +832,10 @@
           <article class="card lab locked" data-flag-card="alt_provider">
             <div class="lab-head">
               <span class="lab-icon danger"><svg class="ic"><use href="#lock"/></svg></span>
-              <div><h2>Provider alternatif</h2><p class="hint">Model lokal / OpenAI / Anthropic.</p></div>
-              <span class="chip danger">LOCKED · P1</span>
+              <div><h2>Provider alternatif</h2><p class="hint">Ganti provider kini lewat registry Admin.</p></div>
+              <span class="chip neutral">RETIRED · P1</span>
             </div>
-            <p class="hint">Tidak bisa diaktifkan lewat flag. Melanggar konstitusi P1; seluruh inferensi wajib aivokey (ADR-0008).</p>
+            <p class="hint">Tidak lagi berupa flag. Provider kompatibel-OpenAI / Google didaftarkan lewat Admin → Provider; model lokal tetap dilarang.</p>
           </article>
         </div>
       </section>

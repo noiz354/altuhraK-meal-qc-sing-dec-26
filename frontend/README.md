@@ -24,5 +24,17 @@ Siswa: **tanpa aplikasi** — suara lewat foto sisa Q1–Q4 (`docs/01-PRODUCT-SP
 
 Tempo: spec selesai dulu; kode PWA menyusul per folder bila diminta.
 
-Bukti backend: `174 passed, 1 skipped` di `DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5434/mealqc`
-(host 5434 → container 5432; panduan `docs/DATABASE-ACCESS.md`).
+Bukti backend: `174 passed, 1 skipped` di `DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc`
+(host 5433 → container 5432; panduan `docs/DATABASE-ACCESS.md`).
+
+### Peta kerja
+
+| Folder | Status kode | Layar | Lanjut |
+|---|---|---|---|
+| `frontend/owner/` | **BUILT** (Vite PWA, wire `/v1/batches`+`waste`) | O01–O03 | next: wire decisions → `signals`/`menu-plan`/`redistribute` |
+| `frontend/dapur/` | **BUILT** (Vite PWA, wire `qc/photos`+voice+tts) | D01–D05 | next: D03/D04 (APD/timelapse + nota OCR) |
+| `frontend/sekolah/` | **BUILT** (Vite PWA, wire `transitions`+`waste`+`pantangan`+`onboarding`) | SC01–SC06 | next: sync nyata db queue |
+| `frontend/public/` | SPEC | form aduan | signals/incidents |
+| `frontend/sopir/` | SPEC | status antar/jemput | transitions/evidence |
+| `frontend/admin/` | SPEC | A01–A02 | inspection/audit/eval |
+| `frontend/medis/` | SPEC | eskalasi insiden | incidents/ack |

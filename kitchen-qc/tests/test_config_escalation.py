@@ -13,7 +13,7 @@ from app import config
 
 def _import_with(env: dict) -> subprocess.CompletedProcess:
     """config.py membaca env sekali saat import — jadi harus proses baru."""
-    # DATABASE_URL wajib diisi (Postgres); subprocess butuh nilai nyata, bukan kosong
+    # env sekali saat import; subprocess butuh DATABASE_URL & ENV valid (default LOCAL).
     base_env = {"DATABASE_URL": "postgresql://u:p@127.0.0.1:5432/none"}
     return subprocess.run(
         [sys.executable, "-c", "import sys; sys.path.insert(0,'kitchen-qc'); import app.config"],

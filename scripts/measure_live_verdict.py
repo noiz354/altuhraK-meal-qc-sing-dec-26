@@ -8,7 +8,7 @@ M1 (deterministik, tanpa API, default)
     Diukur dua kali: `raw` (precheck sekarang) dan `canon` (fokus dihitung pada 1024 px sisi
     panjang). Selisih keduanya adalah bukti bahwa ambang blur tidak invariant-skala.
 
-M2 (opsional, `--with-vision`, memakai aivokey/P1 berbayar)
+M2 (opsional, `--with-vision`, memakai vision gateway terdaftar/P1 berbayar)
     Verdict + confidence pada frame rung dibandingkan dengan verdict resolusi penuh.
 
 Usage:
@@ -75,13 +75,15 @@ def main() -> int:
     with_vision = "--with-vision" in sys.argv
     vision = None
     if with_vision:
-        from app.adapters.aivokey_vision import AivokeyVision
-        from app import config
+        from app.adapters.llm_vision import GatewayVision
+        from app import store
 
-        if not config.API_KEY:
-            print("butuh AIVOKEY_API_KEY (P1) untuk --with-vision", file=sys.stderr)
+        conn = store.connect()
+        try:
+            vision = GatewayVision.from_provider(conn)
+        except Exception as exc:
+            print(f"provider vision belum terdaftar/terkonfigurasi: {exc}", file=sys.stderr)
             return 2
-        vision = AivokeyVision.from_config()
 
     cases, baseline = [], {}
     for src in SOURCES:

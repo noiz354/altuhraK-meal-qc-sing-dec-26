@@ -31,7 +31,7 @@ Pengawasan mutu dapur SPPG masih manual dan tidak terdokumentasi. Fitur ini meni
 ## 5. Antarmuka
 - `POST /v1/qc/checks` (201/200/413/415/422/429), `GET /v1/qc/checks?sppg_id=&from=&to=` → daftar verdict harian untuk audit.
 
-## 6. Pemetaan aivokey (ADR-0008)
+## 6. Pemetaan provider gateway (ADR-0010)
 Object Storage (foto, retensi 30 hari) · Serverless Inference chat+vision (P1) · Managed PostgreSQL (riwayat).
 
 ## 7. Non-Goals

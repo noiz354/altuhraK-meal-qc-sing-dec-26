@@ -28,7 +28,7 @@ Menu SPPG harus rotasi 10 hari sekolah (2 minggu), memenuhi AKG per porsi, halal
 ## 5. Antarmuka
 - `POST /v1/menu-plans` (201) · `GET /v1/menu-plans/{id}` · `POST /v1/menu-plans/{id}/export.csv` (format kelas berbagi).
 
-## 6. Pemetaan aivokey (ADR-0008)
+## 6. Pemetaan provider gateway (ADR-0010)
 Serverless Inference chat (kombinasi menu) · Managed PostgreSQL (bahan_lokal, riwayat plan).
 
 ## 7. Non-Goals

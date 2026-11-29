@@ -29,7 +29,7 @@ Aduan orang tua/sekolah (porsi kurang, makanan dingin, anak mual) masuk dari ban
 ## 5. Antarmuka
 - `POST /v1/aduan` (201) · `GET /v1/aduan?sekolah_id=&kategori=` · `GET /v1/clusters` (status wabah).
 
-## 6. Pemetaan Vultr
+## 6. Pemetaan provider gateway
 Serverless Inference chat (klasifikasi; temperature 0) + embeddings (pengelompokan gejala serupa) · Managed PostgreSQL · Cloud Compute + Load Balancer (webhook WhatsApp).
 
 ## 7. Non-Goals

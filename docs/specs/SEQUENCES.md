@@ -83,7 +83,7 @@ sequenceDiagram
   actor U as Pengguna lapangan
   participant API as POST /v1/qc/photos
   participant P as precheck M1
-  participant M as aivokey vision
+  participant M as vision provider terdaftar
   participant G as gate A1
   participant S as store
 
@@ -261,7 +261,7 @@ sequenceDiagram
 
 ## S09 — Triase voice note lapangan (PARTIAL)
 
-`m3_triage.py` punya klaster gejala deterministik; STT tersedia lewat aivokey (`whisper-large-v3`, ADR-0008).
+`m3_triage.py` punya klaster gejala deterministik; STT tersedia lewat provider gateway (`<model STT terdaftar>`, ADR-0010).
 
 ```mermaid
 sequenceDiagram
@@ -676,7 +676,7 @@ sequenceDiagram
   participant B as Browser D05
   participant A as FastAPI
   participant C as CCTV ONVIF
-  participant V as aivokey Vision
+  participant V as provider gateway Vision
 
   K->>B: nyalakan pantauan (kamera HP atau cctv1)
   B->>A: GET /v1/qc/live/policy
@@ -698,7 +698,7 @@ sequenceDiagram
   end
   opt owner ingin verdict dari frame itu
     B->>A: POST mode=qc (frame sama, key qc-frame_id)
-    A->>V: classify (wajib aivokey, P1)
+    A->>V: classify (wajib lewat provider gateway terdaftar, P1)
     V-->>A: AiResult
     A-->>B: 200 {verdict, confidence, gate}
   end

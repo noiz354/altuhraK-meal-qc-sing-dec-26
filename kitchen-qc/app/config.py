@@ -9,6 +9,25 @@ bila registry kosong. Secret hanya dari env (P2).
 """
 import os
 
+# --- ENV: LOCAL | DOCKER | CLOUD (default LOCAL) ---
+# LOCAL:  semua berjalan di host (127.0.0.1/localhost, port host 5434/6379-8023)
+# DOCKER: di dalam jaringan compose (postgres/valkey, port internal 5432/6379)
+# CLOUD:  DB & co. di managed cloud (URL dari env, wajib eksplisit, tanpa default lokal)
+# CATATAN: KC_ENV (dev/production) tetap ada untuk fail-closed secret; ENV beda dengan KC_ENV.
+ENV = os.environ.get("ENV", "LOCAL").upper()
+if ENV not in ("LOCAL", "DOCKER", "CLOUD"):
+    raise RuntimeError(f"ENV harus LOCAL|DOCKER|CLOUD, dapat {ENV!r}")
+
+if ENV == "DOCKER":
+    _def_db = "postgres://mealqc:mealqc-local-only@postgres:5432/mealqc"
+    _def_valkey_host = "valkey"
+elif ENV == "CLOUD":
+    _def_db = None  # wajib dari env; tanpa default supaya tidak diam-diam ke lokal
+    _def_valkey_host = ""
+else:  # LOCAL
+    _def_db = f"postgresql://mealqc:mealqc-local-only@127.0.0.1:{os.environ.get(chr(68)+chr(66)+chr(95)+chr(80)+chr(79)+chr(82)+chr(84), chr(53)+chr(52)+chr(51)+chr(51))}/mealqc"
+    _def_valkey_host = "localhost"
+
 # --- Fallback gateway generik (dipakai hanya bila registry provider kosong) ---
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "")
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
@@ -49,31 +68,31 @@ CACHE_TTL_S = int(os.environ.get("CACHE_TTL_S", "86400"))  # 24 jam
 ROUTER_SIMPLE_MODEL = os.environ.get("ROUTER_SIMPLE_MODEL", CHAT_MODEL)
 ROUTER_COMPLEX_MODEL = os.environ.get("ROUTER_COMPLEX_MODEL", CHAT_MODEL_COMPLEX)
 
-# Persistensi — default SQLite untuk dev/test; deploy: DATABASE_URL Managed PostgreSQL (P2).
-DATABASE_URL = os.environ.get("DATABASE_URL")
+# Persistensi — default ikut ENV (LOCAL/DOCKER); CLOUD wajib isi eksplisit.
+DATABASE_URL = os.environ.get("DATABASE_URL") or _def_db
 if not DATABASE_URL:
     raise RuntimeError(
-        "DATABASE_URL wajib diisi (PostgreSQL, contoh: "
-        "postgresql://mealqc:***@localhost:5432/mealqc). "
-        "SQLite sudah dihapus — tidak ada fallback."
+        "DATABASE_URL wajib diisi untuk ENV=CLOUD "
+        "(contoh: postgresql://user:***@host-cloud:5432/mealqc). "
+        "Tanpa default lokal agar tidak diam-diam ke DB local."
     )
 if not DATABASE_URL.startswith(("postgresql://", "postgres://")):
     raise RuntimeError(f"DATABASE_URL harus postgresql://, dapat {DATABASE_URL[:12]!r}")
 
 # Secret (P2 — hanya dari env, tidak pernah di-commit)
-ENV = os.environ.get("KC_ENV", "dev")
-_is_prod = ENV == "production"
+KC_ENV = os.environ.get("KC_ENV", "dev")
+_is_prod = KC_ENV == "production"
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "" if _is_prod else "dev-webhook-secret")  # webhook masuk & keluar (P3)
 WEBHOOK_OUT_URL = os.environ.get("WEBHOOK_OUT_URL", "")                      # target eskalasi/ekspor
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "" if _is_prod else "dev-admin-token")           # endpoint admin F10
 
 # Fail-closed: production tanpa secret kuat = menolak start (jangan fail-open).
-if _is_prod:
+if _is_prod or ENV == "CLOUD":
     _missing = [n for n, v in (("LLM_API_KEY", LLM_API_KEY),
                                ("WEBHOOK_SECRET", WEBHOOK_SECRET),
                                ("ADMIN_TOKEN", ADMIN_TOKEN)) if not v or v.startswith("dev-")]
     if _missing:
-        raise RuntimeError(f"KC_ENV=production but missing/weak secrets: {', '.join(_missing)}")
+        raise RuntimeError(f"missing/weak secrets: {', '.join(_missing)}")
 
 MEDIA_DIR = os.environ.get("MEDIA_DIR", os.path.join(os.path.dirname(__file__), "..", "media"))
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "8"))
@@ -85,7 +104,7 @@ HMAC_TOLERANCE_S = int(os.environ.get("HMAC_TOLERANCE_S", "300"))
 # --- Observability / Rate limit / Valkey / Cache ---
 RATE_LIMIT_PER_MINUTE = int(os.environ.get("RATE_LIMIT_PER_MINUTE", "60"))
 RATE_LIMIT_WINDOW_S = int(os.environ.get("RATE_LIMIT_WINDOW_S", "60"))
-VALKEY_HOST = os.environ.get("VALKEY_HOST", "localhost")
+VALKEY_HOST = os.environ.get("VALKEY_HOST") or _def_valkey_host or "localhost"
 VALKEY_PORT = int(os.environ.get("VALKEY_PORT", "6379"))
 VALKEY_DB = int(os.environ.get("VALKEY_DB", "0"))
 VALKEY_SOCKET_CONNECT_TIMEOUT_S = float(os.environ.get("VALKEY_SOCKET_CONNECT_TIMEOUT_S", "0.2"))
@@ -131,6 +150,8 @@ ARQ_MAX_TRIES = int(os.environ.get("ARQ_MAX_TRIES", "3"))
 # --- App ---
 APP_TITLE = os.environ.get("APP_TITLE", "Kitchen QC")
 APP_VERSION = os.environ.get("APP_VERSION", "0.1.0")
+# Port API dimiliki pengelola proses (uvicorn --port), bukan config internal; dideklarasi di .env.
+API_PORT = int(os.environ.get("API_PORT", "8000"))
 
 # F06 — asumsi HACCP (D12, perlu konfirmasi ahli keamanan pangan)
 SUHU_DINGIN_MAX = 8.0

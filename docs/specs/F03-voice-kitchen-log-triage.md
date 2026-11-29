@@ -2,7 +2,7 @@
 
 > **Feature ID** F03 · **Spec** v0.2 · **Spec status** Draft · **Impl status** PARTIAL
 > **Owner** TBD · **Diperbarui** 2026-11-27 · **Layar** O02
-> **Endpoint** `POST /v1/kitchen-logs/voice` (BUILD 2026-11-27) · **Modul** `adapters/vultr_stt.py`
+> **Endpoint** `POST /v1/kitchen-logs/voice` (BUILD 2026-11-27) · **Modul** `adapters/llm_stt.py`
 > **Test** `test_api_f03_voice` (9), `test_adapter_stt` (4) · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
 
@@ -35,7 +35,7 @@ Petugas dapur tangan penuh dan area basah — input keyboard tidak praktis. Fitu
 ## 5. Antarmuka
 - `POST /v1/kitchen-logs/voice` (201) · `GET /v1/kitchen-logs?sppg_id=&date=` · `POST /v1/kitchen-logs/{id}/confirm` (koreksi manual petugas).
 
-## 6. Pemetaan Vultr
+## 6. Pemetaan provider gateway
 Serverless Inference: transcriptions (STT id-ID) + chat (ekstraksi) + TTS (konfirmasi) · Object Storage (audio, retensi 30 hari) · Managed PostgreSQL.
 
 ## 7. Non-Goals

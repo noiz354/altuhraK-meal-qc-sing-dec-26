@@ -28,7 +28,7 @@ Manajer program butuh jawaban data ("SPPG mana yang porsinya turun >20% minggu i
 ## 5. Antarmuka
 - `POST /v1/analyst/query` (200/400/504) · `GET /v1/analyst/anomalies` (200) · `GET /v1/analyst/queries` (audit log).
 
-## 6. Pemetaan aivokey (ADR-0008)
+## 6. Pemetaan provider gateway (ADR-0010)
 Serverless Inference chat (NL-to-SQL + ringkasan) · Managed PostgreSQL (data mart read-only).
 
 ## 7. Non-Goals

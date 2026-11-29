@@ -15,7 +15,7 @@ var DEMO = {
     confidence: 0.81,
     gate: "needs_review",
     evidence: ["nasi menggumpal di Q4", "lauk berair di pinggir ompreng", "cahaya cukup — bukan blur"],
-    model: "aivokey-vision-qc-v2",
+    model: "provider-vision-qc-v2",
     prompt_version: "qc-prompt-id-v4",
     laporanSekolah: [
       { sekolah: "SDN 05", jam: "10.20", teks: "3 siswa lapor mual setelah makan — belum verifikasi medis" },

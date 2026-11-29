@@ -25,7 +25,7 @@
 - `METHOD /path` → kode status + bentuk respons.
 - Event/webhook (bila ada) + signature.
 
-## 6. Pemetaan aivokey (ADR-0008)
+## 6. Pemetaan provider gateway (ADR-0010)
 <model/endpoint persis; P1>
 
 ## 7. Non-goals

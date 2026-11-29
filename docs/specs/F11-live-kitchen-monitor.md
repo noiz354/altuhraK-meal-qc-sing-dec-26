@@ -213,12 +213,12 @@ Aturan: `idempotency_keys` dipangkas bersama `live_frames` (30 hari). Kunci yang
 Kontrak wire lengkap (header, contoh curl, tabel error, jaminan idempotency): lihat
 `specs/F11-API-CONTRACT.md`.
 
-## 6. Pemetaan aivokey (ADR-0008)
+## 6. Pemetaan provider gateway (ADR-0010)
 
 | Jalur | Panggilan | Catatan P1 |
 |---|---|---|
 | `mode=monitoring` | **tidak ada** | transport frame saja; tanpa inferensi |
-| `mode=qc` | `AivokeyVision.classify()` → `POST /v1/chat/completions` model `VISION_MODEL` (`deepseek-v4.1-flash-1017`, `config.py:10`) | wajib aivokey |
+| `mode=qc` | `GatewayVision.classify()` → `POST /v1/chat/completions` model `VISION_MODEL` (`<model vision/chat terdaftar>`, `config.py:10`) | wajib lewat provider gateway terdaftar |
 | Proksi kamera | tidak ada | murni HTTP GET ke LAN |
 
 Tidak ada model lokal, tidak ada YOLO/ONNX di jalur ini. `dlstreamer` dan `gowvp/owl`

@@ -22,7 +22,7 @@ bisa dipenuhi perangkat lunak, sehingga harus dipenuhi aturan operasional.
 ### 1.1 Yang tidak boleh dibangun (walaupun repo memungkinkan)
 
 `ORB-HD/deface` (MIT, CPU, jalan tanpa GPU) **layak secara teknis** tetapi **tidak dipakai** di
-jalur ini: deteksi wajah di server berarti (a) inferensi lokal di luar aivokey (P1), dan (b)
+jalur ini: deteksi wajah di server berarti (a) inferensi lokal di luar provider gateway (P1), dan (b)
 memproses biometrik yang justru dilarang P4. Repo itu dicatat di riset sebagai bukti bahwa
 blur wajah mungkin tanpa GPU — bukan sebagai izin memakainya. Bila kelak wajah harus
 dihilangkan, urutannya: **jangan arahkan kamera ke orang** (D3) → mask persegi (D5) → baru
@@ -81,7 +81,7 @@ flowchart TD
   G --> H["INSERT live_frames"]
   H --> I{"mode"}
   I -->|"monitoring"| J["qc_records: verdict=unassessed<br/>gate=monitoring_only"]
-  I -->|"qc"| K["aivokey Vision (P1) -> AiResult -> qc_records"]
+  I -->|"qc"| K["provider gateway Vision (P1) -> AiResult -> qc_records"]
   J --> L["audit_logs: frame_stored"]
   K --> L
   L --> M["INSERT idempotency_keys"]

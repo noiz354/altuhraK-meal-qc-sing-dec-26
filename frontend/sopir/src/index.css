@@ -1,0 +1,22 @@
+:root {
+  --primary: #2563EB;
+  --accent: #EA580C;
+  --bg: #F8FAFC;
+  --fg: #1E293B;
+  --card: #FFFFFF;
+  --muted: #E9EFF8;
+  --muted-fg: #475569;
+  --border: #E2E8F0;
+  --font-sans: 'Fira Sans', Inter, system-ui, sans-serif;
+  --font-mono: 'Fira Code', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--fg); line-height: 1.5; }
+.page { max-width: 480px; margin: 0 auto; padding: 20px; }
+h1 { font-size: 24px; }
+.task { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 12px; }
+.task h2 { font-size: 16px; margin: 4px 0; }
+.btn { border: 0; border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 48px; font-size: 16px; margin: 4px 4px 0 0; }
+.btn.primary { background: var(--primary); color: #FFFFFF; }
+.btn.warn { background: #FEF3C7; color: #B45309; }
+.hint { color: var(--muted-fg); font-size: 13px; }

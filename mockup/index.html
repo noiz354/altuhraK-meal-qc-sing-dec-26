@@ -109,7 +109,7 @@
 <tr><td class="mono">F10</td><td>Platform cache/router/eval</td><td><span class="badge partial">PARTIAL</span></td><td>m8 eval saja — layar 29</td></tr>
 <tr><td class="mono">F11</td><td>Live pantau T1</td><td><span class="badge spec">SPEC_ONLY</span></td><td>spec + golden 20+24, 0 endpoint — tile di 30</td></tr>
 </tbody></table></div>
-<p class="hint">Labs: 13 lab OFF default + 2 LOCKED (face_login_server, alt_provider). Lihat layar 30.</p>
+<p class="hint">Labs: 13 lab OFF default + 1 LOCKED (face_login_server) + 1 RETIRED (alt_provider → registry provider). Lihat layar 30.</p>
 </div>
 </section>
 
@@ -605,7 +605,7 @@
 <p class="hint">Hanya m8_eval yang ada — cache/router belum. Angka di bawah simulasi evaluasi.</p>
 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
 <div class="card"><div class="hint">Cache hit</div><strong class="mono">—</strong><div class="hint">belum ada cache</div></div>
-<div class="card"><div class="hint">Router</div><strong class="mono">—</strong><div class="hint">terblokir aivokey</div></div>
+<div class="card"><div class="hint">Router</div><strong class="mono">—</strong><div class="hint">belum ada provider terdaftar</div></div>
 <div class="card"><div class="hint">Eval F01 golden</div><strong class="mono">20 kasus</strong><div class="hint">Satu-satunya metrik nyata</div></div>
 </div>
 </div>
@@ -613,7 +613,7 @@
 
 <section class="screen" id="screen-30">
 <div class="card"><div class="card-head"><h2>30 — Labs &amp; flag — 13 Lab + 2 LOCKED</h2><span class="chip warn">Eksperimen · data simulasi</span></div>
-<p class="hint">Mode lomba · eksperimen · default OFF. Flag ON tidak mengubah data batch, tidak memanggil API, dan tidak boleh diklaim sebagai hasil nyata. Semua kartu memakai data simulasi; flag tidak boleh melanggar P1 (aivokey-only, ADR-0008) dan P4 (privasi/advisory).</p>
+<p class="hint">Mode lomba · eksperimen · default OFF. Flag ON tidak mengubah data batch, tidak memanggil API, dan tidak boleh diklaim sebagai hasil nyata. Semua kartu memakai data simulasi; flag tidak boleh melanggar P1 (provider gateway terdaftar; model lokal hanya bila owner menyetujui (P1)) dan P4 (privasi/advisory).</p>
 <div class="head-meta"><span class="chip warn">Data simulasi</span><span class="chip muted">13 flag lab · 2 terkunci</span></div>
 <div class="labs-note" style="margin-top:10px"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span>Setiap flag punya halaman sendiri (31–45) — klik kartu untuk membuka demonya; status ON/OFF mengikuti flag yang sama di semua halaman.</span></div>
 <div style="margin-top:12px;display:grid;gap:8px">
@@ -631,7 +631,7 @@
 <a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-42" data-screen="42"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg></span><span><strong>Klip insiden</strong><br><span class="hint">Klip bukti maks 30 dtk, tanpa analisis AI.</span></span><span class="mono hint" style="margin-left:auto">incident_clip</span><span class="chip" data-flag-state="incident_clip">OFF</span></a>
 <a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-43" data-screen="43"><span class="lab-icon"><svg class="ic" aria-hidden="true"><use href="#i-finger"/></svg></span><span><strong>Login passkey</strong><br><span class="hint">Face ID/fingerprint perangkat; template tidak ke server.</span></span><span class="mono hint" style="margin-left:auto">passkey_login</span><span class="chip" data-flag-state="passkey_login">OFF</span></a>
 <a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-44" data-screen="44"><span class="lab-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-face"/></svg></span><span><strong>Face recognition server</strong><br><span class="hint">Wajah dicocokkan di backend.</span></span><span class="mono hint" style="margin-left:auto">face_login_server</span><span class="chip danger" data-flag-state="face_login_server">LOCKED</span></a>
-<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-45" data-screen="45"><span class="lab-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></span><span><strong>Provider alternatif</strong><br><span class="hint">Model lokal / selain aivokey.</span></span><span class="mono hint" style="margin-left:auto">alt_provider</span><span class="chip danger" data-flag-state="alt_provider">LOCKED</span></a>
+<a class="chip" style="display:flex;gap:10px;align-items:center;padding:12px 14px;text-decoration:none;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--card)" href="#screen-45" data-screen="45"><span class="lab-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></span><span><strong>Provider alternatif</strong><br><span class="hint">Model lokal (daftar provider kini lewat registry).</span></span><span class="mono hint" style="margin-left:auto">alt_provider</span><span class="chip neutral" data-flag-state="alt_provider">RETIRED</span></a>
 </div>
 <p class="hint" style="margin-top:8px">Non-goals keras (tidak bisa di-flag): PII/wajah siswa, AI sebagai vonis, donasi otomatis, uang nyata.</p>
 </div>
@@ -766,9 +766,9 @@
 <section class="screen" id="screen-45">
 <p class="hint" style="margin-bottom:10px"><a href="#screen-30" data-screen="30">← 30 Labs &amp; flag</a> &middot; Labs 45 / 45</p>
 <div class="card" style="border-left:3px solid var(--accent)">
-<div class="card-head"><div><h2 style="font-size:20px">45 — Provider alternatif</h2><p class="hint">Model lokal / selain aivokey.</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
+<div class="card-head"><div><h2 style="font-size:20px">45 — Provider alternatif</h2><p class="hint">Model lokal (daftar provider kini lewat registry).</p></div><span class="chip warn">Eksperimen · data simulasi</span></div>
 <div class="labs-note" style="border-color:#FCA5A5;background:#FFFBFB"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg><span>LOCKED · tidak bisa di-flag. Lihat alasan di kartu.</span></div>
-<article class="card lab locked" data-flag-card="alt_provider"><div class="lab-head"><span class="lab-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></span><div><h2>Provider alternatif</h2><p class="hint">Model lokal / selain aivokey.</p></div><span class="chip danger">LOCKED · P1</span></div><p class="hint">Tidak bisa diaktifkan lewat flag. Melanggar konstitusi P1; seluruh inferensi wajib aivokey (ADR-0008).</p><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
+<article class="card lab locked" data-flag-card="alt_provider"><div class="lab-head"><span class="lab-icon danger"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg></span><div><h2>Provider alternatif</h2><p class="hint">Model lokal (daftar provider kini lewat registry).</p></div><span class="chip neutral">RETIRED · P1</span></div><p class="hint">Tidak lagi berupa flag: ganti provider dilakukan lewat Admin → Provider (registry). Model lokal tetap dilarang.</p><p class="hint" style="margin-top:6px"><span class="chip warn">Eksperimen · data simulasi</span></p></article>
 </div>
 </section>
 

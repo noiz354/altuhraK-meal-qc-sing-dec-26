@@ -403,7 +403,7 @@ function renderVerdict(badge,conf,model,prompt,evidence,note){
   if(err){ err.textContent=note||""; err.hidden=!note; }
 }
 function simVerdict(f){
-  renderVerdict("WARN","0.72","aivokey-vision-qc-v2 (simulasi)","qc-prompt-id-v4",["sisa Q4 tampak >60% (simulasi)","cahaya cukup"],"");
+  renderVerdict("WARN","0.72","provider-vision-qc-v2 (simulasi)","qc-prompt-id-v4",["sisa Q4 tampak >60% (simulasi)","cahaya cukup"],"");
   pushAudit("QC foto: WARN 0.72 — simulasi");
 }
 
@@ -815,7 +815,7 @@ function renderFlags(){
   document.querySelectorAll("[data-flag-toggle]").forEach(function(i){ i.checked=!!flags[i.dataset.flagToggle]; });
   document.querySelectorAll("[data-flag-demo]").forEach(function(d){ d.hidden=!flags[d.dataset.flagDemo]; });
   document.querySelectorAll("[data-flag-demo-always]").forEach(function(d){ if(d.hasAttribute("hidden")) d.hidden=!flags[d.dataset.flagDemoAlways]; });
-  var locked={face_login_server:1,alt_provider:1};
+  var locked={face_login_server:1};
   document.querySelectorAll("[data-flag-state]").forEach(function(el){
     if(locked[el.dataset.flagState]){ el.textContent="LOCKED"; el.className="chip danger"; return; }
     var on=!!flags[el.dataset.flagState]; el.textContent=on?"ON":"OFF"; el.className="chip"+(on?" ok":"");
