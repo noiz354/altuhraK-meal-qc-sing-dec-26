@@ -1,0 +1,100 @@
+# Add-on: 6 repo adopsi-pola (F03-F45 scan). Dijalankan terpisah dari compose utama:
+#   docker compose -f docker-compose.yml -f adopt/docker-compose.addons.yml --profile addons up -d --build
+# Port host dipilih agar tidak bentrok dengan stack mealqc (8023/5173-5179/5434/6379).
+# Yang TIDAK jalan: Daily-Nutritions-Calculator (static PWA, tanpa server — cukup buka public/).
+# Deployment lokal (ENV=LOCAL, venv host) untuk VisionTrack/kitchen-monitoring: adopt/yolo/LOKAL.md
+services:
+  voice-tts:
+    build: ./adopt/Voice_Module
+    container_name: adopt-voice-tts
+    profiles: ["addons"]
+    environment: { OPENAI_API_KEY: "${OPENAI_API_KEY:-}" }
+    ports: ["${ADDON_VOICE_TTS_PORT:-8101}:8101"]
+    restart: unless-stopped
+
+  clinic-coldchain:
+    build: ./adopt/clinic-cold-chain
+    container_name: adopt-clinic-coldchain
+    profiles: ["addons"]
+    volumes: ["clinic-data:/app/data"]
+    ports: ["${ADDON_CLINIC_CC_PORT:-8102}:8102"]
+    restart: unless-stopped
+
+  transport-coldchain:
+    build: ./adopt/Transport_Temparature_Alert
+    container_name: adopt-transport-coldchain
+    profiles: ["addons"]
+    ports: ["${ADDON_TRANSPORT_CC_PORT:-8104}:8080"]
+    restart: unless-stopped
+
+  text2sql:
+    build: ./adopt/Text2SQL
+    container_name: adopt-text2sql
+    profiles: ["addons"]
+    environment:
+      APP_DB_URL: postgresql+asyncpg://app:app@text2sql-postgres:5432/app
+      TARGET_DB_URL: postgresql+asyncpg://readonly:readonly@text2sql-postgres:5432/target
+      REDIS_URL: redis://text2sql-redis:6379/0
+      # WAJIB gateway OpenAI-compatible dari env (P1). Default ollama di repo = hanya untuk demo, diganti di sini.
+      LLM_BASE_URL: "${LLM_BASE_URL:-http://host.docker.internal:11434}"
+    ports: ["${ADDON_TEXT2SQL_PORT:-8103}:8103"]
+    depends_on: [text2sql-postgres, text2sql-redis]
+    restart: unless-stopped
+
+  text2sql-postgres:
+    image: postgres:17-alpine
+    container_name: adopt-text2sql-postgres
+    profiles: ["addons"]
+    environment: { POSTGRES_PASSWORD: postgres }
+    volumes: ["t2s-pgdata:/var/lib/postgresql/data"]
+    restart: unless-stopped
+
+  text2sql-redis:
+    image: redis:7-alpine
+    container_name: adopt-text2sql-redis
+    profiles: ["addons"]
+    volumes: ["t2s-redisdata:/data"]
+    restart: unless-stopped
+
+  dokudata:
+    build: { context: ./adopt/dokudata, dockerfile: infra/docker/api.Dockerfile }
+    container_name: adopt-dokudata
+    profiles: ["addons"]
+    environment:
+      DOKUDATA_ENV: production
+      DOKUDATA_DATABASE_URL: postgresql+psycopg://dokudata:dokudata@postgres:5432/dokudata
+      DOKUDATA_STORAGE: local
+      DOKUDATA_QUEUE_MODE: eager
+      DOKUDATA_SECRET_KEY: change-me-local-only
+      DOKUDATA_CORS_ORIGINS: '["http://localhost:8105"]'
+    ports: ["${ADDON_DOKUDATA_PORT:-8105}:8000"]
+    depends_on: [postgres]
+    restart: unless-stopped
+
+  visiontrack:
+    build: ./adopt/yolo/VisionTrack
+    container_name: adopt-visiontrack
+    profiles: ["addons"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: mealqc
+      DB_USER: mealqc
+      DB_PASSWORD: mealqc-local-only
+    ports: ["${ADDON_VISIONTRACK_PORT:-8106}:8501"]
+    depends_on: [postgres]
+    restart: unless-stopped
+
+  kitchen-monitoring:
+    build:
+      context: ./adopt/yolo/kitchen-monitoring
+      dockerfile: Dockerfile.local
+    container_name: adopt-kitchen-monitoring
+    profiles: ["addons"]
+    ports: ["${ADDON_KITCHEN_MON_PORT:-8107}:8000"]
+    restart: unless-stopped
+
+volumes:
+  clinic-data:
+  t2s-pgdata:
+  t2s-redisdata:

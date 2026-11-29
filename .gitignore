@@ -43,3 +43,15 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# adopt/yolo - aset besar tidak di-commit (AGENTS §3)
+adopt/yolo/VisionTrack/.venv/
+adopt/yolo/VisionTrack/recordings/
+adopt/yolo/VisionTrack/mediamtx-linux/
+adopt/yolo/VisionTrack/snapshots/
+adopt/yolo/VisionTrack/videos/*.mp4
+adopt/cctv-v2/
+adopt/git-clones/
+combinedDump.dmp
+*.zip
+*.har
