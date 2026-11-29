@@ -175,7 +175,7 @@ Diisi setelah konsolidasi:
 - Prototipe: 390 px dan 1440 px tanpa overflow horizontal; console DevTools bersih.
 - Labs: flag ON/OFF tidak memanggil API; reset mengembalikan semua OFF.
 - Work log konsolidasi: `docs/work/2026-11-27-sdd-consolidation.md`.
-- Token kanonik: `--primary #2563EB`, `--accent #EA580C`, `--fg #1E293B`, `--bg #F8FAFC`; Fira Sans/Code ter-load (`document.fonts.check` true).
+- Token kanonik (2026-11-27): `--primary #2563EB`, `--accent #EA580C`, `--fg #1E293B`, `--bg #F8FAFC`; Fira Sans/Code ter-load (`document.fonts.check` true). **Digantikan 2026-11-29** oleh tema banner (`design-system/00-MASTER.md` §3); bukti: `docs/work/2026-11-29-tema-banner-pengiriman-jadwal.md`.
 
 - F11 live monitor (dokumen saja): golden set ukuran frame **20 kasus**,
   `scripts/measure_live_frame_sizes.py --check` → 5/5 rung OK (58–87% anggaran), exit 0.

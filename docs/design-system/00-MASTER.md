@@ -71,22 +71,29 @@ python3 $S "status alert sync queue" --domain icons -n 4
 
 ## 3. Token warna
 
-Palet dari skill, dengan **dua koreksi** hasil pengukuran kontras.
+**Tema banner (2026-11-29)** menggantikan palet biru/oranye dari skill supaya aplikasi selaras
+dengan banner Grand Finale. Hex brand diukur dari piksel banner; analisis dan semua rasio di
+`docs/research/REFERENSI-UI-UX-BANNER.md` §2. Palet lama (`#2563EB` / `#EA580C`) tidak dipakai lagi.
 
 | Peran | Hex | Token CSS | Kontras terukur |
 |---|---|---|---|
-| Primary | `#2563EB` | `--primary` | 5.17:1 dengan `#FFFFFF` ✓ |
+| Primary | `#0B5D45` | `--primary` | 7.88:1 dengan `#FFFFFF` ✓ |
 | On primary | `#FFFFFF` | `--on-primary` | — |
-| Secondary | `#3B82F6` | `--secondary` | — |
-| Accent / CTA | `#EA580C` | `--accent` | 5.9:1 dengan `#000000` ✓ |
-| On accent | `#000000` | `--on-accent` | — |
-| Background | `#F8FAFC` | `--bg` | — |
-| Foreground | `#1E293B` | `--fg` | 13.98:1 di `--bg` ✓ |
+| Primary soft | `#E7F3EE` | `--primary-soft` | `--primary` di atasnya 6.92:1 ✓ |
+| Secondary / accent ink | `#0E6B4F` | `--secondary`, `--accent-ink` | 6.49:1 di `#FFFFFF` ✓ — teks/garis “aksen” di permukaan terang |
+| Accent / CTA (neon banner) | `#4ADE80` | `--accent` | 8.5:1 dengan `--on-accent` ✓ — **bukan** untuk teks di permukaan terang |
+| On accent | `#052E1F` | `--on-accent` | — |
+| Brand 800 (latar banner) | `#07362A` | `--brand-800` | `#FFFFFF` 13.37:1, neon 7.68:1 ✓ |
+| Brand 900 | `#031E18` | `--brand-900` | gradien header/sidebar |
+| Brand 700 / garis | `#094334` / `#397C5B` | `--brand-700` / `--brand-line` | permukaan & garis di area gelap |
+| On dark muted | `#A7C4B8` | `--on-dark-muted` | 7.15:1 di `--brand-800` ✓ |
+| Background | `#F6FAF8` | `--bg` | — |
+| Foreground | `#16302A` | `--fg` | 13.39:1 di `--bg` ✓ |
 | Card | `#FFFFFF` | `--card` | — |
-| Muted | `#E9EFF8` | `--muted` | — |
-| Muted foreground | `#475569` | `--muted-fg` | 7.58:1 di `--card` ✓ |
-| Border | `#E2E8F0` | `--border` | garis, bukan teks |
-| Ring fokus | `#2563EB` | `--ring` | 4.94:1 di `--bg` ✓ |
+| Muted | `#EAF2EE` | `--muted` | — |
+| Muted foreground | `#4B635B` | `--muted-fg` | 6.49:1 di `--card` ✓ |
+| Border | `#DCE6E1` | `--border` | garis, bukan teks |
+| Ring fokus | `#0B5D45` | `--ring` | 7.48:1 di `--bg` ✓ (di area gelap: `--accent`) |
 | Destructive | `#DC2626` | `--destructive` | 4.83:1 dengan `#FFFFFF` ✓ |
 
 ### Status (permukaan + teks)
@@ -111,6 +118,8 @@ Palet dari skill, dengan **dua koreksi** hasil pengukuran kontras.
 1. **Jangan pernah** menyampaikan status hanya dengan warna (skill `chart`: "never encode category solely by bar color"). Selalu ada teks atau bentuk.
 2. Status FAIL memakai `#B91C1C`, bukan `#DC2626`, untuk teks di atas permukaan merah muda.
 3. Hex mentah dilarang di komponen; pakai token.
+4. Neon `--accent` hanya sebagai isi (dengan teks `--on-accent`) atau aksen di permukaan gelap `--brand-*`. Di permukaan terang, teks/garis/fokus aksen memakai `--accent-ink`.
+5. Primer hijau ≠ PASS: status tetap memakai `--pass-*` + teks/ikon, tidak cukup dengan warna hijau saja (aturan 1).
 
 ## 4. Tipografi
 
@@ -281,6 +290,54 @@ Dari `docs/00-CONSTITUTION.md` dan audit mindmap — bukan preferensi visual:
 | `OPEN-QUESTION (D<n>)` bukan angka | P5 | Angka yang belum diputuskan tampil sebagai label, tidak pernah angka final |
 | Bahasa id-ID | P6 | Semua label; istilah teknis boleh Inggris |
 | Offline-first | mindmap `pending sync` | Antrean selalu terlihat, tidak disembunyikan di menu |
+
+## 10a. Teks antarmuka & konsistensi komponen (2026-11-30)
+
+Pengguna Meal QC adalah petugas dapur, guru, sopir, dan owner, bukan developer.
+
+| Aturan | Contoh salah | Contoh benar |
+|---|---|---|
+| Tanpa em-dash/en-dash di teks yang tampil | `Terima ompreng — SC01` | `Terima ompreng` |
+| Nilai kosong ditulis `-` | `Selisih: —` | `Selisih: -` |
+| Tanpa istilah pemrograman atau kode internal | `Reset demo (localStorage)`, `F01 BUILD`, `siswa_ref`, `POST /v1/...`, `ACK`, `flag` | `Ulang data contoh`, `Siap`, `Kode siswa`, `dikonfirmasi`, `sakelar` |
+| Status hasil AI dalam bahasa Indonesia | `WARN`, `PASS`, `FAIL` | `Perlu perhatian`, `Aman`, `Tidak lolos` |
+| Tanpa sinyal, bukan offline/sinkron | `Offline · menunggu sinkron` | `Tanpa sinyal · menunggu dikirim` |
+| Input file tidak memakai tombol bawaan browser | `Choose File · No file chosen` | tombol `Pilih foto dari galeri` |
+
+Komponen (mockup + 4 PWA):
+
+- Tombol, input, select: tinggi **44 px** (layar HP **48 px**), radius 10 px, font 14 px. Tidak ada tombol dengan tinggi berbeda dalam satu alur.
+- Pilihan kartu (Utuh/Sebagian/Rusak, Q1-Q4) mengisi kolom penuh, tinggi 56 px, sejajar tepi field.
+- Ritme jarak di dalam kartu: **14 px** antar-elemen; tombol bersebelahan berjarak 8 px.
+- Scrollbar bertema: thumb `#B9CCC3` (hover `--primary`), sidebar gelap memakai `--brand-line` (hover neon).
+- Lebar < 980 px: sidebar jadi satu baris menu yang digeser horizontal; konten langsung terlihat.
+
+## 10b. Logo, sidebar per alur, bahasa (2026-11-30)
+
+- **Logo:** logo tim altuhraK (pohon dalam lingkaran). Logo mark = crop lingkaran pohon + cincin `#C98C4A`;
+  aset di `mockup/assets/brand/` dan `frontend/*/public/` (`favicon.ico`, `favicon-32.png`, `apple-touch-icon.png`,
+  `logo-mark.png`, PWA `icon-192/512.png` berlatar `--brand-800`).
+- **Sidebar:** dikelompokkan per alur kerja: Ringkasan → 1 Perencanaan & pengiriman → 2 Di sekolah → 3 Di dapur →
+  4 Keputusan owner → 5 Pengawasan → Supplier & pembayaran → Admin → Uji coba (15 fitur dilipat). Setiap item punya ikon garis 17 px.
+- **Bahasa:** pemilih EN/ID di navbar, **bawaan EN**. Sumber teks tetap Indonesia; terjemahan EN di `mockup/i18n.js`
+  (kamus + pola). Teks baru wajib ditambahkan ke kamus `D` atau pola `R` di file itu.
+- **Bahasa di 4 PWA** (owner, dapur, sekolah, sopir): komponen `LangSwitch` dari `src/i18n.js` (salinan identik di
+  tiap aplikasi, dijaga test) + kamus aplikasi di `src/lang.js`. Tanggal mengikuti bahasa (`locale` en-GB / id-ID).
+  Teks di `alert()`/`prompt()` wajib dibungkus `t()` karena tidak lewat DOM.
+- **Modul bersama PWA:** `frontend/sopir/src/{i18n.js,shell.js}` adalah **satu sumber**; salin ke owner/dapur/sekolah
+  dengan `python scripts/sync_pwa_shared.py` (cek: `--check`). `shell.js` berisi `Clock` (jam realtime, zona perangkat)
+  dan `AppFooter` (isi sama dengan footer mockup) beserta gayanya.
+
+## 10c. Navbar, jam, footer, laci menu (2026-11-30)
+
+- **Navbar:** judul layar, chip, **jam realtime** (jam:menit:detik, hari + tanggal, zona waktu perangkat:
+  WIB/WITA/WIT untuk Indonesia, UTC±n di luar), pemilih bahasa. Format hari/tanggal mengikuti bahasa (en-GB / id-ID).
+- **Footer** (semua layar + 4 PWA, menempel di dasar): Team altuhraK · Google Cloud AI Builder Cup 2026
+  ("Dibangun dengan ekosistem Google Cloud"; status peringkat lomba **tidak** ditampilkan) · bendera + Indonesia (bendera SVG, bukan emoji, karena Windows tidak merender emoji bendera).
+- **≤ 980 px:** sidebar menjadi **laci dari kiri** (lebar min(300px, 86vw)) dengan overlay; dibuka tombol hamburger
+  di navbar yang juga menampilkan logo Meal QC. Tutup: X, overlay, Esc, atau memilih menu. Fokus dikunci di laci saat terbuka.
+  Navbar 2 baris: [menu][logo][jam][bahasa] / [judul][chip]. ≤ 640 px: tanggal & chip riwayat disembunyikan; ≤ 380 px: logo tanpa teks.
+- Pindah layar selalu kembali ke atas halaman.
 
 ## 11. Yang belum diputuskan
 

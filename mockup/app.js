@@ -1,4 +1,4 @@
-/* app.js — 100% tanpa panggilan jaringan, state di localStorage */
+/* app.js: 100% tanpa panggilan jaringan, state di localStorage */
 (function(){
 "use strict";
 var LS="mealqc.mockup.v1";
@@ -11,7 +11,7 @@ def("menuRencana",null);
 def("terima",{});
 def("sisa",{});
 def("balik",{});
-def("queue",[{id:"Q-01",teks:"Foto SDN 05 Q4",status:"Menunggu sinkron",retry:"1/2"},{id:"Q-02",teks:"Voice note chef",status:"Menunggu sinkron",retry:"1/2"}]);
+def("queue",[{id:"Q-01",teks:"Foto SDN 05 Q4",status:"Menunggu sinkron",retry:"1/2"},{id:"Q-02",teks:"Pesan suara chef",status:"Menunggu sinkron",retry:"1/2"}]);
 def("pantangan",[]);
 def("nota",[{nama:"Beras",qty:10,satuan:"kg",harga:120000},{nama:"Ayam",qty:5,satuan:"kg",harga:180000}]);
 def("sidak",[false,false,false,false,false,false,false,false]);
@@ -35,14 +35,18 @@ function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&a
 // nav
 var nav=document.getElementById("nav");
 var title=document.getElementById("page-title");
-var names={ "00":"00 — Peta fitur","01":"01 — Audit sisa Q1–Q4","02":"02 — Triase sinyal","03":"03 — Keputusan menu","04":"04 — Terima ompreng","05":"05 — Hitung sisa","06":"06 — Balikin ompreng","07":"07 — Antrean sinkron","08":"08 — Pantangan siswa","09":"09 — QC foto","10":"10 — Retake","11":"11 — Nota supplier","12":"12 — Sidak","13":"13 — Verifikasi rantai","14":"14 — Alert + eskalasi","15":"15 — Onboarding sekolah","16":"16 — Pendaftaran SPPG","17":"17 — Pendaftaran sekolah","18":"18 — Rute pasok","19":"19 — Jadwal mingguan","20":"20 — Pemberangkatan batch","21":"21 — Dasar keputusan","22":"22 — Pengalihan berlebih","23":"23 — Supplier","24":"24 — Nota tercatat","25":"25 — Rekap & pembayaran","26":"26 — SOP & Halal","27":"27 — NL-to-SQL","28":"28 — Pelatihan","29":"29 — Platform","30":"30 — Labs & flag","31":"31 — Labs Kitchen Cup","32":"32 — Labs Opt-out & realokasi","33":"33 — Labs Pencairan supplier","34":"34 — Labs Kuota Free / Pro / Max","35":"35 — Labs Fraud price-to-portion","36":"36 — Labs Portal medis","37":"37 — Labs CCTV analytics","38":"38 — Labs Aplikasi native","39":"39 — Labs Dapur 3D","40":"40 — Labs Live pantau dapur","41":"41 — Labs Voice note → log","42":"42 — Labs Klip insiden","43":"43 — Labs Login passkey","44":"44 — Labs Face recognition server","45":"45 — Labs Provider alternatif"};
+var names={"00":"Peta fitur","01":"Audit sisa Q1-Q4","02":"Triase sinyal","03":"Keputusan menu","04":"Terima ompreng","05":"Hitung sisa","06":"Kembalikan ompreng","07":"Antrean kirim","08":"Pantangan siswa","09":"Cek foto ompreng","10":"Foto ulang","11":"Nota supplier","12":"Sidak sekolah","13":"Cek keutuhan catatan","14":"Peringatan & eskalasi","15":"Verifikasi sekolah baru","16":"Pendaftaran SPPG","17":"Pendaftaran sekolah","18":"Rute pasok","19":"Jadwal mingguan","20":"Pemberangkatan kiriman","21":"Dasar keputusan","22":"Pengalihan porsi berlebih","23":"Supplier","24":"Nota tercatat","25":"Rekap & pembayaran","26":"Tanya SOP & halal","27":"Tanya data","28":"Pelatihan dapur","29":"Kinerja analisis","30":"Fitur uji coba","31":"Uji coba: Kitchen Cup","32":"Uji coba: Opt-out & realokasi","33":"Uji coba: Pencairan supplier","34":"Uji coba: Kuota Free / Pro / Max","35":"Uji coba: Cek harga vs porsi","36":"Uji coba: Portal medis","37":"Uji coba: Analisis CCTV","38":"Uji coba: Aplikasi HP","39":"Uji coba: Dapur 3D","40":"Uji coba: Live pantau dapur","41":"Uji coba: Laporan suara","42":"Uji coba: Klip insiden","43":"Uji coba: Masuk dengan sidik jari","44":"Uji coba: Pengenalan wajah","45":"Uji coba: Penyedia AI lain"};
 var cur="01";
 function show(k, push){
   if(!document.getElementById("screen-"+k)) k="01";
   cur=k;
   document.querySelectorAll(".screen").forEach(function(el){ el.classList.toggle("active", el.id==="screen-"+k) });
   nav.querySelectorAll("a").forEach(function(a){ a.classList.toggle("active", a.dataset.screen===k) });
+  var act=nav.querySelector("a.active");
+  var grp=act&&act.closest("details"); if(grp) grp.open=true;
   title.textContent=names[k]||k;
+  // layar baru selalu mulai dari atas (hash #screen-NN membuat browser menggulir ke section, tertutup topbar)
+  window.scrollTo(0,0);
   var hash="#screen-"+k;
   if(push!==false && location.hash!==hash){
     try{ history.pushState({screen:k},"",hash); }catch(e){ location.hash=hash; }
@@ -68,6 +72,8 @@ window.addEventListener("popstate", function(e){
 });
 on("btn-reset","click",function(){ localStorage.removeItem(LS); localStorage.removeItem("mealqc.flags.v1"); location.reload(); });
 function bootFromHash(){
+  try{ history.scrollRestoration="manual"; }catch(e){}
+  window.addEventListener("load",function(){ setTimeout(function(){ window.scrollTo(0,0); },0); });
   var k=screenFromHash();
   if(k && document.getElementById("screen-"+k)) cur=k; else { cur="01"; try{ history.replaceState({screen:cur},"","#screen-"+cur); }catch(e){} }
   show(cur,false);
@@ -80,10 +86,10 @@ function pushAudit(teks){
 }
 function renderAudit(){
   var n=S.audit.length;
-  document.getElementById("audit-count").textContent="Audit "+n+" entri";
+  document.getElementById("audit-count").textContent="Riwayat "+n+" catatan";
   ["audit-list-01"].forEach(function(id){
     var el=document.getElementById(id); if(!el) return;
-    el.innerHTML=S.audit.slice(0,8).map(function(a){ return "<li><time>"+esc(a.t)+"</time><span>"+esc(a.teks)+"</span></li>" }).join("")||"<li class='hint'>Belum ada entri.</li>";
+    el.innerHTML=S.audit.slice(0,8).map(function(a){ return "<li><time>"+esc(a.t)+"</time><span>"+esc(a.teks)+"</span></li>" }).join("")||"<li class='hint'>Belum ada catatan.</li>";
   });
 }
 
@@ -123,20 +129,20 @@ document.addEventListener("keydown", function(e){
   }
 });
 
-// decisions — salin pola docs/inspiration/app.js § decisions (eyebrow + opsi kartu + advisory)
+// decisions: salin pola docs/inspiration/app.js § decisions (eyebrow + opsi kartu + advisory)
 var DECISIONS={
- menu:{kicker:"Rekomendasi AI 0.72 · advisory",title:"Revisi menu",meta:"Q3 58% · Q4 31% · catatan chef “terlalu asin” · 3 hari data. Keyakinan sedang: observasi konsisten, belum uji rasa.",options:[["Kurangi porsi nasi 10%, ganti lauk asin","Berlaku besok untuk SDN 05, SMPN 41, SDN 09",true],["Uji kecil di satu sekolah selama 2 hari","Lebih lambat, risiko menu tidak cocok lebih kecil",false],["Tunda keputusan, minta bukti tambahan","Minta 1 foto + 1 voice note dari tiap sekolah",false]],confirm:"Catat keputusan revisi menu"},
- redistribute:{kicker:"Rekomendasi AI 0.64 · advisory",title:"Alihkan sisa",meta:"40 ompreng · suhu 48 °C dicatat 09.40 · belum diverifikasi petugas. Sisa piring bukan otomatis layak donasi.",options:[["Minta verifikasi petugas gizi sebelum alihkan","Wajib: cek suhu, waktu, dan kondisi fisik",true],["Alihkan langsung ke Yayasan Al-Hikmah","Hanya bila verifikasi sudah ada di catatan",false],["Batalkan pengalihan, catat sebagai sisa","Aman, tetapi kehilangan kesempatan redistribusi",false]],confirm:"Catat keputusan pengalihan"},
- incident:{kicker:"Rekomendasi AI 0.81 · advisory",title:"Insiden: laporan mual",meta:"3 siswa SDN 05 melaporkan mual · laporan guru 12.10 · belum ada konfirmasi medis. Jangan menyebut keracunan.",options:[["Buka insiden & hubungi puskesmas","Catat waktu, jumlah, dan makanan yang dikonsumsi",true],["Kumpulkan laporan tambahan dulu","Cek siswa lain dan sisa makanan",false],["Tutup sebagai laporan tanpa tindak lanjut","Hanya bila sudah diverifikasi bukan insiden",false]],confirm:"Buka insiden"}
+ menu:{kicker:"Saran AI · keyakinan 0.72",title:"Revisi menu",meta:"Q3 58% · Q4 31% · catatan chef “terlalu asin” · 3 hari data. Keyakinan sedang: pengamatan konsisten, belum uji rasa.",options:[["Kurangi porsi nasi 10%, ganti lauk asin","Berlaku besok untuk SDN 05, SMPN 41, SDN 09",true],["Uji kecil di satu sekolah selama 2 hari","Lebih lambat, risiko menu tidak cocok lebih kecil",false],["Tunda keputusan, minta bukti tambahan","Minta 1 foto + 1 pesan suara dari tiap sekolah",false]],confirm:"Catat keputusan revisi menu"},
+ redistribute:{kicker:"Saran AI · keyakinan 0.64",title:"Alihkan sisa",meta:"40 ompreng · suhu 48 °C dicatat 09.40 · belum diverifikasi petugas. Sisa piring bukan otomatis layak donasi.",options:[["Minta verifikasi petugas gizi sebelum alihkan","Wajib: cek suhu, waktu, dan kondisi fisik",true],["Alihkan langsung ke Yayasan Al-Hikmah","Hanya bila verifikasi sudah ada di catatan",false],["Batalkan pengalihan, catat sebagai sisa","Aman, tetapi kesempatan menyalurkan makanan hilang",false]],confirm:"Catat keputusan pengalihan"},
+ incident:{kicker:"Saran AI · keyakinan 0.81",title:"Insiden: laporan mual",meta:"3 siswa SDN 05 melaporkan mual · laporan guru 12.10 · belum ada konfirmasi medis. Jangan menyebut keracunan.",options:[["Buka insiden & hubungi puskesmas","Catat waktu, jumlah, dan makanan yang dikonsumsi",true],["Kumpulkan laporan tambahan dulu","Cek siswa lain dan sisa makanan",false],["Tutup sebagai laporan tanpa tindak lanjut","Hanya bila sudah diverifikasi bukan insiden",false]],confirm:"Buka insiden"}
 };
 function openDecisionSheet(key){
  var d=DECISIONS[key]; if(!d) return;
  var opts=d.options.map(function(o,i){ return '<label class="option"><input type="radio" name="s01dec" value="'+i+'"'+(o[2]?' checked':'')+'><span><strong>'+esc(o[0])+'</strong><span>'+esc(o[1])+'</span></span></label>'; }).join("");
- openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="eyebrow">'+esc(d.kicker)+'</p><h2>'+esc(d.title)+'</h2><p class="hint">'+esc(d.meta)+'</p><div class="decision-options">'+opts+'</div><p class="hint">Hasil AI bersifat advisory. Petugas tetap yang memutuskan.</p><div class="sheet-actions"><button class="btn primary" id="sheet-confirm-s01" data-autofocus>'+esc(d.confirm)+'</button><button class="btn ghost" data-close>Batal</button></div>', d.title);
+ openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="eyebrow">'+esc(d.kicker)+'</p><h2>'+esc(d.title)+'</h2><p class="hint">'+esc(d.meta)+'</p><div class="decision-options">'+opts+'</div><p class="hint">Hasil AI hanya saran. Petugas tetap yang memutuskan.</p><div class="sheet-actions"><button class="btn primary" id="sheet-confirm-s01" data-autofocus>'+esc(d.confirm)+'</button><button class="btn ghost" data-close>Batal</button></div>', d.title);
  on("sheet-confirm-s01","click", function(){
    var chosen=document.querySelector('input[name="s01dec"]:checked');
    var label=chosen ? d.options[Number(chosen.value)][0] : d.title;
-   closeSheet(); markDecisionDone(key); pushAudit("Keputusan dicatat ("+key+"): "+label); toast("Keputusan dicatat · masuk jejak audit");
+   closeSheet(); markDecisionDone(key); pushAudit("Keputusan dicatat ("+key+"): "+label); toast("Keputusan tercatat di riwayat");
  });
 }
 function markDecisionDone(key){
@@ -162,19 +168,19 @@ on("q-grid","click",function(e){
   selQ=b.dataset.q;
   this.querySelectorAll(".q").forEach(function(x){ var on=x===b; x.classList.toggle("sel",on); x.setAttribute("aria-checked",String(on)) });
   var pct={Q1:"94%",Q2:"81%",Q3:"58%",Q4:"31%"}[selQ];
-  document.getElementById("q-detail").textContent=selQ+" dipilih — "+pct+" habis. Sisa Q4 rendah 3 hari berturut.";
+  document.getElementById("q-detail").textContent=selQ+" dipilih: "+pct+" habis. Sisa Q4 rendah 3 hari berturut.";
 });
 function doRevisi(){
   S.revisi=true; save(); document.getElementById("revisi-chip").hidden=false;
   pushAudit("Audit sisa: tandai perlu revisi ("+selQ+")"); toast("Perlu revisi tercatat");
 }
 on("btn-revisi","click",function(){
-  openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="hint">Konfirmasi</p><h2>Tandai perlu revisi?</h2><p class="hint">Batch '+esc(selQ)+' — keputusan advisory. Verifikasi petugas.</p><div class="sheet-actions"><button class="btn primary" id="sheet-confirm-revisi" data-autofocus>Ya, tandai revisi</button><button class="btn ghost" data-close>Batal</button></div>', 'Konfirmasi revisi');
+  openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="hint">Konfirmasi</p><h2>Tandai perlu revisi?</h2><p class="hint">Kuadran '+esc(selQ)+'. Ini saran, petugas tetap memeriksa.</p><div class="sheet-actions"><button class="btn primary" id="sheet-confirm-revisi" data-autofocus>Ya, tandai revisi</button><button class="btn ghost" data-close>Batal</button></div>', 'Konfirmasi revisi');
   on("sheet-confirm-revisi","click", function(){ closeSheet(); doRevisi(); });
 });
 on("btn-batal-revisi","click",function(){ S.revisi=false; save(); document.getElementById("revisi-chip").hidden=true; pushAudit("Audit sisa: batalkan tanda revisi"); });
 
-// 02 — triase 2-tap + filter urgensi (AC O02: CRITICAL → WARN → INFO)
+// 02: triase 2-tap + filter urgensi (AC O02: CRITICAL → WARN → INFO)
 var sinyalFilter="all";
 function renderSinyal(){
   var c=document.getElementById("sinyal-list");
@@ -185,7 +191,7 @@ function renderSinyal(){
   c.innerHTML=list.map(function(s){
     if(s.status==="selesai") return '<div class="sinyal is-done"><span class="chip ok">Selesai</span> <strong>'+esc(s.judul)+'</strong> <span class="hint">'+esc(s.sumber)+' · '+esc(s.jam)+'</span></div>';
     var badge=map[s.urgensi]||"info";
-    return '<div class="sinyal"><span class="badge '+badge+'">'+esc(s.urgensi)+'</span><div style="flex:1"><strong>'+esc(s.judul)+'</strong><br><span class="hint">'+esc(s.sumber)+' · '+esc(s.jam)+'</span></div><button class="btn '+(s.confirm?'primary':'ghost')+'" data-sinyal="'+esc(s.id)+'">'+(s.confirm?'Tap lagi untuk konfirmasi':'Tindak lanjut')+'</button></div>';
+    return '<div class="sinyal"><span class="badge '+badge+'">'+esc({critical:"Kritis",warn:"Pantau",info:"Info"}[s.urgensi]||s.urgensi)+'</span><div style="flex:1"><strong>'+esc(s.judul)+'</strong><br><span class="hint">'+esc(s.sumber)+' · '+esc(s.jam)+'</span></div><button class="btn '+(s.confirm?'primary':'ghost')+'" data-sinyal="'+esc(s.id)+'">'+(s.confirm?'Tap lagi untuk konfirmasi':'Tindak lanjut')+'</button></div>';
   }).join("")||'<p class="hint">Tidak ada sinyal pada filter ini.</p>';
   var empty=S.sinyal.every(function(s){return s.status==="selesai"});
   document.getElementById("sinyal-empty").hidden=!empty || sinyalFilter!=="all";
@@ -206,7 +212,7 @@ function doFollowUp(id){
   pushAudit("Sinyal ditindaklanjuti: "+s.judul); toast("Sinyal ditutup");
 }
 document.addEventListener("click",function(e){
-  var h=e.target.closest("[data-hp-sinyal]"); if(h){ pushAudit("Lapangan: "+h.dataset.hpSinyal); toast("Tercatat — masuk antrean"); return; }
+  var h=e.target.closest("[data-hp-sinyal]"); if(h){ pushAudit("Lapangan: "+h.dataset.hpSinyal); toast("Tercatat, menunggu dikirim"); return; }
   if(e.target.closest("#hp-new-signal")){ pushAudit("Lapangan: sinyal baru dicatat"); toast("Sinyal baru masuk antrean"); return; }
 });
 on("sinyal-list","click",function(e){
@@ -214,7 +220,7 @@ on("sinyal-list","click",function(e){
   var s=S.sinyal.find(function(x){return x.id===b.dataset.sinyal});
   if(!s||s.status==="selesai") return;
   if(!s.confirm){ s.confirm=true; save(); renderSinyal(); toast("Tap lagi untuk konfirmasi"); return; }
-  openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="hint">Konfirmasi</p><h2>Konfirmasi tindak lanjut?</h2><p class="hint">'+esc(s.judul)+' — '+esc(s.sumber)+'</p><div class="sheet-actions"><button class="btn primary" id="sheet-confirm-sinyal" data-autofocus>Ya, tutup sinyal</button><button class="btn ghost" data-close>Batal</button></div>', 'Konfirmasi tindak lanjut');
+  openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="hint">Konfirmasi</p><h2>Konfirmasi tindak lanjut?</h2><p class="hint">'+esc(s.judul)+' · '+esc(s.sumber)+'</p><div class="sheet-actions"><button class="btn primary" id="sheet-confirm-sinyal" data-autofocus>Ya, tutup sinyal</button><button class="btn ghost" data-close>Batal</button></div>', 'Konfirmasi tindak lanjut');
   on("sheet-confirm-sinyal","click", function(){ var id=b.dataset.sinyal; closeSheet(); doFollowUp(id); });
 });
 
@@ -227,7 +233,7 @@ function renderMenuBars(){
     var max=rows.length?rows[0].avg:1;
     document.getElementById("menu-bars").innerHTML=rows.map(function(r){
       var w=Math.round(r.avg/max*100);
-      return '<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="min-width:140px;font-size:12px">'+esc(r.nama.slice(0,28))+'</span><span class="qbar" style="flex:1"><i style="width:'+w+'%"></i></span><span class="mono">'+r.avg.toFixed(1)+'%</span></div>';
+      return '<div style="display:flex;gap:8px;align-items:center;margin-top:6px"><span style="flex:0 0 40%;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(r.nama)+'">'+esc(r.nama)+'</span><span class="qbar" style="flex:1"><i style="width:'+w+'%"></i></span><span class="mono">'+r.avg.toFixed(1)+'%</span></div>';
     }).join("");
   }catch(e){}
 }
@@ -240,7 +246,7 @@ function renderMenu(){
     document.getElementById("menu-a-meta").textContent=DEMO.menuUsulan[0].biaya+" · sisa 7 hari "+DEMO.menuUsulan[0].sisa7.join(", ");
     document.getElementById("menu-b-name").textContent=DEMO.menuUsulan[1].nama;
     document.getElementById("menu-b-meta").textContent=DEMO.menuUsulan[1].biaya+" · sisa 7 hari "+DEMO.menuUsulan[1].sisa7.join(", ");
-    document.getElementById("foodbank").textContent=DEMO.foodBank.nama+" — kuota "+DEMO.foodBank.kuota+" — "+DEMO.foodBank.syarat;
+    document.getElementById("foodbank").textContent=DEMO.foodBank.nama+" · kuota "+DEMO.foodBank.kuota+" · "+DEMO.foodBank.syarat;
   }catch(e){}
   renderMenuBars();
   if(S.menuRencana) document.getElementById("menu-chip").hidden=false;
@@ -253,7 +259,7 @@ function doTetapkan(v){
 on("btn-tetapkan","click",function(){
   var v=document.querySelector('input[name="menu"]:checked'); if(!v) return;
   var val=v.value;
-  openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="hint">Konfirmasi</p><h2>Tetapkan rencana?</h2><p class="hint">Rencana '+esc(val)+' — advisory, verifikasi petugas.</p><div class="sheet-actions"><button class="btn primary" id="sheet-confirm-menu" data-autofocus>Ya, tetapkan</button><button class="btn ghost" data-close>Batal</button></div>', 'Konfirmasi rencana');
+  openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="hint">Konfirmasi</p><h2>Tetapkan rencana?</h2><p class="hint">Rencana '+esc(val)+'. Ini saran, petugas tetap memeriksa.</p><div class="sheet-actions"><button class="btn primary" id="sheet-confirm-menu" data-autofocus>Ya, tetapkan</button><button class="btn ghost" data-close>Batal</button></div>', 'Konfirmasi rencana');
   on("sheet-confirm-menu","click", function(){ closeSheet(); doTetapkan(val); });
 });
 
@@ -273,7 +279,7 @@ function renderTerima(){
 function updTerima(){
   var dikirim=Number(document.getElementById("terima-dikirim").value)||0;
   var diterima=Number(document.getElementById("terima-diterima").value);
-  if(!document.getElementById("terima-diterima").value){ document.getElementById("terima-selisih").textContent="—"; document.getElementById("terima-temuan").hidden=true; document.getElementById("terima-status2").hidden=true; return; }
+  if(!document.getElementById("terima-diterima").value){ document.getElementById("terima-selisih").textContent="-"; document.getElementById("terima-temuan").hidden=true; document.getElementById("terima-status2").hidden=true; return; }
   var selisih=diterima-dikirim;
   document.getElementById("terima-selisih").textContent=(selisih>=0?"+":"")+selisih;
   document.getElementById("terima-temuan").hidden=selisih===0;
@@ -290,7 +296,7 @@ on("btn-terima","click",function(){
   S.terima.diterima=Number(v); S.terima.status="diterima"; save();
   var kond=document.querySelector('input[name="terima-kondisi"]:checked'); kond=kond?kond.value:"utuh";
   S.queue.unshift({id:"Q-"+Date.now()%1000,teks:"Terima ompreng "+v+" ("+kond+")", status:"Menunggu sinkron", retry:"1/2"});
-  save(); pushAudit("Terima ompreng: diterima "+v); toast("Diterima — selisih jadi temuan bila ada");
+  save(); pushAudit("Terima ompreng: diterima "+v); toast("Diterima. Selisih dicatat sebagai temuan bila ada");
 });
 
 // 05
@@ -306,12 +312,12 @@ function updSisa(){
 ["sisa-q1","sisa-q2","sisa-q3","sisa-q4"].forEach(function(id){ document.getElementById(id).addEventListener("input",updSisa) });
 on("btn-sisa-parsial","click",function(){
   S.sisa={ q1:document.getElementById("sisa-q1").value, q2:document.getElementById("sisa-q2").value, q3:document.getElementById("sisa-q3").value, q4:document.getElementById("sisa-q4").value, parsial:true };
-  save(); pushAudit("Hitung sisa: simpan parsial"); toast("Parsial tersimpan");
+  save(); pushAudit("Hitung sisa: simpan sebagian"); toast("Sebagian tersimpan");
   S.queue.unshift({id:"Q-"+Date.now()%1000,teks:"Hitung sisa parsial", status:"Menunggu sinkron", retry:"1/2"}); save();
 });
 on("btn-sisa-lengkap","click",function(){
   S.sisa={ q1:document.getElementById("sisa-q1").value, q2:document.getElementById("sisa-q2").value, q3:document.getElementById("sisa-q3").value, q4:document.getElementById("sisa-q4").value, parsial:false };
-  save(); pushAudit("Hitung sisa: simpan lengkap — total "+document.getElementById("sisa-total").textContent); toast("Tersimpan");
+  save(); pushAudit("Hitung sisa: simpan lengkap, total "+document.getElementById("sisa-total").textContent); toast("Tersimpan");
   S.queue.unshift({id:"Q-"+Date.now()%1000,teks:"Hitung sisa lengkap", status:"Menunggu sinkron", retry:"1/2"}); save();
 });
 
@@ -320,10 +326,10 @@ function updBalik(){
   var diterima=S.terima.diterima||310;
   document.getElementById("balik-diterima").textContent=String(diterima);
   var v=Number(document.getElementById("balik-jumlah").value);
-  if(!document.getElementById("balik-jumlah").value){ document.getElementById("balik-nilai").textContent="—"; document.getElementById("balik-selisih").textContent="—"; document.getElementById("balik-temuan").hidden=true; return; }
+  if(!document.getElementById("balik-jumlah").value){ document.getElementById("balik-nilai").textContent="-"; document.getElementById("balik-selisih").textContent="-"; document.getElementById("balik-temuan").hidden=true; return; }
   document.getElementById("balik-nilai").textContent=String(v);
   var selisih=diterima - v;
-  // sisa yang tidak kembali = selisih habis/dibuang — tampil sebagai temuan
+  // sisa yang tidak kembali = selisih habis/dibuang: tampil sebagai temuan
   document.getElementById("balik-selisih").textContent=String(selisih);
   document.getElementById("balik-temuan").hidden=false;
   document.getElementById("balik-temuan").textContent=selisih===0?"Temuan: semua kembali":"Temuan: selisih "+selisih+" (habis/sisa)";
@@ -331,7 +337,7 @@ function updBalik(){
 on("balik-jumlah","input",updBalik);
 on("btn-balik","click",function(){
   var v=document.getElementById("balik-jumlah").value; if(!v) return toast("Isi jumlah");
-  S.balik.jumlah=Number(v); save(); pushAudit("Balikin ompreng: "+v+" kembali"); toast("Tercatat — selisih jadi temuan");
+  S.balik.jumlah=Number(v); save(); pushAudit("Kembalikan ompreng: "+v+" kembali"); toast("Tercatat. Selisih dicatat sebagai temuan");
   S.queue.unshift({id:"Q-"+Date.now()%1000,teks:"Balikin ompreng "+v, status:"Menunggu sinkron", retry:"1/2"}); save();
 });
 
@@ -340,18 +346,18 @@ function renderQueue(){
   var c=document.getElementById("queue-list");
   c.innerHTML=S.queue.map(function(q){
     var chip=q.status==="Sinkron"?"ok":(q.status==="Gagal"?"danger":"warn");
-    return '<div class="offline-row"><span class="chip '+chip+'">'+esc(q.status)+'</span><span>'+esc(q.teks)+'</span><span class="hint">retry '+esc(q.retry)+'</span></div>';
+    return '<div class="offline-row"><span class="chip '+chip+'">'+esc(q.status==="Sinkron"?"Terkirim":(q.status==="Menunggu sinkron"?"Menunggu dikirim":q.status))+'</span><span>'+esc(q.teks)+'</span><span class="hint">percobaan '+esc(String(q.retry).replace("/"," dari "))+'</span></div>';
   }).join("")||'<p class="hint">Antrean kosong.</p>';
   var menunggu=S.queue.filter(function(q){return q.status!=="Sinkron"}).length;
-  document.getElementById("queue-chip").textContent=menunggu? menunggu+" menunggu":"sinkron";
+  document.getElementById("queue-chip").textContent=menunggu? menunggu+" menunggu":"semua terkirim";
 }
 on("btn-sync","click",function(){
-  var btn=this; btn.disabled=true; btn.textContent="Mensinkron…";
+  var btn=this; btn.disabled=true; btn.textContent="Mengirim…";
   setTimeout(function(){
     S.queue.forEach(function(q){ if(q.status!=="Sinkron"){ q.status="Sinkron"; q.retry="2/2"; } });
-    save(); renderQueue(); pushAudit("Sinkron semua: "+S.queue.length+" item"); toast("Sinkron selesai");
+    save(); renderQueue(); pushAudit("Kirim semua: "+S.queue.length+" bukti"); toast("Semua terkirim");
     document.getElementById("sync-msg").hidden=false;
-    btn.disabled=false; btn.textContent="Sinkron semua";
+    btn.disabled=false; btn.textContent="Kirim semua";
   },700);
 });
 
@@ -366,8 +372,8 @@ function renderPant(){
 on("btn-pant-tambah","click",function(){
   var ref=document.getElementById("pant-ref").value.trim().toUpperCase();
   var kat=document.getElementById("pant-kat").value;
-  if(!/^[A-Z0-9]{4,6}$/.test(ref)){ document.getElementById("pant-msg").textContent="siswa_ref harus 4–6 alfanumerik (contoh A7F2)"; return; }
-  S.pantangan.push({ref:ref,kat:kat}); save(); renderPant(); pushAudit("Pantangan tambah: "+ref+" — "+kat);
+  if(!/^[A-Z0-9]{4,6}$/.test(ref)){ document.getElementById("pant-msg").textContent="Kode siswa harus 4-6 huruf atau angka (contoh A7F2)"; return; }
+  S.pantangan.push({ref:ref,kat:kat}); save(); renderPant(); pushAudit("Pantangan tambah: "+ref+" · "+kat);
   document.getElementById("pant-ref").value=""; document.getElementById("pant-msg").textContent="Tersimpan";
 });
 on("pant-body","click",function(e){
@@ -380,14 +386,14 @@ on("pant-body","click",function(e){
 function apiConfigured(){ return !!(window.MealQC && window.MealQC.isConfigured()); }
 function qcErrText(e){
   var m=String((e&&e.message)||e);
-  if(m==="api_key_kosong") return "API key kosong — pakai simulasi";
-  if(m.indexOf("http_401")>=0||m==="invalid_api_key") return "401 — API key tidak valid";
-  if(m.indexOf("413")>=0||m.indexOf("file_too_large")>=0||m.indexOf("max_120s")>=0) return "413 — berkas terlalu besar (maks 8 MB / 120 dtk)";
-  if(m.indexOf("415")>=0||m.indexOf("format_tidak_didukung")>=0) return "415 — format tidak didukung";
-  if(m.indexOf("422")>=0||m.indexOf("piksel")>=0) return "422 — foto ditolak precheck (resolusi/blur)";
-  if(m.indexOf("502")>=0||m.indexOf("stt_gagal")>=0) return "502 — layanan STT/penyedia gagal";
-  if(m.indexOf("AbortError")>=0) return "Waktu habis — coba lagi";
-  if(m.indexOf("Failed to fetch")>=0||m.indexOf("NetworkError")>=0) return "Server tidak terjangkau — foto tetap disimpan lokal";
+  if(m==="api_key_kosong") return "Belum tersambung, memakai contoh";
+  if(m.indexOf("http_401")>=0||m==="invalid_api_key") return "Kunci akses tidak valid";
+  if(m.indexOf("413")>=0||m.indexOf("file_too_large")>=0||m.indexOf("max_120s")>=0) return "Berkas terlalu besar (maks. 8 MB atau 2 menit)";
+  if(m.indexOf("415")>=0||m.indexOf("format_tidak_didukung")>=0) return "Jenis berkas tidak didukung";
+  if(m.indexOf("422")>=0||m.indexOf("piksel")>=0) return "Foto kurang jelas, coba ambil ulang";
+  if(m.indexOf("502")>=0||m.indexOf("stt_gagal")>=0) return "Layanan sedang bermasalah, coba lagi nanti";
+  if(m.indexOf("AbortError")>=0) return "Waktu habis, coba lagi";
+  if(m.indexOf("Failed to fetch")>=0||m.indexOf("NetworkError")>=0) return "Tidak tersambung. Foto tetap disimpan di HP";
   return m;
 }
 function renderVerdict(badge,conf,model,prompt,evidence,note){
@@ -403,11 +409,11 @@ function renderVerdict(badge,conf,model,prompt,evidence,note){
   if(err){ err.textContent=note||""; err.hidden=!note; }
 }
 function simVerdict(f){
-  renderVerdict("WARN","0.72","provider-vision-qc-v2 (simulasi)","qc-prompt-id-v4",["sisa Q4 tampak >60% (simulasi)","cahaya cukup"],"");
-  pushAudit("QC foto: WARN 0.72 — simulasi");
+  renderVerdict("PERLU PERHATIAN","0.72","provider-vision-qc-v2 (simulasi)","qc-prompt-id-v4",["sisa Q4 tampak lebih dari 60%","cahaya cukup"],"");
+  pushAudit("Cek foto: perlu perhatian (contoh)");
 }
 
-// 09 — foto ompreng → F01 nyata bila API dikonfigurasi, simulasi bila tidak.
+// 09: foto ompreng → F01 nyata bila API dikonfigurasi, simulasi bila tidak.
 on("qc-shot","click",function(){
   document.getElementById("qc-file").click();
 });
@@ -423,59 +429,60 @@ on("qc-file","change",function(){
   // local-fallback: selalu masuk antrean lokal dulu, API sukses tidak menghapusnya.
   S.queue.unshift({id:"Q-"+Date.now()%1000,teks:"QC foto "+f.name,status:"Menunggu sinkron",retry:"1/2"}); save();
   if(!apiConfigured()){
-    document.getElementById("qc-loading").textContent="Menilai foto… (simulasi 900 ms)";
+    document.getElementById("qc-loading").textContent="Menilai foto…";
     setTimeout(function(){ simVerdict(f); },900);
     return;
   }
-  document.getElementById("qc-loading").textContent="Mengirim ke server…";
+  document.getElementById("qc-loading").textContent="Mengirim foto…";
   window.MealQC.postPhoto(f).then(function(r){
     var ev=(r.evidence||[]).slice();
-    if(!ev.length) ev=["Tanpa evidence dari model — sesuai kontrak: needs_review"];
-    renderVerdict(String(r.verdict||"tanpa verdict").toUpperCase(),Number(r.confidence||0).toFixed(2),
+    if(!ev.length) ev=["Tidak ada alasan dari AI, hasil perlu ditinjau petugas"];
+    var vlabel={PASS:"AMAN",WARN:"PERLU PERHATIAN",FAIL:"TIDAK LOLOS"}[String(r.verdict||"").toUpperCase()]||"PERLU DITINJAU";
+    renderVerdict(vlabel,Number(r.confidence||0).toFixed(2),
       (r.model||"-")+" · gate "+(r.gate||"-")+" · id "+(r.id||"-"),String(r.prompt_version||"-"),ev,
-      (r.reasons||[]).length?"Precheck: "+r.reasons.join("; "):"");
-    pushAudit("QC foto nyata: "+r.verdict+" "+r.confidence+" gate "+r.gate);
-    toast("F01 nyata: "+r.verdict);
+      (r.reasons||[]).length?"Catatan foto: "+r.reasons.join("; "):"");
+    pushAudit("Cek foto: "+vlabel.toLowerCase()+" (keyakinan "+r.confidence+")");
+    toast("Hasil cek foto: "+vlabel.toLowerCase());
   }).catch(function(e){
     simVerdict(f);
     var err=document.getElementById("qc-error");
-    if(err){ err.textContent="Gagal nyata — "+qcErrText(e); err.hidden=false; }
-    pushAudit("QC foto gagal nyata: "+qcErrText(e)+" (fallback simulasi, antrean lokal tersimpan)");
-    toast("Gagal kirim — tersimpan lokal");
+    if(err){ err.textContent="Gagal mengirim. "+qcErrText(e); err.hidden=false; }
+    pushAudit("Cek foto gagal dikirim: "+qcErrText(e));
+    toast("Gagal mengirim, disimpan di HP");
   });
 });
 // Panel "Sambungkan API" (base URL + key, localStorage saja).
 (function(){
   var btn=document.createElement("button");
   btn.className="btn ghost"; btn.id="api-conn-btn"; btn.style.marginTop="8px";
-  btn.textContent="Sambungkan API";
+  btn.textContent="Pengaturan koneksi";
   var host=document.getElementById("qc-file");
   if(host&&host.parentNode) host.parentNode.appendChild(btn);
   btn.addEventListener("click",function(){
-    if(!window.MealQC){ toast("api-client.js tidak termuat"); return; }
-    openSheet("<p class='eyebrow'>Sambungan API</p><h2>Hubungkan ke server</h2><p class='hint'>Kosongkan API key untuk kembali ke mode simulasi.</p><div class='field'><label for='cfg-base'>Base URL</label><input id='cfg-base' value='"+esc(window.MealQC.apiBase())+"'></div><div class='field'><label for='cfg-key'>API key (X-Api-Key)</label><input id='cfg-key' type='password' value='"+esc(window.MealQC.apiKey())+"'></div><div class='sheet-actions'><button class='btn primary' id='cfg-save' data-autofocus>Simpan</button><button class='btn ghost' data-close>Batal</button></div>","Sambungan API");
+    if(!window.MealQC){ toast("Pengaturan koneksi belum tersedia"); return; }
+    openSheet("<p class='eyebrow'>Pengaturan koneksi</p><h2>Sambungkan ke layanan Meal QC</h2><p class='hint'>Kosongkan kunci akses untuk kembali ke mode contoh.</p><div class='field'><label for='cfg-base'>Alamat layanan</label><input id='cfg-base' value='"+esc(window.MealQC.apiBase())+"'></div><div class='field'><label for='cfg-key'>Kunci akses</label><input id='cfg-key' type='password' value='"+esc(window.MealQC.apiKey())+"'></div><div class='sheet-actions'><button class='btn primary' id='cfg-save' data-autofocus>Simpan</button><button class='btn ghost' data-close>Batal</button></div>","Pengaturan koneksi");
     on("cfg-save","click",function(){
       window.MealQC.setCfg("apiBase",document.getElementById("cfg-base").value.trim());
       window.MealQC.setCfg("apiKey",document.getElementById("cfg-key").value.trim());
       window.MealQC.ping().then(function(ok){
-        if(!window.MealQC.isConfigured()) toast("API belum dikonfigurasi — simulasi");
-        else if(!ok) toast("Server tidak merespons — simulasi");
-        else toast("Terhubung ke "+window.MealQC.apiBase());
+        if(!window.MealQC.isConfigured()) toast("Belum tersambung, memakai contoh");
+        else if(!ok) toast("Layanan tidak merespons, memakai contoh");
+        else toast("Tersambung");
         closeSheet();
       });
     });
   });
 })();
 
-// 10 — select alasan + 1 tindakan konkret (vision.calls == 0)
-var RETAKE_GUIDE={blur:"blur → Dekatkan kamera 30 cm, kunci fokus ke sisa makanan, ambil ulang saat ikon fokus hijau.",gelap:"gelap → Nyalakan lampu ruangan, hindari bayangan di atas ompreng, ambil ulang.",resolusi:"resolusi → Mundur 50 cm agar seluruh ompreng masuk bingkai, ambil ulang."};
+// 10: select alasan + 1 tindakan konkret (vision.calls == 0)
+var RETAKE_GUIDE={blur:"Dekatkan kamera 30 cm, ketuk layar pada sisa makanan agar fokus, lalu ambil ulang.",gelap:"Nyalakan lampu ruangan, hindari bayangan di atas ompreng, lalu ambil ulang.",resolusi:"Mundur 50 cm agar seluruh ompreng masuk bingkai, lalu ambil ulang."};
 function updRetake(){
   var v=document.getElementById("retake-alasan-sel").value;
-  document.getElementById("retake-alasan").textContent=v;
+  document.getElementById("retake-alasan").textContent={blur:"buram",gelap:"gelap",resolusi:"terlalu kecil"}[v]||v;
   document.getElementById("retake-guide").textContent=RETAKE_GUIDE[v];
 }
 on("retake-alasan-sel","change",updRetake);
-on("btn-retake","click",function(){ var v=document.getElementById("retake-alasan-sel").value; pushAudit("Retake: ambil ulang ("+v+", tanpa model)"); toast("Siap ambil ulang — ikuti panduan di atas"); });
+on("btn-retake","click",function(){ var v=document.getElementById("retake-alasan-sel").value; pushAudit("Foto ulang: "+v); toast("Siap ambil ulang. Ikuti panduan di atas"); });
 
 // 11
 function renderNotaTotal(){
@@ -503,11 +510,11 @@ on("btn-nota-simpan","click",function(){ pushAudit("Nota supplier: simpan koreks
 on("nota-file","change",function(){
   var f=this.files&&this.files[0]; if(!f) return;
   // simulasi OCR: tambah 1 baris contoh
-  setTimeout(function(){ S.nota.push({nama:"(OCR) Telur",qty:2,satuan:"kg",harga:56000}); save(); renderNota(); toast("OCR simulasi — periksa tiap baris"); },600);
+  setTimeout(function(){ S.nota.push({nama:"Telur",qty:2,satuan:"kg",harga:56000}); save(); renderNota(); toast("Nota terbaca (contoh). Periksa tiap baris"); },600);
 });
 
-// 12 — 3 strata + alasan eksplisit (AC A01)
-var SIDAK_ALASAN={"SDN 05":"SDN 05 dipilih karena Q4 di bawah 35% tiga hari berturut.","SDN 02":"SDN 02 dipilih karena skor konsisten tinggi 14 hari (strata terlalu bagus).","SMPN 41":"SMPN 41 dipilih sebagai kontrol acak minggu ini."};
+// 12: 3 strata + alasan eksplisit (AC A01)
+var SIDAK_ALASAN={"SDN 05":"SDN 05 dipilih karena Q4 di bawah 35% tiga hari berturut.","SDN 02":"SDN 02 dipilih karena skor konsisten tinggi 14 hari (kelompok terlalu bagus).","SMPN 41":"SMPN 41 dipilih sebagai kontrol acak minggu ini."};
 document.querySelectorAll('input[name="sidak-sekolah"]').forEach(function(r){
   r.addEventListener("change",function(){ document.getElementById("sidak-alasan").textContent=SIDAK_ALASAN[r.value]||r.value; });
 });
@@ -526,7 +533,7 @@ on("sidak-list","change",function(e){
   document.getElementById("sidak-chip").hidden= S.sidak.every(Boolean) ? false : true;
 });
 on("btn-sidak-tutup","click",function(){
-  pushAudit("Sidak: tutup inspeksi — "+S.sidak.filter(Boolean).length+"/8 poin");
+  pushAudit("Sidak: tutup inspeksi, "+S.sidak.filter(Boolean).length+"/8 poin");
   document.getElementById("sidak-chip").hidden=false; toast("Inspeksi ditutup");
 });
 
@@ -543,7 +550,7 @@ function renderChain(){
     var mark=(failBar!==null&&r.baris===failBar)?' style="background:var(--danger-bg)"':"";
     return "<tr"+mark+"><td>"+r.baris+"</td><td class='mono'>"+esc(r.record_id)+"</td><td class='mono'>"+esc(r.hash)+"</td><td class='mono'>"+esc(r.prev_hash)+"</td><td>"+(failBar!==null&&r.baris===failBar?'<span class="badge danger">PUTUS</span>':'')+"</td></tr>";
   }).join("");
-  document.getElementById("verify-result").textContent="Belum diverifikasi — tap Verifikasi ulang.";
+  document.getElementById("verify-result").textContent="Belum diperiksa. Tekan Periksa ulang.";
   document.getElementById("verify-result").className="hint";
 }
 on("btn-chain-utuh","click",function(){ S.chain="utuh"; save(); renderChain(); });
@@ -552,11 +559,11 @@ on("btn-verify","click",function(){
   var arr=chainData; var putus=null;
   for(var i=1;i<arr.length;i++){ if(arr[i].prev_hash!==arr[i-1].hash){ putus=arr[i].baris; break; } }
   var el=document.getElementById("verify-result");
-  if(putus){ el.textContent="FAIL — Rantai terputus di baris "+putus+" (mendeteksi, bukan mencegah)"; el.className="chip danger"; pushAudit("Verifikasi rantai: FAIL di baris "+putus); }
-  else { el.textContent="PASS — Rantai utuh (8 baris)"; el.className="chip ok"; pushAudit("Verifikasi rantai: PASS utuh"); }
+  if(putus){ el.textContent="Tidak utuh: catatan nomor "+putus+" telah diubah"; el.className="chip danger"; pushAudit("Cek catatan: tidak utuh di nomor "+putus); }
+  else { el.textContent="Utuh: 8 catatan tidak berubah"; el.className="chip ok"; pushAudit("Cek catatan: utuh"); }
 });
 
-// 14 — countdown asumsi 8 mnt (Q-UX1 OPEN, bukan keputusan) + hentikan stepper
+// 14: countdown asumsi 8 mnt (Q-UX1 OPEN, bukan keputusan) + hentikan stepper
 var eskalasiTimer=null, eskalasiSisa=8*60;
 function tickEskalasi(){
   var el=document.getElementById("eskalasi-count"); if(!el) return;
@@ -567,13 +574,13 @@ function tickEskalasi(){
 }
 function renderAlert(){
   var ul=document.getElementById("alert-laporan");
-  try{ ul.innerHTML=DEMO.batchFail.laporanSekolah.map(function(r){ return "<li>"+esc(r.sekolah)+" · "+esc(r.jam)+" — "+esc(r.teks)+"</li>" }).join(""); }catch(e){}
+  try{ ul.innerHTML=DEMO.batchFail.laporanSekolah.map(function(r){ return "<li>"+esc(r.sekolah)+" · "+esc(r.jam)+": "+esc(r.teks)+"</li>" }).join(""); }catch(e){}
   var steps=document.querySelectorAll("#stepper .step");
   if(S.eskalasi==="henti"){ steps[0].className="step done"; steps[1].className="step done"; steps[2].className="step"; document.getElementById("eskalasi-chip").hidden=false; document.getElementById("btn-eskalasi").disabled=true; }
   else { steps[0].className="step on"; steps[1].className="step"; steps[2].className="step"; document.getElementById("eskalasi-chip").hidden=true; document.getElementById("btn-eskalasi").disabled=false; }
 }
 on("btn-eskalasi","click",function(){
-  S.eskalasi="henti"; save(); renderAlert(); tickEskalasi(); pushAudit("Alert FAIL: konfirmasi hentikan eskalasi"); toast("Eskalasi dihentikan — tercatat di audit");
+  S.eskalasi="henti"; save(); renderAlert(); tickEskalasi(); pushAudit("Peringatan: eskalasi dihentikan"); toast("Eskalasi dihentikan dan tercatat");
 });
 if(!eskalasiTimer){ eskalasiTimer=setInterval(tickEskalasi,1000); }
 
@@ -587,7 +594,7 @@ function renderSlots(){
   var ok=S.slots.every(Boolean);
   var names=["Bangunan","Depan","Kantin","Operator"];
   var missing=names.filter(function(_,i){ return !S.slots[i]; });
-  document.getElementById("verif-alasan").textContent= ok?"Semua slot lengkap — siap verifikasi.":"Lengkapi 4 slot foto — "+missing.join(", ").toLowerCase()+" belum ada.";
+  document.getElementById("verif-alasan").textContent= ok?"Semua foto lengkap, siap diverifikasi.":"Lengkapi 4 foto. Foto "+missing.join(", ").toLowerCase()+" belum ada.";
   document.getElementById("btn-verif-sekolah").disabled=!ok;
   document.getElementById("verif-chip").hidden=!ok || S.slots._verified!==true;
 }
@@ -596,7 +603,7 @@ on("slots","click",function(e){
   var i=Number(b.dataset.slot); S.slots[i]=!S.slots[i]; save(); renderSlots();
 });
 on("btn-verif-sekolah","click",function(){
-  S.slots._verified=true; save(); renderSlots(); pushAudit("Onboarding sekolah: verifikasi 4 foto lengkap"); toast("Sekolah terverifikasi");
+  S.slots._verified=true; save(); renderSlots(); pushAudit("Sekolah baru terverifikasi (4 foto)"); toast("Sekolah terverifikasi");
 });
 
 function applyHashToScreen(){
@@ -618,7 +625,7 @@ function renderAll(){
     function(){ if(S.balik.jumlah!=null){ document.getElementById("balik-jumlah").value=S.balik.jumlah; updBalik(); } }];
   steps.forEach(function(fn){ try{ fn(); }catch(e){} });
 }
-// 16 — pendaftaran SPPG
+// 16: pendaftaran SPPG
 function render16(){
   try{ if(!S.sppg){ document.getElementById("sppg-nama").value=DEMO.sppg.nama; document.getElementById("sppg-alamat").value=DEMO.sppg.alamat; document.getElementById("sppg-kapasitas").value=String(DEMO.sppg.kapasitas); } }catch(e){}
   if(S.sppg) document.getElementById("sppg-chip").hidden=false;
@@ -629,7 +636,7 @@ on("btn-sppg-daftar","click",function(){
   save(); document.getElementById("sppg-chip").hidden=false; pushAudit("SPPG terdaftar: "+nama); toast("SPPG terdaftar");
 });
 
-// 17 — pendaftaran sekolah
+// 17: pendaftaran sekolah
 function render17(){
   if(!DEMO.sppg) return;
   var sel=document.getElementById("sek-sppg"); sel.innerHTML="";
@@ -644,11 +651,11 @@ on("btn-sek-daftar","click",function(){
   save(); document.getElementById("sek-chip").hidden=false; pushAudit("Sekolah terdaftar: "+nama+" kuota "+kuota); toast("Sekolah terdaftar");
 });
 
-// 18 — rute pasok
+// 18: rute pasok
 function render18(){
   if(!DEMO.supplierList) return;
   var sel=document.getElementById("rute-supplier"); sel.innerHTML="";
-  (DEMO.supplierList||[]).forEach(function(s){ var o=document.createElement("option"); o.value=s.id; o.textContent=s.nama+" — "+s.bahan; sel.appendChild(o); });
+  (DEMO.supplierList||[]).forEach(function(s){ var o=document.createElement("option"); o.value=s.id; o.textContent=s.nama+" · "+s.bahan; sel.appendChild(o); });
   var list=document.getElementById("rute-sekolah-list");
   var schools=[].concat(DEMO.sekolah||[]).concat(DEMO.sekolahTambahan||[]).concat((S.sekolahBaru||[]).map(function(x){return {id:x.nama, nama:x.nama}}));
   list.innerHTML=schools.map(function(sc){ var chk=S.rute && S.rute.sekolahIds && S.rute.sekolahIds.indexOf(sc.id)>=0 ? "checked":""; return '<label style="display:flex;gap:6px;padding:4px 0"><input type="checkbox" data-rute="'+esc(sc.id)+'" '+chk+'> '+esc(sc.nama)+'</label>'; }).join("");
@@ -667,7 +674,7 @@ on("btn-rute-simpan","click",function(){
   save(); document.getElementById("rute-chip").hidden=false; pushAudit("Rute pasok disimpan: "+S.rute.sekolahIds.length+" sekolah"); toast("Rute tersimpan");
 });
 
-// 19 — jadwal mingguan
+// 19: jadwal mingguan
 function render19(){
   if(!DEMO.jadwalMingguan) return;
   try{ document.getElementById("baseline-menu").textContent=DEMO.menuBaseline.menu+" · "+DEMO.menuBaseline.bulan; }catch(e){}
@@ -675,10 +682,34 @@ function render19(){
   var tb=document.getElementById("jadwal-body");
   tb.innerHTML=data.map(function(r){
     var badge=r.status==="terjadwal"?"ok":"warn";
-    var menu=r.menu||"— kosong —";
-    return "<tr><td>"+esc(r.hari)+"</td><td class='mono'>"+esc(r.tgl)+"</td><td>"+esc(menu)+"</td><td class='mono'>"+(r.porsi||"—")+"</td><td><span class='badge "+badge+"'>"+esc(r.status)+"</span></td></tr>";
+    var menu=r.menu||"Belum diisi";
+    return "<tr><td>"+esc(r.hari)+"</td><td class='mono'>"+esc(r.tgl)+"</td><td>"+esc(menu)+"</td><td class='mono'>"+(r.porsi||"-")+"</td><td><span class='badge "+badge+"'>"+esc(r.status)+"</span></td></tr>";
+  }).join("");
+  // Strip minggu (pola Date Picker week strip, docs/research/REFERENSI-UI-UX-BANNER.md §3).
+  // Jam antar/jemput tidak ditampilkan: tenggat T1/T2 masih OPEN (riset 13 §9 butir 4).
+  var strip=document.getElementById("jadwal-strip"); if(!strip) return;
+  var pilih=(document.getElementById("jadwal-hari")||{}).value;
+  strip.innerHTML=data.map(function(r){
+    var isi=r.status==="terjadwal";
+    var tgl=String(r.tgl||"").slice(8,10)||"-";
+    return "<button type='button' role='listitem' class='day"+(isi?" filled":" empty")+(r.hari===pilih?" sel":"")+"' data-hari='"+esc(r.hari)+"' aria-pressed='"+(r.hari===pilih)+"'>"+
+      "<span class='dow'>"+esc(r.hari.slice(0,3))+"</span><span class='dnum mono'>"+esc(tgl)+"</span>"+
+      (isi
+        ? "<span class='wslot antar'><b>Antar</b>"+esc(r.menu)+"<em class='mono'>"+esc(r.porsi)+" porsi</em></span>"+
+          "<span class='wslot jemput'><b>Jemput</b>ompreng setelah dihitung</span>"
+        : "<span class='wslot kosong'>Belum dijadwalkan<em>Pilih untuk mengisi</em></span>")+
+      "</button>";
   }).join("");
 }
+document.addEventListener("click",function(e){
+  var d=e.target.closest && e.target.closest("#jadwal-strip .day"); if(!d) return;
+  var sel=document.getElementById("jadwal-hari"); if(sel){ sel.value=d.dataset.hari; }
+  var r=(S.jadwal||DEMO.jadwalMingguan||[]).find(function(x){return x.hari===d.dataset.hari});
+  var m=document.getElementById("jadwal-menu"), p=document.getElementById("jadwal-porsi");
+  if(m) m.value=(r&&r.menu)||""; if(p) p.value=(r&&r.porsi)||"";
+  render19(); if(m) m.focus();
+});
+on("jadwal-hari","change",function(){ render19(); });
 on("btn-jadwal-simpan","click",function(){
   var hari=document.getElementById("jadwal-hari").value;
   var menu=document.getElementById("jadwal-menu").value.trim(); if(!menu) return toast("Isi menu");
@@ -687,10 +718,10 @@ on("btn-jadwal-simpan","click",function(){
   var row=S.jadwal.find(function(r){return r.hari===hari});
   if(row){ row.menu=menu; row.porsi=porsi; row.status="terjadwal"; }
   else { S.jadwal.push({ hari:hari, tgl:"2026-11-"+hari, menu:menu, porsi:porsi, status:"terjadwal" }); }
-  save(); render19(); pushAudit("Jadwal: "+hari+" → "+menu+" "+porsi+" porsi"); toast("Jadwal tersimpan");
+  save(); render19(); pushAudit("Jadwal "+hari+": "+menu+", "+porsi+" porsi"); toast("Jadwal tersimpan");
 });
 
-// 20 — pemberangkatan batch
+// 20: pemberangkatan batch
 function render20(){
   if(!DEMO.batchKirim) return;
   try{ document.getElementById("batch-id").textContent=DEMO.batchKirim.id; document.getElementById("batch-sekolah").textContent=DEMO.batchKirim.sekolahId; }catch(e){}
@@ -701,11 +732,11 @@ function render20(){
 }
 on("btn-berangkat","click",function(){
   S.batchKirim={ id: DEMO.batchKirim.id, status:"dikirim" };
-  save(); render20(); pushAudit("Batch berangkat: "+DEMO.batchKirim.id+" → dikirim"); toast("Batch dikirim — event audit tertulis");
+  save(); render20(); pushAudit("Kiriman berangkat: "+DEMO.batchKirim.id); toast("Kiriman berangkat dan tercatat");
   S.queue.unshift({id:"Q-"+Date.now()%1000, teks:"Batch "+DEMO.batchKirim.id+" dikirim", status:"Menunggu sinkron", retry:"1/2"}); save();
 });
 
-// 21 — dasar keputusan
+// 21: dasar keputusan
 function render21(){
   if(!DEMO.menuUsulan||DEMO.menuUsulan.length<2) return;
   try{
@@ -714,14 +745,14 @@ function render21(){
   }catch(e){}
 }
 
-// 22 — pengalihan berlebih
+// 22: pengalihan berlebih
 function render22(){
   if(!DEMO.porsiBerlebih) return;
   var data=S.lebih || DEMO.porsiBerlebih;
   var c=document.getElementById("lebih-list");
   c.innerHTML=data.map(function(r){
     var badge=r.status==="dialihkan"?"ok":"warn";
-    return '<label style="display:flex;gap:8px;padding:6px 0"><input type="radio" name="lebih" value="'+esc(r.id)+'" '+(r.status==="dialihkan"?"disabled":"")+' checked> '+esc(r.id)+" — "+r.jumlah+" porsi dari "+esc(r.sumber)+' <span class="badge '+badge+'">'+esc(r.status)+'</span></label>';
+    return '<label style="display:flex;gap:8px;padding:6px 0"><input type="radio" name="lebih" value="'+esc(r.id)+'" '+(r.status==="dialihkan"?"disabled":"")+' checked> '+esc(r.id)+": "+r.jumlah+" porsi dari "+esc(r.sumber)+' <span class="badge '+badge+'">'+esc(r.status)+'</span></label>';
   }).join("");
 }
 on("btn-lebih","click",function(){
@@ -729,10 +760,10 @@ on("btn-lebih","click",function(){
   var penerima=document.getElementById("lebih-penerima").value;
   if(!S.lebih) { try{ S.lebih=JSON.parse(JSON.stringify(DEMO.porsiBerlebih)); }catch(e){ S.lebih=[]; } }
   var row=S.lebih.find(function(r){return r.id===sel.value});
-  if(row && row.status!=="dialihkan"){ row.status="dialihkan"; row.penerima=penerima; save(); pushAudit("Pengalihan: "+row.id+" "+row.jumlah+" porsi → "+penerima); toast("Dialihkan ke "+penerima); render22(); }
+  if(row && row.status!=="dialihkan"){ row.status="dialihkan"; row.penerima=penerima; save(); pushAudit("Pengalihan: "+row.jumlah+" porsi ke "+penerima); toast("Dialihkan ke "+penerima); render22(); }
 });
 
-// 23 — supplier
+// 23: supplier
 function render23(){
   if(!DEMO.supplierList) return;
   var tb=document.getElementById("supplier-body");
@@ -742,15 +773,15 @@ function render23(){
 }
 on("supplier-body","click",function(e){
   var b=e.target.closest("[data-supplier-eval]"); if(!b) return;
-  document.getElementById("supplier-eval").textContent="Evaluasi "+b.dataset.supplierEval+": bahan bersih, tidak ada temuan — non performance based (simulasi). Observasi, bukan vonis.";
+  document.getElementById("supplier-eval").textContent="Evaluasi "+b.dataset.supplierEval+": bahan bersih, tidak ada temuan. Ini catatan pengamatan, bukan penilaian akhir.";
   pushAudit("Supplier evaluasi: "+b.dataset.supplierEval);
 });
 
-// 24 — nota tercatat
+// 24: nota tercatat
 function render24(){
   var tb=document.getElementById("nota24-body");
   var rows=S.nota24 || [];
-  tb.innerHTML=rows.map(function(r){ return "<tr><td>"+esc(r.nama)+"</td><td>"+r.qty+"</td><td>"+esc(r.satuan)+"</td><td class='mono'>"+r.harga+"</td></tr>"; }).join("")||"<tr><td colspan='4' class='hint'>Belum ada baris — tambah di atas atau pakai foto nota.</td></tr>";
+  tb.innerHTML=rows.map(function(r){ return "<tr><td>"+esc(r.nama)+"</td><td>"+r.qty+"</td><td>"+esc(r.satuan)+"</td><td class='mono'>"+r.harga+"</td></tr>"; }).join("")||"<tr><td colspan='4' class='hint'>Belum ada baris. Tambah di atas atau pakai foto nota.</td></tr>";
   var total=rows.reduce(function(a,r){return a+Number(r.harga)||0},0);
   document.getElementById("nota24-total").textContent=String(total);
 }
@@ -758,18 +789,18 @@ on("btn-nota24-add","click",function(){
   var nama=document.getElementById("nota24-nama").value.trim(); if(!nama) return toast("Isi nama bahan");
   if(!S.nota24) S.nota24=[];
   S.nota24.push({ nama:nama, qty:Number(document.getElementById("nota24-qty").value)||1, satuan:document.getElementById("nota24-satuan").value, harga:Number(document.getElementById("nota24-harga").value)||0 });
-  save(); render24(); pushAudit("Nota tercatat tambah: "+nama); toast("Baris ditambah ke nota menunggu");
+  save(); render24(); pushAudit("Nota tercatat tambah: "+nama); toast("Baris ditambah ke nota");
 });
 on("nota24-file","change",function(){
   var f=this.files&&this.files[0]; if(!f) return;
   setTimeout(function(){
     if(!S.nota24) S.nota24=[];
     S.nota24.push({ nama:"(OCR) Gula", qty:5, satuan:"kg", harga:75000 });
-    save(); render24(); toast("OCR simulasi — periksa tiap baris");
+    save(); render24(); toast("Nota terbaca (contoh). Periksa tiap baris");
   },500);
 });
 
-// 25 — rekap & pembayaran
+// 25: rekap & pembayaran
 function render25(){
   if(!DEMO.notaSupplier) return;
   var list=S.rekap || DEMO.notaSupplier;
@@ -784,28 +815,28 @@ on("rekap-list","click",function(e){
   var b=e.target.closest("[data-bayar]"); if(!b) return;
   if(!S.rekap) { try{ S.rekap=JSON.parse(JSON.stringify(DEMO.notaSupplier)); }catch(e){ return; } }
   var row=S.rekap.find(function(n){return n.id===b.dataset.bayar});
-  if(row && row.status!=="dibayar"){ row.status="dibayar"; save(); render25(); pushAudit("Pembayaran: "+row.id+" → dibayar"); toast("Ditandai dibayar"); }
+  if(row && row.status!=="dibayar"){ row.status="dibayar"; save(); render25(); pushAudit("Pembayaran: "+row.id+" dibayar"); toast("Ditandai dibayar"); }
 });
 
-// 26 — SOP F02 (PARTIAL, D3 belum ada)
+// 26: SOP F02 (PARTIAL, D3 belum ada)
 on("btn-sop-cari","click",function(){
   var q=document.getElementById("sop-q").value.trim(); if(!q) return toast("Isi pertanyaan");
-  document.getElementById("sop-hasil").textContent="Simulasi untuk \""+q+"\": belum ada korpus — jawaban tidak bersitasi. Tambah korpus SOP/halal (D3) untuk hasil nyata.";
-  pushAudit("SOP cari (simulasi): "+q);
+  document.getElementById("sop-hasil").textContent="Contoh jawaban untuk \""+q+"\": dokumen SOP belum dimuat, jadi jawaban ini belum punya rujukan.";
+  pushAudit("Tanya SOP (contoh): "+q);
 });
 
-// 27 — NL-to-SQL F07
+// 27: NL-to-SQL F07
 on("btn-nlq","click",function(){
   var q=document.getElementById("nlq").value.trim(); if(!q) return toast("Isi pertanyaan");
   var tb=document.getElementById("nlq-body");
-  tb.innerHTML="<tr><td class='mono'>SELECT sisa_q4 FROM batch WHERE tanggal='2026-11-27' -- simulasi</td><td>31% (simulasi) — belum ada DB nyata</td></tr>";
-  pushAudit("NL-to-SQL (simulasi): "+q);
+  tb.innerHTML="<tr><td>Rata-rata sisa Q4, 27 Nov 2026</td><td>31% (contoh)</td></tr>";
+  pushAudit("Tanya data (contoh): "+q);
 });
 
-// 28 — training F09
-on("btn-training-play","click",function(){ pushAudit("Pelatihan: putar video simulasi"); toast("Video simulasi — F09 SPEC_ONLY, belum ada modul"); });
+// 28: training F09
+on("btn-training-play","click",function(){ pushAudit("Pelatihan: putar video simulasi"); toast("Materi pelatihan belum tersedia"); });
 
-// 30 — labs flags (salin pola inspiration: FLAG_DEFAULTS + mealqc.flags.v1, OFF default)
+// 30: labs flags (salin pola inspiration: FLAG_DEFAULTS + mealqc.flags.v1, OFF default)
 var FLAG_KEY="mealqc.flags.v1";
 var FLAG_DEFAULTS={kitchen_cup:false,opt_out_realokasi:false,supplier_payout:false,quota_plans:false,fraud_detection:false,medical_portal:false,cctv_analytics:false,native_apps:false,kitchen3d:false,live_monitor:false,passkey_login:false,voice_note:false,incident_clip:false};
 var flags={}; try{ flags=Object.assign({},FLAG_DEFAULTS,JSON.parse(localStorage.getItem(FLAG_KEY)||"{}")); }catch(e){ flags=Object.assign({},FLAG_DEFAULTS); }
@@ -817,15 +848,15 @@ function renderFlags(){
   document.querySelectorAll("[data-flag-demo-always]").forEach(function(d){ if(d.hasAttribute("hidden")) d.hidden=!flags[d.dataset.flagDemoAlways]; });
   var locked={face_login_server:1};
   document.querySelectorAll("[data-flag-state]").forEach(function(el){
-    if(locked[el.dataset.flagState]){ el.textContent="LOCKED"; el.className="chip danger"; return; }
-    var on=!!flags[el.dataset.flagState]; el.textContent=on?"ON":"OFF"; el.className="chip"+(on?" ok":"");
+    if(locked[el.dataset.flagState]){ el.textContent="Dikunci"; el.className="chip danger"; return; }
+    var on=!!flags[el.dataset.flagState]; el.textContent=on?"Nyala":"Mati"; el.className="chip"+(on?" ok":"");
   });
 }
 document.querySelectorAll("[data-flag-toggle]").forEach(function(i){
   i.addEventListener("change",function(){
     flags[i.dataset.flagToggle]=i.checked; saveFlags(); renderFlags();
-    pushAudit("Labs flag "+i.dataset.flagToggle+": "+(i.checked?"ON":"OFF")+" (simulasi, tanpa ubah batch)");
-    if(i.checked) toast("Eksperimen aktif · data simulasi");
+    pushAudit("Uji coba "+(i.getAttribute("aria-label")||"").replace("Aktifkan ","")+": "+(i.checked?"nyala":"mati"));
+    if(i.checked) toast("Uji coba menyala · data contoh");
   });
 });
 // voice/clip perekam lokal (tanpa model): timer + simpan ke antrean (S2 terbukti ada)
@@ -838,7 +869,7 @@ function labRecStopTracks(){ if(labRec.stream){ labRec.stream.getTracks().forEac
 function labRecStart(mode){
   labRec.mode=mode; labRec.t=0; labRec.chunks=[];
   var mm=document.getElementById("lab-rec-time"); if(mm) mm.textContent="0:00";
-  var st=document.getElementById("lab-rec-state"); if(st) st.textContent="Merekam "+mode+" (simulasi lokal) — mikrofon/kamera tidak benar-benar dipakai di mockup.";
+  var st=document.getElementById("lab-rec-state"); if(st) st.textContent="Merekam "+mode+" (contoh). Mikrofon dan kamera tidak benar-benar dipakai.";
   var b=document.getElementById("lab-rec-start"); if(b){ b.disabled=true; b.textContent="Merekam…"; }
   var s=document.getElementById("lab-rec-save"); if(s) s.disabled=true;
   labRec.timer=setInterval(function(){ labRec.t++; var el=document.getElementById("lab-rec-time"); if(el) el.textContent=Math.floor(labRec.t/60)+":"+("0"+(labRec.t%60)).slice(-2); },1000);
@@ -850,8 +881,8 @@ function labRecStart(mode){
         var mr=(window.MediaRecorder)?new MediaRecorder(stream):null;
         if(mr){ labRec.mime=mr.mimeType||""; mr.ondataavailable=function(e){ if(e.data&&e.data.size) labRec.chunks.push(e.data); }; mr.start(500); labRec.rec=mr; }
       }catch(e){ /* simulasi */ }
-      if(st) st.textContent="Merekam suara nyata… (maks 120 dtk)";
-    }).catch(function(){ if(st) st.textContent="Merekam "+mode+" (simulasi lokal) — mikrofon tidak tersedia/ditolak."; });
+      if(st) st.textContent="Merekam suara… (maks. 2 menit)";
+    }).catch(function(){ if(st) st.textContent="Merekam "+mode+" (contoh). Mikrofon tidak tersedia atau tidak diizinkan."; });
   }
 }
 function labRecStop(save){
@@ -863,36 +894,100 @@ function labRecStop(save){
   if(labRec.rec && labRec.chunks.length){ try{ audioBlob=new Blob(labRec.chunks,{type:labRec.mime||"audio/webm"}); }catch(e){} }
   labRecStopTracks(); labRec.rec=null; labRec.chunks=[];
   // local-fallback selalu disimpan, nyata hanya menambah hasil.
-  S.queue.unshift({id:"Q-"+Date.now()%1000,teks:(labRec.mode==="klip"?"Klip insiden ":"Voice note ")+"simulasi",status:"Menunggu sinkron",retry:"1/2"}); save(); pushAudit("Labs rekam: "+labRec.mode+" tersimpan ke antrean (simulasi)"); toast(labRec.mode==="klip"?"Klip masuk antrean lokal":"Voice note masuk antrean lokal");
+  S.queue.unshift({id:"Q-"+Date.now()%1000,teks:(labRec.mode==="klip"?"Klip insiden ":"Pesan suara ")+"(contoh)",status:"Menunggu sinkron",retry:"1/2"}); save(); pushAudit("Rekaman "+labRec.mode+" disimpan, menunggu dikirim"); toast(labRec.mode==="klip"?"Klip disimpan di HP":"Pesan suara disimpan di HP");
   if(labRec.mode==="suara" && audioBlob && apiConfigured()){
-    var st=document.getElementById("lab-rec-state"); if(st) st.textContent="Mengirim ke server…";
+    var st=document.getElementById("lab-rec-state"); if(st) st.textContent="Mengirim rekaman…";
     window.MealQC.postVoice(audioBlob,"SPPG-001").then(function(r){
-      if(st) st.textContent="F03 nyata: "+(r.kategori||"-")+" · gate "+(r.gate||"-")+" · transkrip: "+String(r.transcript||"").slice(0,120);
-      pushAudit("F03 nyata: kategori "+r.kategori+" gate "+r.gate);
-      toast("F03 nyata: "+r.kategori);
+      if(st) st.textContent="Terkirim. Kategori: "+(r.kategori||"-")+" · isi: "+String(r.transcript||"").slice(0,120);
+      pushAudit("Laporan suara terkirim: "+r.kategori);
+      toast("Laporan suara terkirim");
     }).catch(function(e){
-      if(st) st.textContent="Gagal nyata — "+qcErrText(e)+" (antrean lokal tersimpan)";
-      pushAudit("F03 gagal nyata: "+qcErrText(e));
-      toast("F03 gagal — tersimpan lokal");
+      if(st) st.textContent="Gagal mengirim. "+qcErrText(e)+" Rekaman tetap disimpan di HP.";
+      pushAudit("Laporan suara gagal dikirim");
+      toast("Gagal mengirim, disimpan di HP");
     });
     return;
   }
   closeSheet();
 }
 function openLabRec(mode){
-  openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="eyebrow">Eksperimen · data simulasi</p><h2>'+(mode==="klip"?"Perekam klip":"Perekam suara")+'</h2><p class="hint">'+(mode==="klip"?"Klip bukti maks 30 dtk, tanpa analisis AI.":"Rekam laporan lisan (maks 120 dtk). WAV 16 kHz mono, siap dikirim ke F03.")+'</p><p class="mono" id="lab-rec-time" style="font-size:28px">0:00</p><div class="sheet-actions"><button class="btn accent" id="lab-rec-start" data-autofocus>Mulai rekam</button><button class="btn primary" id="lab-rec-save" disabled>Simpan ke antrean</button></div><p class="hint" id="lab-rec-state">Belum ada rekaman. Mikrofon hanya aktif saat menekan tombol.</p>', 'Perekam simulasi');
+  openSheet('<div class="sheet-grab" aria-hidden="true"></div><button class="btn ghost" data-close aria-label="Tutup">Tutup</button><p class="eyebrow">Eksperimen · data simulasi</p><h2>'+(mode==="klip"?"Perekam klip":"Perekam suara")+'</h2><p class="hint">'+(mode==="klip"?"Rekam video bukti maks. 30 detik, tanpa analisis AI.":"Rekam laporan lisan, maks. 2 menit.")+'</p><p class="mono" id="lab-rec-time" style="font-size:28px">0:00</p><div class="sheet-actions"><button class="btn accent" id="lab-rec-start" data-autofocus>Mulai rekam</button><button class="btn primary" id="lab-rec-save" disabled>Simpan</button></div><p class="hint" id="lab-rec-state">Belum ada rekaman. Mikrofon hanya aktif saat menekan tombol.</p>', 'Perekam');
   on("lab-rec-start","click",function(){ labRecStart(mode); });
   on("lab-rec-save","click",function(){ labRecStop(true); });
 }
 document.addEventListener("click",function(e){
   if(e.target.closest("#lab-voice-open")) openLabRec("suara");
   if(e.target.closest("#lab-clip-open")) openLabRec("klip");
-  if(e.target.closest("#lab-cup-draw")){ var el=document.getElementById("lab-cup-result"); if(el) el.textContent="Pemenang (undi simulasi): SDN 01 — 980 poin. Simulasi saja."; }
-  if(e.target.closest("#lab-opt-save")){ var n=(document.getElementById("lab-opt-1")&&document.getElementById("lab-opt-1").checked?1:0)+(document.getElementById("lab-opt-2")&&document.getElementById("lab-opt-2").checked?1:0); var m=document.getElementById("lab-opt-msg"); if(m) m.textContent=n? n+" realokasi (12 porsi) tercatat (simulasi). Butuh keputusan dinas (D6)." : "Pilih minimal 1 realokasi."; }
-  if(e.target.closest("#lab-k3d-open")){ var m2=document.getElementById("lab-k3d-msg"); if(m2) m2.textContent="Denah 3D simulasi dibuka di Labs — geometri fiktif, hanya Pengiriman berdata."; }
-  if(e.target.closest("#lab-pass-tap")){ var m3=document.getElementById("lab-pass-msg"); if(m3){ m3.textContent="Membuka kunci…"; setTimeout(function(){ m3.textContent="Terbuka (simulasi 0,9 dtk)."; },900); } }
-  var t=e.target.closest("[data-lab-toast]"); if(t){ pushAudit("Labs: "+t.dataset.labToast); toast(t.dataset.labToast); }
+  if(e.target.closest("#lab-cup-draw")){ var el=document.getElementById("lab-cup-result"); if(el) el.textContent="Pemenang (contoh): SDN 01, 980 poin."; }
+  if(e.target.closest("#lab-opt-save")){ var n=(document.getElementById("lab-opt-1")&&document.getElementById("lab-opt-1").checked?1:0)+(document.getElementById("lab-opt-2")&&document.getElementById("lab-opt-2").checked?1:0); var m=document.getElementById("lab-opt-msg"); if(m) m.textContent=n? n+" pengalihan tercatat (contoh). Perlu keputusan dinas sebelum dipakai sungguhan." : "Pilih minimal 1 pengalihan."; }
+  if(e.target.closest("#lab-k3d-open")){ var m2=document.getElementById("lab-k3d-msg"); if(m2) m2.textContent="Denah 3D contoh dibuka. Baru zona Pengiriman yang punya data."; }
+  if(e.target.closest("#lab-pass-tap")){ var m3=document.getElementById("lab-pass-msg"); if(m3){ m3.textContent="Membuka kunci…"; setTimeout(function(){ m3.textContent="Terbuka (contoh)."; },900); } }
+  var t=e.target.closest("[data-lab-toast]"); if(t){ pushAudit("Uji coba: "+t.dataset.labToast); toast(t.dataset.labToast); }
 });
+
+// nama berkas terpilih (input file bawaan disembunyikan, label jadi tombol)
+document.addEventListener("change",function(e){
+  var i=e.target; if(!i||i.type!=="file") return;
+  var f=i.parentNode; if(!f) return;
+  var n=f.querySelector(".file-name"); if(!n){ n=document.createElement("span"); n.className="file-name"; f.appendChild(n); }
+  n.textContent=i.files&&i.files[0]? "Terpilih: "+i.files[0].name : "";
+});
+// navbar: jam realtime sesuai zona waktu perangkat (WIB/WITA/WIT untuk Indonesia, selain itu UTC±n)
+(function(){
+  var tEl=document.getElementById("clock-time"), dEl=document.getElementById("clock-date"), zEl=document.getElementById("clock-tz"), box=document.getElementById("clock");
+  if(!tEl||!dEl||!zEl||!box) return;
+  var lang="en"; try{ if(localStorage.getItem("mealqc.lang")==="id") lang="id"; }catch(e){}
+  var loc=lang==="en"?"en-GB":"id-ID";
+  var tz=""; try{ tz=Intl.DateTimeFormat().resolvedOptions().timeZone||""; }catch(e){}
+  var ZONES={"Asia/Jakarta":"WIB","Asia/Pontianak":"WIB","Asia/Makassar":"WITA","Asia/Jayapura":"WIT"};
+  function zone(d){
+    if(ZONES[tz]) return ZONES[tz];
+    var off=-d.getTimezoneOffset(), h=Math.floor(Math.abs(off)/60), m=Math.abs(off)%60;
+    return "UTC"+(off>=0?"+":"-")+h+(m?":"+String(m).padStart(2,"0"):"");
+  }
+  var fT=new Intl.DateTimeFormat(loc,{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});
+  var fD=new Intl.DateTimeFormat(loc,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+  function tick(){
+    var d=new Date(), z=zone(d), date=fD.format(d), time=fT.format(d);
+    tEl.textContent=time; tEl.setAttribute("datetime",d.toISOString());
+    dEl.textContent=date; zEl.textContent=z;
+    box.title=date+" · "+time+" "+z+(tz?" ("+tz+")":"");
+  }
+  tick();
+  setTimeout(function(){ tick(); setInterval(tick,1000); },1000-(Date.now()%1000));
+})();
+
+// HP/tablet (<= 980px): menu sebagai laci dari kiri, dibuka lewat tombol hamburger di navbar
+(function(){
+  var sb=document.getElementById("sidebar"), btn=document.getElementById("menu-btn"), scrim=document.getElementById("nav-scrim"), cls=document.getElementById("drawer-close");
+  if(!sb||!btn||!scrim||!cls) return;
+  var mq=window.matchMedia("(max-width:980px)");
+  function isOpen(){ return sb.classList.contains("open"); }
+  function setOpen(o){
+    sb.classList.toggle("open",o); scrim.hidden=!o;
+    document.body.classList.toggle("drawer-open",o);
+    btn.setAttribute("aria-expanded",String(o));
+    if(o){
+      var a=sb.querySelector(".nav a.active");
+      if(a) sb.scrollTop=Math.max(0,a.offsetTop-sb.clientHeight/2);
+      setTimeout(function(){ (a||cls).focus({preventScroll:true}); },60);
+    } else if(document.activeElement && sb.contains(document.activeElement)){ btn.focus(); }
+  }
+  btn.addEventListener("click",function(){ setOpen(!isOpen()); });
+  cls.addEventListener("click",function(){ setOpen(false); });
+  scrim.addEventListener("click",function(){ setOpen(false); });
+  document.addEventListener("keydown",function(e){ if(e.key==="Escape"&&isOpen()) setOpen(false); });
+  sb.addEventListener("click",function(e){ if(mq.matches && e.target.closest(".nav a[data-screen]")) setOpen(false); });
+  sb.addEventListener("keydown",function(e){
+    if(e.key!=="Tab"||!isOpen()) return;
+    var f=Array.prototype.filter.call(sb.querySelectorAll("a[href],button,summary"),function(x){ return x.offsetParent!==null; });
+    if(!f.length) return;
+    if(e.shiftKey && document.activeElement===f[0]){ e.preventDefault(); f[f.length-1].focus(); }
+    else if(!e.shiftKey && document.activeElement===f[f.length-1]){ e.preventDefault(); f[0].focus(); }
+  });
+  var onChange=function(){ if(!mq.matches && isOpen()) setOpen(false); };
+  if(mq.addEventListener) mq.addEventListener("change",onChange); else if(mq.addListener) mq.addListener(onChange);
+})();
 
 try{ renderFlags(); }catch(e){}
 bootFromHash();

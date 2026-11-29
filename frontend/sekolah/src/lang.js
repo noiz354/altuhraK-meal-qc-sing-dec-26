@@ -1,0 +1,35 @@
+// Kamus EN khusus aplikasi Sekolah. Mesin + kamus bersama: ./i18n.js
+export const DICT = {
+  'Meal QC · Sekolah': 'Meal QC · School',
+  'Link Sekolah': 'School link',
+  'SDN 05 · tanpa pasang aplikasi': 'SDN 05 · no app install',
+  'Terima': 'Receive', 'Hitung': 'Count', 'Pantangan': 'Restrictions', 'Sekolah baru': 'New school',
+  'Urutan: terima, hitung sisa, lalu kembalikan ompreng.': 'Order: receive, count leftovers, then return the trays.',
+  'Jumlah diterima': 'Number received',
+  'Konfirmasi terima': 'Confirm receipt',
+  'Kembalikan ompreng': 'Return trays',
+  'Ompreng kembali': 'Trays returned',
+  'Hitung sisa Q1-Q4': 'Count leftovers Q1-Q4',
+  'Isi sisa per kuadran dalam persen, untuk satu sekolah atau per siswa.': 'Enter leftovers per quadrant as a percentage, for one school or per student.',
+  'Isi Q1-Q4 dulu.': 'Fill in Q1-Q4 first.',
+  'Simpan sisa': 'Save leftovers',
+  'Gagal menyimpan. Coba lagi.': 'Failed to save. Try again.',
+  'bukti': 'pieces of evidence',
+  'sekolah': 'school',
+  'Pakai kode siswa (4-6 huruf/angka) dan kategori. Tanpa nama asli, demi privasi.': 'Use a student code (4-6 letters/digits) and a category. No real names, for privacy.',
+  'Kode siswa': 'Student code',
+  'Simpan pantangan': 'Save restriction',
+  'Gagal menyimpan pantangan. Coba lagi.': 'Failed to save the restriction. Try again.',
+  'Kode sekolah': 'School code',
+  'Verifikasi foto': 'Verify photos',
+  'Gagal memverifikasi. Coba lagi.': 'Failed to verify. Try again.',
+  'Terverifikasi ✓': 'Verified ✓',
+  'Gagal mencatat sinyal. Coba lagi.': 'Failed to record the signal. Try again.',
+}
+
+export const RULES = [
+  [/^Status: (.+) ✓$/, (m, T) => 'Status: ' + T(m[1]) + ' ✓'],
+  [/^Sisa terisi (\d)\/4 kuadran ✓$/, 'Leftovers filled: $1/4 quadrants ✓'],
+  [/^Pantangan (.+) \((.+)\) tercatat\.$/, (m, T) => 'Restriction ' + m[1] + ' (' + T(m[2]) + ') recorded.'],
+  [/^Kurang: (.+)$/, (m, T) => 'Missing: ' + m[1].split(', ').map((x) => T(x)).join(', ')],
+]

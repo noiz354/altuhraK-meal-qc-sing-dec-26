@@ -1,8 +1,8 @@
-/* Meal QC — klien API nyata untuk prototipe.
+/* Meal QC: klien API nyata untuk prototipe.
  *
  * Prototipe di folder ini statis (tanpa build). Modul ini menambahkan jalur nyata
  * ke `POST /v1/qc/photos` dan `POST /v1/kitchen-logs/voice`, dengan fallback ke
- * simulasi bila API tidak tersedia — supaya demo tetap jalan tanpa server.
+ * simulasi bila API tidak tersedia: supaya demo tetap jalan tanpa server.
  *
  * Konfigurasi (localStorage, diisi dari panel "Sambungkan API"):
  *   mealqc.apiBase  default http://localhost:8000
@@ -65,14 +65,14 @@
     }
   }
 
-  /** F01 — foto ompreng → verdict + confidence + evidence + gate. */
+  /** F01: foto ompreng → verdict + confidence + evidence + gate. */
   function postPhoto(file) {
     const fd = new FormData();
     fd.append("file", file, file.name || "ompreng.jpg");
     return postMultipart("/v1/qc/photos", fd);
   }
 
-  /** F03 — voice note → transkrip + field terstruktur. */
+  /** F03: voice note → transkrip + field terstruktur. */
   function postVoice(blob, sppgId) {
     const fd = new FormData();
     fd.append("audio", blob, "log.wav");

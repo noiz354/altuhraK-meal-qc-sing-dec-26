@@ -99,7 +99,7 @@ test.describe('mockup a11y — interactive states', () => {
     await checkAccessibility(page, testInfo, {
       expectedURL,
       ready: async () => {
-        await expect(page.locator('#verify-result')).toContainText('FAIL');
+        await expect(page.locator('#verify-result')).toContainText(/Tidak utuh|Not intact/);
       },
     });
   });

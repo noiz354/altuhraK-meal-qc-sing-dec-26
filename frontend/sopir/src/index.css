@@ -1,13 +1,25 @@
+/* Tema banner Meal QC 2026-11-29 — docs/research/REFERENSI-UI-UX-BANNER.md §2.
+   Neon (--accent) hanya untuk isi tombol/aksen di permukaan gelap; teks aksen di permukaan terang = --accent-ink. */
 :root {
-  --primary: #2563EB;
+  --primary: #0B5D45;
   --primary-fg: #FFFFFF;
-  --accent: #EA580C;
-  --bg: #F8FAFC;
-  --fg: #1E293B;
+  --primary-soft: #E7F3EE;
+  --accent: #4ADE80;
+  --on-accent: #052E1F;
+  --accent-ink: #0E6B4F;
+  --brand-900: #031E18;
+  --brand-800: #07362A;
+  --brand-700: #094334;
+  --brand-line: #397C5B;
+  --on-dark: #F6FAF8;
+  --on-dark-muted: #A7C4B8;
+  --jemput: #0369A1;
+  --bg: #F6FAF8;
+  --fg: #16302A;
   --card: #FFFFFF;
-  --muted: #E9EFF8;
-  --muted-fg: #475569;
-  --border: #E2E8F0;
+  --muted: #EAF2EE;
+  --muted-fg: #4B635B;
+  --border: #DCE6E1;
   --pass-bg: #DCFCE7;
   --pass-fg: #15803D;
   --warn-bg: #FEF3C7;
@@ -28,11 +40,15 @@ button, input, select { font: inherit; color: inherit; }
 
 .app { min-height: 100vh; padding-bottom: 84px; }
 .top { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 12px;
-       padding: 14px 16px; background: var(--accent); color: #FFFFFF; }
+       padding: 14px 16px; color: var(--on-dark); border-bottom: 1px solid var(--brand-line);
+       background: radial-gradient(120% 140% at 100% 0%, rgba(74, 222, 128, .16) 0%, transparent 55%), linear-gradient(180deg, var(--brand-800), var(--brand-900)); }
 .top h1 { margin: 0; font-size: 20px; line-height: 1.2; }
-.top .sub { margin: 2px 0 0; font-size: 13px; opacity: .9; }
+.top .sub { margin: 2px 0 0; font-size: 13px; color: var(--on-dark-muted); }
+.top .eyebrow { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--accent); }
+.top .logo { width: 24px; height: 24px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(74, 222, 128, .25); }
+.top :focus-visible { outline-color: var(--accent); }
 .conn { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.sync { min-height: 36px; padding: 4px 12px; border: 1px solid #FFFFFF; border-radius: 999px; background: transparent; color: #FFFFFF; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sync { min-height: 36px; padding: 4px 12px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700; cursor: pointer; }
 
 .page { max-width: 480px; margin: 0 auto; padding: 16px; }
 .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
@@ -46,12 +62,16 @@ button, input, select { font: inherit; color: inherit; }
 .task { position: relative; display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; cursor: pointer;
         background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 40px 14px 14px; margin-bottom: 10px; min-height: 88px; }
 .task:active { transform: scale(.99); }
-.task.next { border: 2px solid var(--accent); box-shadow: 0 4px 14px rgba(234, 88, 12, .15); }
-.next-tag { align-self: flex-start; font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+.task.next { border: 2px solid var(--primary); box-shadow: 0 0 0 3px var(--primary-soft), 0 6px 16px rgba(11, 93, 69, .14); }
+.task.has-stop { padding-left: 60px; }
+.stopno { position: absolute; left: 12px; top: 14px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px;
+          background: var(--brand-800); color: var(--accent); font-family: var(--font-mono); font-size: 14px; font-weight: 700; }
+.task.next .stopno { background: var(--accent); color: var(--on-accent); }
+.next-tag { align-self: flex-start; font-size: 12px; font-weight: 700; color: var(--accent-ink); text-transform: uppercase; letter-spacing: .04em; }
 .task-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .phase { font-weight: 700; font-size: 14px; }
-.phase.antar { color: var(--accent); }
-.phase.jemput { color: var(--primary); }
+.phase.antar { color: var(--primary); }
+.phase.jemput { color: var(--jemput); }
 .school { font-size: 18px; font-weight: 700; line-height: 1.25; }
 .school.big { font-size: 22px; margin: 8px 0 4px; }
 .meta { font-size: 13px; color: var(--muted-fg); margin: 0; }
@@ -84,7 +104,16 @@ button, input, select { font: inherit; color: inherit; }
 .steps .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--muted); }
 .steps .done .dot { background: var(--pass-fg); color: #FFFFFF; }
 .steps .now { color: var(--fg); font-weight: 700; }
-.steps .now .dot { background: var(--accent); color: #FFFFFF; }
+.steps .now .dot { background: var(--brand-800); color: var(--accent); box-shadow: 0 0 0 3px var(--primary-soft); }
+
+/* Garis "order tracking" (pola Progress Steps referensi): truk berhenti di tahap sekarang. */
+/* margin 12.5% = titik tengah kolom pertama/terakhir dari 4 .steps, jadi truk sejajar dengan titik tahap */
+.track { position: relative; height: 8px; margin: 22px 12.5% 14px; border-radius: 999px; background: var(--muted); }
+.track-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, var(--primary), var(--accent)); transition: width .2s ease-out; }
+.truck { position: absolute; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 999px;
+         background: var(--brand-800); color: var(--accent); font-size: 17px; box-shadow: 0 2px 8px rgba(3, 30, 24, .3); transition: left .2s ease-out; }
+.truck.done { background: var(--pass-fg); color: #FFFFFF; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .track-fill, .truck { transition: none; } .task:active { transform: none; } }
 
 .actions { display: grid; gap: 10px; margin-top: 12px; }
 .banner { border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 8px 0; }
@@ -94,6 +123,7 @@ button, input, select { font: inherit; color: inherit; }
 
 .sheet-backdrop { position: fixed; inset: 0; z-index: 20; background: rgba(15, 23, 42, .45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; background: var(--card); border-radius: 18px 18px 0 0; padding: 20px 16px 24px; }
+.sheet::before { content: ''; display: block; width: 40px; height: 4px; margin: -8px auto 12px; border-radius: 999px; background: var(--border); }
 .sheet h2 { margin: 0; font-size: 20px; }
 .sheet .sub { margin: 2px 0 12px; color: var(--muted-fg); font-size: 14px; }
 .field { margin: 14px 0; }
@@ -122,4 +152,29 @@ select { width: 100%; min-height: var(--tap); border: 2px solid var(--border); b
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: grid; grid-template-columns: 1fr 1fr; background: var(--card); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
 .tabs button { min-height: 64px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 14px; font-weight: 600; color: var(--muted-fg); cursor: pointer; }
 .tabs button span { font-size: 20px; }
-.tabs button.on { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+.tabs button.on { color: var(--primary); box-shadow: inset 0 3px 0 var(--primary); background: var(--primary-soft); }
+
+/* Scrollbar bertema banner (bukan bawaan browser) */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #B9CCC3; border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--primary); }
+@supports not selector(::-webkit-scrollbar) { html { scrollbar-width: thin; scrollbar-color: #B9CCC3 transparent; } }
+
+/* Pemilih bahasa EN | ID (src/i18n.js LangSwitch) */
+.lang-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
+.lang-switch button { min-width: 40px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted-fg); font: inherit; font-weight: 700; font-size: 12px; letter-spacing: .04em; cursor: pointer; }
+.lang-switch button[aria-pressed="true"] { background: var(--brand-800); color: var(--accent); }
+.lang-switch button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.lang-switch.dark { background: rgba(255, 255, 255, .08); border-color: var(--brand-line, #397C5B); }
+.lang-switch.dark button { color: var(--on-dark-muted, #A7C4B8); }
+.lang-switch.dark button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* jam di header gelap */
+.top .sub .mq-clock { flex-wrap: wrap; white-space: normal; gap: 4px 8px; color: var(--on-dark-muted); }
+.top .sub .mq-clock-time { color: var(--on-dark); font-size: 15px; }
+.top .sub .mq-clock-tz { background: var(--accent); color: var(--on-accent); }
+@media (max-width: 420px) {
+  .top .sub .mq-clock-date { display: none; }
+  .top h1 { font-size: 18px; }
+}
+.top .sub .mq-clock { flex-wrap: nowrap; }
