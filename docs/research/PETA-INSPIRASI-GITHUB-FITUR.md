@@ -70,7 +70,7 @@ Kolom **Ambil** = pola yang dipakai. Kolom **Jangan ambil** = alasan konkret ken
 
 | # | Fitur | Repo inspirasi | Kenapa ditunda |
 |---|---|---|---|
-| 14 | **Database gizi** | `Sanotsu/china-food-composition-data` (409★), `deadletterq/mcp-opennutrition` (216★) | Polanya jelas (JSON/CSV per 100 g + faktor BDD), tapi **datanya belum ada**: TKPI/AKG Indonesia belum diunduh (OPEN-QUESTION D4). Membangun skema tanpa data = kerja kosong. |
+| 14 | **Database gizi** | `Sanotsu/china-food-composition-data` (409★), `deadletterq/mcp-opennutrition` (216★) | Polanya jelas (JSON/CSV per 100 g + faktor BDD); data TKPI/AKG Indonesia **sudah diunduh** (D4 RESOLVED 2026-11-30) — tidak perlu repo ini untuk data. |
 | 5b | **Kontrol operasional dapur** (penutup kepala, masker, timelapse) | `rajesh5792/SmartVision` (2★), `mh-masum6875/food-hygiene-vision` (1★) | Semua berbasis YOLO lokal → **P1-KONFLIK**. Yang bisa diambil hanya taksonomi label (hairnet/mask/gloves). Prompt vision Vultr bisa menilainya tanpa model baru, tapi belum ada foto uji berlabel. |
 
 ### Tier D — CUT (jangan dipetakan ke fitur)

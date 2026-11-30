@@ -1,7 +1,6 @@
 {
   "extends": "../shared/tsconfig.json",
   "compilerOptions": {
-    "baseUrl": ".",
     "paths": {
       "@shared/*": ["../shared/packages/*"],
       "@shared": ["../shared/packages"]

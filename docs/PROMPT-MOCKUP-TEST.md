@@ -32,7 +32,7 @@ alasan domain; jangan `npx skills add` ulang; jangan mengubah isi
 | F02 | SOP & Halal Copilot (RAG bersitasi) | PARTIAL | `m2_rag` ada, tapi korpus SOP/halal belum ada (D3) — belum bisa menjawab dari dokumen nyata. |
 | F03 | Voice kitchen log & triase | PARTIAL (FR-1 BUILD) | `POST /v1/kitchen-logs/voice` (STT id-ID via `adapters/llm_stt.py`, WAV ≤120 dtk) + perekam `media-capture.js` (WAV 16 kHz, IndexedDB, lazy-load). TTS konfirmasi 2 kalimat, triase otomatis, webhook → **belum dibangun**. |
 | F04 | Invoice & gizi OCR → ERP | SPEC_ONLY | Hanya spec. Tidak ada kode OCR/faktur. |
-| F05 | Menu 2-mingguan (alergen & budget) | PARTIAL | `m4_menu` ada (logika perencana), tapi AKG per porsi masih asumsi (D4/D11), belum ada endpoint. |
+| F05 | Menu 2-mingguan (alergen & budget) | PARTIAL | `m4_menu` ada (logika perencana); AKG per porsi dari CSV resmi (D4/D11 RESOLVED 2026-11-30); endpoint menu nyata (AT-01) belum ada. |
 | F06 | Rantai dingin & distribusi (HMAC) | PARTIAL | `m7_coldchain` + library HMAC/`security.verify()` (anti-replay 300 dtk) ada; ambang suhu belum diputuskan (D12), endpoint webhook belum. |
 | F07 | NL-to-SQL analyst | SPEC_ONLY | Hanya spec. Belum ada query builder / read-only policy. |
 | F08 | Aduan ortu/sekolah triase | PARTIAL | `m3_triage` ada (klasifikasi urgensi), belum ada endpoint/pipeline aduan. |
@@ -211,7 +211,7 @@ utama per layar; warna/token tetap di `00-MASTER.md`, **bukan** visual final.
 |---|---|---|
 | O01 Audit Q1–Q4 | 4 kartu bukti foto (satu per kuadran) + chip status + strip advisory oranye muda kiri orange. Tombol biru `Tandai Menu Perlu Revisi`. | Buka langsung `#screen-01`; reload mempertahankan layar; sampel <10 → chip `Sampel <10`; confidence < ambang (D2) → `Perlu verifikasi` tapi tombol tetap aktif dengan konfirmasi. |
 | O02 Triase | Daftar baris rapat 36px urut CRITICAL merah → WARN kuning → INFO biru. Filter 3 chip di atas. Tiap baris sumber + jam mono. | **2-tap tutup**: tap 1 minta konfirmasi, tap 2 menutup (audit dapat diinspeksi). Swipe/hold ditolak — keyboard tidak bisa. |
-| O03 Menu | Atas: bar chart batang menurun + label angka di batang. Bawah: tabel menu · sisa 7 hari · biaya · alergen. Dua baris usulan + chip kuning `AKG belum ada`. Tombol `Pilih menu & kirim ke dapur`. | AKG kosong → label `OPEN-QUESTION (D4)`, bukan angka. Label nilai langsung di batang. |
+| O03 Menu | Atas: bar chart batang menurun + label angka di batang. Bawah: tabel menu · sisa 7 hari · biaya · alergen. Dua baris usulan + chip kartu AKG. Tombol `Pilih menu & kirim ke dapur`. | Capaian AKG dari CSV resmi (D4 RESOLVED); status kepatuhan menunggu ambang per porsi. Label nilai langsung di batang. |
 | SC01 Terima | Stepper `− 118 +` besar, 3 radio Kondisi, baris selisih `−2` chip kuning. Tombol `Konfirmasi terima`. Strip offline kuning muda bila tak ada sinyal. | Selisih (dikirim 120 − diterima 118) jadi `selisih_terima` chip WARN. Offline → antrean, chip `MENUNGGU SINKRON` ≤200 ms. |
 | SC02 Hitung | Grid 2×2 kuadran mono, baris Total `75%` mono, tombol `Simpan` mati abu + alasan terlihat. | Tiap nilai tersimpan terpisah (bukan rata-rata). 1 kuadran terisi → chip `Sampel <4`, simpan tetap boleh. |
 | SC03 Balikin | Diterima/Dihitung mono, field dibalikin, strip `Selisih 3 ompreng — temuan, bukan blokir` kuning muda (bukan error merah). | Selisih = temuan, **bukan** error input; status tetap bisa ditutup. |
@@ -256,7 +256,7 @@ dicentang). Laporkan skill yang dimuat + hasil yang ditolak.
 | 14 | `01` §X01; `04-UX-SPEC.md` §5.1; §S13 |
 | 15 | `01` §SC06 |
 | 16–25 | §S03–S07; `demo-data.js` |
-| 26–29 | F02/F07/F09/F10 spec + `OPEN-QUESTION` terkait (D3/D4/D5) |
+| 26–29 | F02/F07/F09/F10 spec + `OPEN-QUESTION` terkait (D3/D5; D4 RESOLVED 2026-11-30) |
 | 30 | `FEATURE-FLAGS.md` (semua) + §7 prompt ini |
 
 Urutan baca yang mengikat sebelum menulis mockup: `00-CONSTITUTION.md`

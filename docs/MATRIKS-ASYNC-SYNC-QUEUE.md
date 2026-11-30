@@ -133,7 +133,7 @@ Keputusan yang sudah tercatat di `TECH-STACK-TERPASANG.md` §5: **redis 5.3.1** 
 2. **Pasang ARQ + Valkey**: `docker compose up -d valkey`, tambah satu worker `python -m arq app.workers.WorkerSettings`. Package `arq` + `redis 5.3.1` sudah terpasang (`TECH-STACK-TERPASANG.md` §3). Tanpa upgrade pin (konflik §5).
 3. **Pindahkan `vision` dan `stt-extract` ke queue** (flow #1, #2). Endpoint terima upload, simpan `job_id`, kembalikan **202**. Polling pakai `GET /v1/batches/{id}/evidence` yang sudah ada — tidak butuh endpoint baru.
 4. **Queue webhook keluar** (#5): `send_webhook` — yang sekarang retry 3x sync jadi job durable dengan retry + backoff; 202 tetap cepat.
-5. **Baru sentuh RAG/OCR/NL-to-SQL/training** (#3, #4, #27, #28) saat korpus/D4/model tersedia; itu alur SPEC_ONLY.
+5. **Baru sentuh RAG/OCR/NL-to-SQL/training** (#3, #4, #27, #28) saat korpus/model tersedia (D4 RESOLVED 2026-11-30 — CSV resmi tersedia); itu alur SPEC_ONLY.
 
 ## 7. Open question (butuh putusan pemilik produk)
 

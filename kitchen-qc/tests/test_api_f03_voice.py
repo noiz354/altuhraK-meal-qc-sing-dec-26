@@ -9,13 +9,22 @@ from app.api import create_app
 from app.store import verify_chain
 
 
-def _wav(seconds: float, rate: int = 8000) -> bytes:
+def _wav(seconds: float, rate: int = 8000, loud: bool = True) -> bytes:
+    """WAV mono 16-bit; loud=True memberi sine (RMS > gate AC-3) agar test lama
+    tidak dianggap hening. Test AC-3 eksplisit memakai loud=False."""
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(rate)
-        w.writeframes(b"\x00\x00" * int(rate * seconds))
+        if loud:
+            import math, struct
+            frames = b"".join(
+                struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / rate)))
+                for i in range(int(rate * seconds)))
+            w.writeframes(frames)
+        else:
+            w.writeframes(b"\x00\x00" * int(rate * seconds))
     return buf.getvalue()
 
 
@@ -46,7 +55,7 @@ class FakeSTT:
 
 
 def _post(stt, data=None, name="log.wav", sppg_id="SPPG-01", key=None):
-    client = TestClient(create_app(stt=stt))
+    client = TestClient(create_app(stt=stt, voice_enabled=True))
     headers = {"X-API-Key": key or config.QC_API_KEY}
     return client.post("/v1/kitchen-logs/voice", headers=headers,
                        files={"audio": (name, data if data is not None else _wav(1),
@@ -78,7 +87,7 @@ def test_voice_wav_over_120_seconds_is_413():
 
 
 def test_voice_missing_sppg_id_is_422():
-    client = TestClient(create_app(stt=FakeSTT()))
+    client = TestClient(create_app(stt=FakeSTT(), voice_enabled=True))
     response = client.post("/v1/kitchen-logs/voice",
                            headers={"X-API-Key": config.QC_API_KEY},
                            files={"audio": ("log.wav", _wav(1), "audio/wav")})
@@ -111,7 +120,7 @@ def test_voice_stt_failure_is_502_not_fake_success():
 
 
 def test_voice_writes_audit_chain():
-    client = TestClient(create_app(stt=FakeSTT()))
+    client = TestClient(create_app(stt=FakeSTT(), voice_enabled=True))
     client.post("/v1/kitchen-logs/voice", headers={"X-API-Key": config.QC_API_KEY},
                 files={"audio": ("log.wav", _wav(1), "audio/wav")},
                 data={"sppg_id": "SPPG-01"})

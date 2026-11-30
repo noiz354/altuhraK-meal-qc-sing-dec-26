@@ -48,7 +48,7 @@ alert → tindakan → tutup shift). Dua rantai itu yang membuat dapur MBG mau m
 | Validasi upload | `config.py:38-40` `MAX_UPLOAD_MB` env + `ALLOWED_UPLOAD_EXTS`/`ALLOWED_AUDIO_EXTS`; belum ada endpoint yang menegakkan 415 (0 route) | PARTIAL |
 | Model terpilih | `config.py:8-17` 11 model Vultr terdaftar (D1 resolved via GET /v1/models) | VERIFIED (konfigurasi) |
 | Golden set / eval | 0 berkas golden di repo; gate F10 (MRR turun > 0,05 = BLOCKED) belum jalan | PLANNED |
-| Open question | 36 butir (D1–D36): D2 ambang skor, D4 tabel AKG/gizi, D6 format BGN belum ditutup | BLOCKED sebagian |
+| Open question | 36 butir (D1–D36): D2 ambang skor, D6 format BGN belum ditutup (D4 RESOLVED 2026-11-30) | BLOCKED sebagian |
 | Mobile/offline | Journey M13 menuntut antrean offline; tidak ada klien mobile | PLANNED |
 | Komersial | Tidak ada tenant, plan, billing, RBAC, SLA di spec maupun kode | BELUM DIDESAIN |
 
@@ -99,8 +99,8 @@ Skor kesiapan jual: 0 = belum ada, 1 = spec saja, 2 = prototipe, 3 = pilot-ready
 | F01 Vision QC Sentinel | Skor porsi/higiene/kesegaran dari foto talam | Spec + journey M03; 0 kode | Tidak ada `confidence`; ambang D2 belum dikalibrasi ahli gizi; tidak ada deteksi foto blur/gelap/talam kosong sebelum buang token; tidak ada feedback loop label supervisor → golden set | 1 |
 | F02 SOP & Halal Copilot (RAG) | Jawaban bersitasi dari SOP/HACCP/halal | Spec; skill RAG agen terverifikasi | Korpus resmi D3 belum ada (hak pakai + versi); faithfulness belum diukur; risiko halal: jawaban salah = liabilitas agama — wajib mode `no_evidence` konservatif + larangan parafrase aturan halal tanpa kutipan verbatim | 1 |
 | F03 Voice Kitchen Log | STT id-ID hands-free + ekstraksi terstruktur + triase gejala | Spec; batas 120 dtk/8 MB | Dapur bising: tidak ada uji WER pada kebisingan nyata; nama bahan lokal/dialek belum di-golden-set; konfirmasi TTS ada tapi koreksi suara ("bukan 62, 52") belum dirancang | 1 |
-| F04 Invoice OCR-to-ERP | OCR nota → JSON + flag harga kontrak | Spec | Akurasi OCR nota tulisan tangan Indonesia belum dibuktikan; tidak ada confidence per field (yang rendah wajib sorot kuning untuk diketik ulang); pemetaan item nota → tabel bahan D4 belum ada | 1 |
-| F05 Menu Planner 2-Mingguan | LLM pilih kombinasi + hitung gizi deterministik | Spec paling sehat (FR-2 deterministik) | D4 (AKG + gizi bahan lokal per 100 g) kosong → semua output masih `basis:"estimasi"`; belum ada preferensi rasa anak/tingkat sisa makanan (plate waste) sebagai sinyal iterasi menu | 1 |
+| F04 Invoice OCR-to-ERP | OCR nota → JSON + flag harga kontrak | Spec | Akurasi OCR nota tulisan tangan Indonesia belum dibuktikan; tidak ada confidence per field (yang rendah wajib sorot kuning untuk diketik ulang); pemetaan item nota → tabel bahan (D4 RESOLVED) | 1 |
+| F05 Menu Planner 2-Mingguan | LLM pilih kombinasi + hitung gizi deterministik | Spec paling sehat (FR-2 deterministik) | D4 RESOLVED (CSV resmi terverifikasi) → `basis:"hitung"`; status kepatuhan menunggu ambang per porsi; belum ada preferensi rasa anak/tingkat sisa makanan (plate waste) sebagai sinyal iterasi menu | 1 |
 | F06 Rantai Dingin Tracker | Deteksi pelanggaran suhu ≥ 15 mnt + PoD geofence 100 m | Spec; `security.py` siap pakai | Sensor nyata belum ada (Non-Goal firmware benar, tapi belum ada 1 vendor pun terkalibrasi); alert hanya webhook — belum ada eskalasi berjenjang (driver → kepala SPPG → dinas) bila tidak di-ack dalam X menit; prediksi "box akan melanggar dalam 30 mnt" (AI prediktif) belum ada | 1 |
 | F07 NL-to-SQL Analyst | Tanya id-ID → SQL read-only → tabel + ringkasan | Spec dengan allowlist + timeout 10 dtk | Risiko terbesar produk: SQL salah yang *terlihat benar*. Belum ada penjelasan definisi ("porsi turun" = D13 belum resmi), belum ada "tampilkan cara hitung" wajib; anomali z-score > 3 belum dibedakan dari data kosong | 1 |
 | F08 Aduan Triage | Klasifikasi + severity + deteksi klaster ≥ 3 gejala/24 jam | Spec dengan gate eksak | D14 padanan gejala ("mual" vs "eneg") belum disepakati epidemiologi; kanal WhatsApp resmi (WABA) belum ada; balasan standar untuk severity ≥ 3 wajib ditinjau tenaga medis, bukan LLM bebas | 1 |
@@ -193,7 +193,7 @@ F09 video generatif penuh. Semua itu bernilai jual rendah dibanding risikonya ha
 |---|---|---|
 | D2 | Ambang skor QC per jenis menu (kalibrasi ahli gizi) | Gerbang 1 |
 | D12 | Batas suhu resmi per jenis muatan (ahli keamanan pangan) | Gerbang 1 |
-| D4 | Tabel AKG + gizi bahan lokal per 100 g (sumber resmi) | F05 sellable |
+| D4 | Tabel AKG + gizi bahan lokal per 100 g (sumber resmi) — **RESOLVED 2026-11-30** | F05 sellable |
 | D3 | Korpus SOP/HACCP/halal resmi + hak pakai | F02 sellable |
 | D6 | Format & kanal resmi laporan ke BGN/dinas | Gerbang 3 |
 | D17/D18 | Dasar persetujuan biometrik karyawan | M01 (ditunda) |

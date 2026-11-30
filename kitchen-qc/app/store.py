@@ -155,6 +155,26 @@ CREATE TABLE IF NOT EXISTS incidents (
   level INTEGER NOT NULL, sent_at TIMESTAMPTZ NOT NULL, acked BOOLEAN NOT NULL,
   acked_at TIMESTAMPTZ, acked_by TEXT, escalate_at TIMESTAMPTZ, escalation_minutes INTEGER NOT NULL
 );
+-- AT-05 (F06/F29 control-room): tabel aditif, tabel incidents lama tidak diubah.
+-- Incident cold-chain dari jalur AT-03; satu jalur masuk, tanpa sumber kedua.
+CREATE TABLE IF NOT EXISTS coldchain_incidents (
+  incident_id TEXT PRIMARY KEY, sensor_id TEXT NOT NULL, nama_unit TEXT,
+  batch_id TEXT, suhu_puncak DOUBLE PRECISION NOT NULL, batas_ambang DOUBLE PRECISION,
+  durasi_menit DOUBLE PRECISION NOT NULL DEFAULT 0,
+  snapshot_ambang JSONB NOT NULL DEFAULT '{}',
+  ambang_status TEXT NOT NULL DEFAULT 'belum_diputuskan',
+  kondisi TEXT NOT NULL DEFAULT 'berlangsung', pengakuan TEXT NOT NULL DEFAULT 'belum',
+  terdeteksi_pada TIMESTAMPTZ NOT NULL, diakui_oleh TEXT, diakui_pada TIMESTAMPTZ,
+  tingkat_eskalasi INTEGER NOT NULL DEFAULT 0,
+  eskalasi_berikutnya_pada TIMESTAMPTZ, pemantauan_terakhir TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_coldchain_incidents_aktif
+  ON coldchain_incidents(kondisi, pengakuan);
+CREATE TABLE IF NOT EXISTS coldchain_units (
+  sensor_id TEXT PRIMARY KEY, nama_unit TEXT,
+  pembacaan_terakhir TIMESTAMPTZ, distribusi BOOLEAN NOT NULL DEFAULT FALSE
+);
 CREATE TABLE IF NOT EXISTS redistributions (
   id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, jumlah_porsi INTEGER NOT NULL,
   penerima TEXT NOT NULL, verifikasi_suhu BOOLEAN NOT NULL, created_at TIMESTAMPTZ NOT NULL
@@ -253,6 +273,25 @@ CREATE TABLE IF NOT EXISTS route_plans (
   plan JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL,
   PRIMARY KEY (sppg_id, tanggal, mode)
 );
+-- F05 menu-plans 2 minggu (FR-1): bahan dari tkpi.csv + rencana 10 hari.
+CREATE TABLE IF NOT EXISTS bahan_lokal (
+  kode TEXT PRIMARY KEY,
+  nama TEXT NOT NULL,
+  per_100g JSONB NOT NULL DEFAULT '{}',
+  harga_per_kg INTEGER NOT NULL DEFAULT 0,
+  sumber TEXT NOT NULL DEFAULT 'tkpi.csv'
+);
+CREATE TABLE IF NOT EXISTS menu_plans (
+  id TEXT PRIMARY KEY,
+  sppg_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  constraints JSONB NOT NULL,
+  menu_plan JSONB NOT NULL,
+  shopping_list JSONB NOT NULL,
+  basis TEXT NOT NULL DEFAULT 'hitung',
+  gate TEXT NOT NULL DEFAULT 'needs_review'
+);
+CREATE INDEX IF NOT EXISTS idx_menu_plans_sppg ON menu_plans(sppg_id);
 """
 
 GENESIS = "0" * 64
@@ -339,6 +378,12 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
             # tambahkan bila belum ada (idempoten).
             cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+            # Migrasi AT-05: tabel cold-chain baru (CREATE IF NOT EXISTS di SCHEMA).
+            # Migrasi AT-04 untuk DB lama (tabel kitchen_logs sudah ada tanpa kolom baru).
+            cur.execute("ALTER TABLE kitchen_logs ADD COLUMN IF NOT EXISTS stt_ms INTEGER")
+            cur.execute("ALTER TABLE kitchen_logs ADD COLUMN IF NOT EXISTS idempotency_key TEXT")
+            cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kitchen_logs_idem "
+                        "ON kitchen_logs(idempotency_key) WHERE idempotency_key IS NOT NULL")
         conn.commit()
     finally:
         conn.autocommit = True
@@ -393,17 +438,53 @@ def save_result(conn, *, verdict, confidence, evidence, model, prompt_version, g
     conn.commit()
     return record_id
 
-def save_kitchen_log(conn, *, sppg_id, audio_ext, audio_bytes, transcript, fields, model, prompt_version, gate):
+def save_kitchen_log(conn, *, sppg_id, audio_ext, audio_bytes, transcript, fields, model,
+                     prompt_version, gate, stt_ms=None, idempotency_key=None):
+    """Simpan log dapur; idempoten: kunci sama -> return id lama tanpa insert ulang.
+
+    Race dua pengiriman bersamaan ditanggung UNIQUE index idx_kitchen_logs_idem
+    (INSERT ... ON CONFLICT DO NOTHING + SELECT ulang).
+    """
+    if idempotency_key:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM kitchen_logs WHERE idempotency_key = %s",
+                        (idempotency_key,))
+            row = cur.fetchone()
+        if row:
+            return row[0]
     record_id = uuid.uuid4().hex
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO kitchen_logs VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO kitchen_logs VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+            "ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING",
             (record_id, sppg_id, _now(), audio_ext, audio_bytes, transcript,
              fields.get("suhu_c"), fields.get("porsi"), fields.get("menu"),
-             fields.get("kategori"), fields.get("severity"), model, prompt_version, gate))
+             fields.get("kategori"), fields.get("severity"), model, prompt_version, gate,
+             stt_ms, idempotency_key))
+    if idempotency_key:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM kitchen_logs WHERE idempotency_key = %s",
+                        (idempotency_key,))
+            row = cur.fetchone()
+        if row and row[0] != record_id:
+            conn.rollback()
+            return row[0]
     append_audit(conn, record_id, "kitchen_log_created")
     conn.commit()
     return record_id
+
+
+def get_kitchen_log(conn, log_id):
+    """Satu baris kitchen_logs atau None (dict) — sumber transkrip untuk TTS."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, sppg_id, created_at, audio_ext, audio_bytes, transcript, stt_ms "
+            "FROM kitchen_logs WHERE id = %s", (log_id,))
+        row = cur.fetchone()
+    if not row:
+        return None
+    return {"id": row[0], "sppg_id": row[1], "created_at": row[2], "audio_ext": row[3],
+            "audio_bytes": row[4], "transcript": row[5], "stt_ms": row[6]}
 
 def verify_chain(conn) -> bool:
     prev = GENESIS
@@ -939,7 +1020,7 @@ def list_alerts(conn, *, school_id: str | None = None, batch_id: str | None = No
             cur.execute("SELECT id, batch_id, school_id, status, pesan, incident_id, issued_at FROM siswa_alerts ORDER BY issued_at DESC LIMIT %s", (min(200, max(1, limit)),))
         return [{"id": r[0], "batch_id": r[1], "school_id": r[2], "status": r[3], "pesan": r[4], "incident_id": r[5], "issued_at": str(r[6])} for r in cur.fetchall()]
 
-SETTING_KEYS = {"coldchain", "akg", "rag", "triage", "escalation"}
+SETTING_KEYS = {"coldchain", "akg", "rag", "triage", "escalation", "harga_bahan"}
 
 def _validate_setting(key: str, value: dict):
     def num(k):
@@ -995,6 +1076,48 @@ def put_setting(conn, key: str, value: dict, updated_by: str = "owner"):
             "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=EXCLUDED.updated_at",
             (key, json.dumps(value), updated_by, _now()))
     conn.commit()
+
+# --- F05 menu-plans: bahan_lokal + menu_plans (FR-1) ---
+
+def seed_bahan_lokal(conn, rows: list[dict]) -> int:
+    """Tulis bahan dari fixture tkpi.csv (idempoten). Return jumlah baris."""
+    with conn.cursor() as cur:
+        for r in rows:
+            per_100g = {z: v for z, v in r.items()
+                        if z not in ("kode", "nama", "sumber_data", "kelompok", "jenis", "bdd", "catatan")}
+            cur.execute(
+                "INSERT INTO bahan_lokal(kode, nama, per_100g, harga_per_kg, sumber) "
+                "VALUES (%s,%s,%s::jsonb,%s,%s) "
+                "ON CONFLICT(kode) DO UPDATE SET nama=EXCLUDED.nama, per_100g=EXCLUDED.per_100g, sumber=EXCLUDED.sumber",
+                (r["kode"], r.get("nama") or r["kode"], json.dumps(per_100g, ensure_ascii=False),
+                 int(r.get("harga_per_kg") or 0), "tkpi.csv"))
+        cur.execute("SELECT COUNT(*) FROM bahan_lokal")
+        n = int(cur.fetchone()[0])
+    conn.commit()
+    return n
+
+def save_menu_plan(conn, plan: dict) -> dict:
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO menu_plans(id, sppg_id, created_at, constraints, menu_plan, shopping_list, basis, gate) "
+            "VALUES (%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb,%s,%s)",
+            (plan["id"], plan["sppg_id"], _now(), json.dumps(plan["constraints"], ensure_ascii=False),
+             json.dumps(plan["menu_plan"], ensure_ascii=False),
+             json.dumps(plan["shopping_list"], ensure_ascii=False),
+             plan.get("basis", "hitung"), plan.get("gate", "needs_review")))
+    conn.commit()
+    return plan
+
+def get_menu_plan(conn, plan_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, sppg_id, created_at, constraints, menu_plan, shopping_list, basis, gate "
+                    "FROM menu_plans WHERE id=%s", (plan_id,))
+        r = cur.fetchone()
+    if not r:
+        return None
+    return {"id": r[0], "sppg_id": r[1], "created_at": r[2],
+            "constraints": r[3], "menu_plan": r[4], "shopping_list": r[5],
+            "basis": r[6], "gate": r[7]}
 
 def update_outbox(conn, oid: str, *, status: str, last_error: str | None = None, attempts: int | None = None):
     with conn.cursor() as cur:

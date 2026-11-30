@@ -266,7 +266,7 @@ ganti judul pendek + detail (S4).
 |---|---|---|
 | O01 Audit Q1–Q4 | 4 kartu bukti foto (satu per kuadran) + chip status + strip advisory oranye muda kiri orange. Tombol biru `Tandai Menu Perlu Revisi`. | Buka langsung `#screen-01`; reload mempertahankan layar; sampel <10 → chip `Sampel <10`; confidence < ambang (D2) → `Perlu verifikasi` tapi tombol tetap aktif dengan konfirmasi. |
 | O02 Triase | Daftar baris rapat 36px urut CRITICAL merah → WARN kuning → INFO biru. Filter 3 chip di atas. Tiap baris sumber + jam mono. | **2-tap tutup**: tap 1 minta konfirmasi, tap 2 menutup (audit dapat diinspeksi). Swipe/hold ditolak — keyboard tidak bisa. (`07`: Q1–Q4) |
-| O03 Menu | Atas: bar chart batang menurun + label angka di batang. Bawah: tabel menu · sisa 7 hari · biaya · alergen. Dua baris usulan + chip kuning `AKG belum ada`. Tombol `Pilih menu & kirim ke dapur`. | AKG kosong → label `OPEN-QUESTION (D4)`, bukan angka. Label nilai langsung di batang. |
+| O03 Menu | Atas: bar chart batang menurun + label angka di batang. Bawah: tabel menu · sisa 7 hari · biaya · alergen. Dua baris usulan + chip kartu AKG. Tombol `Pilih menu & kirim ke dapur`. | Capaian AKG dari CSV resmi (D4 RESOLVED); status kepatuhan menunggu ambang per porsi. Label nilai langsung di batang. |
 | SC01 Terima | Stepper `− 118 +` besar, 3 radio Kondisi, baris selisih `−2` chip kuning. Tombol `Konfirmasi terima`. Strip offline kuning muda bila tak ada sinyal. | Selisih (dikirim 120 − diterima 118) jadi `selisih_terima` chip WARN. Offline → antrean, chip `MENUNGGU SINKRON` ≤200 ms. |
 | SC02 Hitung | Grid 2×2 kuadran mono, baris Total `75%` mono, tombol `Simpan` mati abu + alasan terlihat. | Tiap nilai tersimpan terpisah (bukan rata-rata). 1 kuadran terisi → chip `Sampel <4`, simpan tetap boleh. |
 | SC03 Balikin | Diterima/Dihitung mono, field dibalikin, strip `Selisih 3 ompreng — temuan, bukan blokir` kuning muda (bukan error merah). | Selisih = temuan, **bukan** error input; status tetap bisa ditutup. |
@@ -484,7 +484,7 @@ reload), bukan menggantikannya.
 | 14 Alert + eskalasi | `01` §X01; `04-UX-SPEC.md` §5.1; §S13 |
 | 15 Onboarding | `01` §SC06 |
 | 16–25 Pendaftaran/Rute/Jadwal/Pemberangkatan | §S03–S07; `demo-data.js` |
-| 26–29 Stub | F02/F07/F09/F10 spec + `OPEN-QUESTION` terkait (D3/D4/D5) |
+| 26–29 Stub | F02/F07/F09/F10 spec + `OPEN-QUESTION` terkait (D3/D5; D4 RESOLVED 2026-11-30) |
 | 30 Labs & flag | `FEATURE-FLAGS.md` (semua) + §7 prompt ini |
 
 Kalau layar itu tidak dibaca, nyatakan. “Tidak dibaca” = pekerjaan belum
@@ -748,7 +748,7 @@ F5 memakai M12–M13 (+F07 back-office dinas).
 | **M07** Sampling Rasa | Skala 1–5 (`1 Tidak enak` … `5 Sangat enak`); `Nama sampel`/`Catatan rasa`/`Bahan utama`; advisory verbatim; `retry 2x backoff 2/6 dtk`. | **2-tap**; D20. |
 | **M08** Log Suara (F03) | `Rekam`/`Unggah audio`/`Audio (ogg/wav/m4a)`/`Maks 120 detik dan 8 MB`; hasil `Log terstruktur` (`suhu_c 62`, `porsi 412`, `menu nasi ayam`); `Konfirmasi suara` (`Tercatat: sup 62 derajat, 412 porsi.`); eskalasi kesehatan (`severity 4`, `suspek keracunan`, gejala). | 120 dtk/8MB. |
 | **M09** Rantai Dingin (F06) | `device S-001`/`suhu_c 10.2`/`dingin batas 8C`/`hangat batas 60C`; `Pelanggaran bertahan >= 15 menit`/`HIGH`/`recovered`; PoD: `GPS`/`Geofence 100 meter`/`delivered:true`/`needs_review:true`; `X-Signature: sha256=...`/`anti-replay 300 detik`; alert `<= 2 menit`, `recovered <= 5 menit`. | Geofence + HMAC. |
-| **M10** Referensi (F02/F04/F05) | `Tanya Dokumen`; `Tidak ditemukan di dokumen yang tersedia.`; badge `no_evidence`; sitasi `SOP Higiene Dapur v3 - hal. 12`; `harga_melebihi_kontrak`/`422 not_an_invoice`; `Menu 10 Hari`/`550-650 kkal`/`Protein min 20 g`/`Alergi: kacang`; advisory. | Sitasi wajib; D4. |
+| **M10** Referensi (F02/F04/F05) | `Tanya Dokumen`; `Tidak ditemukan di dokumen yang tersedia.`; badge `no_evidence`; sitasi `SOP Higiene Dapur v3 - hal. 12`; `harga_melebihi_kontrak`/`422 not_an_invoice`; `Menu 10 Hari`/`550-650 kkal`/`Protein min 20 g`/`Alergi: kacang`; advisory. | Sitasi wajib; D4 RESOLVED. |
 | **M11** Aduan Sekolah (F08) | `sekolah_id SDN-5`; kategori (`kualitas/porsi/keterlambatan/kesehatan/alergi/lainnya`); `severity 1..4`; `OUTBREAK_SUSPECTED` bila `3 aduan kesehatan gejala sama di 1 sekolah dalam 24 jam`; saran air putih + `Nomor kontak SPPG: 0812-1000-2000`; alert klaster `<= 10 menit`; `p95 < 15 detik`. | Klaster. |
 | **M12** Pelatihan (F09) | `Cuci Tangan 6 Langkah`; `202 job_id`/`status done <= 15 menit`; `Video <= 60 detik`/`Resolusi >= 720p`/`Subtitle SRT +/- 0,5 detik`/`Audio 120-180 detik`; `Kuis modul`; pilih `A/B/C/D`; `Skor kuis 0..3`. | 3 soal; D15. |
 | **M13** Antrean (F10/P6) | `Antrean Offline`/`Menunggu sinkron`/`Menunggu review manual`/`Gagal`/`Sinkron`; `retry 2x backoff 2/6 dtk`; `cache_hit_ratio 0,87`/`fallback_count 4`/`inference_calls 312`; `Bukti tetap tersimpan lokal sampai terkirim.` | Retry 2× → review manual. |
@@ -797,7 +797,7 @@ dan tanpa memindahkan flag Labs.
 | 14 | S13 | M16 | I1 (jangan tulis “keracunan”) |
 | 15 | — | M01 (ditolak) | KTP-K2 dilarang; foto lok saja |
 | 16–25 | S03–S07, S14, S24 | M19–M20 | 2-tap; manifest; kompensasi |
-| 26–29 | — | — | D3/D4/D5; tiru `OPEN-QUESTION` |
+| 26–29 | — | — | D3/D5 (D4 RESOLVED); tiru `OPEN-QUESTION` |
 | 30 | semua | M22–M25, CAM-01–08 | `FEATURE-FLAGS.md` + §7 prompt ini; CCTV pendukung bukan bukti sah |
 
 > Semua layar ini tidak boleh membangun “versi baru” dari pola yang

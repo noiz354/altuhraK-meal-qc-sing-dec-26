@@ -102,7 +102,7 @@ Stack ini **menjawab Q-REF-1** dari REFERENCE-UTAMA: UI dibangun dengan React + 
 
 **Yang diambil untuk Meal QC:**
 
-- Menu metadata: `bahan_lokal(nama, per_100g jsonb, harga_per_kg)` — skema ini sudah dirancang di spec F05 (`specs/F05-menu-2mingguan-planner.md` §4). **Data TKPI/AKG Indonesia (D4) belum diunduh** — tanpa data, layar 03 tetap `basis: estimasi`.
+- Menu metadata: `bahan_lokal(nama, per_100g jsonb, harga_per_kg)` — skema ini sudah dirancang di spec F05 (`specs/F05-menu-2mingguan-planner.md` §4). **Data TKPI/AKG Indonesia (D4 RESOLVED 2026-11-30) sudah diunduh** — `akg.csv` + `sumber/tkpi.csv` terverifikasi; layar 03 memakai `basis: hitung`.
 - Chat provider gateway hanya memilih kombinasi bahan; kalkulasi gizi tetap deterministik (F05 FR-2). Ini sama dengan Pola di DSNMUI: RAG sederhana (BM25) bisa jalan tanpa embedding — klaim kecil untuk F02, bukan menu.
 - Daftar belanja agregat 2 mingguan = view agregat atas `menu_plan` (satu query).
 

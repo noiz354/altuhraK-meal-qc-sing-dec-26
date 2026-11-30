@@ -10,7 +10,7 @@
 
 ## 1. Kondisi akhir yang diharapkan
 
-Tabel perbandingan 2 usulan: nama, biaya per porsi (Rp 9.200 vs Rp 9.500), rata-rata sisa 7 hari (43% vs 49% contoh), kalori/protein/budget. Chart batang terurut menurun dengan label nilai di batang (bukan hanya warna). Setelah 'Tetapkan rencana': audit +1, chip muncul, rencana tersimpan sebagai `menu_plan` 10 hari (day 1-10). Jika DB bahan D4 kosong: respons tetap 200 dengan `basis: estimasi` + label OPEN-QUESTION (D4), bukan angka final.
+Tabel perbandingan 2 usulan: nama, biaya per porsi (Rp 9.200 vs Rp 9.500), rata-rata sisa 7 hari (43% vs 49% contoh), kalori/protein/budget. Chart batang terurut menurun dengan label nilai di batang (bukan hanya warna). Setelah 'Tetapkan rencana': audit +1, chip muncul, rencana tersimpan sebagai `menu_plan` 10 hari (day 1-10). Gizi dihitung dari CSV resmi (D4 RESOLVED 2026-11-30); bila item tidak punya padanan TKPI: respons tetap 200 dengan `basis: estimasi` + label "tidak lengkap", bukan angka final.
 
 ## 2. Titik awal (mockup sementara)
 

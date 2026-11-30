@@ -91,8 +91,8 @@ Rincian yang harus jadi kode, bukan sekadar skill:
 | F01 | Quality gate foto, antrean worker, EXIF/GPS strip, UX retake, retensi bukti |
 | F02 | Korpus resmi + versi, faithfulness terukur, mode `no_evidence`, injeksi lewat dokumen RAG |
 | F03 | WER pada kebisingan dapur, antrean STT, koreksi suara ("bukan 62, 52") |
-| F04 | Confidence per field, review kuning, mapping nota → tabel bahan D4 |
-| F05 | Tabel AKG D4, sinyal plate waste, versi menu + approval ahli gizi |
+| F04 | Confidence per field, review kuning, mapping nota → tabel bahan (D4 RESOLVED) |
+| F05 | Status kepatuhan menunggu ambang per porsi (D4 RESOLVED), sinyal plate waste, versi menu + approval ahli gizi |
 | F06 | Vendor sensor terkalibrasi, eskalasi berjenjang + ack tracking, alert ≤ 2 menit |
 | F07 | RLS/tenant, prompt injection, definisi D13, uji lintas-tenant di golden set |
 | F08 | WABA resmi, severity ≥ 3 ditinjau medis, dedupe webhook Meta |

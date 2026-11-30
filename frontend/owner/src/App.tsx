@@ -117,6 +117,7 @@ type AkgStatus = {
   capaian_pct: number | null;
   status: string | null;
   alasan_status_null?: string;
+  ambang?: { persen_min?: number; persen_max?: number; waktu?: string; gram_min?: number; kelompok?: string | null };
   label?: string;
 };
 type MenuPlan = {
@@ -137,6 +138,8 @@ type MenuPlan = {
   akg_status?: AkgStatus[];
   tidak_lengkap?: boolean;
   golongan?: { jk?: string; usia_min?: number; usia_max?: number };
+  waktu?: string;
+  validasi_ambang?: string;
   _fetchError?: string;
 };
 type Signal = { signal_id?: string; id?: string; source?: string; text?: string; urgency?: string; created_at?: string };
@@ -227,6 +230,7 @@ function MenuPlanPanel({ plan, loading, error, onRetry }: { plan: MenuPlan | nul
           {!plan.tidak_lengkap && plan.akg_status.every((r) => r.alasan_status_null === "ambang_belum_diputuskan") && (
             <p className="hint">Ambang belum diputuskan, jadi status kepatuhan belum bisa dinyatakan.</p>
           )}
+          {plan.validasi_ambang && <p className="hint">Ambang: {plan.validasi_ambang}</p>}
           <div className="table-scroll"><table>
             <thead><tr><th>Zat gizi</th><th>Aktual</th><th>AKG</th><th>Selisih</th><th>Capaian</th><th>Status</th></tr></thead>
             <tbody>
@@ -237,7 +241,7 @@ function MenuPlanPanel({ plan, loading, error, onRetry }: { plan: MenuPlan | nul
                   <td>{r.akg ?? "-"}</td>
                   <td>{r.selisih ?? "-"}</td>
                   <td>{r.capaian_pct != null ? `${r.capaian_pct}%` : "-"}</td>
-                  <td>{r.status ?? (r.alasan_status_null === "ambang_belum_diputuskan" ? "Ambang belum diputuskan" : "-")}</td>
+                  <td>{r.status ? <span className={`badge ${r.status === "memenuhi" ? "ok" : "warn"}`}>{r.status}</span> : (r.alasan_status_null === "ambang_belum_diputuskan" ? "Ambang belum diputuskan" : "-")}</td>
                 </tr>
               ))}
             </tbody>
@@ -287,10 +291,77 @@ function SignalList({ signals, onFollowUp, sendingId }: { signals: Signal[]; onF
   );
 }
 
+function ControlRoomPanel() {
+  const { data, loading, error, refresh } = useColdchainPanel() as {
+    data: import("./api.js").ColdchainPanel | null; loading: boolean; error: string | null; refresh: () => void;
+  };
+  const [ackMsg, setAckMsg] = useState<string | null>(null);
+  const [acking, setAcking] = useState<string | null>(null);
+  const lastOkRef = useRef<number>(Date.now());
+  useEffect(() => { if (data) lastOkRef.current = Date.now(); }, [data]);
+  const stale = Date.now() - lastOkRef.current > 30000; // 2 interval refresh 15 dtk
+  const onAck = async (id: string) => {
+    setAcking(id); setAckMsg(null);
+    try { await ackColdchainIncident(id); setAckMsg("Diakui."); }
+    catch { setAckMsg("Pengakuan belum tersimpan, coba lagi"); }
+    setAcking(null); refresh();
+  };
+  if (loading) return <p className="hint">Memuat control-room…</p>;
+  if (error || !data) {
+    return (
+      <div role="alert">
+        <p>Layanan sementara tidak tersedia, data suhu belum bisa ditampilkan</p>
+        <button className="btn" onClick={refresh}>Coba lagi</button>
+      </div>
+    );
+  }
+  return (
+    <div data-testid="controlroom-panel">
+      {stale && <p className="hint" role="alert">Data mungkin usang sejak {new Date(lastOkRef.current).toLocaleTimeString()}</p>}
+      <p className="hint">Diperbarui {data.diperbarui_pada} · ambang {data.ambang_status} · eskalasi {data.eskalasi_status}</p>
+      {data.eskalasi_status === "belum_diputuskan" && <p className="hint">Eskalasi otomatis belum aktif</p>}
+      {data.ringkasan === "pemantauan_nonaktif" && <p className="hint">Pemantauan otomatis belum aktif</p>}
+      {data.ringkasan === "semua_normal" && !stale && (
+        <p role="status">Semua normal — {data.normal.length} unit</p>
+      )}
+      <section aria-label="Perlu respons">
+        <h2>Perlu respons ({data.perlu_respons.length})</h2>
+        {ackMsg && <p className="hint" role="status">{ackMsg}</p>}
+        {data.perlu_respons.map((inc) => (
+          <article key={inc.incident_id} className="card">
+            <strong>{inc.unit.nama || inc.unit.sensor_id}</strong> · severity {inc.severity}
+            <p className="hint">{inc.alasan_prioritas}</p>
+            <p className="hint">Penerima: {inc.penerima_saat_ini} · {inc.eskalasi_label}</p>
+            <button className="btn primary" disabled={acking === inc.incident_id || inc.pengakuan === "sudah"}
+              onClick={() => void onAck(inc.incident_id)}>
+              {inc.pengakuan === "sudah" ? "Sudah diakui" : "Akui"}
+            </button>
+          </article>
+        ))}
+      </section>
+      <section aria-label="Tanpa data">
+        <h2>Tanpa data ({data.tanpa_data.length})</h2>
+        {data.tanpa_data.map((u) => (
+          <p key={u.unit.sensor_id} className="hint">{u.unit.nama || u.unit.sensor_id} — senyap {u.senyap_menit ?? "?"} mnt, bukan hijau</p>
+        ))}
+      </section>
+      <section aria-label="Sedang ditangani">
+        <h2>Sedang ditangani ({data.sedang_ditangani.length})</h2>
+      </section>
+      <section aria-label="Normal">
+        <h2>Normal ({data.normal.length})</h2>
+        {data.normal.map((n) => (
+          <p key={n.unit.sensor_id} className="hint">{n.unit.nama || n.unit.sensor_id} · {n.pembacaan_terakhir}</p>
+        ))}
+      </section>
+    </div>
+  );
+}
+
 export default function App() {
   const { data, loading, error } = useBatchList() as { data: { items?: Array<{ batch_id: string; school_id?: string; status?: string; porsi?: number; tanggal?: string; jumlah_diterima?: number | null }> } | null; loading: boolean; error: string | null };
   const [selected, setSelected] = useState<string | null>(null);
-  const [page, setPage] = useState("keputusan"); // keputusan | settings | cctv
+  const [page, setPage] = useState("keputusan"); // keputusan | controlroom | settings | cctv
   const [review, setReview] = useState<Decision | null>(null);
   const [reviewChoice, setReviewChoice] = useState<string>("terima");
   const [sending, setSending] = useState(false);
@@ -475,6 +546,11 @@ export default function App() {
             <h1>Pantau dapur</h1>
             <p className="hint">Gambar hanya untuk pemantauan, bukan bukti QC.</p>
             <CctvPage />
+          </>
+        ) : page === "controlroom" ? (
+          <>
+            <h1>Control-room cold-chain — per unit, severity, penerima</h1>
+            <ControlRoomPanel />
           </>
         ) : page === "settings" ? (
           <>
