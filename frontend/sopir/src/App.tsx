@@ -6,6 +6,7 @@ import { createSignal, getRoutePlan, listBatches, listSchedules, transition, upl
 import { LangSwitch, locale } from './i18n.js'
 import { AppFooter, Clock } from './shell.js'
 import { GEOFENCE_M, TRACK, isDone, planIndex, progressOf, shortfall, sortTasks, statusInfo, stopNumbers, taskFor, validateCount } from './flow.js'
+import { lazyImportVoice } from '@shared/audio/lazyVoice'
 
 const newIdem = () => (crypto.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`)
 const fmtTime = (iso) => new Date(iso).toLocaleString(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -410,6 +411,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState(null)
   const [arrived, setArrived] = useState(readArrived)
+  const [VoiceMod, setVoiceMod] = useState(null)
   const [shiftOpen, setShiftOpen] = useState(false)
   const syncing = useRef(false)
 
@@ -616,6 +618,7 @@ export default function App() {
 
         {tab === 'jadwal' && <Schedule sppgId={(active[0] || batches[0])?.sppg_id} />}
         {tab === 'riwayat' && <History log={log} />}
+        {tab === 'suara' && <><h1>Pesan suara (voice_note)</h1><p className="banner info">Rekam laporan suara ke dapur. STT di server, di-queue bila offline.</p>{VoiceMod ? <VoiceMod.AudioRecorder /> : <button type="button" className="btn ghost wide" onClick={() => void lazyImportVoice().then(setVoiceMod)}>Buka perekam suara</button>}</>}
       </main>
       <AppFooter />
 
@@ -638,6 +641,9 @@ export default function App() {
         </button>
         <button type="button" className={tab === 'riwayat' ? 'on' : ''} aria-current={tab === 'riwayat' ? 'page' : undefined} onClick={() => { setTab('riwayat'); refreshLocal() }}>
           <span aria-hidden="true">🕘</span>Riwayat
+        </button>
+        <button type="button" className={tab === 'suara' ? 'on' : ''} aria-current={tab === 'suara' ? 'page' : undefined} onClick={() => { setTab('suara'); setOpenId(null) }}>
+          <span aria-hidden="true">🎙️</span>Suara
         </button>
       </nav>
     </div>

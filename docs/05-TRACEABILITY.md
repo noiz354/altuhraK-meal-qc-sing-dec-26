@@ -46,7 +46,7 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | F20 Nota tercatat supplier | `specs/F20-nota-tercatat-supplier.md` | 24 | `POST /v1/invoices` · `PUT /v1/invoices/{id}/koreksi` | `test_11_invoice_stub`, `test_invoice_*` (34) | **PARTIAL** | OCR per baris jalan via stub; model nyata belum |
 | F21 Rekap pembayaran | `specs/F21-rekap-pembayaran.md` | 25 | `POST /v1/invoices/{id}/pay` | `test_golden_f12_f30.py::test_golden_f21_*` + `test_api_f14_f15_f19_f21.py::test_f21_*` | **BUILD** | idempoten; tanpa uang nyata |
 | F22 Siklus ompreng | `specs/F22-siklus-ompreng.md` | 04–06 | `POST .../transitions` | `test_05` | **BUILD** | selisih = temuan |
-| F23 Antrean sinkron | `specs/F23-antrean-sinkron.md` | 07 | `POST .../evidence` + `POST /v1/jobs` + `GET /v1/jobs/{id}` | pola offline + job durable | **PARTIAL** | retry/backoff di mockup |
+| F23 Antrean sinkron | `specs/F23-antrean-sinkron.md` | 07 | `POST .../evidence` + `POST /v1/jobs` + `GET /v1/jobs/{id}` | pola offline + job durable | **PARTIAL** | retry/backoff di mockup (AT-09: Idempotency-Key `/evidence`+`/jobs`, Outbox DLQ; status tetap PARTIAL) |
 | F24 Pantangan siswa | `specs/F24-pantangan-siswa.md` | 08 | `POST /v1/pantangan` | `test_08` | **BUILD** | tanpa nama (P4) |
 | F25 Retake precheck | `specs/F25-retake-precheck.md` | 10 | — (precheck lokal) | `test_ml_m1_*` | **BUILD** | `vision.calls == 0` |
 | F26 Nota supplier dapur | `specs/F26-nota-supplier-dapur.md` | 11 | `POST /v1/invoices` · `PUT /v1/invoices/{id}/koreksi` | `test_11_invoice_stub`, `test_invoice_*` (34) | **PARTIAL** | OCR per baris jalan via stub; model nyata belum |

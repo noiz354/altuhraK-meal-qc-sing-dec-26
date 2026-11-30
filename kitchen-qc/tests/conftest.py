@@ -16,12 +16,8 @@ _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg
            "sync_queue", "siswa_alerts", "locations", "route_plans"]
 
 def _reap_orphan_conns() -> None:
-    # create_app() membuka app.state.conn per test tanpa pernah menutupnya
-    # (legacy). 220+ test × koneksi -> max_connections=100 habis + 'tuple
-    # concurrently updated' saat 30 tabel CREATE IF NOT EXISTS bersamaan.
-    # Tutup semua idle yatim di DB ini (bukan hanya idle-in-transaction),
-    # sebelum tiap test. Permanen sembuh: naikkan max_connections PG
-    # (butuh restart; perintah di migrate/INSTALL-HOST.md).
+    # Hanya tutup koneksi idle-in-transaction yatim dari test sebelumnya;
+    # koneksi idle yang sudah di-commit (fixture test ini) tidak disentuh.
     try:
         me = psycopg.connect(config.DATABASE_URL, connect_timeout=5)
         me.autocommit = True
@@ -29,7 +25,8 @@ def _reap_orphan_conns() -> None:
             cur.execute(
                 "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
                 "WHERE datname = current_database() AND pid <> pg_backend_pid() "
-                "AND state = 'idle'"
+                "AND backend_type = 'client backend' "
+                "AND state = 'idle in transaction'"
             )
             cur.fetchall()
         me.close()

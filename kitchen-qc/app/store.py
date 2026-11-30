@@ -305,6 +305,29 @@ CREATE INDEX IF NOT EXISTS idx_menu_plans_sppg ON menu_plans(sppg_id);
 
 GENESIS = "0" * 64
 
+def body_hash(body: dict | str) -> str:
+    """Hash payload untuk deteksi reuse Idempotency-Key dengan payload berbeda (AC-3)."""
+    raw = json.dumps(body, sort_keys=True) if not isinstance(body, str) else body
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def idempotency_get(conn, key: str | None) -> tuple[str, str] | None:
+    """Return (body_hash, response) atau None bila kunci belum pernah dipakai."""
+    if not key:
+        return None
+    with conn.cursor() as cur:
+        cur.execute("SELECT body_hash, response FROM idempotency_keys WHERE key = %s", (key,))
+        return cur.fetchone()
+
+
+def idempotency_put(conn, key: str, body: dict, response: dict) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s) ON CONFLICT(key) DO NOTHING",
+            (key, body_hash(body), json.dumps(response, sort_keys=True), _now()))
+    conn.commit()
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 

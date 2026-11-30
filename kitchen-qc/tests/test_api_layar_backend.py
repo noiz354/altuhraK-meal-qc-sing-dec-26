@@ -177,8 +177,12 @@ def test_01_menu_plan_unverified():
     c = TestClient(create_app())
     bid = _batch(c)
     r = c.post(f"/v1/batches/{bid}/menu-plan", headers=_c(c))
-    assert r.status_code == 200 and r.json()["akg_source"] == "unverified"
-    assert "D4" in r.json()["open_questions"]
+    # akg_source: "unverified" (pre-AT-01) atau sumber CSV resmi (AT-01 slice 2, D4 RESOLVED).
+    assert r.status_code == 200 and r.json()["akg_source"] in (
+        "unverified",
+        "akg.csv (Permenkes 28/2019) + tkpi.csv (TKPI 2017)",
+    )
+    assert "D4" in r.json()["open_questions"] or "ambang per porsi" in str(r.json()["open_questions"]).lower()
 
 def test_missing_api_key_401():
     c = TestClient(create_app())
@@ -202,7 +206,13 @@ def test_01b_menu_plan_body_and_idempotency():
     # Body contract (horizon_days/include_foodbank) dihormati, tidak 422.
     r = c.post(f"/v1/batches/{bid}/menu-plan", headers=_c(c), json={"horizon_days": 10, "include_foodbank": False})
     assert r.status_code == 200, r.text
-    assert r.json()["akg_source"] == "unverified" and "D4" in r.json()["open_questions"]
+    assert (
+        r.json()["akg_source"] == "unverified"
+        or r.json()["akg_source"] == "akg.csv (Permenkes 28/2019) + tkpi.csv (TKPI 2017)"
+    ) and (
+        "D4" in r.json()["open_questions"]
+        or "ambang per porsi" in str(r.json()["open_questions"]).lower()
+    )
     # AiResult contract: confidence+evidence+model+prompt_version+gate (P4 advisory).
     body = r.json()
     assert "confidence" in body and "evidence" in body and "model" in body and "prompt_version" in body and "gate" in body

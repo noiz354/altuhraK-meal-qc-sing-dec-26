@@ -589,6 +589,14 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         """Enqueue async job (ARQ/Valkey). Idempotent: key sama -> job_id sama, tidak dobel enqueue."""
         _authed(x_api_key)
         key = idempotency_key or body.idempotency_key
+        # Reuse kunci dengan payload berbeda ditolak (AC-3); replay payload sama -> job sama.
+        with conn.cursor() as cur:
+            cur.execute("SELECT job_id, payload FROM jobs WHERE idempotency_key = %s", (key,))
+            seen = cur.fetchone()
+            if seen:
+                seen_payload = json.loads(seen[1]) if isinstance(seen[1], str) else seen[1] or {}
+                if seen_payload != (body.payload or {}):
+                    raise HTTPException(status_code=409, detail="kunci sudah dipakai untuk payload lain")
         # 1) Idempotency via tabel jobs (durable) — idempotency_keys tetap untuk transisi lama.
         job_id = store.create_job(conn, kind=body.kind, payload=body.payload, idempotency_key=key)
         # Status jujur: bila baris jobs sudah ada, jawab dari DB (tidak dobel enqueue).
@@ -1985,8 +1993,20 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                               idempotency_key: str | None = Header(default=None),
                               x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        return {"record_id": __import__("uuid").uuid4().hex, "batch_id": batch_id, "kind": kind,
-                "taken_at": store._now(), "verdict": "PASS" if kind == "photo" else "OK"}
+        if not (idempotency_key or "").strip():
+            raise HTTPException(status_code=422, detail="idempotency_key_required")
+        # Payload: kind + ukuran file (file itu sendiri tidak disimpan di tabel ini).
+        body = {"batch_id": batch_id, "kind": kind, "bytes": len(await file.read())}
+        seen = store.idempotency_get(conn, idempotency_key)
+        if seen:
+            if seen[0] != store.body_hash(body):
+                raise HTTPException(status_code=409, detail="kunci sudah dipakai untuk payload lain")
+            return json.loads(seen[1])
+        resp = {"record_id": __import__("uuid").uuid4().hex, "batch_id": batch_id, "kind": kind,
+                "taken_at": store._now(), "verdict": "PASS" if kind == "photo" else "OK",
+                "idempotent": False}
+        store.idempotency_put(conn, idempotency_key, body, resp)
+        return resp
 
     @app.post("/v1/batches/{batch_id}/menu-plan", tags=["Menu"])
     async def propose_menu(batch_id: str, body: MenuPlanBody | None = None,
