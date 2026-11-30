@@ -1,0 +1,10 @@
+services:
+  sisanol:
+    build:
+      context: ../../
+      dockerfile: docker/datathon/Dockerfile
+    image: sisanol-ref:local
+    container_name: sisanol-ref
+    restart: unless-stopped
+    ports:
+      - "33102:8000"

@@ -1,0 +1,14 @@
+services:
+  schoolpulse:
+    build:
+      context: ../../
+      dockerfile: docker/schoolpulse/Dockerfile
+    image: schoolpulse-ref:local
+    container_name: schoolpulse-ref
+    restart: unless-stopped
+    ports:
+      - "33105:8000"
+    volumes:
+      - schoolpulse-data:/app/pulse-agent-ai/data
+volumes:
+  schoolpulse-data:

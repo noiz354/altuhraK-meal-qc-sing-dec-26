@@ -281,12 +281,20 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
     # transaction yang menahan AccessShareLock, jadi TRUNCATE/DELETE di fixture
     # tidak perlu antre menunggu. lock_timeout tetap safety net untuk DDL.
     conn = psycopg.connect(url, connect_timeout=5, autocommit=True)
-    with conn.cursor() as cur:
-        cur.execute("SET LOCAL lock_timeout = '3s'")
-        cur.execute(SCHEMA)
-        # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
-        # tambahkan bila belum ada (idempoten).
-        cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+    conn.autocommit = False
+    try:
+        with conn.cursor() as cur:
+            # Single-flight DDL: 30 tabel CREATE IF NOT EXISTS konkuren ->
+            # 'tuple concurrently updated'. Advisory lock transaksi saja.
+            cur.execute("SELECT pg_advisory_xact_lock(424242)")
+            cur.execute("SET LOCAL lock_timeout = '3s'")
+            cur.execute(SCHEMA)
+            # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
+            # tambahkan bila belum ada (idempoten).
+            cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+        conn.commit()
+    finally:
+        conn.autocommit = True
     return conn
 
 def release(conn) -> None:

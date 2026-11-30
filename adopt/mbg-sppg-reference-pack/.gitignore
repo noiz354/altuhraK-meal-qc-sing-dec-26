@@ -1,0 +1,5 @@
+# Clone referensi 5 repo (besar, hasil kloning lokal) — jangan di-commit
+repos/
+node_modules/
+.venv/
+dist/

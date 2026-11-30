@@ -1,0 +1,14 @@
+services:
+  postgrest:
+    image: postgrest/postgrest:v12.2.0
+    container_name: mbghub-postgrest-ref
+    restart: unless-stopped
+    ports:
+      - "33201:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      PGRST_DB_URI: postgresql://mealqc:mealqc-local-only@host.docker.internal:5433/mbghub_ref
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: dev-local-only-not-secret
