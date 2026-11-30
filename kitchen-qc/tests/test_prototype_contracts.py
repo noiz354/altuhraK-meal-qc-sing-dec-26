@@ -87,6 +87,46 @@ def test_3d_label_tone_css():
     assert '[data-tone="danger"]' in css and '[data-tone="alert"]' in css
 
 
+EMOJI_RE = re.compile(
+    "[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]")
+
+
+def test_3d_module_has_no_emoji():
+    """Ikon prototipe wajib SVG (lucide-sprite); emoji di kitchen-3d.js = regresi."""
+    js = (INSP / "kitchen-3d.js").read_text()
+    assert not EMOJI_RE.search(js), "emoji ditemukan di kitchen-3d.js; pakai SVG inline"
+    assert '<svg' in js, "kitchen-3d.js harus memakai ikon SVG (use href)"
+
+
+def test_inspiration_k3d_status_all_zones_explicit():
+    """K3D_STATUS menamai keenam zona eksplisit (bedah 2026-11-30).
+
+    Lima zona tone none = abu/simulasi; hanya Pengiriman (kirim) warn dari
+    data demo coldchain. Tanpa data nyata per zona, badge adalah simulasi.
+    """
+    for zid in ("terima", "simpan", "prep", "masak", "plating", "kirim"):
+        assert f"{zid}: {{ tone:" in APP or f"{zid}:{{tone:" in APP.replace(" ", ""), \
+            f"zona {zid} tidak eksplisit di K3D_STATUS"
+    assert 'kirim: { tone: "warn"' in APP, "Pengiriman harus warn (data demo coldchain)"
+
+
+def test_inspiration_clock_three_timezones():
+    """Jam di topbar prototipe memakai peta zona Indonesia (bedah 2026-11-30).
+
+    Sama seperti mockup + 4 PWA: IANA Asia/Jakarta, Asia/Pontianak -> WIB;
+    Asia/Makassar -> WITA; Asia/Jayapura -> WIT; selain itu fallback UTC offset.
+    """
+    html = (INSP / "index.html").read_text()
+    assert 'id="clock-time"' in html and 'id="clock-date"' in html and 'id="clock-tz"' in html
+    assert "Intl.DateTimeFormat" in APP
+    assert "Asia/Jakarta" in APP and "Asia/Pontianak" in APP
+    assert "Asia/Makassar" in APP and "Asia/Jayapura" in APP
+    for abbr in ("WIB", "WITA", "WIT"):
+        assert abbr in APP, f"singkatan {abbr} hilang dari app.js"
+    assert "getTimezoneOffset" in APP, "fallback UTC offset tidak ada di app.js"
+    assert "Intl.DateTimeFormat().resolvedOptions().timeZone" in APP
+
+
 def test_media_module_contract():
     js = (INSP / "media-capture.js").read_text()
     for name in ("export function mount", "export function wavBlob",

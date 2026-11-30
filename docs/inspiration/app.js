@@ -6,6 +6,35 @@
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const STORE = "mealqc.demo.v1";
 
+  /* ---------------- jam realtime: zona waktu Indonesia ---------------- */
+  /* Peta yang sama dipakai mockup + 4 PWA shell.js dan mockup/app.js.
+     Waktu selalu waktu perangkat; singkatannya ikut IANA perangkat. */
+  const TZ_ZONES = { "Asia/Jakarta": "WIB", "Asia/Pontianak": "WIB",
+                     "Asia/Makassar": "WITA", "Asia/Jayapura": "WIT" };
+  let deviceTz = "";
+  try { deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { deviceTz = ""; }
+
+  function zoneLabel(d = new Date(), zone = deviceTz) {
+    if (TZ_ZONES[zone]) return TZ_ZONES[zone];
+    const off = -d.getTimezoneOffset();
+    const hh = Math.floor(Math.abs(off) / 60);
+    const mm = Math.abs(off) % 60;
+    return `UTC${off >= 0 ? "+" : "-"}${hh}${mm ? ":" + String(mm).padStart(2, "0") : ""}`;
+  }
+
+  function tickClock() {
+    const now = new Date();
+    const tEl = $("#clock-time"), dEl = $("#clock-date"), zEl = $("#clock-tz");
+    if (!tEl) return;
+    tEl.textContent = new Intl.DateTimeFormat("id-ID",
+      { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(now);
+    if (dEl) dEl.textContent = new Intl.DateTimeFormat("id-ID",
+      { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+    if (zEl) zEl.textContent = zoneLabel(now);
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
   /* ---------------- state ---------------- */
   const defaults = () => ({ pending: 3, done: [], audit: [], captures: 0 });
   let state;
@@ -575,7 +604,14 @@
   });
 
   /* ---------------- dapur 3D (labs) ---------------- */
-  const K3D_STATUS = { kirim: { tone: "warn", text: DECISIONS.coldchain.meta } };
+  /* Status eksplisit per zona (bedah 2026-11-30): 5 zona "none" = abu/simulasi,
+     hanya Pengiriman yang punya data demo (coldchain). Tanpa data nyata per zona,
+     badge [OK]/[WARN]/[ALERT] adalah simulasi; jangan klaim sebagai data QC. */
+  const K3D_STATUS = {
+    terima: { tone: "none" }, simpan: { tone: "none" }, prep: { tone: "none" },
+    masak: { tone: "none" }, plating: { tone: "none" },
+    kirim: { tone: "warn", text: DECISIONS.coldchain.meta },
+  };
   const k3d = $("#k3d");
   let closeK3d = null;
 
