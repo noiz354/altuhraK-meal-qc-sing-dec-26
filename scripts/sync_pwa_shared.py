@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "frontend" / "sopir" / "src"
 TARGETS = ["owner", "dapur", "sekolah"]
 SHARED = ["i18n.js", "shell.js"]
+ALL_APPS = ["admin", "dapur", "medis", "owner", "public", "sekolah", "sopir"]
+TOKEN_SOURCE = ROOT / "frontend" / "design-tokens.css"
 
 
 def main() -> int:
@@ -29,6 +31,15 @@ def main() -> int:
             stale.append(f"frontend/{app}/src/{name}")
             if not check:
                 dst.write_bytes(src)
+    # Token DESIGN.md: sumber di frontend/design-tokens.css, salin ke 7 PWA
+    token_src = TOKEN_SOURCE.read_bytes()
+    for app in ALL_APPS:
+        dst = ROOT / "frontend" / app / "src" / "design-tokens.css"
+        if dst.exists() and dst.read_bytes() == token_src:
+            continue
+        stale.append(f"frontend/{app}/src/design-tokens.css")
+        if not check:
+            dst.write_bytes(token_src)
     if check and stale:
         print("BEDA dari frontend/sopir/src:", ", ".join(stale))
         return 1

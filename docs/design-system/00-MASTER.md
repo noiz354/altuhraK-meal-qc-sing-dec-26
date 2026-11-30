@@ -75,6 +75,14 @@ python3 $S "status alert sync queue" --domain icons -n 4
 dengan banner Grand Finale. Hex brand diukur dari piksel banner; analisis dan semua rasio di
 `docs/research/REFERENSI-UI-UX-BANNER.md` §2. Palet lama (`#2563EB` / `#EA580C`) tidak dipakai lagi.
 
+**DESIGN.md v1.0.0 (2026-11-30, `docs/design-system/DESIGN.md`) menggantikan tema banner di 7 PWA.**
+Token baru (`--bg-canvas`, `--status-ok`, `--gradient-spectral`, kelas `.tag`/`.hud-overlay`/`.scanline`)
+disimpan satu sumber di `frontend/design-tokens.css` dan disalin ke `frontend/*/src/design-tokens.css`
+(`scripts/sync_pwa_shared.py --check` menjaga identik). Nama token lama (`--primary`, `--pass-bg`,
+`--fail-fg`, `--bg`, `--card`) dipertahankan agar 7 `App.jsx` tidak berubah; nilainya kini OKLCH
+emerald gelap DESIGN.md §2.1. Perubahan ini hanya menyentuh 7 PWA; mockup tetap tema banner
+sampai diperbarui terpisah (lihat work log `2026-11-30-design-md-pwa.md` §6).
+
 | Peran | Hex | Token CSS | Kontras terukur |
 |---|---|---|---|
 | Primary | `#0B5D45` | `--primary` | 7.88:1 dengan `#FFFFFF` ✓ |

@@ -1,26 +1,26 @@
 :root {
-  --primary: #0B5D45; /* tema banner 2026-11-29, docs/research/REFERENSI-UI-UX-BANNER.md §2 */
-  --on-primary: #FFFFFF;
-  --accent: #4ADE80;
+  --primary: oklch(0.79 0.155 162); /* tema banner 2026-11-29, docs/research/REFERENSI-UI-UX-BANNER.md §2 */
+  --on-primary: oklch(0.15 0.030 172);
+  --accent: oklch(0.81 0.135 205);
   --accent-ink: #0E6B4F;
   --primary-soft: #E7F3EE;
   --brand-800: #07362A;
   --brand-900: #031E18;
-  --on-accent: #052E1F;
-  --bg: #F6FAF8;
-  --fg: #16302A;
-  --card: #FFFFFF;
-  --muted: #EAF2EE;
-  --muted-fg: #4B635B;
-  --border: #DCE6E1;
-  --pass-bg: #DCFCE7;
-  --pass-fg: #15803D;
-  --warn-bg: #FEF3C7;
-  --warn-fg: #B45309;
-  --fail-bg: #FEE2E2;
-  --fail-fg: #B91C1C;
-  --font-sans: 'Fira Sans', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'Fira Code', 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+  --on-accent: oklch(0.15 0.030 172);
+  --bg: oklch(0.16 0.032 172);
+  --fg: oklch(0.98 0.012 172);
+  --card: oklch(0.21 0.038 172);
+  --muted: oklch(0.27 0.045 172);
+  --muted-fg: oklch(0.80 0.032 172);
+  --border: oklch(0.36 0.055 172 / 0.45);
+  --pass-bg: oklch(0.79 0.155 162 / 0.14);
+  --pass-fg: oklch(0.79 0.155 162);
+  --warn-bg: oklch(0.83 0.165 84 / 0.14);
+  --warn-fg: oklch(0.83 0.165 84);
+  --fail-bg: oklch(0.71 0.185 22 / 0.16);
+  --fail-fg: oklch(0.71 0.185 22);
+  --font-sans: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--fg); line-height: 1.5; }
@@ -30,7 +30,7 @@ body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: v
 .phone-body { padding: 16px; }
 h1 { font-size: 24px; margin: 8px 0; }
 .chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--muted); color: var(--muted-fg); }
-.btn { border: 0; border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 44px; font-size: 16px; }
+.btn { border: 0; border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 48px; font-size: 16px; }
 .btn.primary { background: var(--primary); color: var(--on-primary); width: 100%; }
 .btn.warn { background: var(--warn-bg); color: var(--warn-fg); }
 .offline { display: flex; gap: 8px; align-items: center; background: var(--warn-bg); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
@@ -42,7 +42,7 @@ h1 { font-size: 24px; margin: 8px 0; }
 .badge.ok { background: var(--pass-bg); color: var(--pass-fg); }
 .field { display: block; margin-bottom: 12px; }
 .field span { display: block; font-size: 13px; margin-bottom: 4px; color: var(--muted-fg); }
-input[type=number], input[type=text], select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: inherit; min-height: 44px; }
+input[type=number], input[type=text], select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: inherit; min-height: 48px; }
 .qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
 .hint { color: var(--muted-fg); font-size: 13px; }
 

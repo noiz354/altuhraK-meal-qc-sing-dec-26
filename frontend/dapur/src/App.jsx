@@ -195,7 +195,7 @@ export default function App() {
       </div>
       <nav style={{ display: 'flex', gap: 6, padding: '8px 16px', borderBottom: '1px solid var(--border)' }}>
         {[['unggah', 'Unggah'], ['apd', 'APD'], ['nota', 'Nota'], ['live', 'Pantau']].map(([id, label]) => (
-          <button key={id} className="btn" style={{ minHeight: 44, background: tab === id ? 'var(--primary)' : 'var(--card)', color: tab === id ? 'var(--on-primary)' : 'var(--fg)' }} onClick={() => setTab(id)}>{label}</button>
+          <button key={id} className="btn" style={{ minHeight: 48, background: tab === id ? 'var(--primary)' : 'var(--card)', color: tab === id ? 'var(--on-primary)' : 'var(--fg)' }} onClick={() => setTab(id)}>{label}</button>
         ))}
       </nav>
       <div className="phone-body">
@@ -226,7 +226,8 @@ export default function App() {
             </label>
             {verdict && (
               <div className={`verdict ${verdict.verdict}`}>
-                <strong>{({ PASS: 'Aman', WARN: 'Perlu perhatian', FAIL: 'Tidak lolos' })[String(verdict.verdict || '').toUpperCase()] || 'Perlu ditinjau'}</strong> · keyakinan {verdict.confidence?.toFixed(2) ?? '-'}
+                <span className={`tag ${String(verdict.verdict || '').toUpperCase() === 'PASS' ? 'ok' : String(verdict.verdict || '').toUpperCase() === 'FAIL' ? 'alert' : 'warn'}`}>{({ PASS: '[OK] Aman', WARN: '[WARN] Perlu perhatian', FAIL: '[ALERT] Tidak lolos' })[String(verdict.verdict || '').toUpperCase()] || '[WARN] Perlu ditinjau'}</span>
+                {' '}· keyakinan <span className="tnum">{(verdict.confidence != null ? (verdict.confidence * 100).toFixed(1) : '-')}{verdict.confidence != null ? '%' : ''}</span>
                 {verdict.evidence?.length ? <p>{verdict.evidence.join(' · ')}</p> : <p className="hint">Tanpa alasan dari AI, hasil perlu ditinjau petugas.</p>}
                 {verdict.reasons?.length ? <p className="hint">Alasan: {verdict.reasons.join(', ')}</p> : null}
                               </div>

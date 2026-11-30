@@ -101,7 +101,7 @@ export default function App() {
       </div>
       <nav style={{ display: 'flex', gap: 4, padding: '8px 16px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap' }}>
         {[['terima', 'Terima'], ['hitung', 'Hitung'], ['antrean', 'Antrean'], ['pantangan', 'Pantangan'], ['onboard', 'Sekolah baru']].map(([id, label]) => (
-          <button key={id} className="btn" style={{ minHeight: 40, background: tab === id ? 'var(--primary)' : 'var(--card)', color: tab === id ? 'var(--on-primary)' : 'var(--fg)' }} onClick={() => setTab(id)}>{label}</button>
+          <button key={id} className="btn" style={{ minHeight: 48, background: tab === id ? 'var(--primary)' : 'var(--card)', color: tab === id ? 'var(--on-primary)' : 'var(--fg)' }} onClick={() => setTab(id)}>{label}</button>
         ))}
       </nav>
       <div className="phone-body">
