@@ -13,6 +13,8 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from app import config, store
+import psycopg
+from psycopg.errors import OperationalError, InterfaceError, InternalError
 from app import providers as providers_mod
 from app.ai_contract import AiResult
 from app.adapters.llm_stt import STTError, GatewaySTT
@@ -29,7 +31,8 @@ from app.coldchain.webhook import sign as cc_sign, verify as cc_verify
 from app.metrics import MetricsRegistry
 from app.sop.retriever import search as sop_search
 from app.ml.m1_vision_qc import precheck
-from app.ml import invoice_rules
+from app.ml import invoice_rules, route_score
+from app import evidence_card
 from app.ml import p3_router, p4_cache, p5_eval, p2_tts
 from app.ml.p2_confirm import confirmation_text
 from app.adapters.llm_tts_local import from_env as local_tts_from_env
@@ -191,6 +194,8 @@ class WasteBody(BaseModel):
     Q3: int | None = Field(default=None, ge=0, le=100)
     Q4: int | None = Field(default=None, ge=0, le=100)
     source: str = "manual"
+    # AT-11 Slice 2: asal-usul rekaman (nyata|sintetis|tidak_diketahui).
+    sumber_data: str | None = None
 
 class NlAsk(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
@@ -375,10 +380,18 @@ class SiswaAlertCreate(BaseModel):
     pesan: str = Field(default="", max_length=500)
     incident_id: str | None = Field(default=None, max_length=64)
 
+class RouteSupplierIn(BaseModel):
+    """Pemasok rute berkoordinat (AT-11 AC-6..8; aditif, koordinat opsional)."""
+    supplier_id: str = Field(min_length=1, max_length=128)
+    lat: float | None = None
+    lon: float | None = None
+
+
 class RouteBody(BaseModel):
     sppg_id: str = Field(max_length=64)
     supplier: str = Field(max_length=128)
     sekolah_ids: list[str] = Field(default_factory=list)
+    suppliers: list[RouteSupplierIn] = Field(default_factory=list)
 
 _HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 
@@ -453,6 +466,8 @@ def _load_cameras() -> dict[str, str]:
 
 def create_app(vision=None, stt=None, database_url: str | None = None,
                chat=None, nl_enabled: bool | None = None, tts=None, voice_enabled: bool | None = None,
+               waste_predictor=None, nutrition_vision=None,
+               nutrition_enabled: bool | None = None,
                vision_invoice=None) -> FastAPI:
     app = FastAPI(title=config.APP_TITLE, version=config.APP_VERSION)
     if config.CORS_ORIGINS:
@@ -471,6 +486,11 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     app.state.nl_enabled = config.F07_NL_SQL_ENABLED if nl_enabled is None else nl_enabled
     # Flag server-side voice_note (AT-04): injeksi untuk test seperti nl_enabled F07.
     app.state.voice_enabled = config.VOICE_NOTE_ENABLED if voice_enabled is None else voice_enabled
+    # AT-11 Slice 2/3: injeksi prediktor/model stub untuk test (tanpa env produksi).
+    app.state.waste_predictor = waste_predictor
+    app.state.nutrition_vision = nutrition_vision
+    app.state.nutrition_enabled = (config.F28_PHOTO_NUTRITION_ENABLED
+                                   if nutrition_enabled is None else nutrition_enabled)
 
     def _vision_now():
         if app.state.vision is not None:
@@ -1025,23 +1045,71 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         if not any(v is not None for v in [body.Q1, body.Q2, body.Q3, body.Q4]):
             raise HTTPException(status_code=422, detail="waste_empty")
         try:
-            res = store.put_waste(conn, batch_id, q1=body.Q1, q2=body.Q2, q3=body.Q3, q4=body.Q4)
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except (OperationalError, InterfaceError, InternalError):
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        try:
+            res = store.put_waste(conn, batch_id, q1=body.Q1, q2=body.Q2, q3=body.Q3, q4=body.Q4,
+                                  sumber_data=body.sumber_data)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
         except KeyError:
             raise HTTPException(status_code=404, detail="not_found")
-        except PermissionError:
+        except PermissionError as e:
+            if str(e) == "sumber_data_immutable":
+                raise HTTPException(status_code=409, detail="sumber_data_immutable")
             raise HTTPException(status_code=409, detail="batch_not_received")
         return {"batch_id": batch_id, **res, "updated_at": store._now()}
 
     @app.get("/v1/batches/{batch_id}/waste", tags=["Waste"])
     async def get_waste(batch_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM waste WHERE batch_id = %s", (batch_id,))
-            row = cur.fetchone()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT * FROM waste WHERE batch_id = %s", (batch_id,))
+                row = cur.fetchone()
+        except (OperationalError, InterfaceError, InternalError):
+            raise HTTPException(status_code=503, detail="db_unavailable")
         if not row:
             raise HTTPException(status_code=404, detail="not_found")
         return {"batch_id": row[0], "Q1": row[1], "Q2": row[2], "Q3": row[3], "Q4": row[4],
-                "total_persen": row[5], "kuadran_terisi": row[6], "updated_at": row[7]}
+                "total_persen": row[5], "kuadran_terisi": row[6], "updated_at": row[7],
+                "sumber_data": row[8] if len(row) > 8 and row[8] else "tidak_diketahui"}
+
+    @app.get("/v1/batches/{batch_id}/waste/prediction", tags=["Waste"])
+    async def waste_prediction(batch_id: str, x_api_key: str | None = Header(default=None)):
+        """Prediksi sisa (AT-11 AC-13/14/17): prediktor injeksi, kuartil dari p50."""
+        _authed(x_api_key)
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except (OperationalError, InterfaceError, InternalError):
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        predictor = app.state.waste_predictor
+        if predictor is None:
+            return {"prediksi": None, "alasan": "model_belum_terdaftar"}
+        try:
+            out = predictor.predict({"batch_id": batch_id})
+        except Exception:
+            return {"prediksi": None, "alasan": "output_model_tidak_valid"}
+        p = out.get("prediksi_sisa_pct") if isinstance(out, dict) else None
+        model_id = out.get("model_id") if isinstance(out, dict) else None
+        sumber_data = out.get("sumber_data") if isinstance(out, dict) else None
+        p10, p50, p90 = (p.get("p10"), p.get("p50"), p.get("p90")) if isinstance(p, dict) else (None, None, None)
+        def _ok(v):
+            return isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= float(v) <= 100
+        if not all(_ok(v) for v in (p10, p50, p90)) or not (p10 <= p50 <= p90):
+            return {"prediksi": None, "alasan": "output_model_tidak_valid"}
+        kuartil = "Q1" if p50 < 25 else "Q2" if p50 < 50 else "Q3" if p50 < 75 else "Q4"
+        card = evidence_card.build_card(
+            confidence=out.get("confidence"),
+            bukti=[{"jenis": "data", "ref": f"prediksi:{model_id}", "waktu": store._now(),
+                    "temuan": f"kuartil {kuartil} dari p50 {p50}"}],
+            sumber_data=sumber_data)
+        card.update({"prediksi_sisa_pct": {"p10": p10, "p50": p50, "p90": p90},
+                     "kuartil": kuartil, "model_id": model_id, "sumber_data": sumber_data})
+        return {"prediksi": card, "kartu_bukti": card}
 
     @app.post("/v1/nl-to-sql", tags=["Platform"])
     async def nl_to_sql(body: NlAsk, x_api_key: str | None = Header(default=None),
@@ -1188,7 +1256,20 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                   "avg_q4": float(r[6]) if r[6] is not None else None,
                   "avg_total_persen": float(r[7]) if r[7] is not None else None,
                   "total_porsi": r[8]} for r in rows]
-        result: dict = {"items": items, "basis": "agregat_sisa_tercatat", "next": None}
+        # AT-11 AC-16: pisah per sumber_data; total_nyata hanya dari nyata.
+        split_sql = (
+            "SELECT w.sumber_data, COUNT(*) AS n, AVG(w.total_persen) AS rata "
+            "FROM batches b JOIN waste w ON w.batch_id = b.batch_id "
+            f"WHERE {' AND '.join(where)} GROUP BY w.sumber_data")
+        with conn.cursor() as cur:
+            cur.execute(split_sql, params[:-1])
+            split_rows = cur.fetchall()
+        split = {r[0]: {"n": r[1], "rata_rata_pct": float(r[2]) if r[2] is not None else None}
+                 for r in split_rows}
+        for k in ("nyata", "sintetis", "tidak_diketahui"):
+            split.setdefault(k, {"n": 0, "rata_rata_pct": None})
+        result: dict = {"items": items, "basis": "agregat_sisa_tercatat", "next": None,
+                        "per_sumber_data": split, "total_nyata": split["nyata"]["n"]}
         if judge and items:
             # Judgement F17 via Muse (P1: lewat adapter; P4: AiResult + evidence)
             # Aturan observasi ≠ kesimpulan: sisa Q4 bukan bukti selera.
@@ -1902,20 +1983,40 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         missing = [l for l, ok in zip(labels, body.slots) if not ok]
         return {"verified": not missing, "missing": missing}
 
-    # --- F14 rute pasok: upsert + get per SPPG ---
+    # --- F14 rute pasok: upsert + get per SPPG (AT-11: skor pemasok aditif) ---
+    def _route_suppliers_scored(sppg_id, stored_suppliers):
+        origin_row = store.get_locations(conn, "sppg", [sppg_id]).get(sppg_id)
+        origin = (origin_row["lat"], origin_row["lon"]) if origin_row else None
+        return route_score.score_suppliers(origin, stored_suppliers,
+                                           max_km=config.SUPPLIER_MAX_KM)
+
     @app.put("/v1/routes/{sppg_id}", tags=["Batch"])
     async def upsert_route(sppg_id: str, body: RouteBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         if body.sppg_id != sppg_id:
             raise HTTPException(status_code=422, detail="sppg_mismatch")
-        return store.upsert_route(conn, sppg_id, body.supplier, body.sekolah_ids)
+        for s in body.suppliers:
+            if (s.lat is None) != (s.lon is None) or (
+                    s.lat is not None and not route_score.valid_coords(s.lat, s.lon)):
+                raise HTTPException(status_code=422, detail="invalid_coordinates")
+        try:
+            saved = store.upsert_route(conn, sppg_id, body.supplier, body.sekolah_ids,
+                                       suppliers=[s.model_dump() for s in body.suppliers])
+        except (OperationalError, InterfaceError, InternalError):
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        saved["pemasok"] = _route_suppliers_scored(sppg_id, saved["suppliers"])
+        return saved
 
     @app.get("/v1/routes/{sppg_id}", tags=["Batch"])
     async def get_route(sppg_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        row = store.get_route(conn, sppg_id)
+        try:
+            row = store.get_route(conn, sppg_id)
+        except (OperationalError, InterfaceError, InternalError):
+            raise HTTPException(status_code=503, detail="db_unavailable")
         if not row:
             raise HTTPException(status_code=404, detail="not_found")
+        row["pemasok"] = _route_suppliers_scored(sppg_id, row["suppliers"])
         return row
 
     # --- Optimasi rute antar & jemput ompreng (riset 13 §4, ADR-0014) ---
@@ -2782,6 +2883,65 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "durasi_audio_ms": dur_ms if dur_ms is not None else len(audio),
                 "latensi_ms": total_ms if log_id else tts_ms,
                 "stt_ms": stt_ms_row, "tts_ms": tts_ms}
+
+    @app.post("/v1/nutrition/estimate-photo", tags=["Nutrition"])
+    async def estimate_photo(file: UploadFile = File(...),
+                             x_api_key: str | None = Header(default=None)):
+        """Estimasi gizi dari foto (AT-11 Slice 3, F28) — di balik flag OFF.
+
+        Flag OFF -> 404 feature_disabled (perilaku lama persis). Estimasi
+        berlabel basis="estimasi_visual" dan tersimpan di tabel sendiri
+        (bukan TKPI/AKG). Tanpa penilaian orang (AC-23).
+        """
+        if not app.state.nutrition_enabled:
+            return JSONResponse(status_code=404, content={"detail": "feature_disabled"})
+        _authed(x_api_key)
+        data = await file.read()
+        if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
+            return JSONResponse(status_code=413, content={"detail": "file_too_large"})
+        ext = (file.filename or "").rsplit(".", 1)[-1].lower()
+        if ext not in ("jpg", "jpeg", "png"):
+            return JSONResponse(status_code=415, content={"detail": "format_tidak_didukung"})
+        try:
+            pre = precheck(data)
+        except ValueError as exc:
+            return JSONResponse(status_code=_err(str(exc)), content={"detail": str(exc)})
+        if "blur" in pre.reasons:
+            return {"estimasi": None, "alasan": "foto_buram"}
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except (OperationalError, InterfaceError, InternalError):
+            return JSONResponse(status_code=503, content={"detail": "db_unavailable"})
+        model = app.state.nutrition_vision
+        if model is None:
+            return JSONResponse(status_code=502, content={"detail": "vision_model_not_registered"})
+        try:
+            out = model.estimate(data)
+        except TimeoutError:
+            return JSONResponse(status_code=504, content={"detail": "vision_timeout"})
+        except Exception:
+            return JSONResponse(status_code=502, content={"detail": "vision_gateway_unavailable"})
+        if isinstance(out, dict) and out.get("ada_makanan") is False:
+            return {"estimasi": None, "alasan": "bukan_makanan"}
+        if not isinstance(out, dict):
+            return JSONResponse(status_code=502, content={"detail": "vision_output_invalid"})
+        _estimasi_keys = {k: out.get(k) for k in ("kalori_kcal", "protein_g", "lemak_g", "karbo_g")}
+        if not all(
+                v is None or (isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0)
+                for v in _estimasi_keys.values()):
+            return JSONResponse(status_code=502, content={"detail": "vision_output_invalid"})
+        estimasi = {k: out.get(k) for k in ("kalori_kcal", "protein_g", "lemak_g", "karbo_g")}
+        catatan = "Estimasi dari foto; bukan nilai TKPI/AKG"
+        now = store._now()
+        kartu = evidence_card.build_card(
+            confidence=out.get("confidence"),
+            bukti=[{"jenis": "foto", "ref": f"estimate-photo:{store.conn_id() if hasattr(store, 'conn_id') else 'x'}",
+                    "waktu": now, "temuan": str(out.get("temuan", ""))}])
+        saved = store.save_nutrition_estimate(conn, estimasi)
+        return {"estimasi": estimasi, "basis": "estimasi_visual", "catatan": catatan,
+                "kartu_bukti": kartu, "model": saved["model"] or model.__class__.__name__,
+                "prompt_version": saved["prompt_version"] or config.VISION_PROMPT_VERSION}
 
     @app.post("/v1/copilot/ingest", tags=["RAG"])
     async def copilot_ingest(body: CopilotIngest, x_api_key: str | None = Header(default=None)):

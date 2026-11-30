@@ -208,6 +208,18 @@ ROUTE_PICKUP_START_DEFAULT = os.environ.get("ROUTE_PICKUP_START_DEFAULT", "13:00
 ROUTE_SPEED_KMH = float(os.environ.get("ROUTE_SPEED_KMH", "25"))
 ROUTE_ROAD_FACTOR = float(os.environ.get("ROUTE_ROAD_FACTOR", "1.3"))
 
+# AT-11 Slice 1 — skor pemasok rute (F14): radius nol di luar skor.
+# 50 km sementara (owner); berubah tanpa mengubah rumus.
+SUPPLIER_MAX_KM = float(os.environ.get("SUPPLIER_MAX_KM", "50"))
+# Pola register asal-usul (guard scripts/check_pattern_provenance.py).
+PATTERN_REGISTER_PATH = os.environ.get("PATTERN_REGISTER_PATH", "docs/provenance/pattern-register.json")
+# AT-11 Slice 2/3 — kartu bukti + gizi foto.
+CARD_REVIEW_CONFIDENCE = float(os.environ.get("CARD_REVIEW_CONFIDENCE", "0.7"))
+F28_PHOTO_NUTRITION_ENABLED = os.environ.get("F28_PHOTO_NUTRITION_ENABLED", "false").lower() in ("1", "true", "yes")
+NUTRITION_VISION_MODEL = os.environ.get("NUTRITION_VISION_MODEL", "")
+WASTE_PREDICTOR_ID = os.environ.get("WASTE_PREDICTOR_ID", "")
+VISION_TIMEOUT_S = int(os.environ.get("VISION_TIMEOUT_S", "30"))
+
 # F05 — asumsi AKG 1/3 harian usia 7–9 th (D11)
 AKG_PER_PORSI = {"kalori_kkal": (550, 650), "protein_g": 20.0, "lemak_g": 20.0,
                  "zat_besi_mg": 3.0, "vit_a_ug": 200.0, "vit_c_mg": 22.5,
