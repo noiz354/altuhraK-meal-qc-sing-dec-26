@@ -129,3 +129,10 @@ def test_footer_text_same_in_mockup_and_pwa():
     for needle in ("Team altuhraK", "Google Cloud AI Builder Cup 2026", "Dibangun dengan ekosistem Google Cloud", "Indonesia"):
         assert needle in footer and needle in shell, needle
     assert "Top 50" not in footer and "Top 50" not in shell
+
+
+@pytest.mark.parametrize("app", ["owner", "dapur", "sekolah", "sopir", "admin", "medis", "public"])
+def test_pwa_loads_design_tokens(app):
+    # Migrasi TSX (PR #9) sempat menghapus import ini di 7 main.tsx -> warna DESIGN.md hilang tanpa error.
+    main = _read(ROOT / "frontend" / app / "src" / "main.tsx")
+    assert "./design-tokens.css" in main, f"{app}/src/main.tsx tidak memuat design-tokens.css"
