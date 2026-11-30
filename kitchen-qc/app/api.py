@@ -149,6 +149,34 @@ class PantanganCreate(BaseModel):
     siswa_ref: str = Field(pattern=r"^[A-Z0-9]{4,6}$")
     kategori: str
 
+class SettingsBody(BaseModel):
+    model_config = {"extra": "allow"}
+    pass
+
+class AlertIngestBody(BaseModel):
+    zone: str = "zona-a"
+    class_: str = Field(default="person", alias="class")
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    bbox_seq: list | None = None
+    dedup_key: str | None = None
+
+class IncidentBody(BaseModel):
+    reported_by: str | None = None
+    symptoms: list[str] | None = None
+    severity: str | None = None
+
+class IncidentAckBody(BaseModel):
+    acked_by: str | None = None
+
+class TtsBody(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+class ProviderTestBody(BaseModel):
+    model: str | None = None
+
+class CacheInvalidateBody(BaseModel):
+    feature: str | None = None
+
 class InspectionCreate(BaseModel):
     school_id: str
     strata: str
@@ -601,12 +629,12 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         return {"settings": store.get_settings(conn)}
 
     @app.put("/v1/settings/{key}", tags=["Platform"])
-    async def update_setting(key: str, body: dict, x_api_key: str | None = Header(default=None)):
+    async def update_setting(key: str, body: SettingsBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         if key not in store.SETTING_KEYS:
             raise HTTPException(404, "unknown_setting_key")
         try:
-            store.put_setting(conn, key, body or {}, updated_by="owner")
+            store.put_setting(conn, key, body.model_dump(exclude_none=True) if body else {}, updated_by="owner")
         except ValueError as e:
             raise HTTPException(422, str(e))
         return {"key": key, "value": body or {}}
@@ -892,21 +920,21 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         } for r in rows]}
 
     @app.post("/v1/cameras/{camera_id}/alert", status_code=201, tags=["CCTV"])
-    async def ingest_alert(camera_id: str, body: dict, x_api_key: str | None = Header(default=None)):
+    async def ingest_alert(camera_id: str, body: AlertIngestBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM cameras WHERE id=%s", (camera_id,))
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="camera_not_found")
-            dedup_key = body.get("dedup_key") or (camera_id + ":" + str(body.get("zone", "zona-a")) + ":" + str(body.get("class", "person")))
+            dedup_key = body.dedup_key or (camera_id + ":" + str(body.zone) + ":" + str(body.class_))
             cur.execute(
                 "INSERT INTO alerts (id, camera_id, zone, class, confidence, bbox_seq, dedup_key, created_at) "
                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (dedup_key) DO NOTHING RETURNING id",
                 (store.conn_id() if hasattr(store, "conn_id") else __import__("uuid").uuid4().hex,
-                 camera_id, body.get("zone", "zona-a"), body.get("class", "person"),
-                 float(body.get("confidence", 0.0)), body.get("bbox_seq") or [], dedup_key, store._now()))
+                 camera_id, body.zone, body.class_,
+                 float(body.confidence), body.bbox_seq or [], dedup_key, store._now()))
             row = cur.fetchone()
-        return {"alert_id": row[0] if row else body.get("dedup_key"), "camera_id": camera_id}
+        return {"alert_id": row[0] if row else body.dedup_key, "camera_id": camera_id}
 
     @app.post("/v1/sppg", status_code=201, tags=["Batch"])
     async def create_sppg(body: SpgCreate, x_api_key: str | None = Header(default=None)):
@@ -1560,14 +1588,14 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         return resp
 
     @app.post("/v1/batches/{batch_id}/incidents", status_code=201, tags=["Incident"])
-    async def create_incident(batch_id: str, body: dict, x_api_key: str | None = Header(default=None)):
+    async def create_incident(batch_id: str, body: IncidentBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         iid = __import__("uuid").uuid4().hex
         return {"incident_id": iid, "batch_id": batch_id, "status": "open", "level": 1,
                 "sent_at": store._now(), "acked": False}
 
     @app.post("/v1/batches/{batch_id}/incidents/{incident_id}/ack", tags=["Incident"])
-    async def ack_incident(batch_id: str, incident_id: str, body: dict,
+    async def ack_incident(batch_id: str, incident_id: str, body: IncidentAckBody,
                            x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         return {"incident_id": incident_id, "batch_id": batch_id, "status": "acked",
@@ -1780,13 +1808,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                 "duration_checked": seconds is not None}
 
     @app.post("/v1/kitchen-logs/tts", tags=["Evidence"])
-    async def kitchen_log_tts(body: dict, x_api_key: str | None = Header(default=None)):
+    async def kitchen_log_tts(body: TtsBody, x_api_key: str | None = Header(default=None)):
         """TTS konfirmasi 2 kalimat (F03 FR-2) — via provider TTS terdaftar.
 
         Fail-open jujur: tidak ada provider TTS -> 503 provider_unavailable (teks saja).
         """
         _authed(x_api_key)
-        text = str(body.get("text") or "").strip()
+        text = str(body.text or "").strip()
         if not text:
             raise HTTPException(status_code=422, detail="text_required")
         if len(text) > 500:
@@ -2023,7 +2051,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         return {"provider_id": provider_id, "models": models, "count": len(models)}
 
     @app.post("/v1/providers/{provider_id}/test", tags=["Platform"])
-    async def provider_test_ep(provider_id: str, body: dict | None = None,
+    async def provider_test_ep(provider_id: str, body: ProviderTestBody | None = None,
                                x_api_key: str | None = Header(default=None)):
         """Tes koneksi: satu panggilan chat minimum ke provider."""
         _authed(x_api_key)
@@ -2031,17 +2059,17 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         if row is None:
             raise HTTPException(status_code=404, detail="provider_not_found")
         try:
-            result = providers_mod.ping(row, model=(body or {}).get("model"))
+            result = providers_mod.ping(row, model=body.model if body else None)
         except Exception as exc:
             return JSONResponse(status_code=502, content={"detail": "test_gagal",
                                                           "reason": type(exc).__name__})
         return result
 
     @app.post("/v1/platform/cache/invalidate", tags=["Platform"])
-    async def cache_invalidate(body: dict, x_api_key: str | None = Header(default=None)):
+    async def cache_invalidate(body: CacheInvalidateBody, x_api_key: str | None = Header(default=None)):
         """F10 FR-1: hapus cache kedaluwarsa (fail-open)."""
         _authed(x_api_key)
-        feature = body.get("feature")
+        feature = body.feature
         removed = p4_cache.invalidate(conn, feature=str(feature) if feature else None)
         conn.commit()
         return {"removed": removed}
