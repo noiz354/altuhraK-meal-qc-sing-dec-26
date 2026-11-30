@@ -1,0 +1,12 @@
+services:
+  safeserve:
+    build:
+      context: ../../
+      dockerfile: docker/safeserve/Dockerfile
+    image: safeserve-ref:local
+    container_name: safeserve-ref
+    restart: unless-stopped
+    ports:
+      - "33104:4173"
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}

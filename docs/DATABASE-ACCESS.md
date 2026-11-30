@@ -32,7 +32,7 @@ flowchart LR
         API -->|VALKEY valkey:6379| VK
         W -->|VALKEY valkey:6379| VK
     end
-    DOCKER -->|5434:5432 (Docker mapping)| PG
+    DOCKER -->|"5434:5432 Docker mapping"| PG
 ```
 
 ```mermaid

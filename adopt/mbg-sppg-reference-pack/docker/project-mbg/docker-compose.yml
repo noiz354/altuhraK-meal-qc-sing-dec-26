@@ -1,0 +1,38 @@
+services:
+  api:
+    build:
+      context: ../../
+      dockerfile: docker/project-mbg/Dockerfile
+    image: project-mbg-ref:local
+    container_name: project-mbg-ref
+    restart: unless-stopped
+    ports:
+      - "33103:5000"
+    environment:
+      PORT: "5000"
+      DATABASE_URL: postgresql://mbg:mbg_password@db:5432/db_mbg
+      JWT_SECRET: ${JWT_SECRET:?set a local JWT secret}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16
+    container_name: project-mbg-db-ref
+    restart: unless-stopped
+    ports:
+      - "55432:5432"
+    environment:
+      POSTGRES_USER: mbg
+      POSTGRES_PASSWORD: mbg_password
+      POSTGRES_DB: db_mbg
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mbg -d db_mbg"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
