@@ -29,6 +29,7 @@ prototipe membaca daftar ini; jangan membuat flag ad-hoc.
 | `live_monitor` | Live pantau dapur T1 adaptif (F11) | OFF | Lab | Labs: 2 baris chip rung (L2/L1) + label “bukan bukti QC”; tanpa kamera nyata | `LIVE_ENABLED`, kamera CCTV (Q-F11-3) | `test_prototype_contracts::test_every_lab_flag_has_a_toggle` |
 | `voice_note` | Voice note → log + TTS konfirmasi (F03) | OFF | Lab | Perekam WAV 16 kHz ≤120 dtk (IndexedDB, lazy-load) | endpoint F03, format wav/ogg, `Q-MED-1` | `test_api_f03_voice` (9), `test_adapter_stt` (4), `test_wav_encoder_writes_valid_riff_header` |
 | `incident_clip` | Klip insiden 10–30 dtk (video) | OFF | Lab | Perekam WebM ≤30 dtk (IndexedDB, lazy-load, tanpa AI) | riset `MEDIA-CAPTURE-REUSE.md` | `test_media_module_contract`, `test_feature_modules_are_lazy_loaded` |
+| `F07_NL_SQL_ENABLED` | F07 NL-to-SQL agregat (AT-02 Slice 2/3, BE+FE) | OFF | Lab | Kartu "Tanya data sisa" (owner, `VITE_F07_NL_SQL=1`) | D13, role `mealqc_ro`, LLM gateway | `test_nl_sql` (11), `test_nl_guard` (7), `test_nl_ui` (2) |
 
 Catatan paket bersama (2026-11-30): `packages/audio` memakai `voice_note`, `packages/video` memakai `incident_clip`,
 `packages/camera` memakai `live_monitor` — tidak ada flag baru di sini. `packages/networking` dan `packages/sandbox`

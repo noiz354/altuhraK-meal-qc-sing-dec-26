@@ -5,7 +5,7 @@ import {
 } from "./api.ts";
 import { ProvidersListSchema, type Provider } from "@shared/schemas";
 
-type ProvidersMeta = { google_base_url: string; google_preset_models: Record<string, unknown> };
+type ProvidersMeta = { google_base_url: string; google_preset_models: Record<string, unknown>; openrouter_free_models?: string[] };
 type ProviderForm = Omit<Provider, "id"> & { api_key_env: string };
 
 const CAPS = ["chat", "vision", "stt", "embed", "tts", "rerank", "router"];
@@ -13,7 +13,7 @@ const EMPTY_FORM: ProviderForm = { name: "", kind: "google", base_url: "", api_k
 
 export default function Providers() {
   const [items, setItems] = useState<Provider[]>([]);
-  const [meta, setMeta] = useState<ProvidersMeta>({ google_base_url: "", google_preset_models: {} });
+  const [meta, setMeta] = useState<ProvidersMeta>({ google_base_url: "", google_preset_models: {}, openrouter_free_models: [] });
   const [form, setForm] = useState<ProviderForm>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [liveModels, setLiveModels] = useState<Record<string, Record<string, string>>>({});
@@ -29,6 +29,7 @@ export default function Providers() {
     setMeta({
       google_base_url: parsed.data.google_base_url ?? "",
       google_preset_models: (parsed.data.google_preset_models ?? {}) as Record<string, unknown>,
+      openrouter_free_models: (parsed.data as { openrouter_free_models?: string[] }).openrouter_free_models ?? [],
     });
   }
 
@@ -103,8 +104,21 @@ export default function Providers() {
         <label className="field"><span>Nama</span><input value={form.name} onChange={(e) => setField("name", e.target.value)} /></label>
         <label className="field"><span>Kind</span><input value={form.kind} onChange={(e) => setField("kind", e.target.value)} /></label>
         {CAPS.map((c) => (
-          <label key={c} className="field"><span>{c}</span><input value={String((form.models as Record<string, string>)[c] ?? "")} onChange={(e) => setModel(c, e.target.value)} /></label>
+          <label key={c} className="field">
+            <span>{c}</span>
+            <span style={{ display: "flex", gap: 8 }}>
+              <input list={c === "chat" || c === "router" ? "free-models" : undefined} value={String((form.models as Record<string, string>)[c] ?? "")} onChange={(e) => setModel(c, e.target.value)} placeholder={c === "chat" || c === "router" ? "pilih dari daftar free…" : ""} />
+              {(c === "chat" || c === "router") && (
+                <button type="button" className="btn" disabled={!items.length || !form.models?.chat} onClick={() => { setModel("chat", String((form.models as Record<string, string>).chat ?? "")); setModel("router", String((form.models as Record<string, string>).chat ?? "")); }}>
+                  Pakai untuk NL
+                </button>
+              )}
+            </span>
+          </label>
         ))}
+        <datalist id="free-models">
+          {(meta.openrouter_free_models ?? []).map((m) => <option key={m} value={m} />)}
+        </datalist>
         <button className="btn primary" disabled={busy}>{busy ? "Menyimpan…" : "Simpan provider"}</button>
       </form>
     </section>

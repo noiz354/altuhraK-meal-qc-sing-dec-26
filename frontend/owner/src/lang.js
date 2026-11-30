@@ -165,9 +165,23 @@ export const DICT = {
   "Kirim ke petugas medis": "Send to medical staff",
   "Konfirmasi": "Confirm",
   "Tutup": "Close",
+  "Total menu tidak lengkap: ada zat gizi yang belum diketahui.": "Menu total incomplete: some nutrients are unknown.",
+  "Ambang belum diputuskan, jadi status kepatuhan belum bisa dinyatakan.": "Thresholds are not decided yet, so compliance cannot be stated.",
+  "Zat gizi": "Nutrient",
+  "Aktual": "Actual",
+  "AKG": "RDA",
+  "Selisih": "Difference",
+  "Capaian": "Achieved",
+  "Tidak diketahui": "Unknown",
+  "Ambang belum diputuskan": "Threshold not decided",
+  "Tanya data sisa (Eksperimen · data simulasi)": "Ask about leftover data (Experiment · simulated data)",
+  "Tanya": "Ask",
+  "Pertanyaan belum bisa dijawab. Coba lagi.": "The question cannot be answered yet. Try again.",
 }
 
 export const RULES = [
+  [/^Kartu AKG(.*)$/, (m) => `RDA card${m[1].replace(' tahun', ' years')}`],
+  [/^Sumber: (.+)$/, 'Source: $1'],
   [/^(\d+) kiriman$/, '$1 deliveries'],
   [/^Sisa Q4 (.+)$/, 'Q4 leftovers $1'],
   [/^Keputusan menunggu (\d+)$/, 'Pending decisions $1'],
