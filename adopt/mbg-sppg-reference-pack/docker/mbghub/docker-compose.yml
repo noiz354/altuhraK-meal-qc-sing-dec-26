@@ -1,0 +1,14 @@
+services:
+  mbghub:
+    build:
+      context: ../../
+      dockerfile: docker/mbghub/Dockerfile
+    image: mbghub-ref:local
+    container_name: mbghub-ref
+    restart: unless-stopped
+    ports:
+      - "33101:3000"
+    environment:
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?set Supabase project URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?set Supabase anon key}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}

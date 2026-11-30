@@ -20,12 +20,16 @@ design system; jangan menyalin token ke tempat lain.
 
 | Peran | Hex | Catatan |
 |---|---|---|
-| Primary | `#2563EB` | 5,17:1 di putih ✓ |
-| Accent / CTA | `#EA580C` | 5,9:1 dengan hitam ✓ |
-| Foreground | `#1E293B` | 13,98:1 di `#F8FAFC` ✓ |
-| Muted foreground | `#475569` | 7,58:1 di putih ✓ |
-| Background / Card | `#F8FAFC` / `#FFFFFF` | |
-| Border | `#E2E8F0` | garis, bukan teks |
+| Primary | `#0B5D45` | 7,88:1 di putih ✓ — tema banner 2026-11-29 |
+| Accent / CTA (neon banner) | `#4ADE80` | 8,5:1 dengan `#052E1F` ✓ — hanya isi tombol / aksen di permukaan gelap |
+| Accent ink | `#0E6B4F` | 6,49:1 di putih ✓ — teks/garis aksen di permukaan terang |
+| Brand gelap (header/sidebar) | `#07362A` → `#031E18` | putih 13,37:1 ✓ |
+| Foreground | `#16302A` | 13,39:1 di `#F6FAF8` ✓ |
+| Muted foreground | `#4B635B` | 6,49:1 di putih ✓ |
+| Background / Card | `#F6FAF8` / `#FFFFFF` | |
+| Border | `#DCE6E1` | garis, bukan teks |
+
+Sumber dan pengukuran: `docs/research/REFERENSI-UI-UX-BANNER.md` §2; tabel lengkap `design-system/00-MASTER.md` §3.
 | Destructive | `#DC2626` | 4,83:1 di putih ✓ |
 | FAIL text | `#B91C1C` | **koreksi** dari `#DC2626` (3,95:1 gagal) |
 | Hint/placeholder | `#64748B` | **koreksi** dari `#94A3B8` (2,56:1 gagal) |
@@ -134,7 +138,7 @@ file AC di atas, bukan dikarang. Wireframe **bukan** visual final — warna/toke
 - Motion 2/10: hover 150–200 ms, sheet 250 ms `cubic-bezier(.2,0,0,1)`, baris baru 300 ms.
 - `prefers-reduced-motion` mematikan animasi.
 - Target sentuh ≥44 px (web 24 px minimum), jarak ≥8 px; Dapur 64 px.
-- Focus ring 2 px `#2563EB`, offset 2 px; dilarang `outline:none`.
+- Focus ring 2 px `--ring` (`#0B5D45`; di area gelap `--accent`), offset 2 px; dilarang `outline:none`.
 - Ikon Phosphor (kanonik); SVG, bukan emoji; dekoratif `aria-hidden`.
 - Badge async: `role="status" aria-atomic="true"` + teks bermakna.
 
@@ -162,6 +166,10 @@ Dari `research/RAW-MEDIA-MEASUREMENTS.md`:
 `inspiration/` adalah prototipe UX (3 peran + Labs) untuk demo lomba. **Diselaraskan 2026-11-27**
 dengan token §2: Fira Sans/Code dimuat lokal, `--primary #2563EB`, `--accent #EA580C` (CTA
 “Tinjau keputusan”), `--fg #1E293B`, `--bg #F8FAFC`, FAIL `#B91C1C`, hint `#64748B`.
+**2026-11-29:** token §2 diganti tema banner. Yang sudah memakai tema baru: `mockup/`, `frontend/{owner,dapur,sekolah,sopir}`.
+
+**2026-11-30:** ketujuh PWA (`frontend/{admin,dapur,medis,owner,public,sekolah,sopir}`) memakai token DESIGN.md v1.0.0 (`docs/design-system/DESIGN.md`, OKLCH emerald gelap, target sentuh 48px, badge bracketed). Mockup tetap tema banner sampai diputuskan (Q1 di `docs/work/2026-11-30-design-md-pwa.md` §5).
+`inspiration/` **belum** dimigrasi (masih palet lama).
 
 - Screenshot bukti: `inspiration/screenshots/` (owner, dapur, lapangan, Labs, state).
 - Setiap flag eksperimen mengikuti `FEATURE-FLAGS.md`; label “Eksperimen · data simulasi” wajib.

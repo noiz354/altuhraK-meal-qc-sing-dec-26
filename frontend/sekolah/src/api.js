@@ -1,17 +1,25 @@
 const API_KEY = import.meta.env.VITE_API_KEY || 'dev-admin-token'
 
+// Hasil: { result } | { error, status } | { offline: true }.
+// offline = tidak sampai ke server (antre); status=409 = ditolak permanen (buang).
 async function req(method, path, body, extraHeaders = {}) {
   const headers = { 'X-Api-Key': API_KEY, ...extraHeaders }
   let payload = undefined
   if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }
-  const res = await fetch(path, { method, headers, body: payload })
+  let res
+  try {
+    res = await fetch(path, { method, headers, body: payload })
+  } catch {
+    return { offline: true }
+  }
   const json = await res.json().catch(() => ({}))
-  if (!res.ok) return { error: json.detail || `HTTP ${res.status}` }
+  if (res.status >= 500 && json && !json.detail) return { offline: true }
+  if (!res.ok) return { error: json.detail || `HTTP ${res.status}`, status: res.status }
   return { result: json }
 }
 
-export const transition = (batchId, to, jumlah, idem) =>
-  req('POST', `/v1/batches/${batchId}/transitions`, { to, jumlah: jumlah ?? null, idempotency_key: idem }, { 'Idempotency-Key': idem })
+export const transition = (batchId, to, jumlah, idem, actor = 'sekolah') =>
+  req('POST', `/v1/batches/${batchId}/transitions`, { to, jumlah: jumlah ?? null, idempotency_key: idem, actor }, { 'Idempotency-Key': idem })
 
 export const putWaste = (batchId, waste) =>
   req('PUT', `/v1/batches/${batchId}/waste`, waste)

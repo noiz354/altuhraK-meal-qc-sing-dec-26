@@ -6,6 +6,35 @@
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const STORE = "mealqc.demo.v1";
 
+  /* ---------------- jam realtime: zona waktu Indonesia ---------------- */
+  /* Peta yang sama dipakai mockup + 4 PWA shell.js dan mockup/app.js.
+     Waktu selalu waktu perangkat; singkatannya ikut IANA perangkat. */
+  const TZ_ZONES = { "Asia/Jakarta": "WIB", "Asia/Pontianak": "WIB",
+                     "Asia/Makassar": "WITA", "Asia/Jayapura": "WIT" };
+  let deviceTz = "";
+  try { deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { deviceTz = ""; }
+
+  function zoneLabel(d = new Date(), zone = deviceTz) {
+    if (TZ_ZONES[zone]) return TZ_ZONES[zone];
+    const off = -d.getTimezoneOffset();
+    const hh = Math.floor(Math.abs(off) / 60);
+    const mm = Math.abs(off) % 60;
+    return `UTC${off >= 0 ? "+" : "-"}${hh}${mm ? ":" + String(mm).padStart(2, "0") : ""}`;
+  }
+
+  function tickClock() {
+    const now = new Date();
+    const tEl = $("#clock-time"), dEl = $("#clock-date"), zEl = $("#clock-tz");
+    if (!tEl) return;
+    tEl.textContent = new Intl.DateTimeFormat("id-ID",
+      { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(now);
+    if (dEl) dEl.textContent = new Intl.DateTimeFormat("id-ID",
+      { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+    if (zEl) zEl.textContent = zoneLabel(now);
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
   /* ---------------- state ---------------- */
   const defaults = () => ({ pending: 3, done: [], audit: [], captures: 0 });
   let state;
@@ -575,19 +604,58 @@
   });
 
   /* ---------------- dapur 3D (labs) ---------------- */
-  const K3D_STATUS = { kirim: { tone: "warn", text: DECISIONS.coldchain.meta } };
+  /* Status per zona: ambil dari API nyata GET /v1/qc/zones bila terkonfigurasi
+     dan reachable; bila tidak, fallback ke status demo di bawah (simulasi).
+     Tanpa data nyata per zona badge adalah simulasi; jangan klaim sebagai QC. */
+  const K3D_STATUS_DEMO = {
+    terima: { tone: "none" }, simpan: { tone: "none" }, prep: { tone: "none" },
+    masak: { tone: "none" }, plating: { tone: "none" },
+    kirim: { tone: "warn", text: DECISIONS.coldchain.meta },
+  };
+  let k3dMode = "simulasi"; // "real" bila data dari /v1/qc/zones
+  let k3dBatchStatus = null;
+  let K3D_STATUS = Object.assign({}, K3D_STATUS_DEMO);
+
+  async function loadK3dStatus() {
+    if (!window.MealQC || !window.MealQC.isConfigured()) return K3D_STATUS_DEMO;
+    try {
+      const res = await window.MealQC.getZones();
+      if (!res || !res.zones) return K3D_STATUS_DEMO;
+      const out = {};
+      for (const [id, z] of Object.entries(res.zones)) {
+        out[id] = {
+          tone: z.tone || "none",
+          text: z.text || "",
+          evidence: z.evidence || [],
+          gate: z.gate || "simulasi",
+          confidence: z.confidence != null ? z.confidence : 1.0,
+        };
+      }
+      k3dMode = res.mode === "real" ? "real" : "simulasi";
+      k3dBatchStatus = res.batch_status || null;
+      return out;
+    } catch (_) {
+      return K3D_STATUS_DEMO;
+    }
+  }
+
   const k3d = $("#k3d");
   let closeK3d = null;
 
   function openZone(zone) {
     const st = K3D_STATUS[zone.id];
+    const isSimulasi = k3dMode !== "real" || !st || st.tone === "none";
+    const toneTag = st && st.tone !== "none"
+      ? { ok: "[OK]", warn: "[WARN]", alert: "[ALERT]" }[st.tone] || "" : "";
     openSheet(`
       <button class="btn ghost small sheet-close" data-close aria-label="Tutup">Tutup</button>
-      <p class="eyebrow">Zona dapur · simulasi</p>
-      <h2>${zone.label}</h2>
-      <p class="meta">${st ? st.text : "Belum ada data lokasi untuk zona ini. Status tidak ditampilkan karena tidak ada datanya."}</p>
-      <p class="hint">Geometri fiktif; teks status diambil dari demo 2D.</p>
-      ${st ? '<div class="sheet-actions"><button class="btn primary" data-decision="coldchain">Buka catatan rantai dingin</button></div>' : ""}
+      <p class="eyebrow">${k3dMode === "real" ? "Zona dapur · data nyata" : "Zona dapur · simulasi"}</p>
+      <h2>${zone.label}${toneTag ? ` <span aria-hidden="true">${toneTag}</span>` : ""}</h2>
+      <p class="meta">${st && st.text ? escapeHtml(st.text) : "Belum ada data lokasi untuk zona ini. Status tidak ditampilkan karena tidak ada datanya."}</p>
+      <p class="hint">${k3dMode === "real" ? "Geometri fiktif; status dari API /v1/qc/zones." : "Geometri fiktif; teks status diambil dari demo 2D."}</p>
+      ${st && st.evidence && st.evidence.length ? `<p class="hint">Bukti: ${st.evidence.map(escapeHtml).join(" · ")}</p>` : ""}
+      ${k3dBatchStatus ? `<p class="hint">Status batch: ${escapeHtml(k3dBatchStatus)}</p>` : ""}
+      ${st && st.tone === "warn" ? '<div class="sheet-actions"><button class="btn primary" data-decision="coldchain">Buka catatan rantai dingin</button></div>' : ""}
     `, zone.label);
   }
 
@@ -602,6 +670,7 @@
   $("#k3d-open").addEventListener("click", async () => {
     if (closeK3d) return;
     $("#k3d-open").disabled = true;
+    K3D_STATUS = await loadK3dStatus();
     k3d.hidden = false;
     try {
       const m = await import("./kitchen-3d.js");

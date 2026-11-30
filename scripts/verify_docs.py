@@ -154,10 +154,11 @@ def check_pytest() -> None:
     cmd = [str(py) if py.exists() else sys.executable, "-m", "pytest", "kitchen-qc/tests", "-q"]
     t0 = time.time()
     env = dict(_os.environ)
-    # AGENTS.md §3 + docs/DATABASE-ACCESS.md: test wajib lewat port 5434 dari host
-    # (container mealqc-postgres: 5432 di dalam, 5434 di host). Tanpa ini config.py
-    # fail-closed (RuntimeError DATABASE_URL) dan verify selalu FAIL.
-    env.setdefault("DATABASE_URL", "postgresql://mealqc:mealqc-local-only@127.0.0.1:5434/mealqc")
+    # AGENTS.md §3 + docs/DATABASE-ACCESS.md §1: host native pakai 5433
+    # (Postgres host 16, vector-ready sejak migrasi 2026-11-29). Port 5434 hanya
+    # mapping Docker (container mealqc-postgres: 5432 di dalam); container itu tidak
+    # selalu hidup. Tanpa ini config.py fail-closed dan verify selalu FAIL.
+    env.setdefault("DATABASE_URL", "postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc")
     try:
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=300, env=env)
     except subprocess.TimeoutExpired:

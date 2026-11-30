@@ -1,0 +1,131 @@
+/* Meal QC DESIGN.md v1.0.0 §2 — token semantik (OKLCH).
+   Sumber tunggal; disalin ke frontend/*/src/design-tokens.css oleh scripts/sync_pwa_shared.py.
+   Tailwind v4 @theme tidak dipakai: PWA ini CSS polos tanpa build Tailwind.
+   Token lama (--primary, --pass-bg, ...) tetap didefinisikan di index.css tiap app. */
+:root {
+  /* Fonts §3.1 */
+  --font-sans: "Plus Jakarta Sans", "Fira Sans", Inter, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Surface §2.1 */
+  --bg-canvas: oklch(0.16 0.032 172);          /* #051613 */
+  --bg-surface: oklch(0.21 0.038 172);         /* #0A221D */
+  --bg-elevated: oklch(0.27 0.045 172);        /* #103029 */
+  --bg-hud-overlay: oklch(0.16 0.032 172 / 0.80); /* #051613CC */
+  --border-subtle: oklch(0.36 0.055 172 / 0.45);   /* #1D4B4173 */
+  --border-hud: oklch(0.55 0.095 172 / 0.55);      /* #357F6E8C */
+
+  /* Typography §2.1 */
+  --text-primary: oklch(0.98 0.012 172);       /* #F0FDF9 */
+  --text-secondary: oklch(0.80 0.032 172);     /* #A7C7BE */
+  --text-muted: oklch(0.63 0.038 172);         /* #6E948A */
+  --text-inverse: oklch(0.15 0.030 172);       /* #041411 */
+
+  /* CV semantic statuses §2.1 */
+  --status-ok: oklch(0.79 0.155 162);          /* #34D399 */
+  --status-ok-bg: oklch(0.79 0.155 162 / 0.14);    /* #34D39924 */
+  --status-ok-border: oklch(0.79 0.155 162 / 0.55);/* #34D3998C */
+  --status-warn: oklch(0.83 0.165 84);         /* #FBBF24 */
+  --status-warn-bg: oklch(0.83 0.165 84 / 0.14);   /* #FBBF2424 */
+  --status-warn-border: oklch(0.83 0.165 84 / 0.55);/* #FBBF248C */
+  --status-alert: oklch(0.71 0.185 22);        /* #F87171 */
+  --status-alert-bg: oklch(0.71 0.185 22 / 0.16);  /* #F8717129 */
+  --status-alert-border: oklch(0.71 0.185 22 / 0.65);/* #F87171A6 */
+  --status-scanning: oklch(0.81 0.135 205);    /* #22D3EE */
+  --status-offline: oklch(0.72 0.025 220);     /* #94A3B8 */
+
+  /* Radii §2.2 */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-full: 9999px;
+
+  /* Shadows & glows §2.2/§4.3 — blur maks 16px */
+  --shadow-hud: 0 8px 24px -4px oklch(0.08 0.02 172 / 0.75);
+  --shadow-glow-ok: 0 0 14px oklch(0.79 0.155 162 / 0.28);
+  --shadow-glow-alert: 0 0 16px oklch(0.71 0.185 22 / 0.35);
+  --shadow-glow-scan: 0 0 14px oklch(0.81 0.135 205 / 0.32);
+
+  /* Spectral gradient — HANYA scan line / CTA AI utama §2.3 */
+  --gradient-spectral: linear-gradient(
+    90deg,
+    oklch(0.79 0.155 162) 0%,
+    oklch(0.81 0.135 205) 35%,
+    oklch(0.83 0.165 84) 70%,
+    oklch(0.73 0.180 42) 100%
+  );
+
+  /* Touch §6.1 */
+  --tap-min: 48px;
+}
+
+/* §4.1 micro-grid */
+.bg-telemetry-grid {
+  background-color: var(--bg-canvas);
+  background-image:
+    linear-gradient(to right, oklch(0.36 0.055 172 / 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(0.36 0.055 172 / 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* §4.2 HUD overlay */
+.hud-overlay {
+  background: var(--bg-hud-overlay);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid var(--border-hud);
+  box-shadow: var(--shadow-hud);
+}
+
+/* §3.3 angka telemetri */
+.tnum { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+
+/* §5.2 badge bracketed + dot-matrix */
+.tag {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; border-radius: var(--radius-xs);
+  border: 1px solid; font-family: var(--font-mono);
+  font-size: 0.75rem; line-height: 1.2; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; white-space: nowrap;
+}
+.tag .dots { display: inline-flex; gap: 4px; }
+.tag .dots i { width: 4px; height: 4px; border-radius: var(--radius-full); background: currentColor; }
+.tag .dots i.off { background: transparent; border: 1px solid currentColor; }
+.tag.ok { background: var(--status-ok-bg); border-color: var(--status-ok-border); color: var(--status-ok); }
+.tag.warn { background: var(--status-warn-bg); border-color: var(--status-warn-border); color: var(--status-warn); }
+.tag.alert { background: var(--status-alert-bg); border-color: var(--status-alert-border); color: var(--status-alert); }
+.tag.alert .dots i { animation: tag-pulse 1.2s ease-in-out infinite; }
+.tag.queued { background: oklch(0.72 0.025 220 / 0.14); border: 1px dashed var(--status-offline); color: var(--status-offline); }
+@keyframes tag-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+/* §5.1 reticle sudut + glow §4.3 */
+.reticle-ok { box-shadow: var(--shadow-glow-ok), inset 0 0 12px oklch(0.79 0.155 162 / 0.12); }
+.reticle-alert { box-shadow: var(--shadow-glow-alert), inset 0 0 16px oklch(0.71 0.185 22 / 0.18); }
+.scanline {
+  height: 2px; background: var(--gradient-spectral);
+  box-shadow: var(--shadow-glow-scan);
+  animation: scan-sweep 900ms linear infinite alternate;
+}
+@keyframes scan-sweep { from { transform: translateY(0); } to { transform: translateY(100%); } }
+
+/* §5.3 toast — alert tidak auto-dismiss (JS yang mengatur) */
+.toast-qc {
+  min-width: 320px; max-width: 420px; padding: 14px 16px;
+  background: var(--bg-elevated); border-radius: var(--radius-md);
+  border-left: 4px solid var(--status-ok);
+  animation: toast-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast-qc.alert { border-left-color: var(--status-alert); animation: toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1), toast-shake 240ms ease-in-out; }
+@keyframes toast-in { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes toast-shake { 0% { transform: translateX(0); } 25% { transform: translateX(-4px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } 100% { transform: translateX(0); } }
+
+/* §7.2 reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

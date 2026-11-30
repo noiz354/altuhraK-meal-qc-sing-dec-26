@@ -1,0 +1,856 @@
+openapi: 3.1.0
+
+info:
+  title: Meal QC — Siswa Frontend API
+  version: 0.1.0
+  x-api-version: v1
+  x-status: planned
+  x-deprecation-policy: "field baru menikah additif; penghapusan via mayor /v2; 12 bulan support"
+  x-support: "internal enterprise; error schema Error + Problem Details (RFC 9457)"
+  description: |
+    Kontrak wire untuk aplikasi siswa Meal QC / MBG-SPPG (DRAFT — Google-grade).
+
+    **Batch adalah resource akar** (sama seperti `docs/api/openapi.yaml`).
+    Semua foto/voice/insiden siswa menempel pada `batch_id`, bukan pada
+    ompreng individual. Siswa tidak login per-ouser untuk foto; foto per
+    siswa/ompreng memakai `siswa_id` (idempotent retry offline).
+
+    Cakupan path ini kecil dan sengaja:
+    - `GET /v1/siswa/me` — profil + lencana alergi/halal (KTP kecil)
+    - `GET /v1/siswa/menu-today` — menu hari ini + tanda aman/tidak
+    - `PATCH /v1/siswa/preferences` — update alergi/pola makan (ortu/guru)
+    - `GET /v1/siswa/history` — riwayat foto MBG + absen (cursor, untuk halaman Riwayat)
+    - `POST /v1/siswa/attendance-face` — absen wajah (status saja, foto asli tidak disimpan)
+    - `POST /v1/siswa/ompreng-photos` — foto before/after (mode sama, 1 kamera)
+    - `POST /v1/siswa/incident-voice` — SOS suara (voice-to-voice: STT→AI→TTS)
+    - `GET /v1/siswa/sync-status` + `POST /v1/siswa/sync` — antrean offline-first SOS + reconcile
+    - `GET /v1/siswa/alerts/events` (SSE) + `GET /v1/siswa/alerts` — alert "jangan makan batch ini"
+    - `POST /v1/donasi` — role ortu/guru SAJA, tidak untuk siswa
+
+    Status semua path: `x-status: planned`. Belum diimplementasikan di
+    `kitchen-qc/app/api.py`. Kontrak disepakati lebih dulu (A2: evidence
+    wajib; A1: tanpa evidence → `needs_review`; P1: semua inferensi lewat
+    `app/adapters/` gateway OpenAI-compatible).
+
+    AI advisory selalu `AiResult` (`kitchen-qc/app/ai_contract.py`):
+    `evidence` kosong → `gate` wajib `needs_review`; `model` +
+    `prompt_version` wajib terisi agar hasil bisa direproduksi.
+
+    Sumber: `docs/frontend/siswa/` (flow + mockup), `docs/api/openapi.yaml`
+    (konvensi induk), `kitchen-qc/app/ai_contract.py` (AiResult),
+    `kitchen-qc/app/api.py:1168` `POST /v1/kitchen-logs/voice` (STT pola),
+    `kitchen-qc/app/api.py:1072` `POST /v1/qc/photos` (precheck pola).
+  contact:
+    name: Meal QC
+  license:
+    name: UNLICENSED
+
+servers:
+  - url: http://localhost:8000
+    description: Dev lokal
+  - url: https://{host}
+    description: Demo
+    variables:
+      host:
+        default: example.invalid
+
+tags:
+  - name: Siswa
+    description: Profil, menu, absen wajah, foto ompreng, SOS suara (role siswa/sekolah)
+  - name: Donasi
+    description: Redistribusi makanan berlebih (role ortu/guru)
+
+security:
+  - ApiKeyAuth: []
+
+paths:
+  /v1/siswa/me:
+    get:
+      tags: [Siswa]
+      operationId: getSiswaProfile
+      summary: Profil siswa + lencana alergi/halal (KTP kecil)
+      description: |
+        Lencana yang dipakai halaman Beranda: nama, sekolah, alergi
+        (`jepa`), pola makan (`abe` non-halal, `nior` halal+vegan).
+        Tidak ada foto wajah di sini — absen wajah hanya mengembalikan
+        status `hadir`/`needs_review` (lihat `POST /v1/siswa/attendance-face`).
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "60 req/menit per API key"
+      parameters:
+        - name: siswa_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaProfile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/siswa/menu-today:
+    get:
+      tags: [Siswa]
+      operationId: getSiswaMenuToday
+      summary: Menu hari ini + tanda aman/tidak per siswa
+      description: |
+        `aman` dihitung dari `alergi` + `pola_makan` siswa (jepa/abe/nior).
+        `selection_mode`: `per_siswa` (sekolah bagus) atau `per_sekolah`
+        (sekolah remote, tulis tangan). `tempat_makan` (kantin/kelas)
+        bersifat informasional, bukan penentu aman.
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "60 req/menit per API key"
+      parameters:
+        - { name: siswa_id, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+        - { name: school_id, in: query, schema: { type: string, maxLength: 64 } }
+        - { name: tanggal, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: OK — selalu sertakan `gate` + `evidence` even untuk daftar menu (A2)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaMenuToday" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/siswa/preferences:
+    patch:
+      tags: [Siswa]
+      operationId: updateSiswaPreferences
+      summary: Update alergi/pola makan (ortu/guru, sumber onboarding/laporan/infer)
+      description: |
+        Alergi boleh dari onboarding (ortu isi), laporan ortu, atau
+        inferensi dari insiden (AI usulkan kandidat dengan confidence,
+        manusia konfirmasi sebelum jadi resmi). `sumber` dicatat agar
+        `aman` di menu-today tidak berubah diam-diam.
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "30 req/menit per API key"
+      parameters:
+        - { $ref: "#/components/parameters/SiswaId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SiswaPreferencesUpdate" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaProfile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/siswa/history:
+    get:
+      tags: [Siswa]
+      operationId: getSiswaHistory
+      summary: Riwayat foto MBG + absen per siswa (cursor pagination)
+      description: |
+        Untuk halaman Riwayat: foto before/after MBG + status absen 7/30
+        hari terakhir. Cursor opaque (`cursor` + `limit`, pola parent
+        `GET /v1/batches`), diurut `created_at desc`. Satu item = satu
+        pasangan (before + after dalam `batch_id` yang sama) + `tanggal`;
+        bila after belum ada → `after: null` (siswa lupa, terlihat jujur).
+        `foto_uri` adalah URL pre-signed/Angular? — selalu URL pendek
+        (≤ 5 menit), tidak pernah URL permanen publik untuk foto anak.
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "60 req/menit per API key"
+      parameters:
+        - { $ref: "#/components/parameters/SiswaId" }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 256 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - { name: dari, in: query, schema: { type: string, format: date } }
+        - { name: sampai, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaHistoryPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/siswa/attendance-face:
+    post:
+      tags: [Siswa]
+      operationId: attendanceFace
+      summary: Absen wajah — kembalikan status saja, foto tidak disimpan
+      description: |
+        Read path: `siswa_id` + `school_id` + `captured_at` (form).
+        Wajah diproses oleh adapter vision terdaftar (P1); foto asli
+        TIDAK disimpan — hanya `attendance_id` + `verdict`
+        (`hadir`/`needs_review`) + `evidence` (mis. `face:sha256`).
+        `Idempotency-Key` wajib agar retry offline tidak menggandakan absen.
+        Rate limit lebih ketat (10/menit) karena melibatkan data biometrik.
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "10 req/menit per API key (biometrik)"
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKeyRequired" }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [siswa_id, school_id, face]
+              properties:
+                siswa_id: { type: string, minLength: 1, maxLength: 64 }
+                school_id: { type: string, maxLength: 64 }
+                face:
+                  type: string
+                  format: binary
+                  description: "Foto wajah jpeg/png/heic ≤ 3 MB (batas ketat biometrik)"
+                captured_at: { type: string, format: date-time }
+      responses:
+        "201":
+          description: Absen tercatat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AttendanceFaceResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/NotImplemented" }
+
+  /v1/siswa/ompreng-photos:
+    post:
+      tags: [Siswa]
+      operationId: uploadSiswaOmprengPhoto
+      summary: Foto ompreng before/after (mode sama, 1 kamera, live preview + AI lokal/server)
+      description: |
+        `mode`: `before` (sebelum makan) atau `after` (sesudah).
+        Verifikasi kualitas 2 lapis: live preview di HP (cahaya/kabut
+        ditandai langsung) + AI lokal (blur/exposure) Bila lolos,
+        foto dikirim ke server; server jalankan pipeline F01
+        (`precheck` → `AiResult.gate()`, lihat `POST /v1/qc/photos`).
+        Target HP 2024 (≥ 4GB RAM, kamera ≥ 8MP): AI lokal jalan
+        ringan (ONNX/quantized ≤ 10MB) — bukan YOLO penuh;
+        bila HP < 4GB → AI lokal dimatikan, andalkan live preview + AI server.
+        `Idempotency-Key` wajib (retry offline normal).
+        Tidak ada inference wajah di sini — kamera siswa sama dengan
+        kamera absen, hanya mode berbeda (OFF = 0 byte sebelum dipencet).
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "60 req/menit per API key"
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKeyRequired" }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [siswa_id, batch_id, mode, file]
+              properties:
+                siswa_id: { type: string, minLength: 1, maxLength: 64 }
+                batch_id: { type: string, maxLength: 64 }
+                mode: { type: string, enum: [before, after] }
+                file:
+                  type: string
+                  format: binary
+                  description: "Foto ompreng jpeg/png/heic ≤ 8 MB (MAX_UPLOAD_MB)"
+                captured_at: { type: string, format: date-time }
+      responses:
+        "201":
+          description: Foto tersimpan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaOmprengPhotoResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/siswa/incident-voice:
+    post:
+      tags: [Siswa]
+      operationId: createSiswaIncidentVoice
+      summary: SOS suara — voice-to-voice (STT→AI→TTS) untuk lapor teman keracunan, 911 blast ke guru+ortu+medis
+      description: |
+        Tahan mic ngomong ("teman saya mual habis makan") → STT →
+        triase → balasan TTS 2 kalimat. Pola sama dengan
+        `POST /v1/kitchen-logs/voice` (415 bila format tidak didukung,
+        413 bila > 120 dtk / 8 MB, 502 bila STT gagal). Response
+        selalu membawa `transcript` + `gate` + `evidence`; bila
+        `gate == needs_review`, guru/medis wajib 2-tap konfirmasi.
+        `Idempotency-Key` wajib (antrian offline).
+
+        911 blast: server mengirim webhook Incident (HMAC) SEKALIGUS
+        ke 3 penerima: guru (wali kelas), ortu (kontak_ortu), dan medis
+        (puskesmas/klinik terdaftar per school_id). Tidak ada urutan
+        "guru dulu" — semua diblokir bersamaan agar respon < 30 detik.
+        Field `blast_status` di respons menunjukkan ketiga ACK.
+
+        Contoh konfigurasi Google (voice-to-voice, contoh free-tier):
+        model teks `gemini-2.0-flash-001`, STT via `GatewaySTT`,
+        TTS via `GatewayTTS` (adapters/llm_tts.py) — bukan TTS Google
+        native. Token usage dari `usageMetadata` (input/output).
+        Server memanggil:
+          POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-001:generateContent
+          headers: x-goog-api-key: $GEMINI_API_KEY (tidak dikirim ke registry, hanya nama env)
+          body: { contents: [{ parts: [{ text: "<transcript> + instruksi balasan 2 kalimat" }] }] }
+        Respons 200 berisi `usageMetadata` + balasan teks yang kemudian
+        di-TTS-kan ke `tts_url` (null bila TTS tidak terdaftar → 503).
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "10 req/menit per API key (SOS)"
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKeyRequired" }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [siswa_id, school_id, audio]
+              properties:
+                siswa_id: { type: string, minLength: 1, maxLength: 64 }
+                school_id: { type: string, maxLength: 64 }
+                audio:
+                  type: string
+                  format: binary
+                  description: "Rekaman ogg/wav/m4a ≤ 120 dtk / 8 MB (ALLOWED_AUDIO_EXTS)"
+                batch_id: { type: string, maxLength: 64 }
+      responses:
+        "201":
+          description: Laporan SOS tercatat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaIncidentVoiceResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "502": { $ref: "#/components/responses/BadGateway" }
+        "503": { $ref: "#/components/responses/NotImplemented" }
+
+  /v1/siswa/sync-status:
+    get:
+      tags: [Siswa]
+      operationId: getSiswaSyncStatus
+      summary: Reconcile antrean offline — tanya status per Idempotency-Key
+      description: |
+        Frontend bertanya "sudah kekirim belum?" tanpa kirim ulang.
+        `idempotency_key` yang sudah `committed` tidak akan dobel.
+        Untuk SOS offline: item dengan `prioritas: sos` selalu di
+        depan antrean (bukan FIFO sama rata) — foto boleh nunggu,
+        SOS tidak boleh.
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "60 req/menit per API key"
+      parameters:
+        - { name: idempotency_key, in: query, required: true, schema: { type: string, minLength: 8, maxLength: 64 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/siswa/sync:
+    post:
+      tags: [Siswa]
+      operationId: syncSiswaQueue
+      summary: Kirim antrean offline (SOS didahulukan)
+      description: |
+        Header `X-Idempotency-Key` per item di body (array). Server
+        memproses `prioritas: sos` lebih dulu, lalu FIFO foto/absen.
+        Response per item: `committed` / `queued` / `conflict`.
+        Cap antrean server 100 item per siswa per hari (pola
+        `SpoolStore` SQLite FIFO + dedup `msg_id`); bila penuh,
+        drop item **tertua non-SOS** dengan log error (tidak pernah
+        drop SOS). Frontend wajib menyimpan antrean lokal di
+        IndexedDB/SQLite sebelum kirim.
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "30 req/menit per API key"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SyncBatch" }
+      responses:
+        "200":
+          description: OK — sebagian committed, sebagian queued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/siswa/alerts:
+    get:
+      tags: [Siswa]
+      operationId: listSiswaAlerts
+      summary: Daftar alert aktif untuk siswa (batch jangan dimakan)
+      description: |
+        Untuk polling/reconcile saat app dibuka: server jawab
+        `alerts[]` dengan `status: jangan_makan` untuk `batch_id`
+        yang bermasalah. Alat ini dipakai bersama SSE
+        `GET /v1/siswa/alerts/events` — SSE untuk real-time,
+        GET ini untuk buka app pertama.
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "60 req/menit per API key"
+      parameters:
+        - { $ref: "#/components/parameters/SiswaId" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaAlerts" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/siswa/alerts/events:
+    get:
+      tags: [Siswa]
+      operationId: siswaAlertsSse
+      summary: SSE alert "jangan makan batch ini" (real-time)
+      description: |
+        Server-Sent Events, pola `GET /v1/batches/{batch_id}/events`
+        dan `GET /v1/jobs/{job_id}/events`. Auth via header `X-Api-Key`
+        ATAU query `ticket` (EventSource tidak bisa set header —
+        `POST /v1/sse/tickets` 60 dtk). Event `jangan_makan` berisi
+        `batch_id` + `pesan`. Heartbeat tiap 1 dtk; bila koneksi putus,
+        frontend reconnect + GET `/v1/siswa/alerts` untuk reconcile.
+      x-status: planned
+      security: []
+      x-rate-limit: "10 koneksi/menit per API key"
+      parameters:
+        - { name: ticket, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: SSE stream (text/event-stream)
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /v1/donasi:
+    post:
+      tags: [Donasi]
+      operationId: createDonasi
+      summary: Donasikan jatah saya untuk murid lain se-kitchen (role ortu/guru)
+      description: |
+        Bukan endpoint siswa. Donasi = jatah saya untuk murid lain yang
+        dilayani kitchen yang sama (1 sppg_id → ≥ 2 school_id).
+        `tujuan_school_id` wajib dalam kitchen yang sama — bila beda
+        kitchen → `422 kitchen_mismatch`.
+        `reported_by` wajib mengidentifikasi role (`ortu`/`guru`),
+        siswa yang memanggil → `403 role_tidak_diizinkan`.
+        `verifikasi_suhu` wajib (pola `POST /v1/batches/{id}/redistribute`).
+        `Idempotency-Key` wajib agar share ke sekolah tidak ganda.
+      x-status: planned
+      security: [{ ApiKeyAuth: [] }]
+      x-rate-limit: "30 req/menit per API key"
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKeyRequired" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DonasiCreate" }
+      responses:
+        "201":
+          description: Donasi tercatat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Donasi" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+
+  parameters:
+    BatchId:
+      name: batch_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]{1,64}$" }
+    SiswaId:
+      name: siswa_id
+      in: query
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 64 }
+    IdempotencyKeyRequired:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Wajib di semua POST siswa/donasi. Key sama + payload (hash form/body)
+        sama → kembalikan baris yang sudah ada (tidak menduplikasi);
+        key sama + payload beda → `409 idempotency_conflict`.
+        Server WAJIB menyimpan `(key, payload_hash, response_json)` seperti
+        `idempotency_keys` di `api.py:1089` (monitoring) — idempotency tanpa
+        menyimpan hash payload adalah janji kosong dan di sini dilarang.
+      schema: { type: string, minLength: 8, maxLength: 64, pattern: "^[A-Za-z0-9._-]+$" }
+
+  responses:
+    Unauthorized:
+      description: API key tidak sah
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: invalid_api_key }
+    Forbidden:
+      description: Role tidak diizinkan (mis. siswa memanggil donasi)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: role_tidak_diizinkan }
+    Conflict:
+      description: Idempotency-Key sudah dipakai dengan payload berbeda (409 idempotency_conflict)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: idempotency_conflict }
+    NotFound:
+      description: Resource tidak ada (siswa/sekolah/batch tidak dikenal)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: not_found }
+    Unprocessable:
+      description: Validasi gagal (extra field, format salah, suhu kosong)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: verifikasi_suhu_required }
+    TooManyRequests:
+      description: Rate limit terlampaui
+      headers:
+        Retry-After:
+          schema: { type: string }
+          description: detik hingga kuota bebas lagi
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: rate_limit_exceeded, retry_after_s: 12 }
+    TooLarge:
+      description: Body terlalu besar / durasi audio terlampaui (max_120s_8_mb)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: file_too_large }
+    UnsupportedMediaType:
+      description: Format audio tidak didukung (ALLOWED_AUDIO_EXTS)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: format_tidak_didukung }
+    BadGateway:
+      description: STT/TTS adapter gagal (STTError/TTSError)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: stt_gagal }
+    NotImplemented:
+      description: Provider modalitas belum terdaftar pada konfigurasi aktif (P1)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          examples:
+            provider_unavailable: { value: { detail: provider_unavailable, reason: "TTS/embedding/rerank/router belum terdaftar pada provider aktif" } }
+
+  schemas:
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+          description: Kode snake_case, konsisten dengan HTTPException FastAPI
+        retry_after_s: { type: [integer, "null"] }
+      additionalProperties: false
+
+    AiResult:
+      type: object
+      description: |
+        Kontrak AI (P4/A1–A5). `evidence` kosong → `gate` wajib `needs_review`.
+        `model` + `prompt_version` wajib terisi agar hasil bisa direproduksi.
+      required: [confidence, gate, evidence, model, prompt_version]
+      properties:
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        gate: { type: string, enum: [auto, needs_review, monitoring_only] }
+        evidence:
+          type: array
+          items: { type: string }
+        model: { type: string }
+        prompt_version: { type: string }
+
+    SiswaProfile:
+      type: object
+      required: [siswa_id, nama, school_id, alergi, pola_makan]
+      properties:
+        siswa_id: { type: string }
+        nama: { type: string, maxLength: 100 }
+        kelas: { type: [string, "null"] }
+        school_id: { type: string }
+        alergi:
+          type: array
+          items: { type: string }
+          description: |
+            Daftar alergen, mis. ['udang'] — jepa di mindmap.
+            Sumber boleh: onboarding (ortu isi), laporan ortu (PATCH),
+            atau inferensi dari insiden (incident alergi → AI usulkan
+            kandidat alergi dengan `sumber: infer` + `confidence`;
+            manusia wajib konfirmasi sebelum masuk list resmi).
+        pola_makan: { type: string, enum: [halal, non_halal, halal_vegan] }
+        kontak_ortu: { type: [string, "null"] }
+
+    SiswaPreferencesUpdate:
+      type: object
+      description: |
+        PATCH untuk ortu/guru mengubah alergi/pola makan.
+        `sumber` mencatat asal perubahan (onboarding / laporan_ortu / infer).
+      properties:
+        alergi:
+          type: array
+          items: { type: string }
+          maxItems: 20
+        pola_makan: { type: string, enum: [halal, non_halal, halal_vegan] }
+        kontak_ortu: { type: [string, "null"] }
+        sumber: { type: string, enum: [onboarding, laporan_ortu, infer] }
+      additionalProperties: false
+
+    SiswaMenuToday:
+      allOf:
+        - $ref: "#/components/schemas/AiResult"
+        - type: object
+          required: [tanggal, items, selection_mode]
+          properties:
+            tanggal: { type: string, format: date }
+            selection_mode: { type: string, enum: [per_siswa, per_sekolah] }
+            tempat_makan: { type: string, enum: [kantin, kelas, lainnya] }
+            items:
+              type: array
+              items:
+                type: object
+                required: [nama, aman]
+                additionalProperties: false
+                properties:
+                  nama: { type: string }
+                  aman: { type: boolean }
+                  alasan: { type: [string, "null"], maxLength: 200 }
+                  halal: { type: [boolean, "null"] }
+            open_questions:
+              type: array
+              items: { type: string }
+
+    SiswaHistoryItem:
+      type: object
+      required: [tanggal, batch_id, before, attendance, verifikasi_kualitas]
+      properties:
+        tanggal: { type: string, format: date }
+        batch_id: { type: [string, "null"] }
+        before: { $ref: "#/components/schemas/SiswaPhoto" }
+        after: { allOf: [{ $ref: "#/components/schemas/SiswaPhoto" }], type: [object, "null"] }
+        attendance: { type: string, enum: [hadir, tidak_hadir, needs_review] }
+        menu_nama: { type: [string, "null"] }
+        tempat_makan: { type: [string, "null"], enum: [kantin, kelas, lainnya, null] }
+        verifikasi_kualitas:
+          type: object
+          required: [live_preview_ok, ai_lokal, ai_server]
+          properties:
+            live_preview_ok: { type: boolean }
+            ai_lokal: { type: [boolean, "null"], description: "AI di HP (deteksi blur/exposure); null bila HP tidak mendukung" }
+            ai_server: { type: [boolean, "null"], description: "AI di server (vision gateway); null bila offline" }
+      additionalProperties: false
+
+    SiswaPhoto:
+      allOf:
+        - $ref: "#/components/schemas/AiResult"
+        - type: object
+          required: [id, mode, verdict, foto_uri, taken_at]
+          properties:
+            id: { type: string }
+            mode: { type: string, enum: [before, after] }
+            verdict: { type: string, enum: [PASS, WARN, FAIL, retake, unassessed] }
+            foto_uri: { type: string, format: uri, description: "URL pre-signed ≤ 5 menit; tidak pernah URL publik permanen untuk foto anak" }
+            taken_at: { type: string, format: date-time }
+            reasons:
+              type: array
+              items: { type: string }
+
+    SiswaHistoryPage:
+      type: object
+      required: [items, next]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SiswaHistoryItem" }
+        next: { type: [string, "null"], description: "Cursor opaque halaman berikutnya; null bila habis" }
+
+    AttendanceFaceResult:
+      allOf:
+        - $ref: "#/components/schemas/AiResult"
+        - type: object
+          required: [attendance_id, verdict]
+          properties:
+            attendance_id: { type: string }
+            verdict: { type: string, enum: [hadir, pulang, needs_review] }
+            taken_at: { type: string, format: date-time }
+
+    SiswaOmprengPhotoResult:
+      allOf:
+        - $ref: "#/components/schemas/AiResult"
+        - type: object
+          required: [id, mode, verdict]
+          properties:
+            id: { type: string }
+            mode: { type: string, enum: [before, after] }
+            verdict: { type: string, enum: [PASS, WARN, FAIL, retake, unassessed] }
+            reasons:
+              type: array
+              items: { type: string }
+            dhash: { type: string }
+            batch_id: { type: [string, "null"] }
+
+    SiswaIncidentVoiceResult:
+      allOf:
+        - $ref: "#/components/schemas/AiResult"
+        - type: object
+          required: [incident_id, transcript, kategori, blast_status]
+          properties:
+            incident_id: { type: string }
+            transcript: { type: string }
+            kategori: { type: string }
+            severity: { type: [string, "null"], enum: [info, warn, critical, null] }
+            gejala:
+              type: array
+              items: { type: string }
+            jumlah_korban: { type: [integer, "null"] }
+            sekolah: { type: [string, "null"] }
+            tts_url: { type: [string, "null"], description: "URL audio balasan 2 kalimat; null bila TTS tidak terdaftar (503)" }
+            blast_status:
+              type: object
+              required: [guru, ortu, medis]
+              properties:
+                guru: { type: string, enum: [terkirim, ack, number, "null"] }
+                ortu: { type: string, enum: [terkirim, ack, number, "null"] }
+                medis: { type: string, enum: [terkirim, ack, number, "null"] }
+              additionalProperties: false
+
+    DonasiCreate:
+      type: object
+      required: [batch_id, school_id, tujuan_school_id, jumlah_porsi, reported_by, verifikasi_suhu, kuota_kitchen]
+      description: "Donasi = jatah saya untuk murid lain yang dilayani kitchen yang sama (bukan ke sekolah lain di luar kitchen). 1 kitchen → ≥ 2 sekolah."
+      properties:
+        batch_id: { type: string, maxLength: 64 }
+        school_id: { type: string, maxLength: 64, description: "Sekolah asal sisa" }
+        tujuan_school_id: { type: string, maxLength: 64, description: "Sekolah penerima — wajib dalam kitchen yang sama" }
+        jumlah_porsi: { type: integer, minimum: 1, maximum: 5000 }
+        reported_by: { type: string, enum: [ortu, guru] }
+        verifikasi_suhu: { type: boolean }
+        kuota_kitchen: { type: object, description: "Jatah kitchen ini (untuk audit)", properties: { sppg_id: { type: string }, total: { type: integer }, sisa: { type: integer } } }
+        catatan: { type: [string, "null"], maxLength: 500 }
+      additionalProperties: false
+
+    Donasi:
+      type: object
+      required: [id, batch_id, school_id, tujuan_school_id, jumlah_porsi, status, created_at]
+      properties:
+        id: { type: string }
+        batch_id: { type: string }
+        school_id: { type: string }
+        tujuan_school_id: { type: string }
+        jumlah_porsi: { type: integer }
+        status: { type: string, enum: [tercatat, dialihkan, batal] }
+        reported_by: { type: string, enum: [ortu, guru] }
+        created_at: { type: string, format: date-time }
+
+    SyncStatus:
+      type: object
+      required: [idempotency_key, status, queued_at]
+      properties:
+        idempotency_key: { type: string }
+        status: { type: string, enum: [queued, committed, conflict, not_found] }
+        queued_at: { type: [string, "null"], format: date-time }
+        committed_at: { type: [string, "null"], format: date-time }
+        prioritas: { type: string, enum: [sos, normal] }
+      additionalProperties: false
+
+    SyncBatch:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [idempotency_key, kind, prioritas]
+            properties:
+              idempotency_key: { type: string, minLength: 8, maxLength: 64 }
+              kind: { type: string, enum: [incident_voice, ompreng_photo, attendance_face] }
+              prioritas: { type: string, enum: [sos, normal] }
+              payload: { type: object, additionalProperties: true, description: "Form fields untuk kind tersebut (tanpa binary — binary dikirim terpisah)" }
+        siswa_id: { type: string }
+
+    SyncResult:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [idempotency_key, status]
+            properties:
+              idempotency_key: { type: string }
+              status: { type: string, enum: [committed, queued, conflict] }
+              detail: { type: [string, "null"] }
+
+    SiswaAlerts:
+      type: object
+      required: [alerts]
+      properties:
+        alerts:
+          type: array
+          items:
+            type: object
+            required: [batch_id, status, issued_at]
+            properties:
+              batch_id: { type: string }
+              status: { type: string, enum: [jangan_makan, waspada] }
+              pesan: { type: string, maxLength: 500 }
+              issued_at: { type: string, format: date-time }
+              incident_id: { type: [string, "null"] }
+        next: { type: [string, "null"] }

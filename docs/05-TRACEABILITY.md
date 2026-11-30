@@ -37,7 +37,7 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | Master data | — | 08,15–17 | `POST/GET /v1/sppg` · `POST /v1/schools` · `POST /v1/pantangan` · `POST /v1/onboarding/schools` · `POST /v1/inspection` | `test_08`, `test_12`, `test_16_17`, `test_15` | **BUILD** | — |
 | F12 Pendaftaran SPPG | `specs/F12-pendaftaran-sppg.md` | 16 | `POST /v1/sppg` | `test_16_17` | **BUILD** | — |
 | F13 Pendaftaran sekolah | `specs/F13-pendaftaran-sekolah.md` | 17 | `POST /v1/schools` | `test_16_17` | **BUILD** | — |
-| F14 Rute pasok | `specs/F14-rute-pasok.md` | 18 | `PUT/GET /v1/routes/{sppg_id}` | `test_golden_f12_f30.py::test_golden_f14_*` + `test_api_f14_f15_f19_f21.py::test_f14_*` | **BUILD** | — |
+| F14 Rute pasok | `specs/F14-rute-pasok.md` | 18 | `PUT/GET /v1/routes/{sppg_id}` + `POST /v1/routes/{sppg_id}/optimize` + `GET .../plan` + `PUT/GET /v1/locations/{kind}` | `test_golden_f12_f30.py::test_golden_f14_*` + `test_api_f14_f15_f19_f21.py::test_f14_*` + `test_route_optimizer.py` + `test_api_route_optimize.py` | **BUILD** | ADR-0014; Q-RUTE1/2 |
 | F15 Jadwal mingguan | `specs/F15-jadwal-mingguan.md` | 19 | `PUT /v1/schedules/{sppg_id}/{tanggal}` + `GET ...` | `test_golden_f12_f30.py::test_golden_f15_*` + `test_api_f14_f15_f19_f21.py::test_f15_*` | **BUILD** | — |
 | F16 Pemberangkatan batch | `specs/F16-pemberangkatan-batch.md` | 20 | `POST /v1/batches` + `POST .../transitions` | `test_04_20` | **BUILD** | — |
 | F17 Dasar keputusan | `specs/F17-dasar-keputusan.md` | 21 | `GET /v1/stats/waste-aggregation` | agregat jalan | **PARTIAL** | panel evidence belum |
@@ -189,7 +189,7 @@ Diisi setelah konsolidasi:
 - Prototipe: 390 px dan 1440 px tanpa overflow horizontal; console DevTools bersih.
 - Labs: flag ON/OFF tidak memanggil API; reset mengembalikan semua OFF.
 - Work log konsolidasi: `docs/work/2026-11-27-sdd-consolidation.md`.
-- Token kanonik: `--primary #2563EB`, `--accent #EA580C`, `--fg #1E293B`, `--bg #F8FAFC`; Fira Sans/Code ter-load (`document.fonts.check` true).
+- Token kanonik (2026-11-27): `--primary #2563EB`, `--accent #EA580C`, `--fg #1E293B`, `--bg #F8FAFC`; Fira Sans/Code ter-load (`document.fonts.check` true). **Digantikan 2026-11-29** oleh tema banner (`design-system/00-MASTER.md` §3); bukti: `docs/work/2026-11-29-tema-banner-pengiriman-jadwal.md`.
 
 - F11 live monitor (dokumen saja): golden set ukuran frame **20 kasus**,
   `scripts/measure_live_frame_sizes.py --check` → 5/5 rung OK (58–87% anggaran), exit 0.

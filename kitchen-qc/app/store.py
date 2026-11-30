@@ -180,6 +180,24 @@ CREATE TABLE IF NOT EXISTS outbox (
   last_error TEXT, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox(status, created_at);
+-- Siswa sync queue offline-first (2026-11-30): dedup per Idempotency-Key, SOS didahulukan.
+CREATE TABLE IF NOT EXISTS sync_queue (
+  id TEXT PRIMARY KEY, siswa_id TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+  kind TEXT NOT NULL, prioritas TEXT NOT NULL DEFAULT 'normal',
+  status TEXT NOT NULL DEFAULT 'queued', payload JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_queue_key ON sync_queue(idempotency_key);
+CREATE INDEX IF NOT EXISTS idx_sync_queue_siswa ON sync_queue(siswa_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(status, created_at);
+-- Alert "jangan makan" per batch untuk SSE siswa (durable, survive reconnect).
+CREATE TABLE IF NOT EXISTS siswa_alerts (
+  id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, school_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'jangan_makan', pesan TEXT NOT NULL DEFAULT '',
+  incident_id TEXT, issued_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_siswa_alerts_batch ON siswa_alerts(batch_id, issued_at);
+CREATE INDEX IF NOT EXISTS idx_siswa_alerts_school ON siswa_alerts(school_id, issued_at);
 -- F02 pgvector (ADR-0009): embedding korpus SOP/halal; pgvector/pgvector:pg17 terpasang.
 -- Dimensi kolom vector(1536) = RAG_VECTOR_DIM default; HNSW butuh dimensi eksplisit.
 CREATE TABLE IF NOT EXISTS sop_documents (
@@ -222,6 +240,19 @@ CREATE TABLE IF NOT EXISTS providers (
 );
 CREATE INDEX IF NOT EXISTS idx_semantic_cache_expires ON semantic_cache(expires_at);
 CREATE INDEX IF NOT EXISTS idx_semantic_cache_feature ON semantic_cache(feature);
+-- Optimasi rute (riset 13 §4, ADR-0014): koordinat titik + rencana rute terakhir per SPPG/tanggal/mode.
+-- kind: 'sppg' (depot) | 'school'. ref_id = id yang sama dengan batches.sppg_id / batches.school_id.
+CREATE TABLE IF NOT EXISTS locations (
+  kind TEXT NOT NULL, ref_id TEXT NOT NULL,
+  lat DOUBLE PRECISION NOT NULL, lon DOUBLE PRECISION NOT NULL,
+  jam_makan TEXT, updated_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (kind, ref_id)
+);
+CREATE TABLE IF NOT EXISTS route_plans (
+  sppg_id TEXT NOT NULL, tanggal TEXT NOT NULL, mode TEXT NOT NULL,
+  plan JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (sppg_id, tanggal, mode)
+);
 """
 
 GENESIS = "0" * 64
@@ -297,12 +328,20 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
     # transaction yang menahan AccessShareLock, jadi TRUNCATE/DELETE di fixture
     # tidak perlu antre menunggu. lock_timeout tetap safety net untuk DDL.
     conn = psycopg.connect(url, connect_timeout=5, autocommit=True)
-    with conn.cursor() as cur:
-        cur.execute("SET LOCAL lock_timeout = '3s'")
-        cur.execute(SCHEMA)
-        # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
-        # tambahkan bila belum ada (idempoten).
-        cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+    conn.autocommit = False
+    try:
+        with conn.cursor() as cur:
+            # Single-flight DDL: 30 tabel CREATE IF NOT EXISTS konkuren ->
+            # 'tuple concurrently updated'. Advisory lock transaksi saja.
+            cur.execute("SELECT pg_advisory_xact_lock(424242)")
+            cur.execute("SET LOCAL lock_timeout = '3s'")
+            cur.execute(SCHEMA)
+            # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
+            # tambahkan bila belum ada (idempoten).
+            cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+        conn.commit()
+    finally:
+        conn.autocommit = True
     return conn
 
 def release(conn) -> None:
@@ -431,6 +470,7 @@ def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
         raise PermissionError("batch_not_received")
     vals = [v for v in [q1, q2, q3, q4] if v is not None]
     total = (sum(vals) / len(vals)) if vals else 0.0
+    complete = len(vals) == 4  # Q1-Q4 lengkap -> batch selesai dihitung
     with conn.cursor() as cur:
         cur.execute(
             "INSERT INTO waste VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
@@ -439,8 +479,19 @@ def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
             "q4 = COALESCE(EXCLUDED.q4, waste.q4), total_persen = EXCLUDED.total_persen, "
             "kuadran_terisi = EXCLUDED.kuadran_terisi, updated_at = EXCLUDED.updated_at",
             (batch_id, q1, q2, q3, q4, total, len(vals), _now()))
+    if complete:
+        # Tutup deadlock sopir-jemput: sisa lengkap => transisi diterima->dihitung eksplisit.
+        # Tidak mengubah status selain diterima; failure tidak boleh menggagalkan sisa.
+        with conn.cursor() as cur:
+            cur.execute("SELECT status FROM batches WHERE batch_id = %s", (batch_id,))
+            now_st = cur.fetchone()
+        if now_st and now_st[0] == "diterima":
+            append_audit(conn, batch_id, "batch_transition:dihitung")
+            with conn.cursor() as cur:
+                cur.execute("UPDATE batches SET status='dihitung', updated_at=%s WHERE batch_id=%s", (_now(), batch_id))
     conn.commit()
-    return {"batch_id": batch_id, "total_persen": total, "kuadran_terisi": len(vals)}
+    return {"batch_id": batch_id, "total_persen": total, "kuadran_terisi": len(vals),
+            "status": "dihitung" if complete else st[0]}
 
 # --- SPPG / Schools ---
 def create_sppg(conn, nama, alamat, kapasitas_per_hari):
@@ -478,6 +529,57 @@ def get_route(conn, sppg_id):
     if not r:
         return None
     return {"sppg_id": r[0], "supplier": r[1], "sekolah_ids": r[2] if isinstance(r[2], list) else json.loads(r[2])}
+
+
+def upsert_location(conn, kind, ref_id, lat, lon, jam_makan=None):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO locations(kind, ref_id, lat, lon, jam_makan, updated_at) VALUES (%s,%s,%s,%s,%s,%s) "
+            "ON CONFLICT (kind, ref_id) DO UPDATE SET lat=EXCLUDED.lat, lon=EXCLUDED.lon, "
+            "jam_makan=EXCLUDED.jam_makan, updated_at=EXCLUDED.updated_at",
+            (kind, ref_id, lat, lon, jam_makan, _now()))
+    conn.commit()
+    return {"kind": kind, "id": ref_id, "lat": lat, "lon": lon, "jam_makan": jam_makan}
+
+
+def get_locations(conn, kind, ref_ids=None):
+    with conn.cursor() as cur:
+        if ref_ids is None:
+            cur.execute("SELECT ref_id, lat, lon, jam_makan FROM locations WHERE kind=%s ORDER BY ref_id", (kind,))
+        else:
+            cur.execute("SELECT ref_id, lat, lon, jam_makan FROM locations WHERE kind=%s AND ref_id = ANY(%s)",
+                        (kind, list(ref_ids)))
+        rows = cur.fetchall()
+    return {r[0]: {"lat": r[1], "lon": r[2], "jam_makan": r[3]} for r in rows}
+
+
+def batches_for_route(conn, sppg_id, tanggal, status):
+    with conn.cursor() as cur:
+        cur.execute("SELECT batch_id, school_id, porsi, jumlah_diterima FROM batches "
+                    "WHERE sppg_id=%s AND tanggal=%s AND status=%s ORDER BY school_id",
+                    (sppg_id, tanggal, status))
+        return [{"batch_id": r[0], "school_id": r[1], "porsi": r[2], "jumlah_diterima": r[3]}
+                for r in cur.fetchall()]
+
+
+def save_route_plan(conn, sppg_id, tanggal, mode, plan):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO route_plans(sppg_id, tanggal, mode, plan, created_at) VALUES (%s,%s,%s,%s,%s) "
+            "ON CONFLICT (sppg_id, tanggal, mode) DO UPDATE SET plan=EXCLUDED.plan, created_at=EXCLUDED.created_at",
+            (sppg_id, tanggal, mode, json.dumps(plan), _now()))
+        append_audit(conn, f"route:{sppg_id}:{tanggal}:{mode}", "route_plan_saved")
+    conn.commit()
+
+
+def get_route_plan(conn, sppg_id, tanggal, mode):
+    with conn.cursor() as cur:
+        cur.execute("SELECT plan FROM route_plans WHERE sppg_id=%s AND tanggal=%s AND mode=%s",
+                    (sppg_id, tanggal, mode))
+        r = cur.fetchone()
+    if not r:
+        return None
+    return r[0] if isinstance(r[0], dict) else json.loads(r[0])
 
 
 def upsert_schedule(conn, sppg_id, tanggal, menu, porsi):
@@ -566,6 +668,151 @@ def save_reading(conn, batch_id, suhu_c, ts):
     conn.commit()
     return rid, viol
 
+# --- Dapur 3D: status zona nyata (Q-k3d-1) ---
+# Tanpa tabel baru: baca batches + waste + qc_records + coldchain_readings + signals
+# yang sudah ada. Tanpa evidence (P4) -> gate "needs_review", bukan klaim final.
+ZONE_IDS = ("terima", "simpan", "prep", "masak", "plating", "kirim")
+
+def _waste_tone(total_persen: float | None) -> str:
+    if total_persen is None:
+        return "none"
+    if total_persen >= 80:
+        return "alert"
+    if total_persen >= 50:
+        return "warn"
+    return "ok"
+
+def _verdict_tone(verdict: str | None) -> str:
+    if verdict is None:
+        return "none"
+    if verdict == "PASS":
+        return "ok"
+    if verdict == "WARN":
+        return "warn"
+    if verdict in ("FAIL", "retake"):
+        return "alert"
+    return "none"
+
+def zone_status(conn, batch_id: str | None = None) -> dict:
+    """Status nyata per zona dapur untuk satu batch (atau batch terbaru).
+
+    Mapping (tanpa data = "none", bukan ditentukan):
+      terima    <- batches.status: diterima/dihitung/dibalikkan => ok; dikirim => none
+      simpan    <- coldchain_readings terakhir: pelanggaran => alert, suhu salah
+                   dingin (8-40C) => warn, else none
+      prep/masak/plating <- signals urgentitas (dari sinyal batch ini saja):
+                   ada high/critical => alert; medium/urgent => warn; low => ok;
+                   tidak ada sinyal => none
+      kirim     <- batches.status dikirim=>warn (belum diterima); diterima/dihitung=>ok;
+                   dibalikkan=>alert; tidak_diterima=>alert
+        plus qc_records.verdict terbaru untuk prep/masak/plating:
+                   PASS=>ok, WARN=>warn, FAIL/retake=>alert
+    Setiap zona membawa evidence (sumber tabel + nilai), confidence=1.0 untuk
+    aturan deterministik (bukan AI), dan gate "ok"|"needs_review"|"simulasi".
+    """
+    batch = None
+    if batch_id:
+        batch = get_batch(conn, batch_id)
+    if batch is None:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM batches ORDER BY created_at DESC LIMIT 1")
+            batch = cur.fetchone()
+    zones: dict = {z: {"tone": "none", "evidence": [], "confidence": 1.0,
+                        "gate": "simulasi", "text": None} for z in ZONE_IDS}
+    if batch is None:
+        return {"batch_id": None, "zones": zones, "mode": "simulasi",
+                "note": "Belum ada batch; semua zona tanpa data."}
+    bid, status, updated_at = batch[0], batch[5], batch[9]
+    # --- terima + kirim dari batches.status ---
+    if status in ("diterima", "dihitung", "dibalikkan"):
+        zones["terima"].update(tone="ok", gate="ok",
+                               evidence=[f"batches.status={status}"],
+                               text=f"Batch diterima ({status}).")
+    elif status == "tidak_diterima":
+        zones["terima"].update(tone="alert", gate="needs_review",
+                               evidence=[f"batches.status={status}"],
+                               text="Batch tidak diterima; tindak lanjut diperlukan.")
+    else:  # dikirim
+        zones["terima"].update(tone="none", gate="simulasi",
+                               evidence=[f"batches.status={status}"],
+                               text="Batch masih dikirim; belum ada bukti penerimaan.")
+    if status in ("dikirim",):
+        zones["kirim"].update(tone="warn", gate="needs_review",
+                              evidence=[f"batches.status={status}"],
+                              text="Batch dalam pengiriman; belum tiba di sekolah.")
+    elif status in ("diterima", "dihitung"):
+        zones["kirim"].update(tone="ok", gate="ok",
+                              evidence=[f"batches.status={status}"],
+                              text=f"Batch tiba ({status}); pengiriman selesai.")
+    elif status == "dibalikkan":
+        zones["kirim"].update(tone="alert", gate="needs_review",
+                              evidence=[f"batches.status={status}"],
+                              text="Batch dibalikkan; periksa sisa dan rantai dingin.")
+    else:
+        zones["kirim"].update(tone="alert", gate="needs_review",
+                              evidence=[f"batches.status={status}"],
+                              text=f"Status batch tidak dikenal: {status}.")
+    # --- simpan dari coldchain_readings terakhir ---
+    with conn.cursor() as cur:
+        cur.execute("SELECT suhu_c, pelanggaran, ts FROM coldchain_readings WHERE batch_id=%s ORDER BY ts DESC LIMIT 1", (bid,))
+        reading = cur.fetchone()
+    if reading:
+        suhu, viol, ts = reading[0], int(reading[1]), reading[2]
+        if viol:
+            zones["simpan"].update(tone="alert", gate="needs_review",
+                                   evidence=[f"coldchain_readings.suhu_c={suhu} C", f"ts={ts}"],
+                                   text=f"Suhu {suhu} C melanggar ambang (pelanggaran).")
+        elif 8.0 <= suhu <= 40.0:
+            zones["simpan"].update(tone="warn", gate="needs_review",
+                                   evidence=[f"coldchain_readings.suhu_c={suhu} C (rentang 8-40 C)"],
+                                   text=f"Suhu {suhu} C di rentang waspada (8-40 C).")
+        else:
+            zones["simpan"].update(tone="ok", gate="ok",
+                                   evidence=[f"coldchain_readings.suhu_c={suhu} C"],
+                                   text=f"Suhu {suhu} C sesuai ambang.")
+    # --- prep/masak/plating dari signals batch ini + qc_records terbaru ---
+    with conn.cursor() as cur:
+        cur.execute("SELECT urgency, COUNT(*) FROM signals WHERE batch_id=%s GROUP BY urgency", (bid,))
+        by_urgency = {r[0]: r[1] for r in cur.fetchall()}
+    sig_tone = "none"
+    if any(by_urgency.get(u, 0) > 0 for u in ("high", "critical")):
+        sig_tone = "alert"
+    elif any(by_urgency.get(u, 0) > 0 for u in ("medium", "urgent")):
+        sig_tone = "warn"
+    elif sum(by_urgency.values()) > 0:
+        sig_tone = "ok"
+    with conn.cursor() as cur:
+        cur.execute("SELECT verdict, confidence, created_at FROM qc_records ORDER BY created_at DESC LIMIT 1")
+        qc = cur.fetchone()
+    qc_tone = _verdict_tone(qc[0]) if qc else "none"
+    order = {"none": 0, "ok": 1, "warn": 2, "alert": 3}
+    for zid in ("prep", "masak", "plating"):
+        tone = sig_tone if order[sig_tone] >= order[qc_tone] else qc_tone
+        if tone == "none":
+            zones[zid].update(tone="none", gate="simulasi", evidence=[],
+                              text="Belum ada sinyal atau hasil QC untuk zona ini.")
+        elif tone == "ok":
+            zones[zid].update(tone="ok", gate="ok",
+                              evidence=([f"qc_records.verdict={qc[0]} ({qc[1]:.2f})"] if qc and qc_tone == "ok" else [])
+                                        + ([f"signals.low={by_urgency.get('low', 0)}"] if sig_tone == "ok" else []),
+                              text="Tidak ada sinyal mendesak; hasil QC terakhir baik.")
+        elif tone == "warn":
+            zones[zid].update(tone="warn", gate="needs_review",
+                              evidence=([f"qc_records.verdict={qc[0]}"] if qc and qc_tone == "warn" else [])
+                                        + ([f"signals.medium/urgent={by_urgency.get('medium',0)+by_urgency.get('urgent',0)}"] if sig_tone == "warn" else []),
+                              text="Ada sinyal perhatian atau hasil QC borderline.")
+        else:
+            zones[zid].update(tone="alert", gate="needs_review",
+                              evidence=([f"qc_records.verdict={qc[0]}"] if qc and qc_tone == "alert" else [])
+                                        + ([f"signals.high/critical={by_urgency.get('high',0)+by_urgency.get('critical',0)}"] if sig_tone == "alert" else []),
+                              text="Ada sinyal mendesak atau hasil QC gagal.")
+    has_real = any(z["tone"] != "none" for z in zones.values())
+    return {"batch_id": bid, "batch_status": status, "zones": zones,
+            "mode": "real" if has_real else "simulasi",
+            "updated_at": updated_at,
+            "note": ("Status dari data batch nyata." if has_real
+                     else "Batch ada tapi belum ada bukti per zona; semua zona tanpa kesimpulan.")}
+
 # --- Jobs + Outbox (durable async) ---
 def create_job(conn, *, kind: str, payload: dict | None = None, idempotency_key: str | None = None) -> str:
     """Buat job pending; idempoten via idempotency_key (ada -> return job_id sama)."""
@@ -625,6 +872,72 @@ def list_outbox(conn, *, status: str | None = "pending", limit: int = 50):
         else:
             cur.execute("SELECT id, kind, payload, status, attempts, last_error, created_at FROM outbox ORDER BY created_at ASC LIMIT %s", (min(200, max(1, limit)),))
         return cur.fetchall()
+
+# --- Sync queue offline-first (siswa) + alert SSE ---
+SYNC_CAP_PER_DAY = 100
+
+def enqueue_sync(conn, *, siswa_id: str, idempotency_key: str, kind: str, prioritas: str = "normal", payload: dict | None = None) -> str:
+    if not idempotency_key or len(idempotency_key) < 8 or len(idempotency_key) > 64:
+        raise ValueError("idempotency_key_required")
+    payload = payload or {}
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM sync_queue WHERE idempotency_key = %s", (idempotency_key,))
+        seen = cur.fetchone()
+        if seen:
+            return seen[0]
+        cur.execute("SELECT COUNT(*) FROM sync_queue WHERE siswa_id=%s AND created_at::date = CURRENT_DATE", (siswa_id,))
+        count = cur.fetchone()[0] or 0
+        if count >= SYNC_CAP_PER_DAY:
+            cur.execute("DELETE FROM sync_queue WHERE id IN (SELECT id FROM sync_queue WHERE siswa_id=%s AND status='queued' AND prioritas<>'sos' ORDER BY created_at ASC LIMIT 1)", (siswa_id,))
+            if cur.rowcount == 0:
+                cur.execute("SELECT COUNT(*) FROM sync_queue WHERE siswa_id=%s AND created_at::date = CURRENT_DATE", (siswa_id,))
+                count = cur.fetchone()[0] or 0
+                if count >= SYNC_CAP_PER_DAY:
+                    raise ValueError("sync_queue_full")
+    sid = uuid.uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO sync_queue(id, siswa_id, idempotency_key, kind, prioritas, status, payload, created_at, updated_at) VALUES (%s,%s,%s,%s,%s,'queued',%s,%s,%s)",
+                    (sid, siswa_id, idempotency_key, kind, prioritas or "normal", json.dumps(payload), _now(), _now()))
+    append_audit(conn, sid, f"sync_enqueued:{kind}:{prioritas or 'normal'}")
+    conn.commit()
+    return sid
+
+def get_sync(conn, idempotency_key: str):
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, siswa_id, idempotency_key, kind, prioritas, status, created_at, updated_at FROM sync_queue WHERE idempotency_key = %s", (idempotency_key,))
+        return cur.fetchone()
+
+def list_sync(conn, *, siswa_id: str, status: str | None = None, limit: int = 50):
+    with conn.cursor() as cur:
+        if status:
+            cur.execute("SELECT id, idempotency_key, kind, prioritas, status, created_at FROM sync_queue WHERE siswa_id=%s AND status=%s ORDER BY CASE WHEN prioritas='sos' THEN 0 ELSE 1 END, created_at ASC LIMIT %s", (siswa_id, status, min(200, max(1, limit))))
+        else:
+            cur.execute("SELECT id, idempotency_key, kind, prioritas, status, created_at FROM sync_queue WHERE siswa_id=%s ORDER BY CASE WHEN prioritas='sos' THEN 0 ELSE 1 END, created_at ASC LIMIT %s", (siswa_id, min(200, max(1, limit))))
+        return [{"id": r[0], "idempotency_key": r[1], "kind": r[2], "prioritas": r[3], "status": r[4], "created_at": str(r[5])} for r in cur.fetchall()]
+
+def update_sync(conn, sid: str, *, status: str):
+    with conn.cursor() as cur:
+        cur.execute("UPDATE sync_queue SET status=%s, updated_at=%s WHERE id=%s", (status, _now(), sid))
+    conn.commit()
+
+def create_alert(conn, *, batch_id: str, school_id: str, pesan: str, incident_id: str | None = None, status: str = "jangan_makan") -> str:
+    aid = uuid.uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO siswa_alerts(id, batch_id, school_id, status, pesan, incident_id, issued_at) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    (aid, batch_id, school_id, status, pesan or "", incident_id, _now()))
+    append_audit(conn, aid, f"siswa_alert:{status}:{batch_id}")
+    conn.commit()
+    return aid
+
+def list_alerts(conn, *, school_id: str | None = None, batch_id: str | None = None, limit: int = 50):
+    with conn.cursor() as cur:
+        if batch_id:
+            cur.execute("SELECT id, batch_id, school_id, status, pesan, incident_id, issued_at FROM siswa_alerts WHERE batch_id=%s ORDER BY issued_at DESC LIMIT %s", (batch_id, min(200, max(1, limit))))
+        elif school_id:
+            cur.execute("SELECT id, batch_id, school_id, status, pesan, incident_id, issued_at FROM siswa_alerts WHERE school_id=%s ORDER BY issued_at DESC LIMIT %s", (school_id, min(200, max(1, limit))))
+        else:
+            cur.execute("SELECT id, batch_id, school_id, status, pesan, incident_id, issued_at FROM siswa_alerts ORDER BY issued_at DESC LIMIT %s", (min(200, max(1, limit)),))
+        return [{"id": r[0], "batch_id": r[1], "school_id": r[2], "status": r[3], "pesan": r[4], "incident_id": r[5], "issued_at": str(r[6])} for r in cur.fetchall()]
 
 SETTING_KEYS = {"coldchain", "akg", "rag", "triage", "escalation"}
 

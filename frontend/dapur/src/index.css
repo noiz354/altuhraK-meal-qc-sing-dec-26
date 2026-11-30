@@ -1,23 +1,27 @@
 :root {
-  --primary: #2563EB;
-  --on-primary: #FFFFFF;
-  --accent: #EA580C;
-  --on-accent: #000000;
-  --bg: #F8FAFC;
-  --fg: #1E293B;
-  --card: #FFFFFF;
-  --muted: #E9EFF8;
-  --muted-fg: #475569;
-  --border: #E2E8F0;
-  --ring: #2563EB;
-  --pass-bg: #DCFCE7;
-  --pass-fg: #15803D;
-  --warn-bg: #FEF3C7;
-  --warn-fg: #B45309;
-  --fail-bg: #FEE2E2;
-  --fail-fg: #B91C1C;
-  --font-sans: 'Fira Sans', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'Fira Code', 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+  --primary: oklch(0.79 0.155 162); /* tema banner 2026-11-29, docs/research/REFERENSI-UI-UX-BANNER.md §2 */
+  --on-primary: oklch(0.15 0.030 172);
+  --accent: oklch(0.81 0.135 205);
+  --accent-ink: #0E6B4F;
+  --primary-soft: #E7F3EE;
+  --brand-800: #07362A;
+  --brand-900: #031E18;
+  --on-accent: oklch(0.15 0.030 172);
+  --bg: oklch(0.16 0.032 172);
+  --fg: oklch(0.98 0.012 172);
+  --card: oklch(0.21 0.038 172);
+  --muted: oklch(0.27 0.045 172);
+  --muted-fg: oklch(0.80 0.032 172);
+  --border: oklch(0.36 0.055 172 / 0.45);
+  --ring: oklch(0.81 0.135 205);
+  --pass-bg: oklch(0.79 0.155 162 / 0.14);
+  --pass-fg: oklch(0.79 0.155 162);
+  --warn-bg: oklch(0.83 0.165 84 / 0.14);
+  --warn-fg: oklch(0.83 0.165 84);
+  --fail-bg: oklch(0.71 0.185 22 / 0.16);
+  --fail-fg: oklch(0.71 0.185 22);
+  --font-sans: 'Plus Jakarta Sans', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
 }
 * { box-sizing: border-box; }
 body {
@@ -65,13 +69,36 @@ h1 { font-size: 24px; margin: 8px 0; }
 .quarters { display: flex; gap: 8px; border: 0; padding: 0; margin: 12px 0; }
 .quarters label { flex: 1; }
 .quarters input { display: none; }
-.quarters span { display: block; text-align: center; padding: 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; min-height: 44px; }
+.quarters span { display: block; text-align: center; padding: 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; min-height: 48px; }
 .quarters input:checked + span { background: var(--primary); color: var(--on-primary); }
 .voice { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; padding: 12px; cursor: pointer; font-family: inherit; }
-textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: inherit; min-height: 44px; }
+textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: inherit; min-height: 48px; }
 .verdict { border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
 .verdict.PASS { background: var(--pass-bg); color: var(--pass-fg); }
 .verdict.WARN { background: var(--warn-bg); color: var(--warn-fg); }
 .verdict.FAIL { background: var(--fail-bg); color: var(--fail-fg); }
 .verdict.retake { background: var(--fail-bg); color: var(--fail-fg); }
 .hint { color: var(--muted-fg); font-size: 13px; }
+
+/* Scrollbar bertema banner (bukan bawaan browser) */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #B9CCC3; border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--primary); }
+@supports not selector(::-webkit-scrollbar) { html { scrollbar-width: thin; scrollbar-color: #B9CCC3 transparent; } }
+
+/* Pemilih bahasa EN | ID (src/i18n.js LangSwitch) */
+.lang-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
+.lang-switch button { min-width: 40px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted-fg); font: inherit; font-weight: 700; font-size: 12px; letter-spacing: .04em; cursor: pointer; }
+.lang-switch button[aria-pressed="true"] { background: var(--brand-800); color: var(--accent); }
+.lang-switch button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.lang-switch.dark { background: rgba(255, 255, 255, .08); border-color: var(--brand-line, #397C5B); }
+.lang-switch.dark button { color: var(--on-dark-muted, #A7C4B8); }
+.lang-switch.dark button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* kolom PIN & input lain: satu gaya dengan textarea, tinggi sama dengan tombol */
+input[type=password], input[type=text], input[type=number] { width: 100%; min-height: 56px; border: 1px solid var(--border); border-radius: 8px; padding: 0 14px; font: inherit; font-size: 16px; background: var(--card); color: var(--fg); }
+input:focus-visible, textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.pin-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 12px; }
+.pin-row .btn { min-height: 56px; background: var(--muted); color: var(--fg); }
+/* tab Unggah/APD/Nota/Pantau berbagi lebar rata, tidak meluber di HP kecil */
+.phone > nav .btn { flex: 1 1 0; min-width: 0; padding: 10px 6px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

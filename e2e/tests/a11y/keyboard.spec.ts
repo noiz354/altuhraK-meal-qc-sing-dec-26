@@ -9,7 +9,7 @@ test('skip link moves focus to main', async ({ page }) => {
   await page.waitForTimeout(300);
   // first Tab should land on skip link
   await page.keyboard.press('Tab');
-  const skip = page.getByRole('link', { name: /lewati/i });
+  const skip = page.getByRole('link', { name: /lewati|skip/i });
   await expect(skip).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#main')).toBeFocused();

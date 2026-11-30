@@ -159,6 +159,14 @@ SUHU_HANGAT_MIN = 60.0
 PELANGGARAN_MENIT = 15
 GEOFENCE_M = 100.0
 
+# Optimasi rute (riset 13 §4, ADR-0014) — asumsi bawaan, bisa ditimpa per permintaan.
+# OPEN-QUESTION Q-RUTE1: kalibrasi kecepatan & waktu bongkar dari data lapangan sopir.
+ROUTE_DEADLINE_DEFAULT = os.environ.get("ROUTE_DEADLINE_DEFAULT", "11:30")  # jam makan bila sekolah belum punya
+ROUTE_START_DEFAULT = os.environ.get("ROUTE_START_DEFAULT", "06:00")        # berangkat antar dari dapur
+ROUTE_PICKUP_START_DEFAULT = os.environ.get("ROUTE_PICKUP_START_DEFAULT", "13:00")  # berangkat jemput ompreng
+ROUTE_SPEED_KMH = float(os.environ.get("ROUTE_SPEED_KMH", "25"))
+ROUTE_ROAD_FACTOR = float(os.environ.get("ROUTE_ROAD_FACTOR", "1.3"))
+
 # F05 — asumsi AKG 1/3 harian usia 7–9 th (D11)
 AKG_PER_PORSI = {"kalori_kkal": (550, 650), "protein_g": 20.0, "lemak_g": 20.0,
                  "zat_besi_mg": 3.0, "vit_a_ug": 200.0, "vit_c_mg": 22.5,

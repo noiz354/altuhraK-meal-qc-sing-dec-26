@@ -11,10 +11,10 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Meal QC — Web Owner',
+        name: 'Meal QC · Web Owner',
         short_name: 'Meal QC Owner',
-        theme_color: '#2563EB',
-        background_color: '#F8FAFC',
+        theme_color: '#07362A',
+        background_color: '#F6FAF8',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -36,12 +36,12 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/v1': 'http://localhost:8017',
+      '/v1': process.env.VITE_API_TARGET || 'http://localhost:8017',
     },
   },
   preview: {
     proxy: {
-      '/v1': 'http://localhost:8017',
+      '/v1': process.env.VITE_API_TARGET || 'http://localhost:8017',
     },
   },
 })

@@ -11,10 +11,10 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Meal QC — Sopir',
+        name: 'Meal QC · Sopir',
         short_name: 'Sopir',
-        theme_color: '#EA580C',
-        background_color: '#F8FAFC',
+        theme_color: '#07362A',
+        background_color: '#F6FAF8',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -27,6 +27,6 @@ export default defineConfig({
   ],
   server: {
     port: 5177,
-    proxy: { '/v1': 'http://localhost:8000' },
+    proxy: { '/v1': process.env.VITE_API_TARGET || 'http://localhost:8000' },
   },
 })
