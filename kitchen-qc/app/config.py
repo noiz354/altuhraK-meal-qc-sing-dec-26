@@ -198,6 +198,18 @@ SUPPLIER_ROLES = {r.strip().lower() for r in os.environ.get(
 # AT-12 Slice 2 (ADR-0015): model ranking di registry. Kosong = fallback heuristik.
 SUPPLIER_RANK_MODEL = os.environ.get("SUPPLIER_RANK_MODEL", "")
 
+# --- AT-13: Panel evidence waste O01 (kuadran Q1–Q4; bukan kuartil) ---
+F22_WASTE_PREDICTOR_ENABLED = os.environ.get("F22_WASTE_PREDICTOR_ENABLED", "false").lower() in ("1", "true", "yes")
+WASTE_PREDICTOR_ID = os.environ.get("WASTE_PREDICTOR_ID", "").strip()  # kosong = NullPredictor
+WASTE_PREDICTOR_TIMEOUT_S = int(os.environ.get("WASTE_PREDICTOR_TIMEOUT_S", "10"))
+WASTE_MIN_HISTORY_DAYS = int(os.environ.get("WASTE_MIN_HISTORY_DAYS", "7"))
+WASTE_SIGNAL_PCT = int(os.environ.get("WASTE_SIGNAL_PCT", "30"))
+O01_CHART_WINDOWS = [int(w.strip()) for w in
+                     os.environ.get("O01_CHART_WINDOWS", "7,30,90").split(",") if w.strip()]
+CARD_REVIEW_CONFIDENCE = float(os.environ.get("CARD_REVIEW_CONFIDENCE", "0.7"))
+WASTE_DECISION_ROLES = {r.strip().lower() for r in
+                        os.environ.get("WASTE_DECISION_ROLES", "owner,admin").split(",") if r.strip()}
+
 # --- App ---
 APP_TITLE = os.environ.get("APP_TITLE", "Kitchen QC")
 APP_VERSION = os.environ.get("APP_VERSION", "0.1.0")

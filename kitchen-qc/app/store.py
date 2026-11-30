@@ -198,6 +198,13 @@ CREATE TABLE IF NOT EXISTS redistributions (
   id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, jumlah_porsi INTEGER NOT NULL,
   penerima TEXT NOT NULL, verifikasi_suhu BOOLEAN NOT NULL, created_at TIMESTAMPTZ NOT NULL
 );
+-- AT-13 Slice 3: catatan keputusan waste (append-only, snapshot bukti).
+CREATE TABLE IF NOT EXISTS waste_decisions (
+  keputusan_id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, jenis TEXT NOT NULL,
+  evidence_ref JSONB NOT NULL, snapshot JSONB NOT NULL,
+  dicatat_oleh TEXT NOT NULL, waktu TIMESTAMPTZ NOT NULL,
+  UNIQUE(batch_id, jenis)
+);
 CREATE TABLE IF NOT EXISTS live_frames (
   id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, batch_id TEXT, mode TEXT NOT NULL,
   rung TEXT NOT NULL, bytes INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,

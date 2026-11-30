@@ -1,22 +1,13 @@
-[
-  {"pola": "skor_pemasok_rute", "repo_sumber": "mbghub", "lisensi": "LGPL-3.0",
-   "lisensi_status": "terverifikasi", "tipe": "pola_saja",
-   "berkas_meixa": ["kitchen-qc/app/ml/route_score.py", "kitchen-qc/app/ml/m10_route.py"],
-   "tanggal_cek": "2026-11-30"},
-  {"pola": "kuartil_sisa_dan_prediksi_waste", "repo_sumber": "datathon-ui-2026 (SisaNol)", "lisensi": "MIT",
-   "lisensi_status": "terverifikasi", "tipe": "pola_saja",
-   "berkas_meixa": ["kitchen-qc/app/ml/route_score.py"],
-   "tanggal_cek": "2026-11-30"},
-  {"pola": "kartu_bukti_evidence", "repo_sumber": "SchoolPulse-AI", "lisensi": "MIT",
-   "lisensi_status": "terverifikasi", "tipe": "pola_saja",
-   "berkas_meixa": ["kitchen-qc/app/ml/route_score.py"],
-   "tanggal_cek": "2026-11-30"},
-  {"pola": "gizi_foto_advisory", "repo_sumber": "project-mbg", "lisensi": "ISC (README; tanpa berkas LICENSE)",
-   "lisensi_status": "tidak_terverifikasi", "tipe": "pola_saja",
-   "berkas_meixa": ["kitchen-qc/app/ml/route_score.py"],
-   "tanggal_cek": "2026-11-30"},
-  {"pola": "governance_risiko_ai", "repo_sumber": "safeserve", "lisensi": "MIT",
-   "lisensi_status": "terverifikasi", "tipe": "pola_saja",
-   "berkas_meixa": ["kitchen-qc/app/ml/route_score.py"],
-   "tanggal_cek": "2026-11-30"}
-]
+{
+  "pola": [
+    {"pola": "skor_pemasok_rute", "repo_sumber": "mbghub", "lisensi": "LGPL-3.0", "lisensi_status": "terverifikasi", "tipe": "pola_saja", "berkas_meixa": ["kitchen-qc/app/ml/route_score.py", "kitchen-qc/app/ml/m10_route.py"], "tanggal_cek": "2026-11-30"},
+    {"pola": "kuartil_sisa_dan_prediksi_waste", "repo_sumber": "datathon-ui-2026 (SisaNol)", "lisensi": "MIT", "lisensi_status": "terverifikasi", "tipe": "pola_saja", "berkas_meixa": ["kitchen-qc/app/ml/route_score.py"], "tanggal_cek": "2026-11-30"},
+    {"pola": "kartu_bukti_evidence", "repo_sumber": "SchoolPulse-AI", "lisensi": "MIT", "lisensi_status": "terverifikasi", "tipe": "pola_saja", "berkas_meixa": ["kitchen-qc/app/ml/route_score.py"], "tanggal_cek": "2026-11-30"},
+    {"pola": "gizi_foto_advisory", "repo_sumber": "project-mbg", "lisensi": "ISC (README; tanpa berkas LICENSE)", "lisensi_status": "tidak_terverifikasi", "tipe": "pola_saja", "berkas_meixa": ["kitchen-qc/app/ml/route_score.py"], "tanggal_cek": "2026-11-30"},
+    {"pola": "governance_risiko_ai", "repo_sumber": "safeserve", "lisensi": "MIT", "lisensi_status": "terverifikasi", "tipe": "pola_saja", "berkas_meixa": ["kitchen-qc/app/ml/route_score.py"], "tanggal_cek": "2026-11-30"},
+    {"pola": "prediktor_sisa_per_kuadran_AT13", "repo_sumber": "Smart-food-waste-management-For-Mess", "lisensi": "tidak ada LICENSE", "lisensi_status": "tidak_terverifikasi", "tipe": "pola_saja", "berkas_meixa": ["kitchen-qc/app/ml/m11_waste_predictor.py"], "tanggal_cek": "2026-12-01"},
+    {"pola": "baseline_naif_evaluator_AT13", "repo_sumber": "pilotproject-food-waste", "lisensi": "Apache-2.0", "lisensi_status": "terverifikasi", "tipe": "pola_saja", "berkas_meixa": ["kitchen-qc/app/ml/m11_waste_predictor.py"], "tanggal_cek": "2026-12-01"},
+    {"pola": "nutrient_database_ditinjau_AT13", "repo_sumber": "food-waste-nutrient-database", "lisensi": "tidak ada LICENSE", "lisensi_status": "tidak_terverifikasi", "tipe": "pola_saja", "berkas_meixa": [], "tanggal_cek": "2026-12-01"},
+    {"pola": "smartplate_ditinjau_AT13", "repo_sumber": "smartplate-ai-final", "lisensi": "tidak ada LICENSE", "lisensi_status": "tidak_terverifikasi", "tipe": "pola_saja", "berkas_meixa": [], "tanggal_cek": "2026-12-01"}
+  ]
+}
