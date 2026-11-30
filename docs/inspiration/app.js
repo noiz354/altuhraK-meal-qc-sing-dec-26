@@ -712,6 +712,24 @@
   $("#voice-rec-open").addEventListener("click", () => openMedia("audio"));
   $("#clip-rec-open").addEventListener("click", () => openMedia("video"));
 
+  /* ---------------- live monitor tile (AT-07, lazy) ---------------- */
+  const liveHost = $("#live-monitor");
+  let closeLive = null;
+  if (liveHost) {
+    $("#live-open").addEventListener("click", async () => {
+      if (closeLive) return;
+      liveHost.hidden = false;
+      try {
+        const m = await import("./live-monitor.js");
+        const closeTile = m.mountTile(liveHost, { cameraId: "cctv1" });
+        closeLive = () => { closeTile(); liveHost.hidden = true; closeLive = null; };
+      } catch {
+        liveHost.innerHTML = '<p class="k3d-fail">Tile tidak tersedia.</p>';
+        closeLive = () => { liveHost.innerHTML = ""; liveHost.hidden = true; closeLive = null; };
+      }
+    });
+  }
+
   /* ---------------- boot ---------------- */
   renderPending();
   state.done.forEach(markDecisionNoSave);

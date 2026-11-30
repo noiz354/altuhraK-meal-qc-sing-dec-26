@@ -12,7 +12,7 @@ from app import config
 
 _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg", "schools",
            "signals", "pantangan", "coldchain_readings", "idempotency_keys",
-           "jobs", "outbox", "invoices", "live_frames", "incidents", "redistributions", "providers",
+           "jobs", "outbox", "invoices", "live_frames", "live_alerts", "incidents", "redistributions", "providers",
            "sync_queue", "siswa_alerts", "locations", "route_plans"]
 
 def _reap_orphan_conns() -> None:

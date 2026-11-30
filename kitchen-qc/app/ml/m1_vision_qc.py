@@ -60,20 +60,40 @@ def dhash(gray: list[int], w: int, h: int) -> int:
     return bits
 
 
-def focus_score(gray: list[int], w: int, h: int) -> float:
+def focus_score(gray: list[int], w: int, h: int, nw: int | None = None, nh: int | None = None) -> float:
     """E[|grad|^2] / (E|I-128| + 1): tinggi = tajam, rendah = blur/low-texture."""
-    if w < 3 or h < 3:
+    if nw is None or nh is None:
+        nw, nh = w, h
+    if nw < 3 or nh < 3:
         return 0.0
+    src = gray if (nw, nh) == (w, h) else _resize(gray, w, h, nw, nh)
     energy = contrast = 0.0
     n = 0
-    for y in range(1, h - 1):
-        for x in range(1, w - 1):
-            gx = gray[y * w + x + 1] - gray[y * w + x - 1]
-            gy = gray[(y + 1) * w + x] - gray[(y - 1) * w + x]
+    for y in range(1, nh - 1):
+        for x in range(1, nw - 1):
+            gx = src[y * nw + x + 1] - src[y * nw + x - 1]
+            gy = src[(y + 1) * nw + x] - src[(y - 1) * nw + x]
             energy += gx * gx + gy * gy
-            contrast += abs(gray[y * w + x] - 128)
+            contrast += abs(src[y * nw + x] - 128)
             n += 1
     return energy / n / (contrast / n + 1e-9)
+
+
+def _focus_at_norm(img, norm: int = MAX_SIDE) -> float:
+    """Fokus pada sisi panjang `norm` px via perbesaran LANCZOS (FR-9/A11).
+
+    Metrik tidak invariant-skala: bila dihitung pada sisi kecil, bokeh naik
+    dan lolos threshold (bokeh 320 px -> 4,87). Perbesaran ke sisi kanonis
+    membuat hasil sama untuk semua ukuran asli (bokeh -> 0,61-0,84).
+    """
+    gray = img.convert("L")
+    w, h = gray.size
+    side = max(w, h)
+    nw, nh = w, h
+    if side != norm:
+        nw = max(3, round(w * norm / side))
+        nh = max(3, round(h * norm / side))
+    return focus_score(list(gray.tobytes()), w, h, nw, nh)
 
 
 def precheck(image_bytes: bytes) -> PrecheckResult:
@@ -81,9 +101,13 @@ def precheck(image_bytes: bytes) -> PrecheckResult:
     reasons = []
     if sum(gray) / len(gray) < DARK_LUMA:
         reasons.append("gelap")
-    if focus_score(gray, w, h) < FOCUS_MIN:
+    if _focus_at_norm(_from_gray(gray, w, h)) < FOCUS_MIN:
         reasons.append("blur")
     return PrecheckResult(ok=not reasons, reasons=tuple(reasons), dhash=dhash(gray, w, h))
+
+
+def _from_gray(gray: list[int], w: int, h: int):
+    return Image.frombytes("L", (w, h), bytes(gray))
 
 
 def assess(client: VisionClient, image_bytes: bytes, *, prompt_version: str) -> AiResult:
