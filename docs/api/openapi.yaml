@@ -1216,6 +1216,151 @@ paths:
                   sekolah_ids: { type: array, items: { type: string } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/routes/{sppg_id}/optimize:
+    parameters:
+      - name: sppg_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Batch]
+      operationId: optimizeRoute
+      summary: Hitung usulan rute antar/jemput ompreng (F14 FR-2, ADR-0014)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tanggal, kapasitas]
+              properties:
+                tanggal: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+                mode: { type: string, enum: [antar, jemput], default: antar }
+                kendaraan: { type: integer, minimum: 1, maximum: 50, default: 1 }
+                kapasitas: { type: integer, minimum: 1, maximum: 10000 }
+                berangkat: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+                kecepatan_kmh: { type: number, exclusiveMinimum: 0, maximum: 120 }
+                depot:
+                  type: object
+                  properties:
+                    lat: { type: number }
+                    lon: { type: number }
+                stops:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [id, lat, lon, muatan]
+                    properties:
+                      id: { type: string }
+                      lat: { type: number }
+                      lon: { type: number }
+                      muatan: { type: integer, minimum: 0 }
+                      batas: { type: string }
+                simpan: { type: boolean, default: true }
+      responses:
+        "200":
+          description: Usulan rute (advisory)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  metode: { type: string }
+                  routes: { type: array, items: { type: object } }
+                  tidak_terlayani: { type: array, items: { type: object } }
+                  ringkasan: { type: object }
+                  asumsi: { type: object }
+                  sumber: { type: string, enum: [batches, input] }
+                  advisory: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/routes/{sppg_id}/plan:
+    parameters:
+      - name: sppg_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Batch]
+      operationId: getRoutePlan
+      summary: Ambil usulan rute tersimpan per tanggal dan mode (F14 FR-3)
+      x-status: implemented
+      parameters:
+        - name: tanggal
+          in: query
+          required: true
+          schema: { type: string }
+        - name: mode
+          in: query
+          required: false
+          schema: { type: string, enum: [antar, jemput], default: antar }
+      responses:
+        "200":
+          description: Rencana rute
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/locations/{kind}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema: { type: string, enum: [sppg, school] }
+    get:
+      tags: [Batch]
+      operationId: listLocations
+      summary: Daftar koordinat dapur atau sekolah (F14 FR-2)
+      x-status: implemented
+      responses:
+        "200":
+          description: Koordinat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { type: object } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /v1/locations/{kind}/{ref_id}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema: { type: string, enum: [sppg, school] }
+      - name: ref_id
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      tags: [Batch]
+      operationId: upsertLocation
+      summary: Simpan koordinat dapur atau sekolah (F14 FR-2)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lon]
+              properties:
+                lat: { type: number, minimum: -90, maximum: 90 }
+                lon: { type: number, minimum: -180, maximum: 180 }
+                jam_makan: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+      responses:
+        "200":
+          description: Koordinat tersimpan
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
   /v1/schedules/{sppg_id}:
     parameters:
       - name: sppg_id

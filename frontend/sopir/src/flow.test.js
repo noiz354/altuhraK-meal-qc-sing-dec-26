@@ -1,7 +1,7 @@
 // Jalankan: npm test  (node --test, tanpa dependensi tambahan)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { TRANSITIONS, canTransition, taskFor, sortTasks, shortfall, validateCount, distanceM, progressOf, stopNumbers } from './flow.js'
+import { TRANSITIONS, canTransition, taskFor, sortTasks, shortfall, validateCount, distanceM, progressOf, stopNumbers, planIndex } from './flow.js'
 
 test('garis kemajuan: 0% saat antar/ditolak, 100% saat ompreng kembali', () => {
   assert.deepEqual(progressOf('dikirim'), { index: 0, pct: 0 })
@@ -69,4 +69,29 @@ test('selisih ompreng dan validasi jumlah', () => {
 test('jarak geofence', () => {
   const d = distanceM({ lat: -6.2, lon: 106.8 }, { lat: -6.2009, lon: 106.8 })
   assert.ok(d > 90 && d < 110, String(d))
+})
+
+test('rute usulan sistem: urutan stop mengikuti rencana, antar sebelum jemput, sisanya urut id', () => {
+  const plans = [
+    { mode: 'antar', routes: [
+      { kendaraan: 1, trip: 1, stops: [{ urutan: 1, batch_id: 'b3', tiba: '06:20', batas: '11:30', terlambat: false },
+                                      { urutan: 2, batch_id: 'b1', tiba: '06:45', batas: '11:30', terlambat: true }] },
+    ] },
+    { mode: 'jemput', routes: [{ kendaraan: 1, trip: 1, stops: [{ urutan: 1, batch_id: 'b9', tiba: '13:10' }] }] },
+    null,
+  ]
+  const idx = planIndex(plans)
+  assert.equal(idx.size, 3)
+  assert.deepEqual(idx.get('b1'), { mode: 'antar', kendaraan: 1, trip: 1, urutan: 2, tiba: '06:45', batas: '11:30', terlambat: true })
+  assert.equal(idx.get('b9').batas, null)
+  const batches = [
+    { batch_id: 'b1', status: 'dikirim' }, { batch_id: 'b2', status: 'dikirim' },
+    { batch_id: 'b3', status: 'dikirim' }, { batch_id: 'b9', status: 'dihitung' },
+  ]
+  assert.deepEqual(sortTasks(batches, idx).map((b) => b.batch_id), ['b3', 'b1', 'b2', 'b9'])
+  const m = stopNumbers(batches, idx)
+  assert.equal(m.get('b3'), 1)
+  assert.equal(m.get('b1'), 2)
+  // tanpa rencana: kembali ke urutan prioritas + id
+  assert.deepEqual(sortTasks(batches).map((b) => b.batch_id), ['b1', 'b2', 'b3', 'b9'])
 })

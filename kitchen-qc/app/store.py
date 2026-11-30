@@ -224,6 +224,19 @@ CREATE TABLE IF NOT EXISTS providers (
 );
 CREATE INDEX IF NOT EXISTS idx_semantic_cache_expires ON semantic_cache(expires_at);
 CREATE INDEX IF NOT EXISTS idx_semantic_cache_feature ON semantic_cache(feature);
+-- Optimasi rute (riset 13 §4, ADR-0014): koordinat titik + rencana rute terakhir per SPPG/tanggal/mode.
+-- kind: 'sppg' (depot) | 'school'. ref_id = id yang sama dengan batches.sppg_id / batches.school_id.
+CREATE TABLE IF NOT EXISTS locations (
+  kind TEXT NOT NULL, ref_id TEXT NOT NULL,
+  lat DOUBLE PRECISION NOT NULL, lon DOUBLE PRECISION NOT NULL,
+  jam_makan TEXT, updated_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (kind, ref_id)
+);
+CREATE TABLE IF NOT EXISTS route_plans (
+  sppg_id TEXT NOT NULL, tanggal TEXT NOT NULL, mode TEXT NOT NULL,
+  plan JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL,
+  PRIMARY KEY (sppg_id, tanggal, mode)
+);
 """
 
 GENESIS = "0" * 64
@@ -488,6 +501,57 @@ def get_route(conn, sppg_id):
     if not r:
         return None
     return {"sppg_id": r[0], "supplier": r[1], "sekolah_ids": r[2] if isinstance(r[2], list) else json.loads(r[2])}
+
+
+def upsert_location(conn, kind, ref_id, lat, lon, jam_makan=None):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO locations(kind, ref_id, lat, lon, jam_makan, updated_at) VALUES (%s,%s,%s,%s,%s,%s) "
+            "ON CONFLICT (kind, ref_id) DO UPDATE SET lat=EXCLUDED.lat, lon=EXCLUDED.lon, "
+            "jam_makan=EXCLUDED.jam_makan, updated_at=EXCLUDED.updated_at",
+            (kind, ref_id, lat, lon, jam_makan, _now()))
+    conn.commit()
+    return {"kind": kind, "id": ref_id, "lat": lat, "lon": lon, "jam_makan": jam_makan}
+
+
+def get_locations(conn, kind, ref_ids=None):
+    with conn.cursor() as cur:
+        if ref_ids is None:
+            cur.execute("SELECT ref_id, lat, lon, jam_makan FROM locations WHERE kind=%s ORDER BY ref_id", (kind,))
+        else:
+            cur.execute("SELECT ref_id, lat, lon, jam_makan FROM locations WHERE kind=%s AND ref_id = ANY(%s)",
+                        (kind, list(ref_ids)))
+        rows = cur.fetchall()
+    return {r[0]: {"lat": r[1], "lon": r[2], "jam_makan": r[3]} for r in rows}
+
+
+def batches_for_route(conn, sppg_id, tanggal, status):
+    with conn.cursor() as cur:
+        cur.execute("SELECT batch_id, school_id, porsi, jumlah_diterima FROM batches "
+                    "WHERE sppg_id=%s AND tanggal=%s AND status=%s ORDER BY school_id",
+                    (sppg_id, tanggal, status))
+        return [{"batch_id": r[0], "school_id": r[1], "porsi": r[2], "jumlah_diterima": r[3]}
+                for r in cur.fetchall()]
+
+
+def save_route_plan(conn, sppg_id, tanggal, mode, plan):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO route_plans(sppg_id, tanggal, mode, plan, created_at) VALUES (%s,%s,%s,%s,%s) "
+            "ON CONFLICT (sppg_id, tanggal, mode) DO UPDATE SET plan=EXCLUDED.plan, created_at=EXCLUDED.created_at",
+            (sppg_id, tanggal, mode, json.dumps(plan), _now()))
+        append_audit(conn, f"route:{sppg_id}:{tanggal}:{mode}", "route_plan_saved")
+    conn.commit()
+
+
+def get_route_plan(conn, sppg_id, tanggal, mode):
+    with conn.cursor() as cur:
+        cur.execute("SELECT plan FROM route_plans WHERE sppg_id=%s AND tanggal=%s AND mode=%s",
+                    (sppg_id, tanggal, mode))
+        r = cur.fetchone()
+    if not r:
+        return None
+    return r[0] if isinstance(r[0], dict) else json.loads(r[0])
 
 
 def upsert_schedule(conn, sppg_id, tanggal, menu, porsi):

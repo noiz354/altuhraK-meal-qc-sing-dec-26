@@ -27,6 +27,7 @@ from app.metrics import MetricsRegistry
 from app.sop.retriever import search as sop_search
 from app.ml.m1_vision_qc import precheck
 from app.ml import p3_router, p4_cache, p5_eval, p2_tts
+from app.ml import m10_route
 from app.ml.types import EvalCase
 from app.sse import TicketStore, format_sse, heartbeat
 from app.video_audio import mjpeg_boundary, mjpeg_chunk, mjpeg_stream
@@ -175,6 +176,40 @@ class RouteBody(BaseModel):
     sppg_id: str = Field(max_length=64)
     supplier: str = Field(max_length=128)
     sekolah_ids: list[str] = Field(default_factory=list)
+
+_HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class LocationBody(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    jam_makan: str | None = Field(default=None, pattern=_HHMM)
+
+
+class RouteStopIn(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    muatan: int = Field(ge=0, le=10000)
+    batas: str | None = Field(default=None, pattern=_HHMM)
+
+
+class RouteDepotIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+
+class RouteOptimizeBody(BaseModel):
+    tanggal: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    mode: str = Field(default="antar", pattern=r"^(antar|jemput)$")
+    kendaraan: int = Field(default=1, ge=1, le=50)
+    kapasitas: int = Field(ge=1, le=10000)
+    berangkat: str | None = Field(default=None, pattern=_HHMM)
+    kecepatan_kmh: float | None = Field(default=None, gt=0, le=120)
+    depot: RouteDepotIn | None = None
+    stops: list[RouteStopIn] | None = Field(default=None, max_length=200)
+    simpan: bool = True
+
 
 class ScheduleBody(BaseModel):
     sppg_id: str = Field(max_length=64)
@@ -1061,6 +1096,88 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         if not row:
             raise HTTPException(status_code=404, detail="not_found")
         return row
+
+    # --- Optimasi rute antar & jemput ompreng (riset 13 §4, ADR-0014) ---
+    @app.put("/v1/locations/{kind}/{ref_id}", tags=["Batch"])
+    async def put_location(kind: str, ref_id: str, body: LocationBody, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if kind not in ("sppg", "school"):
+            raise HTTPException(status_code=422, detail="kind_tidak_dikenal")
+        return store.upsert_location(conn, kind, ref_id, body.lat, body.lon, body.jam_makan)
+
+    @app.get("/v1/locations/{kind}", tags=["Batch"])
+    async def list_locations(kind: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if kind not in ("sppg", "school"):
+            raise HTTPException(status_code=422, detail="kind_tidak_dikenal")
+        rows = store.get_locations(conn, kind)
+        return {"items": [{"id": k, **v} for k, v in rows.items()]}
+
+    @app.post("/v1/routes/{sppg_id}/optimize", tags=["Batch"])
+    async def optimize_route(sppg_id: str, body: RouteOptimizeBody, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if body.depot is not None:
+            depot = (body.depot.lat, body.depot.lon)
+        else:
+            d = store.get_locations(conn, "sppg", [sppg_id]).get(sppg_id)
+            if not d:
+                raise HTTPException(status_code=422, detail="depot_tanpa_koordinat")
+            depot = (d["lat"], d["lon"])
+        antar = body.mode == "antar"
+        tidak = []
+        batch_of = {}
+        if body.stops is not None:
+            sumber = "input"
+            stops = [m10_route.Stop(s.id, s.lat, s.lon, s.muatan,
+                                    m10_route.hhmm_to_min(s.batas or config.ROUTE_DEADLINE_DEFAULT) if antar else None)
+                     for s in body.stops]
+        else:
+            sumber = "batches"
+            rows = store.batches_for_route(conn, sppg_id, body.tanggal, "dikirim" if antar else "dihitung")
+            locs = store.get_locations(conn, "school", [r["school_id"] for r in rows])
+            stops = []
+            for r in rows:
+                loc = locs.get(r["school_id"])
+                if not loc:
+                    tidak.append({"id": r["school_id"], "alasan": "tanpa_koordinat", "batch_id": r["batch_id"]})
+                    continue
+                muatan = r["porsi"] if antar else (r["jumlah_diterima"] or r["porsi"])
+                batas = (loc.get("jam_makan") or config.ROUTE_DEADLINE_DEFAULT) if antar else None
+                stops.append(m10_route.Stop(r["school_id"], loc["lat"], loc["lon"], int(muatan),
+                                            m10_route.hhmm_to_min(batas) if batas else None))
+                batch_of[r["school_id"]] = r["batch_id"]
+        start = body.berangkat or (config.ROUTE_START_DEFAULT if antar else config.ROUTE_PICKUP_START_DEFAULT)
+        try:
+            plan = m10_route.solve(depot, stops, vehicles=body.kendaraan, capacity=body.kapasitas,
+                                   start_min=m10_route.hhmm_to_min(start),
+                                   speed_kmh=body.kecepatan_kmh or config.ROUTE_SPEED_KMH,
+                                   road_factor=config.ROUTE_ROAD_FACTOR)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        for rt in plan["routes"]:
+            for s in rt["stops"]:
+                s["batch_id"] = batch_of.get(s["id"])
+        plan["tidak_terlayani"] = tidak + plan["tidak_terlayani"]
+        plan.update({
+            "sppg_id": sppg_id, "tanggal": body.tanggal, "mode": body.mode, "sumber": sumber,
+            "kendaraan": body.kendaraan, "kapasitas": body.kapasitas,
+            "dibuat": store._now(),
+            "advisory": "Usulan rute dari sistem. Dispatcher dan sopir tetap memutuskan urutan akhir.",
+        })
+        if body.simpan:
+            store.save_route_plan(conn, sppg_id, body.tanggal, body.mode, plan)
+        return plan
+
+    @app.get("/v1/routes/{sppg_id}/plan", tags=["Batch"])
+    async def get_route_plan(sppg_id: str, tanggal: str, mode: str = "antar",
+                             x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if mode not in ("antar", "jemput"):
+            raise HTTPException(status_code=422, detail="mode_tidak_dikenal")
+        plan = store.get_route_plan(conn, sppg_id, tanggal, mode)
+        if not plan:
+            raise HTTPException(status_code=404, detail="not_found")
+        return plan
 
     # --- F15 jadwal mingguan: upsert per tanggal + list rentang ---
     @app.put("/v1/schedules/{sppg_id}/{tanggal}", tags=["Batch"])

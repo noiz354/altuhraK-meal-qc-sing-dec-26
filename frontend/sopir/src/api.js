@@ -26,6 +26,9 @@ async function req(method, path, { json, form, headers: extra = {} } = {}) {
 }
 
 export const listBatches = () => req('GET', '/v1/batches')
+// Rencana rute usulan sistem (404 = dispatcher belum menghitung rute)
+export const getRoutePlan = (sppgId, tanggal, mode) =>
+  req('GET', `/v1/routes/${encodeURIComponent(sppgId)}/plan?tanggal=${encodeURIComponent(tanggal)}&mode=${mode}`)
 export const getBatch = (batchId) => req('GET', `/v1/batches/${batchId}`)
 
 export const transition = (batchId, to, idem, jumlah = null) =>
