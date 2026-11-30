@@ -183,3 +183,12 @@ select { width: 100%; min-height: var(--tap); border: 2px solid var(--border); b
 .eta { display: inline-flex; flex-wrap: wrap; gap: 0 4px; font-size: 13px; font-weight: 600; color: var(--primary); }
 .eta.late { color: var(--fail-fg); }
 .route-note { margin-top: 0; }
+
+/* flow PDF 05: ringkasan sebelum kirim, kendala jalan, 3 tab */
+.facts.review { margin: 12px 0; }
+.issue { margin-top: 12px; }
+.issue .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.field textarea, .field #suhu { width: 100%; min-height: var(--tap); resize: vertical; font: inherit; color: inherit; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--border); background: var(--card); }
+.field textarea { min-height: 64px; margin-top: 6px; }
+.field label + textarea, .field select + label { margin-top: 10px; display: block; }
+.tabs { grid-template-columns: repeat(3, 1fr); }
