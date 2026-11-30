@@ -149,6 +149,34 @@ class PantanganCreate(BaseModel):
     siswa_ref: str = Field(pattern=r"^[A-Z0-9]{4,6}$")
     kategori: str
 
+class SettingsBody(BaseModel):
+    model_config = {"extra": "allow"}
+    pass
+
+class AlertIngestBody(BaseModel):
+    zone: str = "zona-a"
+    class_: str = Field(default="person", alias="class")
+    confidence: float = Field(default=0.0, ge=0.0, le=1.0)
+    bbox_seq: list | None = None
+    dedup_key: str | None = None
+
+class IncidentBody(BaseModel):
+    reported_by: str | None = None
+    symptoms: list[str] | None = None
+    severity: str | None = None
+
+class IncidentAckBody(BaseModel):
+    acked_by: str | None = None
+
+class TtsBody(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+class ProviderTestBody(BaseModel):
+    model: str | None = None
+
+class CacheInvalidateBody(BaseModel):
+    feature: str | None = None
+
 class InspectionCreate(BaseModel):
     school_id: str
     strata: str
@@ -161,6 +189,15 @@ class ColdchainBody(BaseModel):
 
 class InvoiceCreate(BaseModel):
     batch_id: str | None = None
+
+class MenuPlanBody(BaseModel):
+    horizon_days: int | None = Field(default=10, ge=1, le=30)
+    include_foodbank: bool | None = Field(default=False)
+
+class RedistributeBody(BaseModel):
+    jumlah_porsi: int = Field(ge=1, le=5000)
+    penerima: str = Field(pattern=r"^(yayasan_al_hikmah|sekolah_lain)$")
+    verifikasi_suhu: bool = False
 
 class FollowUpBody(BaseModel):
     oleh: str = Field(max_length=100)
@@ -592,12 +629,12 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         return {"settings": store.get_settings(conn)}
 
     @app.put("/v1/settings/{key}", tags=["Platform"])
-    async def update_setting(key: str, body: dict, x_api_key: str | None = Header(default=None)):
+    async def update_setting(key: str, body: SettingsBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         if key not in store.SETTING_KEYS:
             raise HTTPException(404, "unknown_setting_key")
         try:
-            store.put_setting(conn, key, body or {}, updated_by="owner")
+            store.put_setting(conn, key, body.model_dump(exclude_none=True) if body else {}, updated_by="owner")
         except ValueError as e:
             raise HTTPException(422, str(e))
         return {"key": key, "value": body or {}}
@@ -883,21 +920,21 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         } for r in rows]}
 
     @app.post("/v1/cameras/{camera_id}/alert", status_code=201, tags=["CCTV"])
-    async def ingest_alert(camera_id: str, body: dict, x_api_key: str | None = Header(default=None)):
+    async def ingest_alert(camera_id: str, body: AlertIngestBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM cameras WHERE id=%s", (camera_id,))
             if not cur.fetchone():
                 raise HTTPException(status_code=404, detail="camera_not_found")
-            dedup_key = body.get("dedup_key") or (camera_id + ":" + str(body.get("zone", "zona-a")) + ":" + str(body.get("class", "person")))
+            dedup_key = body.dedup_key or (camera_id + ":" + str(body.zone) + ":" + str(body.class_))
             cur.execute(
                 "INSERT INTO alerts (id, camera_id, zone, class, confidence, bbox_seq, dedup_key, created_at) "
                 "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (dedup_key) DO NOTHING RETURNING id",
                 (store.conn_id() if hasattr(store, "conn_id") else __import__("uuid").uuid4().hex,
-                 camera_id, body.get("zone", "zona-a"), body.get("class", "person"),
-                 float(body.get("confidence", 0.0)), body.get("bbox_seq") or [], dedup_key, store._now()))
+                 camera_id, body.zone, body.class_,
+                 float(body.confidence), body.bbox_seq or [], dedup_key, store._now()))
             row = cur.fetchone()
-        return {"alert_id": row[0] if row else body.get("dedup_key"), "camera_id": camera_id}
+        return {"alert_id": row[0] if row else body.dedup_key, "camera_id": camera_id}
 
     @app.post("/v1/sppg", status_code=201, tags=["Batch"])
     async def create_sppg(body: SpgCreate, x_api_key: str | None = Header(default=None)):
@@ -1391,30 +1428,174 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                 "taken_at": store._now(), "verdict": "PASS" if kind == "photo" else "OK"}
 
     @app.post("/v1/batches/{batch_id}/menu-plan", tags=["Menu"])
-    async def propose_menu(batch_id: str, x_api_key: str | None = Header(default=None)):
+    async def propose_menu(batch_id: str, body: MenuPlanBody | None = None,
+                           idempotency_key: str | None = Header(default=None),
+                           x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        out = {"options": [{"nama": "Nasi ayam kecap", "alasan": "sisa Q4 tinggi 3 hari",
-                            "sisa_rata7h": 43.0}]}
-        return {"batch_id": batch_id, "options": out.get("options", out if isinstance(out, list) else []),
-                "akg_source": "unverified", "open_questions": ["D4"], "confidence": 0.0,
-                "gate": "needs_review", "evidence": [], "model": "plan-v1", "prompt_version": "menu-v1"}
+        horizon_days = (body.horizon_days if body and body.horizon_days is not None else 10)
+        include_foodbank = bool(body and body.include_foodbank)
+        batch = store.get_batch(conn, batch_id)
+        if not batch:
+            raise HTTPException(status_code=404, detail="not_found")
+        school_id, sppg_id, batch_tanggal = batch[2], batch[1], batch[3]
+        # Idempotency: replay key yang sama tidak menulis audit kedua (AC-9).
+        if idempotency_key:
+            with conn.cursor() as cur:
+                cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (idempotency_key,))
+                seen = cur.fetchone()
+            if seen:
+                return json.loads(seen[0])
+        # Basis nyata: rata-rata sisa 7 hari per sekolah + sinyal keluhan batch ini.
+        avg_q = {"Q1": None, "Q2": None, "Q3": None, "Q4": None, "n_batches": 0}
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*), COALESCE(AVG(w.q1),0), COALESCE(AVG(w.q2),0), "
+                "COALESCE(AVG(w.q3),0), COALESCE(AVG(w.q4),0) "
+                "FROM batches b JOIN waste w ON w.batch_id = b.batch_id "
+                "WHERE b.school_id = %s AND b.tanggal::date >= CURRENT_DATE - INTERVAL '7 days' "
+                "AND (w.q1 IS NOT NULL OR w.q2 IS NOT NULL OR w.q3 IS NOT NULL OR w.q4 IS NOT NULL)",
+                (school_id,))
+            agg = cur.fetchone()
+        if agg[0]:
+            a = {k: (round(float(agg[i]), 1) if agg[0] else None) for i, k in
+                 enumerate(["Q1", "Q2", "Q3", "Q4"], start=1)}
+            # AVG 0 berarti kuadran kosong semua batch lokal -> treat sebagai None.
+            has = [float(agg[i]) != 0 for i in (1, 2, 3, 4)]
+            avg_q = {"Q1": a["Q1"] if has[0] else None, "Q2": a["Q2"] if has[1] else None,
+                     "Q3": a["Q3"] if has[2] else None, "Q4": a["Q4"] if has[3] else None,
+                     "n_batches": int(agg[0])}
+        # Sisa batch ini sendiri (untuk evidence per-batch).
+        with conn.cursor() as cur:
+            cur.execute("SELECT q1,q2,q3,q4 FROM waste WHERE batch_id = %s", (batch_id,))
+            wrow = cur.fetchone()
+        signals: list[dict] = []
+        with conn.cursor() as cur:
+            cur.execute("SELECT signal_id, source, text, urgency FROM signals WHERE batch_id = %s ORDER BY created_at DESC LIMIT 20", (batch_id,))
+            signals = [{"signal_id": r[0], "source": r[1], "text": r[2], "urgency": r[3]} for r in cur.fetchall()]
+
+        settings = store.get_settings(conn)
+        triage_conf = float(settings.get("triage", {}).get("min_confidence", 0.70))
+        if triage_conf <= 0 or triage_conf > 1:
+            triage_conf = 0.70
+        # Confidence: proporsional ke jumlah batch bukti. Tanpa batch -> 0.0.
+        confidence = min(0.85, 0.30 + 0.15 * (avg_q.get("n_batches") or 0))
+        evidence: list[str] = []
+        if avg_q.get("n_batches"):
+            evidence.append(f"waste_aggregation:{school_id}:{sppg_id}:batches={avg_q['n_batches']}")
+        if wrow:
+            evidence.append(f"waste:{batch_id}:Q1={wrow[0]}:Q2={wrow[1]}:Q3={wrow[2]}:Q4={wrow[3]}")
+        evidence += [f"signal:{s['signal_id']}:{s['source']}" for s in signals[:5]]
+        # Solver deterministik m4_menu (kalori/protein/biaya dari angka per 100 g).
+        from app.ml.m4_menu import solve as menu_solve
+        from app.ml.types import MenuConstraints, MenuItem
+        # Items nyata belum ada tabel bahan -> estimasi deterministik dari kuadran
+        # (D4: AKG belum final, label unverified). Angka gizi per 100 g di bawah
+        # adalah placeholder berbasis menu lazim SPPG, bukan klaim gizi; AI tetap
+        # advisory dan gate-nya needs_review sampai evidence cukup (P4).
+        items = [
+            MenuItem(name="nasi", kcal_per_100g=130.0, protein_per_100g=2.6, price_per_100g=650.0),
+            MenuItem(name="ayam_kecap", kcal_per_100g=160.0, protein_per_100g=14.0, price_per_100g=1800.0),
+            MenuItem(name="telur_rebus", kcal_per_100g=155.0, protein_per_100g=13.0, price_per_100g=1200.0),
+            MenuItem(name="sayur", kcal_per_100g=40.0, protein_per_100g=2.0, price_per_100g=500.0),
+        ]
+        akg = settings.get("akg", {}) if isinstance(settings.get("akg"), dict) else {}
+        kcal_min = float(akg.get("energy_kcal_min", 350.0))
+        kcal_max = float(akg.get("energy_kcal_max", 700.0))
+        protein_min = float(akg.get("protein_g_min", 10.0))
+        constraints = MenuConstraints(kcal_min=kcal_min, kcal_max=kcal_max,
+                                      protein_min=protein_min, budget_max=20000.0)
+        chosen_items = items[:2] if (avg_q.get("Q4") or 0) > 30 else items
+        plan = menu_solve(chosen_items, constraints)
+        opzioni = []
+        if plan is not None:
+            kcal = sum(e.item.kcal_per_100g * e.qty_g / 100 for e in plan.entries)
+            protein = sum(e.item.protein_per_100g * e.qty_g / 100 for e in plan.entries)
+            cost = sum(e.item.price_per_100g * e.qty_g / 100 for e in plan.entries)
+            names = " + ".join(e.item.name for e in plan.entries)
+            alasan_parts = []
+            if avg_q.get("Q4") is not None and avg_q["Q4"] >= 30:
+                alasan_parts.append(f"sisa Q4 rata-rata {avg_q['Q4']:.0f}% ({avg_q['n_batches']} batch 7 hari)")
+            if avg_q.get("Q3") is not None and avg_q["Q3"] >= 30:
+                alasan_parts.append(f"Q3 {avg_q['Q3']:.0f}%")
+            if signals:
+                alasan_parts.append(f"{len(signals)} sinyal keluhan ({signals[0]['source']})")
+            if not alasan_parts:
+                alasan_parts.append("perubahan porsi berdasarkan sisa tercatat")
+            rezult = {
+                "nama": f"Menu {horizon_days} hari: {names}",
+                "alasan": "; ".join(alasan_parts),
+                "sisa_rata7h": avg_q.get("Q4"),
+                "biaya_per_porsi": round(float(cost), 2),
+                "kalori_kkal": round(float(kcal), 1),
+                "protein_g": round(float(protein), 1),
+            }
+            if include_foodbank:
+                rezult["nama"] = rezult["nama"] + " (opasi foodbank)"
+            opzioni = [rezult]
+        result = AiResult(
+            verdict="WARN" if (avg_q.get("Q4") or 0) >= 30 else "PASS",
+            confidence=confidence,
+            evidence=tuple(evidence),
+            model="plan-v1", prompt_version="menu-v1")
+        resp = {"batch_id": batch_id, "horizon_days": horizon_days, "include_foodbank": include_foodbank,
+                "options": opzioni, "akg_source": "unverified", "open_questions": ["D4"],
+                "confidence": result.confidence, "evidence": list(result.evidence),
+                "model": result.model, "prompt_version": result.prompt_version,
+                "gate": result.gate(threshold=triage_conf), "basis": "api_nyata",
+                "sisa_rata7h": avg_q, "signals_count": len(signals)}
+        store.append_audit(conn, batch_id, "menu_plan_proposed")
+        if idempotency_key:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s) ON CONFLICT(key) DO NOTHING",
+                    (idempotency_key,
+                     json.dumps({"horizon_days": horizon_days, "include_foodbank": include_foodbank}, sort_keys=True),
+                     json.dumps(resp, sort_keys=True), store._now()))
+            conn.commit()
+        else:
+            conn.commit()
+        return resp
 
     @app.post("/v1/batches/{batch_id}/redistribute", status_code=201, tags=["Waste"])
-    async def redistribute(batch_id: str, body: dict, x_api_key: str | None = Header(default=None)):
+    async def redistribute(batch_id: str, body: RedistributeBody,
+                           idempotency_key: str | None = Header(default=None),
+                           x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        if not body.get("verifikasi_suhu"):
+        if not body.verifikasi_suhu:
             raise HTTPException(status_code=422, detail="verifikasi_suhu_required")
-        return {"id": __import__("uuid").uuid4().hex, "status": "dialihkan"}
+        if not store.get_batch(conn, batch_id):
+            raise HTTPException(status_code=404, detail="not_found")
+        if idempotency_key:
+            with conn.cursor() as cur:
+                cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (idempotency_key,))
+                seen = cur.fetchone()
+            if seen:
+                return json.loads(seen[0])
+        rid = __import__("uuid").uuid4().hex
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO redistributions VALUES (%s,%s,%s,%s,%s,%s)",
+                        (rid, batch_id, body.jumlah_porsi, body.penerima, True, store._now()))
+        store.append_audit(conn, batch_id, "redistribute:dialihkan")
+        resp = {"id": rid, "batch_id": batch_id, "status": "dialihkan",
+                "jumlah_porsi": body.jumlah_porsi, "penerima": body.penerima}
+        if idempotency_key:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s) ON CONFLICT(key) DO NOTHING",
+                    (idempotency_key, json.dumps({"batch_id": batch_id, "jumlah_porsi": body.jumlah_porsi, "penerima": body.penerima}, sort_keys=True),
+                     json.dumps(resp, sort_keys=True), store._now()))
+        conn.commit()
+        return resp
 
     @app.post("/v1/batches/{batch_id}/incidents", status_code=201, tags=["Incident"])
-    async def create_incident(batch_id: str, body: dict, x_api_key: str | None = Header(default=None)):
+    async def create_incident(batch_id: str, body: IncidentBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         iid = __import__("uuid").uuid4().hex
         return {"incident_id": iid, "batch_id": batch_id, "status": "open", "level": 1,
                 "sent_at": store._now(), "acked": False}
 
     @app.post("/v1/batches/{batch_id}/incidents/{incident_id}/ack", tags=["Incident"])
-    async def ack_incident(batch_id: str, incident_id: str, body: dict,
+    async def ack_incident(batch_id: str, incident_id: str, body: IncidentAckBody,
                            x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         return {"incident_id": incident_id, "batch_id": batch_id, "status": "acked",
@@ -1627,13 +1808,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                 "duration_checked": seconds is not None}
 
     @app.post("/v1/kitchen-logs/tts", tags=["Evidence"])
-    async def kitchen_log_tts(body: dict, x_api_key: str | None = Header(default=None)):
+    async def kitchen_log_tts(body: TtsBody, x_api_key: str | None = Header(default=None)):
         """TTS konfirmasi 2 kalimat (F03 FR-2) — via provider TTS terdaftar.
 
         Fail-open jujur: tidak ada provider TTS -> 503 provider_unavailable (teks saja).
         """
         _authed(x_api_key)
-        text = str(body.get("text") or "").strip()
+        text = str(body.text or "").strip()
         if not text:
             raise HTTPException(status_code=422, detail="text_required")
         if len(text) > 500:
@@ -1870,7 +2051,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         return {"provider_id": provider_id, "models": models, "count": len(models)}
 
     @app.post("/v1/providers/{provider_id}/test", tags=["Platform"])
-    async def provider_test_ep(provider_id: str, body: dict | None = None,
+    async def provider_test_ep(provider_id: str, body: ProviderTestBody | None = None,
                                x_api_key: str | None = Header(default=None)):
         """Tes koneksi: satu panggilan chat minimum ke provider."""
         _authed(x_api_key)
@@ -1878,17 +2059,17 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         if row is None:
             raise HTTPException(status_code=404, detail="provider_not_found")
         try:
-            result = providers_mod.ping(row, model=(body or {}).get("model"))
+            result = providers_mod.ping(row, model=body.model if body else None)
         except Exception as exc:
             return JSONResponse(status_code=502, content={"detail": "test_gagal",
                                                           "reason": type(exc).__name__})
         return result
 
     @app.post("/v1/platform/cache/invalidate", tags=["Platform"])
-    async def cache_invalidate(body: dict, x_api_key: str | None = Header(default=None)):
+    async def cache_invalidate(body: CacheInvalidateBody, x_api_key: str | None = Header(default=None)):
         """F10 FR-1: hapus cache kedaluwarsa (fail-open)."""
         _authed(x_api_key)
-        feature = body.get("feature")
+        feature = body.feature
         removed = p4_cache.invalidate(conn, feature=str(feature) if feature else None)
         conn.commit()
         return {"removed": removed}

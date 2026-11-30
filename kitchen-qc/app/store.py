@@ -963,11 +963,29 @@ def _validate_setting(key: str, value: dict):
         c = num("min_confidence")
         if c is not None and not (0 <= c <= 1):
             raise ValueError("triage: min_confidence must be between 0 and 1")
+    elif key == "escalation":
+        t1, t2, t3 = num("tier1_minutes"), num("tier2_minutes"), num("tier3_minutes")
+        for name, val in (("tier1_minutes", t1), ("tier2_minutes", t2), ("tier3_minutes", t3)):
+            if val is not None and val <= 0:
+                raise ValueError(f"escalation: {name} must be > 0")
+        if t1 is not None and t2 is not None and t2 <= t1:
+            raise ValueError("escalation: tier2_minutes must be > tier1_minutes")
+        if t2 is not None and t3 is not None and t3 <= t2:
+            raise ValueError("escalation: tier3_minutes must be > tier2_minutes")
 
 def get_settings(conn) -> dict:
     with conn.cursor() as cur:
         cur.execute("SELECT key, value FROM app_settings")
-        return {r[0]: r[1] for r in cur.fetchall()}
+        rows = {r[0]: r[1] for r in cur.fetchall()}
+    # Sumber tunggal eskalasi: ESCALATION_*_MIN di config.py (5/10/30 mnt).
+    # Nilai 5/10/30 ini habis diambil dari config.py — bukan aturan baru, hanya
+    # ditulis ulang agar backend tidak berlawanan dengan apa yang dilihat owner.
+    rows.setdefault("escalation", {
+        "tier1_minutes": config.ESCALATION_CRITICAL_MIN,
+        "tier2_minutes": config.ESCALATION_DINAS_MIN,
+        "tier3_minutes": config.ESCALATION_WARN_MIN,
+    })
+    return rows
 
 def put_setting(conn, key: str, value: dict, updated_by: str = "owner"):
     _validate_setting(key, value or {})

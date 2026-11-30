@@ -6,7 +6,7 @@ meta {
 
 post {
   url: {{baseUrl}}/v1/batches/{batch_id}/menu-plan
-  body: none
+  body: json
   auth: inherit
 }
 
@@ -52,4 +52,11 @@ docs {
   Kontrak: `docs/api/openapi.yaml` — `proposeMenu`.
   Status implementasi: **implemented**.
   Status yang diizinkan: 200, 401, 404.
+}
+
+body:json {
+  {
+    "horizon_days": null,
+    "include_foodbank": null
+  }
 }

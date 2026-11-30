@@ -196,6 +196,29 @@ def test_11_invoice_stub():
                 files={"photo": ("nota.jpg", b"datafake", "image/jpeg")})
     assert r2.status_code == 201
 
+def test_01b_menu_plan_body_and_idempotency():
+    c = TestClient(create_app())
+    bid = _batch(c)
+    # Body contract (horizon_days/include_foodbank) dihormati, tidak 422.
+    r = c.post(f"/v1/batches/{bid}/menu-plan", headers=_c(c), json={"horizon_days": 10, "include_foodbank": False})
+    assert r.status_code == 200, r.text
+    assert r.json()["akg_source"] == "unverified" and "D4" in r.json()["open_questions"]
+    # AiResult contract: confidence+evidence+model+prompt_version+gate (P4 advisory).
+    body = r.json()
+    assert "confidence" in body and "evidence" in body and "model" in body and "prompt_version" in body and "gate" in body
+    # Idempotency: key yang sama tidak menulis audit kedua (AC-9).
+    # POST pertama di atas (tanpa key) sudah 1 audit; pakai key baru untuk replay.
+    h = {**_c(c), "Idempotency-Key": "idem-menu-00000001"}
+    aud0 = c.get(f"/v1/batches/{bid}/audit", headers=_c(c)).json()
+    n0 = len([row for row in aud0["rows"] if row["event"] == "menu_plan_proposed"])
+    r1 = c.post(f"/v1/batches/{bid}/menu-plan", headers=h, json={"horizon_days": 10})
+    r2 = c.post(f"/v1/batches/{bid}/menu-plan", headers=h, json={"horizon_days": 10})
+    assert r1.status_code == 200 and r2.status_code == 200
+    aud = c.get(f"/v1/batches/{bid}/audit", headers=_c(c)).json()
+    events = [row["event"] for row in aud["rows"]]
+    # n0 dari POST tanpa key di atas; replay key menambah tepat 1 (yang pertama), kedua di-block.
+    assert events.count("menu_plan_proposed") == n0 + 1
+
 def test_02_follow_up():
     c = TestClient(create_app())
     bid = _batch(c)

@@ -7,10 +7,25 @@ endpoint tidak menimpa tabel qc_records/audit_logs.
 from fastapi.testclient import TestClient
 
 from app.api import create_app
+from app import config, store
 
 
 def _client():
     return TestClient(create_app())
+
+
+def _clear_cameras():
+    """Bersihkan kameras dari pemanggilan lain agar dua test tidak saling mengganggu.
+    Juga hapus semua hal yang menempel pada kamera (alerts, dedup_key)."""
+    try:
+        with store.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM alerts")
+                cur.execute("DELETE FROM cameras WHERE id IN (%s, %s)",
+                            ("dapur-01-kamera-A", "dapur-01-kamera-B"))
+            conn.commit()
+    except Exception:
+        pass
 
 
 def _kc():
@@ -37,6 +52,7 @@ def test_cameras_auth_required():
 
 def test_cctv_cameras_create_and_list():
     client = _client()
+    _clear_cameras()
     r = _make_camera(client, cam_id="dapur-01-kamera-A")
     assert r.status_code == 201, r.text
     cam = r.json()["camera"]
@@ -46,10 +62,10 @@ def test_cctv_cameras_create_and_list():
 
     r2 = client.get("/v1/cameras", headers=_kc())
     assert r2.status_code == 200
-    assert len(r2.json()["cameras"]) == 1
+    assert [c["id"] for c in r2.json()["cameras"]] == ["dapur-01-kamera-A"]
 
     r3 = client.get("/v1/cameras", params={"dapur_id": "sppg-01"}, headers=_kc())
-    assert len(r3.json()["cameras"]) == 1
+    assert [c["id"] for c in r3.json()["cameras"]] == ["dapur-01-kamera-A"]
     r4 = client.get("/v1/cameras", params={"dapur_id": "sppg-99"}, headers=_kc())
     assert r4.json()["cameras"] == []
 

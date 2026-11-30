@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 const API_KEY = import.meta.env.VITE_API_KEY || 'dev-admin-token'
+const headers = () => ({ 'X-Api-Key': API_KEY })
 
 export function useBatchList() {
   const [data, setData] = useState(null)
@@ -9,7 +10,7 @@ export function useBatchList() {
 
   useEffect(() => {
     let alive = true
-    fetch('/v1/batches', { headers: { 'X-Api-Key': API_KEY } })
+    fetch('/v1/batches', { headers: headers() })
       .then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`)
         return r.json()
@@ -29,7 +30,7 @@ export function useSettings() {
 
   const refresh = () => {
     setLoading(true); setError(null)
-    fetch('/v1/settings', { headers: { 'X-Api-Key': API_KEY } })
+    fetch('/v1/settings', { headers: headers() })
       .then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`)
         return r.json()
@@ -43,9 +44,10 @@ export function useSettings() {
   const saveSetting = async (key, value) => {
     const r = await fetch(`/v1/settings/${key}`, {
       method: 'PUT',
-      headers: { 'X-Api-Key': API_KEY, 'Content-Type': 'application/json' },
+      headers: { ...headers(), 'Content-Type': 'application/json' },
       body: JSON.stringify(value),
     })
+    if (r.status === 403) throw new Error('403')
     if (!r.ok) throw new Error(`HTTP ${r.status}`)
     setSettings((s) => ({ ...s, [key]: value }))
   }
@@ -55,14 +57,121 @@ export function useSettings() {
 
 export function useWaste(batchId) {
   const [waste, setWaste] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
   useEffect(() => {
-    if (!batchId) return
+    if (!batchId) { setWaste(null); setLoading(false); return }
     let alive = true
-    fetch(`/v1/batches/${batchId}/waste`, { headers: { 'X-Api-Key': API_KEY } })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (alive) setWaste(j) })
-      .catch(() => {})
+    setLoading(true); setError(null)
+    fetch(`/v1/batches/${batchId}/waste`, { headers: headers() })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setWaste(j); setLoading(false) } })
+      .catch((e) => { if (alive) { setWaste(null); setError(e.message); setLoading(false) } })
     return () => { alive = false }
   }, [batchId])
-  return waste
+  return { waste, loading, error }
+}
+
+export function useSignals(batchId) {
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    if (!batchId) { setItems([]); setLoading(false); return }
+    let alive = true
+    setLoading(true); setError(null)
+    fetch(`/v1/batches/${batchId}/signals`, { headers: headers() })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setItems(j.items || []); setLoading(false) } })
+      .catch((e) => { if (alive) { setItems([]); setError(e.message); setLoading(false) } })
+    return () => { alive = false }
+  }, [batchId])
+  return { items, loading, error }
+}
+
+// Menu-plan nyata (AC-4/AC-10/AC-11). Error -> needs_review + evidence [] (P4).
+export function useMenuPlan(batchId, { horizon_days = 10, include_foodbank = false } = {}) {
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    if (!batchId) { setData(null); setLoading(false); setError(null); return }
+    let alive = true
+    setLoading(true); setError(null)
+    fetch(`/v1/batches/${batchId}/menu-plan`, {
+      method: 'POST',
+      headers: { ...headers(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ horizon_days, include_foodbank }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setData(j); setLoading(false) } })
+      .catch((e) => {
+        if (!alive) return
+        // AC-11: gagal -> needs_review + evidence kosong, bukan angka palsu.
+        setData({ batch_id: batchId, options: [], confidence: 0, evidence: [], gate: 'needs_review',
+                  model: 'plan-v1', prompt_version: 'menu-v1', akg_source: 'unverified',
+                  open_questions: ['D4'], _fetchError: e.message })
+        setError(e.message); setLoading(false)
+      })
+    return () => { alive = false }
+  }, [batchId, horizon_days, include_foodbank])
+  return { data, loading, error }
+}
+
+export async function followUpSignal(batchId, signalId, { oleh = 'owner', tindakan = '' } = {}) {
+  const r = await fetch(`/v1/batches/${batchId}/signals/${signalId}/follow-up`, {
+    method: 'POST',
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ oleh, tindakan }),
+  })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+
+export async function confirmSignal(batchId, signalId, tindakan, { idempotency_key } = {}) {
+  const h = { ...headers(), 'Content-Type': 'application/json' }
+  if (idempotency_key) h['Idempotency-Key'] = idempotency_key
+  const r = await fetch(`/v1/batches/${batchId}/signals/${signalId}/follow-up`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({ oleh: 'owner', tindakan }),
+  })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+
+export async function redistribute(batchId, { jumlah_porsi, penerima, verifikasi_suhu, idempotency_key } = {}) {
+  const h = { ...headers(), 'Content-Type': 'application/json' }
+  if (idempotency_key) h['Idempotency-Key'] = idempotency_key
+  const r = await fetch(`/v1/batches/${batchId}/redistribute`, {
+    method: 'POST',
+    headers: h,
+    body: JSON.stringify({ jumlah_porsi, penerima, verifikasi_suhu }),
+  })
+  if (!r.ok) {
+    let detail = `HTTP ${r.status}`
+    try { const j = await r.json(); detail = j.detail || detail } catch {}
+    throw new Error(detail)
+  }
+  return r.json()
+}
+
+export async function createIncident(batchId, { reported_by, symptoms, severity = 'critical' } = {}) {
+  const r = await fetch(`/v1/batches/${batchId}/incidents`, {
+    method: 'POST',
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reported_by, symptoms, severity }),
+  })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+
+export async function acknowledgeIncident(batchId, incidentId, { acked_by = 'owner' } = {}) {
+  const r = await fetch(`/v1/batches/${batchId}/incidents/${incidentId}/ack`, {
+    method: 'POST',
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ acked_by }),
+  })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
 }
