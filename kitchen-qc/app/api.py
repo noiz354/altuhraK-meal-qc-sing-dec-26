@@ -6,6 +6,7 @@ Kontrak: docs/api/openapi.yaml (batch-first, 18 path).
 from __future__ import annotations
 
 import io, json, logging, os, wave, time
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile, Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.middleware.cors import CORSMiddleware
@@ -437,6 +438,9 @@ class SupplierEvalBody(BaseModel):
     supplier_id: str = Field(max_length=64)
     hasil: str = Field(pattern=r"^(bersih|perlu_dicek|tidak_layak)$")
     catatan: str = Field(default="", max_length=512)
+    # Opsional (Slice 3): harga per porsi + indeks pasar/kontrak utk variance.
+    harga_per_porsi: float | None = Field(default=None, gt=0)
+    harga_pasar: float | None = Field(default=None, gt=0)
 
 class InvoicePayBody(BaseModel):
     invoice_id: str
@@ -469,7 +473,15 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                waste_predictor=None, nutrition_vision=None,
                nutrition_enabled: bool | None = None,
                vision_invoice=None) -> FastAPI:
-    app = FastAPI(title=config.APP_TITLE, version=config.APP_VERSION)
+    @asynccontextmanager
+    async def _lifespan(app: FastAPI):
+        yield
+        try:
+            app.state.conn.close()
+        except Exception:
+            pass
+
+    app = FastAPI(title=config.APP_TITLE, version=config.APP_VERSION, lifespan=_lifespan)
     if config.CORS_ORIGINS:
         app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS,
                            allow_methods=["GET", "POST", "PUT"],
@@ -2118,18 +2130,46 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         return {"items": items}
 
     # --- F19 evaluasi supplier: tambah + list per supplier ---
+    # AT-12: skor = observasi (basis observasi, tanpa vonis/fraud);
+    # data < SUPPLIER_MIN_ROWS -> insufficient_data; DB down -> 503 (AC-5).
+    def _supplier_role_ok(x_role: str | None) -> bool:
+        return (x_role or "owner").lower() in config.SUPPLIER_ROLES
+
     @app.post("/v1/suppliers/{supplier_id}/evals", status_code=201, tags=["Batch"])
     async def add_supplier_eval(supplier_id: str, body: SupplierEvalBody,
-                                x_api_key: str | None = Header(default=None)):
+                                x_api_key: str | None = Header(default=None),
+                                x_role: str | None = Header(default=None)):
         _authed(x_api_key)
         if body.supplier_id != supplier_id:
             raise HTTPException(status_code=422, detail="supplier_mismatch")
-        return store.add_supplier_eval(conn, supplier_id, body.hasil, body.catatan)
+        try:
+            saved = store.add_supplier_eval(conn, supplier_id, body.hasil, body.catatan)
+            evals = store.list_supplier_evals(conn, supplier_id)
+        except Exception:
+            raise HTTPException(status_code=503,
+                                  detail="Layanan sementara tidak tersedia, data belum bisa ditampilkan")
+        from app.ml.m_supplier import build_observation
+        obs = build_observation(evals, body.harga_per_porsi, body.harga_pasar)
+        obs["supplier_id"] = supplier_id
+        return {**saved, "observasi": obs}
 
     @app.get("/v1/suppliers/{supplier_id}/evals", tags=["Batch"])
-    async def list_supplier_evals(supplier_id: str, x_api_key: str | None = Header(default=None)):
+    async def list_supplier_evals(supplier_id: str, x_api_key: str | None = Header(default=None),
+                                  x_role: str | None = Header(default=None),
+                                  harga_per_porsi: float | None = None,
+                                  harga_pasar: float | None = None):
         _authed(x_api_key)
-        return {"items": store.list_supplier_evals(conn, supplier_id)}
+        if not _supplier_role_ok(x_role):
+            raise HTTPException(status_code=403, detail="forbidden")
+        try:
+            evals = store.list_supplier_evals(conn, supplier_id)
+        except Exception:
+            raise HTTPException(status_code=503,
+                                  detail="Layanan sementara tidak tersedia, data belum bisa ditampilkan")
+        from app.ml.m_supplier import build_observation
+        obs = build_observation(evals, harga_per_porsi, harga_pasar)
+        obs["supplier_id"] = supplier_id
+        return {"items": evals, "observasi": obs}
 
     # --- F21 pembayaran nota: tandai dibayar, idempoten ---
     @app.post("/v1/invoices/{invoice_id}/pay", tags=["Evidence"])

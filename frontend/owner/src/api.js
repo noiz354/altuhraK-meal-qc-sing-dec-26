@@ -186,3 +186,13 @@ export async function askNl(question, batchId) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.json()
 }
+
+// AT-12 Slice 3: observasi supplier (skor = observasi, bukan vonis).
+export async function fetchSupplierObservation(supplierId, { harga_per_porsi, harga_pasar } = {}) {
+  const qs = new URLSearchParams()
+  if (harga_per_porsi) qs.set('harga_per_porsi', String(harga_per_porsi))
+  if (harga_pasar) qs.set('harga_pasar', String(harga_pasar))
+  const r = await fetch(`/v1/suppliers/${supplierId}/evals?${qs.toString()}`, { headers: headers() })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}

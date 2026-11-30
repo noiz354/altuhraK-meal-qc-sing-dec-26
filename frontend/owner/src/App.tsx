@@ -7,6 +7,7 @@ import {
 } from "./api.js";
 import { EmptyState, SuccessState, PartialState } from "@shared/states/index";
 import { CctvPage } from "./CctvPage";
+import { SupplierDashboard } from "./SupplierDashboard";
 import { guardedSubmit, stableIdem, resetIdem } from "@shared/flowGuard";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
 
@@ -379,6 +380,8 @@ export default function App() {
   const [nlQ, setNlQ] = useState("");
   const [nlMsg, setNlMsg] = useState("");
   const nlEnabled = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_F07_NL_SQL === "1";
+  // AT-12 Slice 3: dashboard supplier; flag fraud_detection OFF default (Labs).
+  const supplierEnabled = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_AT12_SUPPLIER === "1";
 
   const items = data?.items || [];
   const firstBatchId = selected || items[0]?.batch_id || null;
@@ -681,6 +684,8 @@ export default function App() {
                     {nlMsg && <p role="status">{nlMsg}</p>}
                   </section>
                 )}
+
+                {supplierEnabled && <SupplierDashboard />}
               </>
             )}
           </>
