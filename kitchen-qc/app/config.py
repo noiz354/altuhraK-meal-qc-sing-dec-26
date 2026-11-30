@@ -148,6 +148,23 @@ ARQ_KEEP_RESULT_S = int(os.environ.get("ARQ_KEEP_RESULT_S", "3600"))
 ARQ_MAX_TRIES = int(os.environ.get("ARQ_MAX_TRIES", "3"))
 
 # --- App ---
+# --- F07 NL-to-SQL (AT-02 Slice 2, default OFF; D13 belum diputuskan) ---
+F07_NL_SQL_ENABLED = os.environ.get("F07_NL_SQL_ENABLED", "false").lower() in ("1", "true", "yes")
+DATABASE_URL_RO = os.environ.get("DATABASE_URL_RO") or DATABASE_URL
+F07_SQL_TIMEOUT_MS = int(os.environ.get("F07_SQL_TIMEOUT_MS", "10000"))
+F07_ALLOW = {"batches", "waste", "sppg", "schools"}
+F07_ALLOW_COLS = {
+    "batches": {"batch_id", "sppg_id", "school_id", "tanggal", "porsi", "status",
+                "jumlah_diterima", "jumlah_dibalikin"},
+    "waste": {"batch_id", "q1", "q2", "q3", "q4", "total_persen", "kuadran_terisi"},
+    "sppg": {"id", "nama", "status"},
+    "schools": {"id", "nama", "sppg_id", "status"},
+}
+# Peran yang boleh memanggil POST /v1/nl-to-sql (AT-02 AC-10, diputuskan 2026-11-30).
+# X-Api-Key tunggal di repo ini: owner+admin = QC_API_KEY; peran lain wajib header X-Role.
+F07_ROLES = {r.strip().lower() for r in os.environ.get("F07_ROLES", "owner,admin").split(",") if r.strip()}
+
+# --- App ---
 APP_TITLE = os.environ.get("APP_TITLE", "Kitchen QC")
 APP_VERSION = os.environ.get("APP_VERSION", "0.1.0")
 # Port API dimiliki pengelola proses (uvicorn --port), bukan config internal; dideklarasi di .env.

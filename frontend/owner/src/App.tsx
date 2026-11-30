@@ -107,6 +107,16 @@ type MenuOption = {
   kalori_kkal?: number | null;
   protein_g?: number | null;
 };
+type AkgStatus = {
+  zat: string;
+  aktual: number | null;
+  akg: number | null;
+  selisih: number | null;
+  capaian_pct: number | null;
+  status: string | null;
+  alasan_status_null?: string;
+  label?: string;
+};
 type MenuPlan = {
   batch_id: string;
   options: MenuOption[];
@@ -122,6 +132,9 @@ type MenuPlan = {
   basis?: string;
   sisa_rata7h?: { Q1?: number | null; Q2?: number | null; Q3?: number | null; Q4?: number | null; n_batches?: number };
   signals_count?: number;
+  akg_status?: AkgStatus[];
+  tidak_lengkap?: boolean;
+  golongan?: { jk?: string; usia_min?: number; usia_max?: number };
   _fetchError?: string;
 };
 type Signal = { signal_id?: string; id?: string; source?: string; text?: string; urgency?: string; created_at?: string };
@@ -205,6 +218,31 @@ function MenuPlanPanel({ plan, loading, error, onRetry }: { plan: MenuPlan | nul
   return (
     <div>
       <p className="hint">Hasil AI bersifat advisory. Verifikasi petugas sebelum dipakai.</p>
+      {plan.akg_status && plan.akg_status.length > 0 && (
+        <section className="card" data-testid="akg-card" aria-label="Kartu AKG">
+          <h3>Kartu AKG{plan.golongan ? ` — ${plan.golongan.jk} ${plan.golongan.usia_min}–${plan.golongan.usia_max} th` : ""}</h3>
+          {plan.tidak_lengkap && <p className="hint">Total menu tidak lengkap — ada zat gizi yang tidak diketahui.</p>}
+          {!plan.tidak_lengkap && plan.akg_status.every((r) => r.alasan_status_null === "ambang_belum_diputuskan") && (
+            <p className="hint">Ambang belum diputuskan — status kepatuhan belum dapat dinyatakan.</p>
+          )}
+          <table>
+            <thead><tr><th>Zat gizi</th><th>Aktual</th><th>AKG</th><th>Selisih</th><th>Capaian</th><th>Status</th></tr></thead>
+            <tbody>
+              {plan.akg_status.map((r) => (
+                <tr key={r.zat}>
+                  <td>{r.zat}</td>
+                  <td>{r.aktual ?? r.label ?? "Tidak diketahui"}</td>
+                  <td>{r.akg ?? "—"}</td>
+                  <td>{r.selisih ?? "—"}</td>
+                  <td>{r.capaian_pct != null ? `${r.capaian_pct}%` : "—"}</td>
+                  <td>{r.status ?? (r.alasan_status_null === "ambang_belum_diputuskan" ? "ambang belum diputuskan" : "—")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="hint">Sumber: {plan.akg_source}</p>
+        </section>
+      )}
       <table>
         <thead><tr><th>Usulan</th><th>Alasan</th><th>Sisa 7h</th><th>Biaya/porsi</th><th>Kalori</th><th>Protein</th><th>Gate</th></tr></thead>
         <tbody>
@@ -268,6 +306,9 @@ export default function App() {
   const [deferred, setDeferred] = useState<Record<string, string>>({});
   const menuIdem = useRef<string | null>(null);
   const signalIdem = useRef<string | null>(null);
+  const [nlQ, setNlQ] = useState("");
+  const [nlMsg, setNlMsg] = useState("");
+  const nlEnabled = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_F07_NL_SQL === "1";
 
   const items = data?.items || [];
   const firstBatchId = selected || items[0]?.batch_id || null;
@@ -551,6 +592,17 @@ export default function App() {
                 </section>
 
                 <p className="hint">Output AI advisory. Setiap angka menunjuk bukti; keputusan tetap di tangan petugas.</p>
+
+                {nlEnabled && (
+                  <section className="card nl-card" aria-label="Tanya data sisa">
+                    <h2>Tanya data sisa (Eksperimen · data simulasi)</h2>
+                    <input aria-label="Pertanyaan" placeholder="mis. berapa % sisa Q4 untuk batch B-TEST?" value={nlQ} onChange={(e) => setNlQ(e.target.value)} />
+                    <button className="btn" disabled={!nlQ.trim()} onClick={() => { void askNl(nlQ, firstBatchId).then((r) => setNlMsg(r.jawaban)).catch((e) => setNlMsg(String(e))); }}>
+                      Tanya
+                    </button>
+                    {nlMsg && <p role="status">{nlMsg}</p>}
+                  </section>
+                )}
               </>
             )}
           </>

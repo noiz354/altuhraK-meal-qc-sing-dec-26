@@ -82,6 +82,12 @@ class WasteBody(BaseModel):
     Q4: int | None = Field(default=None, ge=0, le=100)
     source: str = "manual"
 
+class NlAsk(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+    batch_id: str | None = Field(default=None, max_length=64)
+    dari: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    sampai: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
 class SignalCreate(BaseModel):
     source: str
     text: str = Field(min_length=3, max_length=2000)
@@ -190,9 +196,18 @@ class ColdchainBody(BaseModel):
 class InvoiceCreate(BaseModel):
     batch_id: str | None = None
 
+class MenuIngredient(BaseModel):
+    kode: str
+    berat_g: float = Field(gt=0)
+
 class MenuPlanBody(BaseModel):
     horizon_days: int | None = Field(default=10, ge=1, le=30)
     include_foodbank: bool | None = Field(default=False)
+    # AT-01 Slice 2: menu 1 porsi untuk dinilai terhadap AKG.
+    menu: list[MenuIngredient] | None = None
+    jk: str | None = Field(default=None, pattern=r"^(semua|L|P)$")
+    usia_min: int | None = Field(default=None, ge=0, le=120)
+    usia_max: int | None = Field(default=None, ge=0, le=120)
 
 class RedistributeBody(BaseModel):
     jumlah_porsi: int = Field(ge=1, le=5000)
@@ -302,7 +317,8 @@ def _load_cameras() -> dict[str, str]:
             out[cid] = spec["url"]
     return out
 
-def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAPI:
+def create_app(vision=None, stt=None, database_url: str | None = None,
+               chat=None, nl_enabled: bool | None = None) -> FastAPI:
     app = FastAPI(title=config.APP_TITLE, version=config.APP_VERSION)
     if config.CORS_ORIGINS:
         app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS,
@@ -314,6 +330,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
     # provider tiap request (ganti provider di admin langsung berlaku).
     app.state.vision = vision
     app.state.stt = stt
+    app.state.nl_chat = chat
+    app.state.nl_enabled = config.F07_NL_SQL_ENABLED if nl_enabled is None else nl_enabled
 
     def _vision_now():
         if app.state.vision is not None:
@@ -333,6 +351,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         return GatewayEmbed.from_provider(conn)
 
     def _chat(capability: str = "router"):
+        # F07 NL-to-SQL: injeksi chat untuk test via create_app(chat=...).
+        if getattr(app.state, "nl_chat", None) is not None:
+            return app.state.nl_chat
         return GatewayChat.from_provider(conn, capability)
 
     def _embed_ready() -> bool:
@@ -623,6 +644,27 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
     async def get_health():
         return {"status": "ok", "version": "0.1.0", "db": "ok"}
 
+    @app.get("/v1/nutrition/akg", tags=["Menu"])
+    async def list_akg(x_api_key: str | None = Header(default=None)):
+        """AT-01 Slice 1: daftar golongan AKG per zat gizi (fixture terverifikasi).
+
+        Nilai di respons identik dengan fixture ``akg.csv`` (selisih 0).
+        DB down -> pesan operasional, bukan data kosong (AC-6).
+        """
+        from app import nutrition
+        _authed(x_api_key)
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except Exception:
+            raise HTTPException(status_code=503,
+                                  detail="Layanan sementara tidak tersedia, data belum bisa ditampilkan")
+        rows = nutrition.akg_rows()
+        return {"items": [
+            {"jk": r.get("jk"), "usia_min": int(r["usia_min"]), "usia_max": int(r["usia_max"]),
+             "zat": {z: nutrition.nilai(r, z) for z in nutrition.ZAT_BERSAMA}}
+            for r in rows], "sumber": nutrition.__name__}
+
     @app.get("/v1/settings", tags=["Platform"])
     async def list_settings(x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
@@ -749,6 +791,113 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
             raise HTTPException(status_code=404, detail="not_found")
         return {"batch_id": row[0], "Q1": row[1], "Q2": row[2], "Q3": row[3], "Q4": row[4],
                 "total_persen": row[5], "kuadran_terisi": row[6], "updated_at": row[7]}
+
+    @app.post("/v1/nl-to-sql", tags=["Platform"])
+    async def nl_to_sql(body: NlAsk, x_api_key: str | None = Header(default=None),
+                        x_role: str | None = Header(default=None)):
+        """F07 NL-to-SQL (AT-02 Slice 2). Flag mati -> 404; contoh tubuh di AT-02.
+        Jawaban agregat + evidence; tidak pernah berisi SQL."""
+        import re as _re
+        from datetime import date as _date
+
+        from app.nl_sql_guard import GuardError, guard_sql
+
+        if not app.state.nl_enabled:
+            raise HTTPException(status_code=404, detail="not_found")
+        _authed(x_api_key)
+        role = (x_role or "owner").lower()
+        if role not in config.F07_ROLES:
+            raise HTTPException(status_code=403, detail="forbidden")
+        today = _date.today().isoformat()
+        dari = body.dari or (body.batch_id and today) or today
+        sampai = body.sampai or dari
+        bid = body.batch_id or ""
+
+        def _masked(q: str) -> str:
+            q = _re.sub(r"\b[A-Z0-9]{4,6}\b", "[REF]", q)
+            return _re.sub(r"nama\s+\w+", "nama [REDACTED]", q, flags=_re.I)
+
+        # Klarifikasi: "sisa" tanpa Q1-Q4 ("kuadran 4" diterima sebagai Q4).
+        qm = _re.search(r"\b(q[1-4])\b", body.question, _re.I) or _re.search(
+            r"kuadran\s*([1-4])", body.question, _re.I)
+        if "sisa" in body.question.lower() and not qm:
+            return {"jenis": "klarifikasi",
+                    "jawaban": "Kuadran mana? Q1, Q2, Q3, atau Q4?",
+                    "evidence": {"batch_id": bid or None, "dari": dari, "sampai": sampai,
+                                 "baris_dipakai": 0}}
+
+        schema = "; ".join(f"{t}({', '.join(sorted(c))})"
+                           for t, c in config.F07_ALLOW_COLS.items())
+        # Kolom kuadran dari pertanyaan ("q4" -> q4, "4" -> q4).
+        g1 = qm.group(1).lower()
+        qcol_name = g1 if g1.startswith("q") else f"q{g1}"
+        system = ("Kembalikan SATU SQL SELECT agregat PostgreSQL, tanpa penjelasan. "
+                  f"Skema: {schema}. batch_id={bid or 'tidak diketahui'}, "
+                  f"periode={dari}..{sampai}. "
+                  # Aturan keras: hanya AVG, 1 kolom, tanpa aritmetika.
+                  f"Wajib: satu kolom numerik berisi AVG(w.{qcol_name}) dari tabel waste, "
+                  f"dengan WHERE batch_id='{bid}' dan periode batches.tanggal BETWEEN '{dari}' AND '{sampai}' "
+                  "(bila tidak ada batch_id, WHERE hanya periode). "
+                  "DILARANG: SUM, nilai mentah (SELECT q4), aritmetika (total_persen - q4), "
+                  "COUNT, baris mentah, kolom lain. Tambahkan LIMIT 1. Jangan menulis data.")
+        try:
+            got = app.state.nl_chat.chat(system, _masked(body.question)) if app.state.nl_chat \
+                else _chat("router").chat(system, _masked(body.question))
+        except Exception:
+            return {"jenis": "ditolak",
+                    "jawaban": "Layanan belum bisa menjawab sekarang",
+                    "evidence": {"batch_id": bid or None, "dari": dari, "sampai": sampai,
+                                 "baris_dipakai": 0}}
+        try:
+            final_sql = guard_sql(got, config.F07_ALLOW, config.F07_ALLOW_COLS,
+                                  max_rows=1000, require_avg=True)
+        except GuardError as e:
+            msg = ("data tersebut tidak tersedia untuk ditanyakan"
+                   if e.reason in ("unknown_table", "unknown_column")
+                   else "hanya ringkasan rata-rata (AVG) yang tersedia")
+            return {"jenis": "ditolak", "jawaban": msg,
+                    "evidence": {"batch_id": bid or None, "dari": dari, "sampai": sampai,
+                                 "baris_dipakai": 0}}
+        try:
+            import psycopg as _pg
+            ro = _pg.connect(config.DATABASE_URL_RO, connect_timeout=5)
+            ro.execute(f"SET statement_timeout = {int(config.F07_SQL_TIMEOUT_MS)}")
+            rows = ro.execute(final_sql).fetchall()
+            ro.rollback()
+            ro.close()
+        except Exception as e:
+            txt = str(e).lower()
+            msg = ("Pertanyaan terlalu berat, persempit rentang tanggal"
+                   if "timeout" in txt or "canceling" in txt
+                   else "Layanan sementara tidak tersedia, pertanyaan belum bisa dijawab")
+            return {"jenis": "ditolak", "jawaban": msg,
+                    "evidence": {"batch_id": bid or None, "dari": dari, "sampai": sampai,
+                                 "baris_dipakai": 0}}
+        log.info(json.dumps({"event": "nl_sql", "sql": final_sql.replace("\n", " ")[:500]},
+                            separators=(",", ":")))
+        if not rows:
+            return {"jenis": "tidak_ada_data",
+                    "jawaban": "Tidak ada data untuk periode ini",
+                    "evidence": {"batch_id": bid or None, "dari": dari, "sampai": sampai,
+                                 "baris_dipakai": 0}}
+        if not rows or all(v is None for v in rows[0]):
+            return {"jenis": "tidak_ada_data",
+                    "jawaban": "Tidak ada data untuk periode ini",
+                    "evidence": {"batch_id": bid or None, "dari": dari, "sampai": sampai,
+                                 "baris_dipakai": 0}}
+        from decimal import Decimal as _Dec
+        vals = [float(v) for v in rows[0] if isinstance(v, (int, float, _Dec))]
+        if not vals:
+            return {"jenis": "ditolak",
+                    "jawaban": "hanya ringkasan agregat yang tersedia",
+                    "evidence": {"batch_id": bid or None, "dari": dari, "sampai": sampai,
+                                 "baris_dipakai": 0}}
+        agg = vals[0]
+        return {"jenis": "jawaban",
+                "jawaban": f"Sisa {agg:.1f}% untuk batch {bid}" if bid
+                           else f"Sisa {agg:.1f}% ({dari}..{sampai})",
+                "evidence": {"batch_id": bid or None, "dari": dari, "sampai": sampai,
+                             "baris_dipakai": len(rows)}}
 
     @app.get("/v1/stats/waste-aggregation", tags=["Platform"])
     async def waste_aggregation(school_id: str | None = None, sppg_id: str | None = None,
@@ -1489,9 +1638,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         from app.ml.m4_menu import solve as menu_solve
         from app.ml.types import MenuConstraints, MenuItem
         # Items nyata belum ada tabel bahan -> estimasi deterministik dari kuadran
-        # (D4: AKG belum final, label unverified). Angka gizi per 100 g di bawah
-        # adalah placeholder berbasis menu lazim SPPG, bukan klaim gizi; AI tetap
-        # advisory dan gate-nya needs_review sampai evidence cukup (P4).
+        # (D4 RESOLVED: AKG dari CSV resmi; placeholder per 100 g di bawah tetap
+        # ilustratif untuk kombinasi menu, bukan klaim gizi; AI tetap advisory
+        # dan gate-nya needs_review sampai evidence cukup (P4)).
         items = [
             MenuItem(name="nasi", kcal_per_100g=130.0, protein_per_100g=2.6, price_per_100g=650.0),
             MenuItem(name="ayam_kecap", kcal_per_100g=160.0, protein_per_100g=14.0, price_per_100g=1800.0),
@@ -1537,12 +1686,31 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
             confidence=confidence,
             evidence=tuple(evidence),
             model="plan-v1", prompt_version="menu-v1")
+        # AT-01 Slice 2: bila menu 1 porsi + golongan dikirim, nilai terhadap AKG.
+        akg_status = None
+        if (body and body.menu is not None and body.jk is not None
+                and body.usia_min is not None and body.usia_max is not None):
+            from app.ml import m4_menu
+            try:
+                akg_status = m4_menu.nilai_menu(
+                    [(i.kode, float(i.berat_g)) for i in body.menu],
+                    body.jk, int(body.usia_min), int(body.usia_max))
+            except ValueError as e:
+                raise HTTPException(status_code=422, detail=str(e))
+            if akg_status.get("golongan_tidak_tersedia"):
+                raise HTTPException(status_code=404, detail=akg_status.get(
+                    "pesan", m4_menu.GOLONGAN_TIDAK_TERSEDIA))
         resp = {"batch_id": batch_id, "horizon_days": horizon_days, "include_foodbank": include_foodbank,
-                "options": opzioni, "akg_source": "unverified", "open_questions": ["D4"],
+                "options": opzioni, "akg_source": "akg.csv (Permenkes 28/2019) + tkpi.csv (TKPI 2017)",
+                "open_questions": ["ambang per porsi"],
                 "confidence": result.confidence, "evidence": list(result.evidence),
                 "model": result.model, "prompt_version": result.prompt_version,
                 "gate": result.gate(threshold=triage_conf), "basis": "api_nyata",
                 "sisa_rata7h": avg_q, "signals_count": len(signals)}
+        if akg_status is not None:
+            resp["akg_status"] = akg_status["akg_status"]
+            resp["tidak_lengkap"] = akg_status["tidak_lengkap"]
+            resp["golongan"] = akg_status["golongan"]
         store.append_audit(conn, batch_id, "menu_plan_proposed")
         if idempotency_key:
             with conn.cursor() as cur:
@@ -1980,6 +2148,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                 "capabilities": list(providers_mod.CAPABILITIES),
                 "kinds": list(providers_mod.KINDS),
                 "google_base_url": providers_mod.GOOGLE_BASE_URL,
+                "openrouter_base_url": "https://openrouter.ai/api/v1",
+                "openrouter_free_models": list(providers_mod.OPENROUTER_FREE_MODELS),
+                "openrouter_nl_model": providers_mod.OPENROUTER_NL_MODEL,
                 "google_preset_models": providers_mod.GOOGLE_PRESET_MODELS}
 
     @app.post("/v1/providers", status_code=201, tags=["Platform"])

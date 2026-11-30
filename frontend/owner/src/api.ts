@@ -155,3 +155,12 @@ export async function createIncident(batchId: string, opts: { reported_by: strin
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
+
+export async function askNl(question: string, batchId: string | null): Promise<{ jawaban: string }> {
+  const r = await fetch("/v1/nl-to-sql", {
+    method: "POST", headers: { ...headers(), "Content-Type": "application/json" },
+    body: JSON.stringify({ question, batch_id: batchId }),
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}

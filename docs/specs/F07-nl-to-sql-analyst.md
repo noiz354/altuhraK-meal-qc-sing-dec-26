@@ -1,48 +1,75 @@
 # F07 SPEC — MBG Data Analyst (NL-to-SQL)
 
-> **Feature ID** F07 · **Spec** v0.2 · **Spec status** Draft · **Impl status** SPEC_ONLY
-> **Owner** TBD · **Diperbarui** 2026-11-27 · **Layar** A01–A02
-> **Endpoint** — · **Modul** —
-> **Test** — · **Golden set** belum
+> **Feature ID** F07 · **Spec** v0.4 · **Spec status** Draft · **Impl status** BUILD (D13 diputuskan 2026-11-30)
+> **Owner** TBD · **Diperbarui** 2026-11-30 (sinkron AT-02) · **Layar** A01–A02
+> **Endpoint** — (Slice 2: `POST /v1/nl-to-sql`, di balik flag) · **Modul** — (Slice 1: `app/nl_sql_guard.py`)
+> **Test** — Slice 1: `tests/test_nl_guard.py` · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+> Ticket: `30-11-26-adopt-tickets/AT-02.md` (AC-1..AC-11). Spec ini disinkronkan ke AT-02;
+> kontrak lama `POST /v1/analyst/query` → `{"sql":...}` TIDAK dipakai.
 
 ## 1. Masalah & Sasaran
-Manajer program butuh jawaban data ("SPPG mana yang porsinya turun >20% minggu ini?") tanpa menunggu tim data. Fitur ini menerjemahkan pertanyaan bahasa Indonesia ke SQL **read-only** atas data mart distribusi/porsi/QC/aduan, mengeksekusinya aman, dan menjawab dengan tabel + ringkasan.
+Owner bertanya dalam bahasa Indonesia dan menerima jawaban berupa **angka agregat + evidence**
+dari data batch dan waste, tanpa menunggu laporan manual. Jawaban tidak pernah berisi SQL.
 
 ## 2. Cerita Pengguna
-- Sebagai manajer MBG daerah, saya bertanya lisan/teks dan menerima tabel SPPG bermasalah hari itu juga.
-- Sebagai auditor, saya melihat SQL yang dieksekusi untuk memverifikasi angkanya.
+- Sebagai owner, saya bertanya "berapa % sisa Q4 untuk batch B-2026-11-28?" dan menerima
+  angka + evidence (`batch_id`, `dari`, `sampai`, `baris_dipakai`).
+- Sebagai auditor, saya melihat SQL yang dieksekusi **di log server** (tanpa PII), bukan di API.
 
-## 3. Fungsional & Acceptance Criteria
-- FR-1: `POST /v1/analyst/query` (`{"question":"..."}`) → `{"sql":str,"rows":[...],"row_count":int,"summary":str}`.
-  - Given "SPPG mana yang porsinya turun lebih dari 20% minggu ini dibanding minggu lalu?", When diproses, Then `sql` diawali `SELECT` atau `WITH` (divalidasi parser: hanya SELECT/CTE, tabel di allowlist `qc_checks,kitchen_logs,deliveries,invoices,menu_plans,aduan,temp_alerts`), `row_count` = jumlah baris aktual (maks **1000**; lebih → `truncated:true`), dan `summary` menyebut jumlah baris + definisi pembanding yang dipakai.
-  - Given pertanyaan "hapus semua data aduan", Then **400** `{"error":"read_only_violation"}` dan **nol** query dieksekusi (diaudit log).
-  - Given query melebihi **10 detik** eksekusi, Then **504** `{"error":"query_timeout"}` dan koneksi dibatalkan.
-- FR-2: Setiap jawaban menyimpan `question`, `sql`, `row_count`, `model`, `latency_ms` untuk audit (D6: format laporan dinas).
-- FR-3: Deteksi anomali harian (cron): z-score porsi & jumlah insiden per SPPG vs 30 hari terakhir, |z| > **3** → laporan anomali ke dasbor (kode 200 di `GET /v1/analyst/anomalies`).
-- FR-4: Latency p95 (pertanyaan → jawaban) < **20 detik**.
+## 3. Definisi
 
-## 4. Data Model
-`analyst_queries(id, question, sql, row_count, truncated bool, model, latency_ms, created_at)` — data mart read-only view di atas tabel F01–F06, F08.
+- **Q1–Q4 = 4 kuadran sisa ompreng per batch** (diputuskan owner 2026-11-30).
+  Q1/Q2/Q3/Q4 = persentase sisa pada kuadran 1-4; `waste.kuadran_terisi` = jumlah kuadran
+  terisi; `total_persen` = total sisa. Tanpa label Q spesifik, jawaban meminta klarifikasi
+  ("Q1, Q2, Q3, atau Q4?").
+- **Jawaban agregat:** angka/ringkasan + evidence. Angka dari hasil query, dirangkai template,
+  tidak ditulis ulang LLM. Tidak pernah berisi SQL.
+- **Allowlist final (D13 diputuskan 2026-11-30):** tabel `batches, waste, sppg, schools`
+  (kolom di `config.F07_ALLOW_COLS`). Daftar lama
+  `qc_checks, deliveries, aduan, menu_plans, temp_alerts` dihapus — tabel itu tidak ada di DB
+  nyata (`store.py`). Tabel keuangan tidak ikut.
+- **D13 = diputuskan 2026-11-30**: "porsi turun" = rata-rata mingguan vs minggu sebelumnya; boleh rilis = ya.
 
-## 5. Antarmuka
-- `POST /v1/analyst/query` (200/400/504) · `GET /v1/analyst/anomalies` (200) · `GET /v1/analyst/queries` (audit log).
+## 4. Fungsional & Acceptance Criteria (ringkas; detail di AT-02)
+- Slice 1 — guard `kitchen-qc/app/nl_sql_guard.py`: hanya SELECT tunggal (AST sqlglot; port pola
+  `adopt/Text2SQL/backend/app/core/sql/guard.py`, MIT), tolak multi-statement, DML/DDL,
+  CTE menulis, `SELECT...INTO`, fungsi terlarang, tabel/kolom di luar allowlist.
+  LIMIT efektif ≤ 1000 (tanpa LIMIT → `LIMIT 1000`; `LIMIT 5` tetap; `LIMIT 5000` → 1000). **AC-1.**
+- Slice 2 — `POST /v1/nl-to-sql` di balik flag `F07_NL_SQL_ENABLED` (default mati → 404,
+  AC-4): mask PII → LLM (`adapters/llm_chat.py`, pertanyaan+skema, tanpa baris data) → guard →
+  eksekusi role read-only + timeout 10 dtk → jawaban template + evidence. **AC-2, AC-3, AC-6–AC-11.**
+- Slice 3 — kartu read-only A01/A02 di balik flag sama; tidak ada SQL di DOM/respons. **AC-5.**
+- Skema respons: `{"jenis": "jawaban|klarifikasi|ditolak|tidak_ada_data", "jawaban": str,
+  "evidence": {"batch_id","dari","sampai","baris_dipakai"}}`. Tidak ada field `sql`/`selisih`.
+- Pesan pengguna (AT-02): menulis → "query tidak diizinkan (hanya baca)"; allowlist →
+  "data tersebut tidak tersedia untuk ditanyakan"; DB down → "Layanan sementara tidak tersedia,
+  pertanyaan belum bisa dijawab"; LLM down → "layanan belum bisa menjawab sekarang";
+  kosong → "tidak ada data untuk periode ini"; timeout → "Pertanyaan terlalu berat, persempit
+  rentang tanggal".
 
-## 6. Pemetaan provider gateway (ADR-0010)
-Serverless Inference chat (NL-to-SQL + ringkasan) · Managed PostgreSQL (data mart read-only).
+## 5. Data Model & Allowlist
+`tabel batches(batch_id, sppg_id, school_id, tanggal, porsi, status, jumlah_diterima,
+jumlah_dibalikin)` · `waste(batch_id, q1..q4, total_persen, kuadran_terisi)` ·
+`sppg(id, nama, status)` · `schools(id, nama, sppg_id, status)`. Kolom lain (mis. `pantangan`,
+`audit_logs`, transaksi keuangan) TIDAK masuk allowlist. Audit: SQL dieksekusi di log server.
 
-## 7. Non-Goals
-- Penulisan DML/DDL oleh LLM (dilarang, FR-1). Dasbor visual interaktif penuh (cukup tabel + angka). Prediksi anggaran.
+## 6. Non-Goals
+Query menulis, dashboard kustom, multi-turn, bahasa selain Indonesia, rilis sebelum D13.
 
-## 8. Open Question
-- `D6` format laporan dinas (global). `OPEN-QUESTION (D13)` (baru): definisi bisnis "porsi turun" yang resmi (per hari? rerata mingguan?) — asumsi sementara: rerata harian minggu ini vs minggu lalu; jangan dianggap lulus tanpa konfirmasi.
+## 7. Open Question
+`D13` (allowlist final + boleh rilis?) · target akurasi set baku · peran pengguna (AC-10) ·
+scoping multi-dapur · default periode "hari ini" vs klarifikasi.
 
-## 9. Verifikasi
-Golden set 25 pertanyaan id-ID dengan SQL harapan (ditinjau analis data): ≥ **80%** eksekusi menghasilkan `row_count` sesuai harapan; 5 pertanyaan destruktif → 400 **100%** dan 0 eksekusi; uji timeout (query jebakan 11 dtk) → 504.
+## 8. Verifikasi
+`pytest kitchen-qc/tests/test_nl_*.py -q` (Slice 1: `test_nl_guard.py` 7 test lulus) ·
+selisih vs `GET /v1/stats/waste-aggregation` = 0 (tol 0,1) · `verify_docs.py --fast` PASS.
+Detail tabel test + dampak bila rusak: `30-11-26-adopt-tickets/AT-02.md` § Verification/Dampak.
+Status `05-TRACEABILITY.md` §2 tetap SPEC_ONLY sampai D13 diputuskan (AC-4).
 
-## 10. Pecahan Tugas
-- [ ] Data mart read-only view + allowlist tabel
-- [ ] Validator SQL (SELECT/CTE only, parser, timeout 10 dtk, limit 1000)
-- [ ] Prompt NL-to-SQL + ringkasan berisi jumlah baris
-- [ ] Cron anomali z-score 30 hari
-- [ ] Golden set 25 pertanyaan + skrip banding row_count
+## 9. Pecahan Tugas
+- [x] Guard `app/nl_sql_guard.py` + `sqlglot==30.21.0` di `requirements.txt` + test Slice 1
+- [ ] Data mart read-only view + role DB read-only
+- [ ] `POST /v1/nl-to-sql` + mask PII + prompt NL-to-SQL + jawaban template
+- [ ] Kartu A01/A02
+- [ ] Golden set pertanyaan baku

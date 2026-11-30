@@ -1,6 +1,6 @@
 # 05 — Traceability & Status
 
-Status: **Draft baseline** · Versi 1.0 · Diperbarui 2026-11-27
+Status: **Draft baseline** · Versi 1.0 · Diperbarui 2026-11-30 (sinkronisasi tiket adopt AT-01…AT-05, tanpa perubahan status)
 Sumber: `kitchen-qc/` (kode), `specs/`, `design-system/01-FITUR-DAN-LAYAR.md`,
 `research/MEAL-QC-INFERENCE…` (arsip: `archive/MEAL-QC-INFERENCE.md`).
 
@@ -23,11 +23,11 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 |---|---|---|---|---|---|---|
 | F01 Vision QC | `specs/F01-vision-qc-sentinel.md` | D01–D02, O01 | `POST /v1/qc/photos` · m1 | `test_api_f01`, `test_ml_m1_*`, `test_golden_f01.py::test_golden_accuracy_at_least_18_of_20` | **PARTIAL** (turun dari BUILD — kontrak drift A1 + idempotency mode=qc belum ada) | idempotency mode=qc, retensi, kontrak A1 diputuskan |
 | F02 SOP/Halal RAG | `specs/F02-sop-halal-compliance-copilot.md` | — | `POST /v1/rag/ask` · `POST /v1/copilot/ingest` · `POST /v1/copilot/ask` · m2 | `test_ml_m2_rag` | **PARTIAL** | D3 korpus nyata belum ada; embedding/rerank menunggu provider/model terdaftar di registry |
-| F03 Voice log | `specs/F03-voice-kitchen-log-triage.md` | O02 | `POST /v1/kitchen-logs/voice` · `adapters/llm_stt.py` · `POST /v1/kitchen-logs/tts` · `adapters/llm_tts.py` | `test_api_f03_voice`, `test_adapter_stt` | **PARTIAL** (FR-1 BUILD; TTS adapter + endpoint ada, butuh model TTS terdaftar) | D9 golden set, `Q-MED-1`, **TTS butuh provider terdaftar** |
+| F03 Voice log | `specs/F03-voice-kitchen-log-triage.md` *(v0.3, FR-2 disinkronkan AT-04; endpoint TTS ada, template 2 kalimat belum dipakai)* | O02 | `POST /v1/kitchen-logs/voice` · `adapters/llm_stt.py` · `POST /v1/kitchen-logs/tts` · `adapters/llm_tts.py` | `test_api_f03_voice`, `test_adapter_stt` | **PARTIAL** (FR-1 BUILD; TTS adapter + endpoint ada, butuh model TTS terdaftar) | D9 golden set, `Q-MED-1`, **TTS butuh provider terdaftar** |
 | F04 Invoice OCR | `specs/F04-invoice-ocr-to-erp.md` | D04 | `POST /v1/invoices` (rows/total_rp/basis, idempoten, P4) | `test_11_invoice_stub` | **PARTIAL** (storage + endpoint jalan; OCR per baris belum nyata) | D10, VLM = provider vision terdaftar |
-| F05 Menu planner | `specs/F05-menu-2mingguan-planner.md` | O03 | m4 · `POST /v1/batches/{id}/menu-plan` (stub akg unverified) · `GET /v1/stats/waste-aggregation` | `test_ml_m4_menu` | **PARTIAL** | D4/D11, endpoint menu nyata |
-| F06 Cold chain | `specs/F06-rantai-coldchain-distribution.md` | X01 | m7 + `security` · `POST /v1/webhooks/coldchain` · outbox `POST /v1/outbox` | `test_ml_m7`, `test_security` | **PARTIAL** | D12, webhook keluar durable (outbox ada) |
-| F07 NL-to-SQL | `specs/F07-nl-to-sql-analyst.md` | A01–A02 | — | — | **SPEC_ONLY** | D13, read-only policy |
+| F05 Menu planner | `specs/F05-menu-2mingguan-planner.md` *(v0.3, FR-0a disinkronkan AT-01; `GET /v1/nutrition/akg` ada, skema `aktual/akg/selisih/capaian` terverifikasi)* | O03 | m4 · `POST /v1/batches/{id}/menu-plan` · `GET /v1/nutrition/akg` · `GET /v1/stats/waste-aggregation` | `test_ml_m4_menu`, `test_ml_m4_menu_at01` (8 test AT-01) | **PARTIAL** | D4/D11 RESOLVED 2026-11-30 (CSV resmi); status kepatuhan tetap `null` sampai ambang per porsi diputuskan; menu 2-minggu tetap tiket terpisah |
+| F06 Cold chain | `specs/F06-rantai-coldchain-distribution.md` *(v0.3, FR-0/FR-1 disinkronkan AT-03; jalur webhook ada, skema incident + ambang 3-status belum ada)* | X01 | m7 + `security` · `POST /v1/webhooks/coldchain` · outbox `GET /v1/outbox` (sudah ada; **API ada, belum terverifikasi di sini**) | `test_ml_m7`, `test_security` | **PARTIAL** | D12, webhook keluar durable (outbox ada) |
+| F07 NL-to-SQL | `specs/F07-nl-to-sql-analyst.md` *(v0.4, D13 diputuskan 2026-11-30: porsi_turun=rata-rata mingguan vs minggu lalu; allowlist final batches/waste/sppg/schools; boleh rilis; kontrak lama `POST /v1/analyst/query` tidak dipakai, `POST /v1/nl-to-sql` di balik flag `F07_NL_SQL_ENABLED`)* | A01–A02 | `POST /v1/nl-to-sql` · `kitchen-qc/app/nl_sql_guard.py` (Slice 1+2+3) | `test_nl_guard`, `test_nl_sql`, `test_nl_ui`, `test_provider_free_models` | **BUILD** | D13 RESOLVED 2026-11-30 (owner) |
 | F08 Complaint triage | `specs/F08-complaint-triage.md` | O02, X01 | m3 · `POST /v1/batches/{id}/signals` · `GET .../signals` · `POST .../signals/{id}/follow-up` | `test_ml_m3_triage` | **PARTIAL** | D14, endpoint triase ML |
 | F09 Training media | `specs/F09-kitchen-training-media.md` | — | — | — | **SPEC_ONLY** | D5/D15 |
 | F10 Platform | `specs/F10-platform-cache-router-eval.md` | — | m8 · `POST /v1/platform/router/classify` · `POST /v1/platform/cache/invalidate` · `POST /v1/platform/eval/ragas` · `GET /v1/platform/metrics` · `/v1/providers` | `test_ml_m8_eval`, `test_providers_registry` | **PARTIAL** | D16, registry provider + router adapter ada |
@@ -52,7 +52,7 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | F26 Nota supplier dapur | `specs/F26-nota-supplier-dapur.md` | 11 | `POST /v1/invoices` | `test_11_invoice_stub` | **PARTIAL** | OCR per baris belum |
 | F27 Sidak stratifikasi | `specs/F27-sidak-stratifikasi.md` | 12 | `POST /v1/inspection` | `test_12` | **BUILD** | 3 strata + alasan |
 | F28 Verifikasi rantai | `specs/F28-verifikasi-rantai.md` | 13 | `GET .../audit` | `test_13` + `test_store.py` | **BUILD** | mendeteksi, bukan tamper-proof |
-| F29 Alert eskalasi | `specs/F29-alert-eskalasi.md` | 14 | `POST .../incidents` + `.../ack` | backend sebagian | **PARTIAL** | eskalasi instan belum |
+| F29 Alert eskalasi | `specs/F29-alert-eskalasi.md` *(v0.2, FR-1 disinkronkan AT-05; prioritas leksikografis + state machine; incident dari AT-03)* | 14 | `POST /v1/batches/{batch_id}/incidents` + `POST /v1/incidents/{id}/ack` + `GET /v1/incidents?kelompok=aktif|riwayat` (AT-05) | backend sebagian | **PARTIAL** | eskalasi instan belum (panel + ack ada sebagian) |
 | F30 Onboarding sekolah | `specs/F30-onboarding-sekolah.md` | 15 | `POST /v1/onboarding/schools` | `test_15` | **BUILD** | tanpa KTP/SIM (P4) |
 | F31 Kitchen Cup | `specs/F31-kitchen-cup.md` | 31 | — (flag) | toggle | **FLAG** | OFF default, simulasi |
 | F32 Opt-out realokasi | `specs/F32-optout-realokasi.md` | 32 | — (flag) | toggle | **FLAG** | butuh D6 |
@@ -64,7 +64,7 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | F38 Native apps | `specs/F38-native-apps.md` | 38 | — (flag) | toggle | **FLAG** | link/QR |
 | F39 Dapur 3D | `specs/F39-dapur-3d.md` | 39 | — (flag) | `test_3d_module_contract` | **FLAG** | geometri fiktif |
 | F40 Live pantau Lab | `specs/F40-live-pantau-lab.md` | 40 | F11 endpoints | `test_ml_m9_live_ladder` | **PARTIAL** | snapshot T1 (induk F11) |
-| F41 Voice note Lab | `specs/F41-voice-note-lab.md` | 41 | `POST /v1/kitchen-logs/voice` | `test_api_f03_voice` | **PARTIAL** | induk F03; TTS adaptor ada, butuh `TTS_MODEL` nyata |
+| F41 Voice note Lab | `specs/F41-voice-note-lab.md` *(v0.2, endpoint TTS + WAV dari jumlah sampel; AT-04)* | 41 | `POST /v1/kitchen-logs/voice` · `POST /v1/kitchen-logs/tts` (AT-04) | `test_api_f03_voice` | **PARTIAL** | induk F03; TTS adaptor ada, butuh `TTS_MODEL` nyata |
 | F42 Klip insiden | `specs/F42-klip-insiden.md` | 42 | — (flag) | `test_media_module_contract` | **FLAG** | tanpa analisis |
 | F43 Passkey login | `specs/F43-passkey-login.md` | 43 | — (flag) | `test_passkey_lock_contract` | **FLAG** | simulasi 0,9 dtk |
 | F44 Face server | `specs/F44-face-server-locked.md` | 44 | — (LOCKED) | — | **LOCKED** | DITOLAK P4 |
@@ -98,7 +98,7 @@ Wireframe low-fi 17/17 layar: `design-system/wireframes.html` (tabel audit gap d
 |---|---|---|---|
 | O01 Audit Q1–Q4 | 4 kartu bukti, pemilih 2×2, chip status, advisory | batch, sisa %, confidence | **BUILD** (`GET /v1/stats/waste-aggregation` + `PUT/GET /v1/batches/{id}/waste`) |
 | O02 Triase sinyal | feed, urgensi, ack | signal | **BUILD** (`POST /v1/batches/{id}/signals` + `GET .../signals` + `POST .../signals/{id}/follow-up` + SSE `GET /v1/batches/{id}/events`) |
-| O03 Keputusan menu | opsi, bukti, konfirmasi | decision, menu | PARTIAL (`POST /v1/batches/{id}/menu-plan` stub akg unverified; `GET /v1/stats/waste-aggregation` jalan) |
+| O03 Keputusan menu | opsi, bukti, konfirmasi | decision, menu | PARTIAL (`POST /v1/batches/{id}/menu-plan` memakai `akg_status` per zat; status kepatuhan `null` sampai ambang diputuskan; AT-01) |
 | SC01–SC06 | siklus ompreng, offline, pantangan | ompreng, school | **BUILD** (`POST/GET /v1/sppg`, `POST /v1/schools`, `POST /v1/pantangan`, `POST /v1/onboarding/schools`) |
 | D01 QC foto | kamera, chip verdict, findings | `qc_records` | **BUILD** |
 | D02 Retake | alasan precheck, panduan | precheck | **BUILD** (UI belum) |
@@ -107,7 +107,7 @@ Wireframe low-fi 17/17 layar: `design-system/wireframes.html` (tabel audit gap d
 | D05 Live pantau | stream, policy | frame live | **PARTIAL** (`GET /v1/qc/live/policy|frames|{id}.jpg|{id}.mjpeg` + `POST /v1/qc/photos mode=monitoring` + `purge` + SSE `GET /v1/qc/live/{id}/events`) |
 | A01 Sidak | stratifikasi | — | **BUILD** (`POST /v1/inspection`) |
 | A02 Verifikasi rantai | hash, prev_hash | `audit_logs` | **BUILD** (`GET /v1/batches/{id}/audit` + hash chain) |
-| X01 Alert | stepper eskalasi | — | **PARTIAL** (`POST /v1/webhooks/coldchain` HMAC + outbox `GET /v1/outbox`; eskalasi instan belum) |
+| X01 Alert | stepper eskalasi | — | **PARTIAL** (`POST /v1/webhooks/coldchain` HMAC + outbox `GET /v1/outbox`; eskalasi instan (AT-05) belum) |
 
 ## 4. Bukti verifikasi
 
@@ -128,6 +128,14 @@ Wireframe low-fi 17/17 layar: `design-system/wireframes.html` (tabel audit gap d
 
 | # | Klaim/dokumen | Kenyataan | Dampak | Tindakan |
 |---|---|---|---|---|
+| D1 | F07 §2: kolom endpoint "—" (§2 Matriks) | Kode `POST /v1/nl-to-sql` + `kitchen-qc/app/nl_sql_guard.py` ada; test `test_nl_guard`/`test_nl_sql`/`test_nl_ui` ada; flag `F07_NL_SQL_ENABLED` ada di config + `FEATURE-FLAGS.md` | Baris tampak tidak ada kode, padahal Slice 1 selesai | Matriks §2 F07 diperbarui kolom Endpoint + Test di atas (status tetap SPEC_ONLY per AC-4) |
+| D2 | F05 §2: "endpoint menu nyata (AT-01) belum dibangun" | Kode `GET /v1/nutrition/akg` + `akg_status` per zat ada; `test_ml_m4_menu_at01` (8 test) ada | Klaim belum dibangun tidak benar lagi | §2 F05 diperbarui (endpoint + test di atas; status tetap PARTIAL per AC-4) |
+| D3 | F06 §2: `POST /v1/outbox` (path salah) | Kode outbox memakai `GET /v1/outbox` | Klien salah memanggil path | §2 F06 diperbarui ke `GET /v1/outbox` |
+| D4 | F06 §1: endpoint bertuliskan `POST /v1/webhooks/*` (target) | Kode `POST /v1/webhooks/coldchain` (ada) | Spec bertuliskan target padahal kode ada | §2 F06 diperbarui (path nyata) |
+| D5 | F03/F41 §2: FR-2 "durasi ≤ 10 detik" | Tiket AT-04 usulkan 15 dtk; kode TTS memakai `text[:500]`, `media_type="audio/mpeg"` | Spec & tiket tidak sinkron | §2 F03/F41 diperbarui (catatan usulan 15 dtk); kontrak kode belum diubah |
+| D6 | F03 §2: endpoint TTS memanggil `POST /v1/kitchen-logs/tts` | Kode ada; `TtsBody.text` (bukan `log_id`). Tiket AT-04 mengusulkan input `log_id` (usulan, konfirmasi kontrak) | Spec bertuliskan kontrak usulan yang belum ada di kode | §2 F03 diperbarui (catatan kontrak); kode belum diubah |
+| D7 | F29 §2: `POST .../incidents` (elipsis) | Kode `POST /v1/batches/{batch_id}/incidents` + `POST /v1/batches/{batch_id}/incidents/{incident_id}/ack` (ada); `GET .../incidents?kelompok=` belum ada | Klien tidak bisa menebak path | §2 F29 diperbarui (path nyata); endpoint baru AT-05 belum ada |
+| D8 | AT-03/AT-05: skema incident + state machine | Belum ada di kode (`m7_coldchain.py` hanya `newton_predict`/`minutes_to_threshold`/`hot_holding_ok`; `coldchain/` hanya `webhook.py`) | Tiket menuntut struktur yang tidak ada | Sesuai keputusan: spec menuntut, kode belum membuktikan; status tetap PARTIAL |
 | A1 | F01 spec: `POST /v1/qc/checks` + `scores{porsi,higiene,kesegaran}` | Kode: `POST /v1/qc/photos` + `verdict/confidence/gate/evidence` | Klien baru bisa salah integrasi | Revisi spec F01 atau tambah alias endpoint (keputusan arsitektur) |
 | A2 | F01 FR-1 idempotency | Tidak ada di kode | Duplikat upload | Tambah `idempotency_key` + unique index |
 | A3 | Konstitusi P2 Postgres+pgvector | SQLite | Skala/pilot | ADR-0004, migrasi sebelum pilot |
@@ -173,7 +181,7 @@ kode + test. Yang berubah hanya: bentuk wire sudah disepakati dan bisa diuji leb
 
 ## 6. Feature flag
 
-Registry: `FEATURE-FLAGS.md`. Ringkas: 13 flag lab (default OFF; `live_monitor` tanpa kamera nyata, perekam voice/klip lazy-load) + `face_login_server` **LOCKED** (P4, ADR-0007) + `alt_provider` **RETIRED** (2026-11-28: ganti vendor = konfigurasi gateway env).
+Registry: `FEATURE-FLAGS.md`. Ringkas: 13 flag lab (default OFF; `live_monitor` tanpa kamera nyata, perekam voice/klip lazy-load) + `face_login_server` **LOCKED** (P4, ADR-0007) + `alt_provider` **RETIRED** (2026-11-28: ganti vendor = konfigurasi gateway env) + `F07_NL_SQL_ENABLED` (AT-02; OFF, Lab).
 Flag tidak menaikkan status fitur; eksperimen tetap FLAG sampai punya AC + golden set.
 
 ## 7. Log verifikasi 2026-11-27
@@ -232,7 +240,7 @@ Aturan: dokumen di `archive/` **tidak boleh** dijadikan acuan baru; hanya bukti 
 1. **F01 spec ↔ kode** (A1) — pilih satu kontrak sebelum integrasi UI.
 2. **Idempotency + retensi** (A2/A4) — wajib sebelum pilot.
 3. **Q1–Q4 agregat** — `GET /v1/stats/waste-aggregation` jalan (BUILD); butuh UI O01.
-4. **Endpoint F02/F03/F05/F06/F08** — logika + endpoint ada; butuh korpus D3/D9/D4/D11 nyata.
+4. **Endpoint F02/F03/F05/F06/F08** — logika + endpoint ada; butuh korpus D3/D9 nyata (D4/D11 RESOLVED 2026-11-30 — CSV AKG+TKPI resmi tersedia; status kepatuhan menunggu ambang).
 5. **Postgres/Object Storage** (A3) — ADR-0004.
 6. **Deploy** — Dockerfile + URL demo belum ada.
 7. **Prototipe ↔ API** — belum terhubung (demo statis).
