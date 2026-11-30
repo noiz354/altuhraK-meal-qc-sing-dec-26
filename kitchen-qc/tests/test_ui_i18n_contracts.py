@@ -75,9 +75,15 @@ def test_ui_text_has_no_developer_terms(path):
 
 
 def test_sekolah_returns_trays_with_backend_status():
-    """Status kembalikan ompreng = 'dibalikkan' (state machine backend), bukan 'dibalikin'."""
-    src = _read(ROOT / "frontend" / "sekolah" / "src" / "App.tsx")
-    assert ('doTransition("dibalikkan")' in src or "doTransition('dibalikkan')" in src) and 'dibalikin' not in src.replace('dibalikkan', '')
+    """Tidak ada status salah eja 'dibalikin'; jemput ompreng (dibalikkan) milik Sopir (custody PR #11,
+    flow PDF 05 3.1-3.2), jadi Sekolah hanya menerima (diterima) atau menolak (tidak_diterima)."""
+    for app in ("sekolah", "sopir"):
+        src = _read(ROOT / "frontend" / app / "src" / "App.tsx")
+        assert "dibalikin" not in src.replace("dibalikkan", ""), app
+    sekolah = _read(ROOT / "frontend" / "sekolah" / "src" / "App.tsx")
+    assert 'to: "dibalikkan"' not in sekolah and "to: 'dibalikkan'" not in sekolah
+    assert 'to: "diterima"' in sekolah and 'to: "tidak_diterima"' in sekolah
+    assert "actor = 'sekolah'" in _read(ROOT / "frontend" / "sekolah" / "src" / "api.js")
 
 
 def test_mockup_mobile_drawer_and_hamburger():

@@ -185,7 +185,14 @@ export default function App() {
     // P0: guardedSubmit — klik kedua saat sending diabaikan (aria-live), idem stabil per intent
     return guardedSubmit(sending, setSending, async () => {
       try {
-        const { result, error } = await uploadPhoto(file, { idempotencyKey: idem });
+        const { result, error, offline } = await uploadPhoto(file, { idempotencyKey: idem }) as { result?: unknown; error?: string; offline?: boolean };
+        if (offline) {
+          // PR #11: tidak tersambung = simpan di antrean, bukan "gagal".
+          await enqueue({ type: "photo", idem, kuartal, note, suhu }).catch(() => {});
+          setQueueCount((c) => c + 1);
+          setApiStatus("Tidak tersambung. Bukti disimpan di HP dan dikirim saat sinyal kembali.");
+          return;
+        }
         if (error) throw new Error(error);
         const verdictParsed = VerdictSchema.safeParse(result);
         if (!verdictParsed.success) throw new Error("hasil penilaian tidak terbaca");
@@ -214,7 +221,8 @@ export default function App() {
     setNotaSending(true);
     const idem = crypto.randomUUID?.() || `idem-${Date.now()}`;
     try {
-      const { result, error } = await uploadInvoice(notaFile, idem);
+      const { result, error, offline } = await uploadInvoice(notaFile, idem) as { result?: unknown; error?: string; offline?: boolean };
+      if (offline) { await enqueue({ type: "invoice", idem }).catch(() => {}); setApiStatus("Tidak tersambung. Nota disimpan di HP."); return; }
       if (error) throw new Error(error);
       const parsed = result && typeof result === "object" ? (result as { basis?: string; total_rp?: number; note?: string; rows?: unknown[] }) : null;
       if (!parsed) throw new Error("nota tidak terbaca");

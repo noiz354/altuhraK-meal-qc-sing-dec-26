@@ -106,6 +106,8 @@ export const DICT = {
   "Kamera dapur": "Kitchen cameras",
   "Tampilan kamera baru dimuat setelah tombol ditekan, supaya hemat kuota.": "Cameras load only after you press the button, to save data.",
   "Tampilkan kamera": "Show cameras",
+  "Tidak tersambung. Bukti disimpan di HP dan dikirim saat sinyal kembali.": "Not connected. The evidence is saved on the phone and sent when the signal returns.",
+  "Tidak tersambung. Nota disimpan di HP.": "Not connected. The receipt is saved on the phone.",
 }
 
 export const RULES = [
