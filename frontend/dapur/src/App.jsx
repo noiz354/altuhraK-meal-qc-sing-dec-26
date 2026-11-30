@@ -104,13 +104,15 @@ export default function App() {
     if (!file) { setApiStatus('Ambil foto dulu.'); return }
     setSending(true)
     const idem = crypto.randomUUID?.() || `idem-${Date.now()}`
+    // Antrean offline: tulis DULU; 409 tidak diantrekan ulang (poison pill).
+    await enqueue({ type: 'photo', idem, kuartal, note }).catch(() => {})
+    setQueueCount((c) => c + 1)
     try {
-      const { result, error } = await uploadPhoto(file, { idempotencyKey: idem })
+      const { result, error, offline } = await uploadPhoto(file, { idempotencyKey: idem })
+      if (offline) { setApiStatus('Tidak tersambung. Bukti disimpan di HP dan dikirim saat sinyal kembali.'); return }
       if (error) throw new Error(error)
       setVerdict(result)
       setApiStatus('Bukti terkirim.')
-      await enqueue({ type: 'photo', idem, verdict: result.verdict, kuartal, note }).catch(() => {})
-      setQueueCount((c) => c + 1)
       if (audioBlob) {
         await uploadVoice(audioBlob, 'SPPG-01').catch(() => {})
         const tts = await requestTtsConfirm(`Konfirmasi ${result.verdict}. Diterima.`).catch(() => null)
@@ -118,7 +120,6 @@ export default function App() {
       }
     } catch (e) {
       setApiStatus('Gagal mengirim. Disimpan di HP dan dikirim saat sinyal kembali.')
-      await enqueue({ type: 'photo', idem, error: e.message, kuartal }).catch(() => {})
     } finally { setSending(false) }
   }
 
@@ -134,12 +135,13 @@ export default function App() {
     if (!notaFile) { setApiStatus('Pilih foto nota dulu.'); return }
     setNotaSending(true)
     const idem = crypto.randomUUID?.() || `idem-${Date.now()}`
+    await enqueue({ type: 'invoice', idem }).catch(() => {})
     try {
-      const { result, error } = await uploadInvoice(notaFile, idem)
+      const { result, error, offline } = await uploadInvoice(notaFile, idem)
+      if (offline) { setApiStatus('Tidak tersambung. Nota disimpan di HP.'); return }
       if (error) throw new Error(error)
       setNotaResult(result)
       setApiStatus('Nota terkirim.')
-      await enqueue({ type: 'invoice', idem, basis: result.basis }).catch(() => {})
     } catch { setApiStatus('Gagal mengirim nota. Coba lagi.') }
     finally { setNotaSending(false) }
   }
