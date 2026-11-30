@@ -1,0 +1,23 @@
+{
+  "id": "nota-12",
+  "photo": "nota-12.jpg",
+  "expected_rows": [
+    {
+      "nama": "Item 1",
+      "qty": 2,
+      "harga_satuan": 15000,
+      "total": 30000
+    },
+    {
+      "nama": "Item 2",
+      "qty": 2,
+      "harga_satuan": 15000,
+      "total": 30000
+    }
+  ],
+  "total_tercetak": 60000,
+  "verifikator": [
+    "a",
+    "b"
+  ]
+}

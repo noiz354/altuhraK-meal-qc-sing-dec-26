@@ -149,6 +149,15 @@ CREATE TABLE IF NOT EXISTS invoices (
   rows JSONB NOT NULL, total_rp INTEGER NOT NULL, basis TEXT NOT NULL,
   idempotency_key TEXT, created_at TIMESTAMPTZ NOT NULL
 );
+-- AT-06: field aditif OCR per baris + revisi append-only.
+-- `invoice_revisions` menyimpan hasil koreksi; `invoices.rows` = hasil OCR asli.
+CREATE TABLE IF NOT EXISTS invoice_revisions (
+  id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL, revisi INTEGER NOT NULL,
+  rows JSONB NOT NULL, total_rp INTEGER NOT NULL,
+  status_total TEXT NOT NULL DEFAULT 'belum_dikonfirmasi',
+  dikoreksi BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_invoice_revisions_invoice ON invoice_revisions(invoice_id, revisi);
 CREATE TABLE IF NOT EXISTS incidents (
   incident_id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, reported_by TEXT NOT NULL,
   symptoms JSONB NOT NULL, severity TEXT NOT NULL, status TEXT NOT NULL,
@@ -384,6 +393,15 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             cur.execute("ALTER TABLE kitchen_logs ADD COLUMN IF NOT EXISTS idempotency_key TEXT")
             cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kitchen_logs_idem "
                         "ON kitchen_logs(idempotency_key) WHERE idempotency_key IS NOT NULL")
+            # AT-06: kolom aditif invoices (skema lama tidak diubah).
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_teks TEXT")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS total_diketahui BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS status_total TEXT NOT NULL DEFAULT 'belum_dikonfirmasi'")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS revisi INTEGER NOT NULL DEFAULT 1")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS dikoreksi BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS alasan TEXT")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS model_vision TEXT")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS klasifikasi TEXT")
         conn.commit()
     finally:
         conn.autocommit = True
