@@ -1,7 +1,24 @@
 // Jalankan: npm test  (node --test, tanpa dependensi tambahan)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { TRANSITIONS, canTransition, taskFor, sortTasks, shortfall, validateCount, distanceM } from './flow.js'
+import { TRANSITIONS, canTransition, taskFor, sortTasks, shortfall, validateCount, distanceM, progressOf, stopNumbers } from './flow.js'
+
+test('garis kemajuan: 0% saat antar/ditolak, 100% saat ompreng kembali', () => {
+  assert.deepEqual(progressOf('dikirim'), { index: 0, pct: 0 })
+  assert.deepEqual(progressOf('tidak_diterima'), { index: 0, pct: 0 })
+  assert.deepEqual(progressOf('dihitung'), { index: 2, pct: 67 })
+  assert.deepEqual(progressOf('dibalikkan'), { index: 3, pct: 100 })
+  assert.deepEqual(progressOf('status-asing'), { index: 0, pct: 0 })
+})
+
+test('nomor stop hanya untuk tugas yang bisa dikerjakan, urut antar lalu jemput', () => {
+  const m = stopNumbers([
+    { batch_id: 'c', status: 'diterima' },
+    { batch_id: 'b', status: 'dihitung' },
+    { batch_id: 'a', status: 'dikirim' },
+  ])
+  assert.deepEqual([...m.entries()], [['a', 1], ['b', 2]])
+})
 
 test('peta transisi sama dengan state machine backend', () => {
   assert.deepEqual(TRANSITIONS, {

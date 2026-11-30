@@ -21,7 +21,7 @@ export function canTransition(from, to) {
   return (TRANSITIONS[from] || []).includes(to)
 }
 
-// tone: pass | warn | fail | info — selalu dipasangkan dengan teks (status tidak hanya warna).
+// tone: pass | warn | fail | info, selalu dipasangkan dengan teks (status tidak hanya warna).
 export const STATUS = {
   dikirim: { label: 'Dalam perjalanan', tone: 'info' },
   tidak_diterima: { label: 'Ditolak sekolah', tone: 'fail' },
@@ -73,6 +73,24 @@ export function sortTasks(batches) {
     if (pa !== pb) return pa - pb
     return String(a.batch_id).localeCompare(String(b.batch_id))
   })
+}
+
+// Garis kemajuan "order tracking" (docs/research/REFERENSI-UI-UX-BANNER.md §3):
+// 4 tahap antar → diterima → dihitung → ompreng kembali. tidak_diterima = tahap 0 (antar ulang).
+export const TRACK = ['dikirim', 'diterima', 'dihitung', 'dibalikkan']
+
+export function progressOf(status) {
+  const index = status === 'tidak_diterima' ? 0 : Math.max(0, TRACK.indexOf(status))
+  return { index, pct: Math.round((index / (TRACK.length - 1)) * 100) }
+}
+
+// Nomor stop = urutan tampil tugas yang bisa dikerjakan sopir (antar lalu jemput).
+// Ini urutan prioritas status, BUKAN rute optimal: solver VRP belum ada (riset 13 §4).
+export function stopNumbers(batches) {
+  const out = new Map()
+  let n = 0
+  for (const b of sortTasks(batches)) if (taskFor(b).actionable) out.set(b.batch_id, ++n)
+  return out
 }
 
 export function isDone(batch) {

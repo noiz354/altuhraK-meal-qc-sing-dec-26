@@ -14,7 +14,7 @@ async function req(method, path, { json, form, headers: extra = {} } = {}) {
     return { offline: true }
   }
   const data = await res.json().catch(() => null)
-  // 502–504, atau 5xx tanpa JSON (mis. proxy gagal menghubungi API): server tak terjangkau → antrean.
+  // 502-504, atau 5xx tanpa JSON (mis. proxy gagal menghubungi API): server tak terjangkau → antrean.
   if ((res.status >= 502 && res.status <= 504) || (res.status >= 500 && data === null)) return { offline: true }
   if (data === null && res.ok) return { result: {} }
   if (!res.ok) {

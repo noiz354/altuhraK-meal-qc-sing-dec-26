@@ -1,14 +1,18 @@
 :root {
-  --primary: #2563EB;
+  --primary: #0B5D45; /* tema banner 2026-11-29, docs/research/REFERENSI-UI-UX-BANNER.md §2 */
   --on-primary: #FFFFFF;
-  --accent: #EA580C;
-  --on-accent: #000000;
-  --bg: #F8FAFC;
-  --fg: #1E293B;
+  --accent: #4ADE80;
+  --accent-ink: #0E6B4F;
+  --primary-soft: #E7F3EE;
+  --brand-800: #07362A;
+  --brand-900: #031E18;
+  --on-accent: #052E1F;
+  --bg: #F6FAF8;
+  --fg: #16302A;
   --card: #FFFFFF;
-  --muted: #E9EFF8;
-  --muted-fg: #475569;
-  --border: #E2E8F0;
+  --muted: #EAF2EE;
+  --muted-fg: #4B635B;
+  --border: #DCE6E1;
   --pass-bg: #DCFCE7;
   --pass-fg: #15803D;
   --warn-bg: #FEF3C7;
@@ -41,3 +45,21 @@ h1 { font-size: 24px; margin: 8px 0; }
 input[type=number], input[type=text], select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: inherit; min-height: 44px; }
 .qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
 .hint { color: var(--muted-fg); font-size: 13px; }
+
+/* Scrollbar bertema banner (bukan bawaan browser) */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #B9CCC3; border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--primary); }
+@supports not selector(::-webkit-scrollbar) { html { scrollbar-width: thin; scrollbar-color: #B9CCC3 transparent; } }
+
+/* Pemilih bahasa EN | ID (src/i18n.js LangSwitch) */
+.lang-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
+.lang-switch button { min-width: 40px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted-fg); font: inherit; font-weight: 700; font-size: 12px; letter-spacing: .04em; cursor: pointer; }
+.lang-switch button[aria-pressed="true"] { background: var(--brand-800); color: var(--accent); }
+.lang-switch button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.lang-switch.dark { background: rgba(255, 255, 255, .08); border-color: var(--brand-line, #397C5B); }
+.lang-switch.dark button { color: var(--on-dark-muted, #A7C4B8); }
+.lang-switch.dark button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+/* tombol aksi dalam satu alur: lebar penuh, tinggi sama */
+.phone-body .btn.primary, .phone-body .btn.warn { width: 100%; min-height: 48px; }

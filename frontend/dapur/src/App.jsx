@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { enqueue, listPending } from './db.js'
 import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice } from './api.js'
+import { LangSwitch, locale } from './i18n.js'
+import { AppFooter, Clock } from './shell.js'
 
 export default function App() {
   const [tab, setTab] = useState('unggah') // unggah|apd|nota|live
@@ -51,17 +53,17 @@ export default function App() {
   async function tryPasskey() {
     if (!navigator.credentials?.get) {
       setPasskeyState('unsupported')
-      setApiStatus('Passkey tidak didukung browser ini — pakai PIN dapur.')
+      setApiStatus('HP ini belum mendukung masuk dengan sidik jari. Pakai PIN dapur.')
       return
     }
     try {
       setPasskeyState('busy')
       const cred = await navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), rpId: location.hostname } })
       if (cred) { setLocked(false); setPasskeyState('ok') }
-      else { setPasskeyState('idle'); setApiStatus('Passkey dibatalkan.') }
+      else { setPasskeyState('idle'); setApiStatus('Masuk dengan sidik jari dibatalkan.') }
     } catch (e) {
       setPasskeyState('failed')
-      setApiStatus(`Passkey gagal (${e.name}) — pakai PIN dapur.`)
+      setApiStatus('Gagal masuk dengan sidik jari. Pakai PIN dapur.')
     }
   }
 
@@ -94,7 +96,7 @@ export default function App() {
       setVoiceState('rec')
       setTimeout(() => { if (mr.state === 'recording') mr.stop() }, 12_000)
     } catch {
-      setApiStatus('Mic tidak tersedia — catat manual di kolom catatan.')
+      setApiStatus('Mikrofon tidak tersedia. Tulis di kolom catatan.')
     }
   }
 
@@ -115,7 +117,7 @@ export default function App() {
         if (tts) new Audio(URL.createObjectURL(tts)).play().catch(() => {})
       }
     } catch (e) {
-      setApiStatus(`Gagal: ${e.message} — tersimpan di antrean lokal.`)
+      setApiStatus('Gagal mengirim. Disimpan di HP dan dikirim saat sinyal kembali.')
       await enqueue({ type: 'photo', idem, error: e.message, kuartal }).catch(() => {})
     } finally { setSending(false) }
   }
@@ -138,7 +140,7 @@ export default function App() {
       setNotaResult(result)
       setApiStatus('Nota terkirim.')
       await enqueue({ type: 'invoice', idem, basis: result.basis }).catch(() => {})
-    } catch (e) { setApiStatus(`Gagal: ${e.message}`) }
+    } catch { setApiStatus('Gagal mengirim nota. Coba lagi.') }
     finally { setNotaSending(false) }
   }
 
@@ -157,40 +159,42 @@ export default function App() {
       }
       stream.getTracks().forEach((t) => t.stop())
       setTimelapse({ count: framesArr.length, at: new Date().toISOString() })
-      setApiStatus(`Timelapse ${framesArr.length} frame tercatat (monitoring_only).`)
-    } catch { setApiStatus('Kamera tidak tersedia — timelapse manual.') }
+      setApiStatus(`${framesArr.length} foto berkala tercatat (hanya untuk pemantauan).`)
+    } catch { setApiStatus('Kamera tidak tersedia. Ambil foto satu per satu.') }
   }
 
   if (locked) {
     return (
       <div className="phone">
-        <div className="statusbar"><span>9:41</span><span>82</span></div>
+        <div className="statusbar"><Clock compact /><span>82</span></div>
         <div style={{ padding: 24, textAlign: 'center' }}>
-          <strong>D2</strong>
+          <img src="/logo-mark.png" alt="" width="56" height="56" style={{ borderRadius: '50%' }} />
           <h2>Dapur 02</h2>
           <p className="hint">Sesi terkunci</p>
           <button className="btn primary" onClick={tryPasskey} disabled={passkeyState === 'busy'}>
-            {passkeyState === 'busy' ? 'Menunggu passkey…' : 'Buka dengan wajah/jari (passkey)'}
+            {passkeyState === 'busy' ? 'Menunggu sidik jari…' : 'Buka dengan wajah/sidik jari'}
           </button>
-          <div style={{ marginTop: 12 }}>
+          <div className="pin-row">
             <input type="password" inputMode="numeric" placeholder="PIN dapur" value={pin} onChange={(e) => setPin(e.target.value)} />
             <button className="btn" onClick={tryPin}>Pakai PIN dapur</button>
           </div>
-          <p className="hint">Biometrik diproses perangkat (passkey). Tidak ada foto/template di server.</p>
+          <p className="hint">Sidik jari dan wajah diperiksa di HP. Datanya tidak dikirim ke mana pun.</p>
+          <div style={{ marginTop: 16 }}><LangSwitch /></div>
         </div>
+        <AppFooter />
       </div>
     )
   }
 
   return (
     <div className="phone">
-      <div className="statusbar"><span>9:41</span><span>82</span></div>
+      <div className="statusbar"><Clock compact /><span>82</span></div>
       <div className="app-head">
         <div><strong>Dapur 02</strong><br /><span className="hint">PIN dapur · sesi aktif</span></div>
-        <span className="chip">Antrean {queueCount}</span>
+        <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="chip">Antrean {queueCount}</span><LangSwitch /></span>
       </div>
       <nav style={{ display: 'flex', gap: 6, padding: '8px 16px', borderBottom: '1px solid var(--border)' }}>
-        {[['unggah', 'Unggah'], ['apd', 'APD'], ['nota', 'Nota'], ['live', 'Live']].map(([id, label]) => (
+        {[['unggah', 'Unggah'], ['apd', 'APD'], ['nota', 'Nota'], ['live', 'Pantau']].map(([id, label]) => (
           <button key={id} className="btn" style={{ minHeight: 44, background: tab === id ? 'var(--primary)' : 'var(--card)', color: tab === id ? 'var(--on-primary)' : 'var(--fg)' }} onClick={() => setTab(id)}>{label}</button>
         ))}
       </nav>
@@ -222,11 +226,10 @@ export default function App() {
             </label>
             {verdict && (
               <div className={`verdict ${verdict.verdict}`}>
-                <strong>{verdict.verdict}</strong> · confidence {verdict.confidence?.toFixed(2) ?? '—'}
-                {verdict.evidence?.length ? <p>{verdict.evidence.join(' · ')}</p> : <p className="hint">Tanpa evidence → needs_review (P4).</p>}
+                <strong>{({ PASS: 'Aman', WARN: 'Perlu perhatian', FAIL: 'Tidak lolos' })[String(verdict.verdict || '').toUpperCase()] || 'Perlu ditinjau'}</strong> · keyakinan {verdict.confidence?.toFixed(2) ?? '-'}
+                {verdict.evidence?.length ? <p>{verdict.evidence.join(' · ')}</p> : <p className="hint">Tanpa alasan dari AI, hasil perlu ditinjau petugas.</p>}
                 {verdict.reasons?.length ? <p className="hint">Alasan: {verdict.reasons.join(', ')}</p> : null}
-                <p className="hint">model {verdict.model} · {verdict.prompt_version}</p>
-              </div>
+                              </div>
             )}
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
             <button className="btn primary" onClick={submit} disabled={sending}>{sending ? 'Mengirim…' : 'Kirim bukti'}</button>
@@ -235,31 +238,31 @@ export default function App() {
         )}
         {tab === 'apd' && (
           <>
-            <h1>APD & timelapse</h1>
-            <p className="hint">Penutup kepala + timelapse sebelum/sesudah masak (F03/D03).</p>
+            <h1>APD & foto berkala</h1>
+            <p className="hint">Penutup kepala, dan foto berkala sebelum serta sesudah masak.</p>
             {Object.entries(apd).map(([k, v]) => (
               <label key={k} style={{ display: 'block', padding: 12, borderBottom: '1px solid var(--border)' }}>
-                <input type="checkbox" checked={v} onChange={(e) => setApd({ ...apd, [k]: e.target.checked })} /> {k === 'kepala' ? 'Penutup kepala' : k === 'mask' ? 'Masker' : 'Ceramah/kebersihan'}
+                <input type="checkbox" checked={v} onChange={(e) => setApd({ ...apd, [k]: e.target.checked })} /> {k === 'kepala' ? 'Penutup kepala' : k === 'mask' ? 'Masker' : 'Kebersihan tangan'}
               </label>
             ))}
-            <p style={{ marginTop: 16 }}><button className="btn primary" onClick={captureTimelapse}>Rekam timelapse (5 frame)</button></p>
-            {timelapse && <p className="hint">Timelapse {timelapse.count} frame · {timelapse.at}</p>}
+            <p style={{ marginTop: 16 }}><button className="btn primary" onClick={captureTimelapse}>Ambil 5 foto berkala</button></p>
+            {timelapse && <p className="hint">{timelapse.count} foto berkala · {new Date(timelapse.at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</p>}
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
           </>
         )}
         {tab === 'nota' && (
           <>
-            <h1>Nota supplier (OCR)</h1>
-            <p className="hint">Foto nota → baris terstruktur; total tidak final sampai konfirmasi (P4).</p>
+            <h1>Nota supplier</h1>
+            <p className="hint">Foto nota dibaca jadi daftar barang. Total baru final setelah dikonfirmasi.</p>
             <button className="shot" onClick={() => document.getElementById('nota-file')?.click()}>
-              {notaPreview ? <img src={notaPreview} alt="Foto nota" /> : <><strong>Foto nota</strong><br /><span className="hint">Beras 25 kg · klik untuk pilih</span></>}
+              {notaPreview ? <img src={notaPreview} alt="Foto nota" /> : <><strong>Foto nota</strong><br /><span className="hint">Ketuk untuk memilih foto nota</span></>}
             </button>
             <input id="nota-file" type="file" accept="image/*" capture="environment" hidden onChange={onNota} />
             {notaResult && (
               <div className="verdict WARN">
-                <strong>basis: {notaResult.basis}</strong> · total Rp{notaResult.total_rp?.toLocaleString('id-ID')}
+                <strong>Total Rp {notaResult.total_rp?.toLocaleString(locale)}</strong> · belum final
                 <p className="hint">{notaResult.note}</p>
-                {notaResult.rows?.map((r, i) => <p key={i} className="hint">{JSON.stringify(r)}</p>)}
+                {notaResult.rows?.map((r, i) => <p key={i} className="hint">{Object.values(r).join(' · ')}</p>)}
               </div>
             )}
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
@@ -268,19 +271,20 @@ export default function App() {
         )}
         {tab === 'live' && (
           <>
-            <h1>Live pantau (D05)</h1>
-            <p className="hint">Pemantauan — bukan bukti QC. Chip rung dari server.</p>
-            {policy ? <p className="chip">policy {policy.policy_version} · min {policy.min_interval_s} dtk</p> : <p className="hint">Memuat policy…</p>}
+            <h1>Pantau dapur</h1>
+            <p className="hint">Hanya untuk memantau, bukan bukti pemeriksaan.</p>
+            {policy ? <p className="chip">Diperbarui paling cepat tiap {policy.min_interval_s} detik</p> : <p className="hint">Memuat pengaturan pantauan…</p>}
             <ul style={{ listStyle: 'none', padding: 0 }}>
               {frames.map((f) => (
-                <li key={f.id} className="hint">{f.camera_id || 'cam'} · rung {f.rung} · {f.bytes} B · {f.captured_at}</li>
+                <li key={f.id} className="hint">{f.camera_id || 'Kamera'} · {new Date(f.captured_at).toLocaleString(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</li>
               ))}
-              {!frames.length && <li className="hint">Belum ada frame.</li>}
+              {!frames.length && <li className="hint">Belum ada gambar.</li>}
             </ul>
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
           </>
         )}
       </div>
+      <AppFooter />
     </div>
   )
 }

@@ -8,10 +8,10 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Meal QC — Sekolah',
+        name: 'Meal QC · Sekolah',
         short_name: 'Sekolah',
-        theme_color: '#2563EB',
-        background_color: '#F8FAFC',
+        theme_color: '#07362A',
+        background_color: '#F6FAF8',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -33,7 +33,7 @@ export default defineConfig({
   server: {
     port: 5175,
     proxy: {
-      '/v1': 'http://localhost:8000',
+      '/v1': process.env.VITE_API_TARGET || 'http://localhost:8000',
     },
   },
 })

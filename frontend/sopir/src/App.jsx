@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addLog, enqueue, listLog, listPending, markAttempt, markSynced, updateLogByIdem } from './db.js'
 import { listBatches, transition, uploadEvidence } from './api.js'
-import { GEOFENCE_M, isDone, shortfall, sortTasks, statusInfo, taskFor, validateCount } from './flow.js'
+import { LangSwitch, locale } from './i18n.js'
+import { AppFooter, Clock } from './shell.js'
+import { GEOFENCE_M, TRACK, isDone, progressOf, shortfall, sortTasks, statusInfo, stopNumbers, taskFor, validateCount } from './flow.js'
 
 const newIdem = () => (crypto.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`)
-const fmtTime = (iso) => new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+const fmtTime = (iso) => new Date(iso).toLocaleString(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 // Daftar tugas terakhir disimpan di perangkat supaya tetap tampil saat sinyal hilang.
 const CACHE_KEY = 'mealqc-sopir:batches'
 function readCache() {
@@ -31,6 +33,19 @@ const STEPS = [
   { key: 'dihitung', label: 'Dihitung' },
   { key: 'dibalikkan', label: 'Ompreng kembali' },
 ]
+
+// Garis "order tracking": truk berhenti di tahap sekarang (pola referensi Progress Steps).
+function Track({ status }) {
+  const { index, pct } = progressOf(status)
+  const done = status === 'dibalikkan'
+  return (
+    <div className="track" role="progressbar" aria-label="Kemajuan pengiriman" aria-valuemin={0} aria-valuemax={TRACK.length - 1} aria-valuenow={index}
+      aria-valuetext={`Tahap ${index + 1} dari ${TRACK.length}: ${STEPS[index].label}`}>
+      <span className="track-fill" style={{ width: `${pct}%` }} />
+      <span className={`truck${done ? ' done' : ''}`} style={{ left: `${pct}%` }} aria-hidden="true">{done ? '✓' : '🚚'}</span>
+    </div>
+  )
+}
 
 function Steps({ status }) {
   const idx = status === 'tidak_diterima' ? 0 : STEPS.findIndex((s) => s.key === status)
@@ -61,10 +76,11 @@ function useOnline() {
   return online
 }
 
-function TaskCard({ batch, next, pending, onOpen }) {
+function TaskCard({ batch, next, pending, stop, onOpen }) {
   const t = taskFor(batch)
   return (
-    <button type="button" className={`task${next ? ' next' : ''}`} onClick={() => onOpen(batch.batch_id)}>
+    <button type="button" className={`task${next ? ' next' : ''}${stop ? ' has-stop' : ''}`} onClick={() => onOpen(batch.batch_id)}>
+      {stop && <span className="stopno" aria-label={`Urutan ${stop}`}>{String(stop).padStart(2, '0')}</span>}
       {next && <span className="next-tag">Tugas berikutnya</span>}
       <span className="task-head">
         <span className={`phase ${t.phase}`}>{t.phase === 'antar' ? '🚚 Antar' : t.phase === 'jemput' ? '↩ Jemput' : '✓ Selesai'}</span>
@@ -161,7 +177,7 @@ function ConfirmSheet({ batch, action, onCancel, onConfirm, busy }) {
             </div>
             <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={pickPhoto} />
             {preview && <img className="thumb" src={preview} alt="Foto bukti terima" />}
-            {geo && <p className="msg">Lokasi tercatat ±{geo.acc} m. Geofence sekolah {GEOFENCE_M} m dicek setelah koordinat sekolah tersedia.</p>}
+            {geo && <p className="msg">{`Lokasi tercatat ±${geo.acc} m. Jarak ke sekolah (maks. ${GEOFENCE_M} m) dicek setelah koordinat sekolah tersedia.`}</p>}
             {geoMsg && <p className="msg warn">{geoMsg}</p>}
           </div>
         )}
@@ -185,11 +201,12 @@ function Detail({ batch, pending, onBack, onAct, busy }) {
         <div className="task-head"><span className={`phase ${t.phase}`}>{t.title}</span><StatusChip status={batch.status} pending={pending} /></div>
         <h2 className="school big">{batch.school_id}</h2>
         <dl className="facts">
-          <div><dt>Batch</dt><dd className="mono">{batch.batch_id}</dd></div>
-          <div><dt>Tanggal</dt><dd>{batch.tanggal || '—'}</dd></div>
+          <div><dt>Kode kiriman</dt><dd className="mono">{batch.batch_id}</dd></div>
+          <div><dt>Tanggal</dt><dd>{batch.tanggal || '-'}</dd></div>
           <div><dt>Manifest</dt><dd>{batch.porsi} ompreng</dd></div>
-          <div><dt>Dapur</dt><dd>{batch.sppg_id || '—'}</dd></div>
+          <div><dt>Dapur</dt><dd>{batch.sppg_id || '-'}</dd></div>
         </dl>
+        <Track status={batch.status} />
         <Steps status={batch.status} />
       </div>
 
@@ -252,7 +269,7 @@ export default function App() {
     setLoading(true)
     const r = await listBatches()
     if (r.result?.items) { setBatches(r.result.items); writeCache(r.result.items); setLoadError('') }
-    else setLoadError(r.offline ? 'Server tidak terjangkau. Menampilkan daftar terakhir yang tersimpan.' : `Gagal memuat tugas: ${r.error}`)
+    else setLoadError(r.offline ? 'Tidak tersambung. Menampilkan daftar terakhir yang tersimpan.' : 'Gagal memuat tugas. Coba lagi.')
     setLoading(false)
   }, [])
 
@@ -271,7 +288,7 @@ export default function App() {
           : await transition(q.batch_id, q.to, q.idem, q.jumlah)
         if (r.offline) break
         await markSynced(q.id)
-        if (q.type === 'transition') await updateLogByIdem(q.idem, r.error ? { outcome: 'gagal', error: `Ditolak server: ${r.error}` } : { outcome: 'terkirim' })
+        if (q.type === 'transition') await updateLogByIdem(q.idem, r.error ? { outcome: 'gagal', error: 'Ditolak sistem. Coba lagi atau hubungi dapur.' } : { outcome: 'terkirim' })
         if (r.error) await markAttempt(q.id, r.error)
         else sent++
       }
@@ -294,6 +311,7 @@ export default function App() {
   const active = useMemo(() => sortTasks(batches.filter((b) => !isDone(b))), [batches])
   const doneToday = batches.length - active.length
   const nextId = active.find((b) => taskFor(b).actionable && !pendingIds.has(b.batch_id))?.batch_id
+  const stops = useMemo(() => stopNumbers(active), [active])
   const groups = [
     { key: 'antar', title: 'Antar makanan', items: active.filter((b) => taskFor(b).phase === 'antar') },
     { key: 'jemput', title: 'Jemput ompreng', items: active.filter((b) => b.status === 'dihitung') },
@@ -309,9 +327,9 @@ export default function App() {
     try {
       const r = await transition(batch.batch_id, action.to, idem, jumlah)
       if (r.error) {
-        if (r.status === 409) { say('fail', 'Status tugas sudah berubah di server. Daftar dimuat ulang.'); await load() }
-        else say('fail', `Gagal: ${r.error}`)
-        await addLog({ ...entry, outcome: 'gagal', error: r.error })
+        if (r.status === 409) { say('fail', 'Status tugas sudah berubah. Daftar dimuat ulang.'); await load() }
+        else say('fail', 'Gagal mengirim. Coba lagi.')
+        await addLog({ ...entry, outcome: 'gagal', error: 'Ditolak sistem. Coba lagi atau hubungi dapur.' })
         return false
       }
       if (r.offline) {
@@ -344,11 +362,12 @@ export default function App() {
     <div className="app">
       <header className="top">
         <div>
+          <p className="eyebrow"><img className="logo" src="/logo-mark.png" alt="" width="22" height="22" />Meal QC · Pengiriman</p>
           <h1>Tugas pengantar</h1>
-          <p className="sub">{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <p className="sub"><Clock /></p>
         </div>
         <div className="conn">
-          <Chip tone={online ? 'pass' : 'fail'}>{online ? '● Online' : '○ Offline'}</Chip>
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}><LangSwitch variant="dark" /><Chip tone={online ? 'pass' : 'fail'}>{online ? '● Tersambung' : '○ Tanpa sinyal'}</Chip></span>
           {queue.length > 0 && <button type="button" className="sync" onClick={sync}>⟳ {queue.length} tertunda</button>}
         </div>
       </header>
@@ -367,7 +386,7 @@ export default function App() {
               <section key={g.key} className="group">
                 <h2>{g.title} <span className="count">{g.items.length}</span></h2>
                 {g.items.map((b) => (
-                  <TaskCard key={b.batch_id} batch={b} next={b.batch_id === nextId} pending={pendingIds.has(b.batch_id)} onOpen={setOpenId} />
+                  <TaskCard key={b.batch_id} batch={b} next={b.batch_id === nextId} pending={pendingIds.has(b.batch_id)} stop={stops.get(b.batch_id)} onOpen={setOpenId} />
                 ))}
               </section>
             ))}
@@ -382,6 +401,7 @@ export default function App() {
 
         {tab === 'riwayat' && <History log={log} />}
       </main>
+      <AppFooter />
 
       {toast && <div className={`toast ${toast.tone}`} role="status">{toast.text}</div>}
 
