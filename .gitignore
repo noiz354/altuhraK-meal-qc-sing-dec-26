@@ -52,6 +52,29 @@ adopt/yolo/VisionTrack/snapshots/
 adopt/yolo/VisionTrack/videos/*.mp4
 adopt/cctv-v2/
 adopt/git-clones/
+# adopt/shared-frontend-repos: clone referensi (15 repo, 51 MB) — JANGAN di-commit.
+# Yang di-commit hanya REPOS.md + setup.sh di folder itu; sisanya lokal.
+# (ekstraksi MIT yang boleh di-commit ada di adopt/frontend-library-adopt/)
+adopt/shared-frontend-repos/01-*/
+adopt/shared-frontend-repos/02-*/
+adopt/shared-frontend-repos/03-*/
+adopt/shared-frontend-repos/04-*/
+adopt/shared-frontend-repos/05-*/
+adopt/shared-frontend-repos/06-*/
+adopt/shared-frontend-repos/07-*/
+adopt/shared-frontend-repos/08-*/
+adopt/shared-frontend-repos/09-*/
+adopt/shared-frontend-repos/10-*/
+adopt/shared-frontend-repos/11-*/
+adopt/shared-frontend-repos/12-*/
+adopt/shared-frontend-repos/13-*/
+adopt/shared-frontend-repos/14-*/
+adopt/shared-frontend-repos/15-*/
+# Track F–N (2026-11-30): clone referensi audio/video/camera/networking/sandbox.
+# Yang di-commit hanya REPOS-FN.md + setup-FN.sh di folder itu + hasil ekstraksi GREEN.
+adopt/shared-frontend-repos/F*/	adopt/shared-frontend-repos/G*/
+adopt/shared-frontend-repos/H*/	adopt/shared-frontend-repos/I*/
+adopt/shared-frontend-repos/J*/
 combinedDump.dmp
 *.zip
 *.har
