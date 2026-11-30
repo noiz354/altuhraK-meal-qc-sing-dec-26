@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addLog, enqueue, listLog, listPending, markAttempt, markSynced, updateLogByIdem } from './db.js'
-import { listBatches, transition, uploadEvidence } from './api.js'
+import { getRoutePlan, listBatches, transition, uploadEvidence } from './api.js'
 import { LangSwitch, locale } from './i18n.js'
 import { AppFooter, Clock } from './shell.js'
-import { GEOFENCE_M, TRACK, isDone, progressOf, shortfall, sortTasks, statusInfo, stopNumbers, taskFor, validateCount } from './flow.js'
+import { GEOFENCE_M, TRACK, isDone, planIndex, progressOf, shortfall, sortTasks, statusInfo, stopNumbers, taskFor, validateCount } from './flow.js'
 
 const newIdem = () => (crypto.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`)
 const fmtTime = (iso) => new Date(iso).toLocaleString(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -76,7 +76,7 @@ function useOnline() {
   return online
 }
 
-function TaskCard({ batch, next, pending, stop, onOpen }) {
+function TaskCard({ batch, next, pending, stop, route, onOpen }) {
   const t = taskFor(batch)
   return (
     <button type="button" className={`task${next ? ' next' : ''}${stop ? ' has-stop' : ''}`} onClick={() => onOpen(batch.batch_id)}>
@@ -88,6 +88,12 @@ function TaskCard({ batch, next, pending, stop, onOpen }) {
       </span>
       <span className="school">{batch.school_id}</span>
       <span className="meta">{batch.porsi} ompreng · {batch.tanggal || 'hari ini'} · #{String(batch.batch_id).slice(-6)}</span>
+      {route && (
+        <span className={`eta${route.terlambat ? ' late' : ''}`}>
+          {route.batas ? `Tiba ±${route.tiba} · batas ${route.batas}` : `Tiba ±${route.tiba}`}
+          {route.terlambat && <b>{' · Berisiko terlambat'}</b>}
+        </span>
+      )}
       <span className="go" aria-hidden="true">›</span>
     </button>
   )
@@ -250,6 +256,7 @@ function History({ log }) {
 export default function App() {
   const online = useOnline()
   const [batches, setBatches] = useState(readCache)
+  const [plans, setPlans] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [openId, setOpenId] = useState(null)
@@ -268,7 +275,18 @@ export default function App() {
   const load = useCallback(async () => {
     setLoading(true)
     const r = await listBatches()
-    if (r.result?.items) { setBatches(r.result.items); writeCache(r.result.items); setLoadError('') }
+    if (r.result?.items) {
+      setBatches(r.result.items); writeCache(r.result.items); setLoadError('')
+      // Rute usulan sistem (antar & jemput). 404 = dispatcher belum menghitung.
+      // Satu rencana per SPPG + tanggal; ambil untuk setiap pasangan di tugas aktif (maks. 5).
+      const pairs = [...new Set(r.result.items.filter((b) => !isDone(b) && b.sppg_id && b.tanggal)
+        .map((b) => `${b.sppg_id}|${b.tanggal}`))].slice(0, 5)
+      const got = await Promise.all(pairs.flatMap((k) => {
+        const [sppg, tgl] = k.split('|')
+        return ['antar', 'jemput'].map((m) => getRoutePlan(sppg, tgl, m))
+      }))
+      setPlans(got.map((g) => g.result).filter((p) => p && Array.isArray(p.routes)))
+    }
     else setLoadError(r.offline ? 'Tidak tersambung. Menampilkan daftar terakhir yang tersimpan.' : 'Gagal memuat tugas. Coba lagi.')
     setLoading(false)
   }, [])
@@ -308,10 +326,11 @@ export default function App() {
   }, [queue.length, sync])
 
   const pendingIds = useMemo(() => new Set(queue.filter((q) => q.type === 'transition').map((q) => q.batch_id)), [queue])
-  const active = useMemo(() => sortTasks(batches.filter((b) => !isDone(b))), [batches])
+  const routeIdx = useMemo(() => planIndex(plans), [plans])
+  const active = useMemo(() => sortTasks(batches.filter((b) => !isDone(b)), routeIdx), [batches, routeIdx])
   const doneToday = batches.length - active.length
   const nextId = active.find((b) => taskFor(b).actionable && !pendingIds.has(b.batch_id))?.batch_id
-  const stops = useMemo(() => stopNumbers(active), [active])
+  const stops = useMemo(() => stopNumbers(active, routeIdx), [active, routeIdx])
   const groups = [
     { key: 'antar', title: 'Antar makanan', items: active.filter((b) => taskFor(b).phase === 'antar') },
     { key: 'jemput', title: 'Jemput ompreng', items: active.filter((b) => b.status === 'dihitung') },
@@ -381,12 +400,19 @@ export default function App() {
               <div><b>{doneToday}</b><span>selesai</span></div>
             </div>
             {loadError && <p className="banner warn" role="status">{loadError}</p>}
+            {active.length > 0 && (
+              <p className="banner info route-note">
+                {routeIdx.size
+                  ? 'Urutan mengikuti rute usulan sistem. Sopir tetap boleh menyesuaikan di lapangan.'
+                  : 'Belum ada rute dari dispatcher. Urutan berdasarkan prioritas tugas.'}
+              </p>
+            )}
             {loading && !batches.length && <p className="empty">Memuat tugas…</p>}
             {groups.map((g) => g.items.length > 0 && (
               <section key={g.key} className="group">
                 <h2>{g.title} <span className="count">{g.items.length}</span></h2>
                 {g.items.map((b) => (
-                  <TaskCard key={b.batch_id} batch={b} next={b.batch_id === nextId} pending={pendingIds.has(b.batch_id)} stop={stops.get(b.batch_id)} onOpen={setOpenId} />
+                  <TaskCard key={b.batch_id} batch={b} next={b.batch_id === nextId} pending={pendingIds.has(b.batch_id)} stop={stops.get(b.batch_id)} route={routeIdx.get(b.batch_id)} onOpen={setOpenId} />
                 ))}
               </section>
             ))}

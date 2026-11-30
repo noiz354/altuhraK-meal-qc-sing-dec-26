@@ -178,3 +178,8 @@ select { width: 100%; min-height: var(--tap); border: 2px solid var(--border); b
   .top h1 { font-size: 18px; }
 }
 .top .sub .mq-clock { flex-wrap: nowrap; }
+
+/* perkiraan tiba dari rute usulan sistem */
+.eta { display: inline-flex; flex-wrap: wrap; gap: 0 4px; font-size: 13px; font-weight: 600; color: var(--primary); }
+.eta.late { color: var(--fail-fg); }
+.route-note { margin-top: 0; }

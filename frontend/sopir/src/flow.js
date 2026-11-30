@@ -66,11 +66,45 @@ export function taskFor(batch) {
   return { phase: 'selesai', title: 'Selesai', actionable: false, actions: [] }
 }
 
-export function sortTasks(batches) {
+// Rute usulan sistem (riset 13 §4, POST /v1/routes/{sppg}/optimize): batch_id -> posisi di rute.
+// plans = rencana mode antar dan/atau jemput dari GET /v1/routes/{sppg}/plan.
+export function planIndex(plans = []) {
+  const idx = new Map()
+  for (const p of plans) {
+    if (!p || !Array.isArray(p.routes)) continue
+    for (const r of p.routes) {
+      for (const s of r.stops || []) {
+        if (!s.batch_id) continue
+        idx.set(s.batch_id, {
+          mode: p.mode, kendaraan: r.kendaraan, trip: r.trip, urutan: s.urutan,
+          tiba: s.tiba, batas: s.batas || null, terlambat: !!s.terlambat,
+        })
+      }
+    }
+  }
+  return idx
+}
+
+function planKey(info) {
+  return [info.mode === 'jemput' ? 1 : 0, info.kendaraan, info.trip, info.urutan]
+}
+
+// Urutan daftar: status yang bisa dikerjakan sopir dulu; di dalam status yang sama,
+// tugas yang ada di rute mengikuti urutan rute, sisanya urut id.
+export function sortTasks(batches, idx = new Map()) {
   return [...batches].sort((a, b) => {
     const pa = PRIORITY[a.status] ?? 5
     const pb = PRIORITY[b.status] ?? 5
     if (pa !== pb) return pa - pb
+    const ia = idx.get(a.batch_id)
+    const ib = idx.get(b.batch_id)
+    if (ia && !ib) return -1
+    if (ib && !ia) return 1
+    if (ia && ib) {
+      const ka = planKey(ia)
+      const kb = planKey(ib)
+      for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i]
+    }
     return String(a.batch_id).localeCompare(String(b.batch_id))
   })
 }
@@ -85,11 +119,11 @@ export function progressOf(status) {
 }
 
 // Nomor stop = urutan tampil tugas yang bisa dikerjakan sopir (antar lalu jemput).
-// Ini urutan prioritas status, BUKAN rute optimal: solver VRP belum ada (riset 13 §4).
-export function stopNumbers(batches) {
+// Dengan rencana rute (idx) nomor mengikuti rute usulan sistem; tanpa rencana, urutan prioritas status.
+export function stopNumbers(batches, idx = new Map()) {
   const out = new Map()
   let n = 0
-  for (const b of sortTasks(batches)) if (taskFor(b).actionable) out.set(b.batch_id, ++n)
+  for (const b of sortTasks(batches, idx)) if (taskFor(b).actionable) out.set(b.batch_id, ++n)
   return out
 }
 

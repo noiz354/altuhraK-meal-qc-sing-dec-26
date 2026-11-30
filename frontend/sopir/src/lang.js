@@ -82,9 +82,14 @@ export const DICT = {
   'Status tugas sudah berubah. Daftar dimuat ulang.': 'The task status has changed. The list was reloaded.',
   'Gagal mengirim. Coba lagi.': 'Failed to send. Try again.',
   'Tidak ada sinyal. Aksi disimpan dan dikirim otomatis nanti.': 'No signal. The action is saved and will be sent automatically later.',
+  '· Berisiko terlambat': '· At risk of being late',
+  'Urutan mengikuti rute usulan sistem. Sopir tetap boleh menyesuaikan di lapangan.': 'The order follows the system-suggested route. Drivers may still adjust on the road.',
+  'Belum ada rute dari dispatcher. Urutan berdasarkan prioritas tugas.': 'No route from the dispatcher yet. The order is based on task priority.',
 }
 
 export const RULES = [
+  [/^Tiba ±(\d\d:\d\d) · batas (\d\d:\d\d)$/, 'ETA ±$1 · deadline $2'],
+  [/^Tiba ±(\d\d:\d\d)$/, 'ETA ±$1'],
   [/^Tahap (\d) dari (\d): (.+)$/, (m, T) => `Stage ${m[1]} of ${m[2]}: ${T(m[3])}`],
   [/^Urutan (\d+)$/, 'Order $1'],
   [/^\((\d+)\)$/, '($1)'],
