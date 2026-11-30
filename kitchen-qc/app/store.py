@@ -366,7 +366,9 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
     # psycopg autocommit=True: tiap statement commit sendiri -> tidak ada idle
     # transaction yang menahan AccessShareLock, jadi TRUNCATE/DELETE di fixture
     # tidak perlu antre menunggu. lock_timeout tetap safety net untuk DDL.
-    conn = psycopg.connect(url, connect_timeout=5, autocommit=True)
+    # Label koneksi agar reap yatim hanya menyentuh milik test (conftest).
+    conn = psycopg.connect(url, connect_timeout=5, autocommit=True,
+                            application_name="mealqc-tests")
     conn.autocommit = False
     try:
         with conn.cursor() as cur:
