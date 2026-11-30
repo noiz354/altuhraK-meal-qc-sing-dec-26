@@ -1,15 +1,15 @@
 :root {
-  --primary: #2563EB;
-  --on-primary: #FFFFFF;
-  --accent: #EA580C;
-  --bg: #F8FAFC;
-  --fg: #1E293B;
-  --card: #FFFFFF;
-  --muted: #E9EFF8;
-  --muted-fg: #475569;
-  --border: #E2E8F0;
-  --font-sans: 'Fira Sans', Inter, system-ui, sans-serif;
-  --font-mono: 'Fira Code', ui-monospace, monospace;
+  --primary: oklch(0.79 0.155 162);
+  --on-primary: oklch(0.21 0.038 172);
+  --accent: oklch(0.83 0.165 84);
+  --bg: oklch(0.16 0.032 172);
+  --fg: oklch(0.98 0.012 172);
+  --card: oklch(0.21 0.038 172);
+  --muted: oklch(0.27 0.045 172);
+  --muted-fg: oklch(0.63 0.038 172);
+  --border: oklch(0.36 0.055 172 / 0.45);
+  --font-sans: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--fg); line-height: 1.5; }
@@ -18,7 +18,7 @@ h1 { font-size: 24px; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
 .field { display: block; margin-bottom: 12px; }
 .field span { display: block; font-size: 13px; margin-bottom: 4px; color: var(--muted-fg); }
-input, select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: inherit; min-height: 44px; }
-.btn { border: 0; border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 44px; font-size: 16px; }
+input, select, textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: inherit; min-height: 48px; }
+.btn { border: 0; border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 48px; font-size: 16px; }
 .btn.primary { background: var(--primary); color: var(--on-primary); width: 100%; }
 .hint { color: var(--muted-fg); font-size: 13px; }

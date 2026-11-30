@@ -1,15 +1,15 @@
 :root {
-  --primary: #2563EB;
-  --fg: #1E293B;
-  --bg: #F8FAFC;
-  --card: #FFFFFF;
-  --muted-fg: #475569;
-  --border: #E2E8F0;
-  --fail-fg: #B91C1C;
-  --warn-bg: #FEF3C7;
-  --warn-fg: #B45309;
-  --font-sans: 'Fira Sans', Inter, system-ui, sans-serif;
-  --font-mono: 'Fira Code', ui-monospace, monospace;
+  --primary: oklch(0.79 0.155 162);
+  --fg: oklch(0.98 0.012 172);
+  --bg: oklch(0.16 0.032 172);
+  --card: oklch(0.21 0.038 172);
+  --muted-fg: oklch(0.63 0.038 172);
+  --border: oklch(0.36 0.055 172 / 0.45);
+  --fail-fg: oklch(0.71 0.185 22);
+  --warn-bg: oklch(0.83 0.165 84 / 0.14);
+  --warn-fg: oklch(0.83 0.165 84);
+  --font-sans: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--fg); line-height: 1.5; }
@@ -19,10 +19,10 @@ h1 { font-size: 24px; }
 .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); font-family: var(--font-mono); font-size: 13px; }
-.btn { border: 0; border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 44px; }
-.btn.primary { background: var(--primary); color: #FFFFFF; }
+.btn { border: 0; border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 48px; }
+.btn.primary { background: var(--primary); color: oklch(0.21 0.038 172); }
 .hint { color: var(--muted-fg); font-size: 13px; }
 .badge { padding: 2px 8px; border-radius: 6px; font-size: 12px; }
-.badge.danger { background: #FEE2E2; color: #B91C1C; }
+.badge.danger { background: oklch(0.71 0.185 22 / 0.16); color: oklch(0.71 0.185 22); }
 .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
-.badge.info { background: #E0F2FE; color: var(--fg); }
+.badge.info { background: oklch(0.81 0.135 205 / 0.14); color: var(--fg); }

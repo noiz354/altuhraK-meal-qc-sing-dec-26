@@ -167,6 +167,8 @@ Dari `research/RAW-MEDIA-MEASUREMENTS.md`:
 dengan token §2: Fira Sans/Code dimuat lokal, `--primary #2563EB`, `--accent #EA580C` (CTA
 “Tinjau keputusan”), `--fg #1E293B`, `--bg #F8FAFC`, FAIL `#B91C1C`, hint `#64748B`.
 **2026-11-29:** token §2 diganti tema banner. Yang sudah memakai tema baru: `mockup/`, `frontend/{owner,dapur,sekolah,sopir}`.
+
+**2026-11-30:** ketujuh PWA (`frontend/{admin,dapur,medis,owner,public,sekolah,sopir}`) memakai token DESIGN.md v1.0.0 (`docs/design-system/DESIGN.md`, OKLCH emerald gelap, target sentuh 48px, badge bracketed). Mockup tetap tema banner sampai diputuskan (Q1 di `docs/work/2026-11-30-design-md-pwa.md` §5).
 `inspiration/` **belum** dimigrasi (masih palet lama).
 
 - Screenshot bukti: `inspiration/screenshots/` (owner, dapur, lapangan, Labs, state).

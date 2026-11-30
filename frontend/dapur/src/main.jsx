@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { startI18n } from './i18n.js'
 import { DICT, RULES } from './lang.js'
 import App from './App.jsx'
+import './design-tokens.css'
 import './index.css'
 
 startI18n(DICT, RULES)
