@@ -575,6 +575,30 @@
                 <svg class="ic"><use href="#send"/></svg>Kirim bukti
               </button>
               <p class="hint center">Bukti masuk antrean; aman saat sinyal buruk.</p>
+
+              <!-- D04 Nota supplier (AT-06 / F04/F20/F26): area foto + tabel
+                   + label basis/selisih; total "Rp 0" tidak tampil bila
+                   total_diketahui:false ("belum dibaca"). Teks baris di-escape. -->
+              <section id="d04" aria-labelledby="d04-title">
+                <h2 id="d04-title">Nota supplier <span class="badge warn">D04</span></h2>
+                <p class="hint">Foto nota dibaca per baris; total belum final sampai dikonfirmasi.</p>
+                <div id="d04-foto" class="d04-foto" hidden>
+                  <img id="d04-foto-img" alt="Foto nota supplier" hidden>
+                  <span class="badge" id="d04-basis">basis: -</span>
+                </div>
+                <table class="d04-table" id="d04-tabel" hidden>
+                  <thead><tr>
+                    <th scope="col">Nama</th><th scope="col">Qty</th>
+                    <th scope="col">Harga satuan</th><th scope="col">Total</th>
+                    <th scope="col">Status</th>
+                  </tr></thead>
+                  <tbody id="d04-tbody"></tbody>
+                </table>
+                <p id="d04-selisih" hidden></p>
+                <p id="d04-total" class="meta">belum dibaca</p>
+                <button class="btn small" id="d04-koreksi" hidden>Koreksi</button>
+                <button class="btn small" id="d04-konfirmasi" hidden>Konfirmasi total</button>
+              </section>
             </div>
           </div>
           <p class="phone-caption">Layar Dapur · target sentuh 64 px · satu tindakan utama</p>

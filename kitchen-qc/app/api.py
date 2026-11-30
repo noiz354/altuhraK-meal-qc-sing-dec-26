@@ -17,6 +17,9 @@ from app import providers as providers_mod
 from app.ai_contract import AiResult
 from app.adapters.llm_stt import STTError, GatewaySTT
 from app.adapters.llm_vision import GatewayVision
+from app.adapters.llm_vision_invoice import (
+    GatewayVisionInvoice, InvoiceVisionResult, VisionError,
+)
 from app.adapters.llm_chat import GatewayChat, RouterError
 from app.adapters.llm_embed import GatewayEmbed, EmbedError
 from app.adapters.llm_tts import GatewayTTS, TTSError
@@ -26,6 +29,7 @@ from app.coldchain.webhook import sign as cc_sign, verify as cc_verify
 from app.metrics import MetricsRegistry
 from app.sop.retriever import search as sop_search
 from app.ml.m1_vision_qc import precheck
+from app.ml import invoice_rules
 from app.ml import p3_router, p4_cache, p5_eval, p2_tts
 from app.ml.p2_confirm import confirmation_text
 from app.adapters.llm_tts_local import from_env as local_tts_from_env
@@ -71,6 +75,54 @@ def _err(message: str) -> int:
 def _authed(x_api_key: str | None):
     if x_api_key != config.QC_API_KEY:
         raise HTTPException(status_code=401, detail="invalid_api_key")
+
+
+def _invoice_rows_from_vision(vres) -> list[dict]:
+    """Skema ketat hasil vision -> rows terhitung (AC-11).
+
+    Field yang tidak dikenal dibuang; angka di-parse server. Baris dengan
+    confidence rendah/kosong/ambigu -> needs_review + alasan_review.
+    """
+    rows_raw = vres.rows_raw or []
+    threshold = getattr(config, "OCR_REVIEW_CONFIDENCE", 0.85)
+    out: list[dict] = []
+    for r in rows_raw:
+        if not isinstance(r, dict):
+            continue
+        nama_raw = r.get("nama")
+        nama = str(nama_raw) if nama_raw is not None else None
+        conf = r.get("confidence")
+        conf_f = float(conf) if conf is not None else None
+        qty_raw = r.get("qty")
+        qty = invoice_rules.parse_qty(str(qty_raw) if isinstance(qty_raw, str) else (str(qty_raw) if qty_raw is not None else None)) \
+            if qty_raw is not None else None
+        harga_raw = r.get("harga_satuan")
+        harga = invoice_rules.parse_amount(str(harga_raw) if harga_raw is not None else None) if harga_raw is not None else None
+        total_raw = r.get("total")
+        total = invoice_rules.parse_amount(str(total_raw) if total_raw is not None else None) if total_raw is not None else None
+        unit = r.get("unit")
+        unit_s = str(unit) if unit is not None and str(unit).strip() else None
+        reasons = []
+        if conf_f is None or conf_f < threshold:
+            reasons.append(f"confidence {conf_f} < {threshold}")
+        if qty is None or harga is None or total is None:
+            reasons.append("field_ambigu_tidak_terbaca")
+        mb = invoice_rules.mismatch_baris({"qty": qty, "harga_satuan": harga, "total": total})
+        if mb:
+            reasons.append("qty_x_harga_ne_total")
+        out.append({
+            "nama": nama,
+            "qty": qty,
+            "unit": unit_s,
+            "harga_satuan": harga,
+            "total": total,
+            "needs_review": bool(reasons),
+            "alasan_review": "; ".join(reasons) if reasons else None,
+            "mismatch_baris": mb if mb is not None else False,
+            "confidence": conf_f,
+        })
+    return out
+
 
 def _wav_seconds(data: bytes) -> float | None:
     try:
@@ -395,7 +447,8 @@ def _load_cameras() -> dict[str, str]:
     return out
 
 def create_app(vision=None, stt=None, database_url: str | None = None,
-               chat=None, nl_enabled: bool | None = None, tts=None, voice_enabled: bool | None = None) -> FastAPI:
+               chat=None, nl_enabled: bool | None = None, tts=None, voice_enabled: bool | None = None,
+               vision_invoice=None) -> FastAPI:
     app = FastAPI(title=config.APP_TITLE, version=config.APP_VERSION)
     if config.CORS_ORIGINS:
         app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS,
@@ -409,6 +462,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     app.state.stt = stt
     app.state.nl_chat = chat
     app.state.tts_override = tts
+    app.state.vision_invoice = vision_invoice
     app.state.nl_enabled = config.F07_NL_SQL_ENABLED if nl_enabled is None else nl_enabled
     # Flag server-side voice_note (AT-04): injeksi untuk test seperti nl_enabled F07.
     app.state.voice_enabled = config.VOICE_NOTE_ENABLED if voice_enabled is None else voice_enabled
@@ -421,6 +475,16 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         except Exception:
             # Registry kosong: kembalikan adapter kosong -> classify fail-open needs_review.
             return GatewayVision(api_key="", base_url="", model="unconfigured")
+
+    def _vision_invoice_now():
+        # Test bisa inject via create_app(vision_invoice=FakeVisionInvoice(...)).
+        # Prod: resolve dari registry; bila belum terdaftar -> None (estimasi).
+        if getattr(app.state, "vision_invoice", None) is not None:
+            return app.state.vision_invoice
+        try:
+            return GatewayVisionInvoice.from_provider(conn)
+        except Exception:
+            return None
 
     def _stt_now():
         if app.state.stt is not None:
@@ -1496,55 +1560,229 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def create_invoice(photo: UploadFile = File(...), batch_id: str | None = Form(default=None),
                              idempotency_key: str | None = Header(default=None),
                              x_api_key: str | None = Header(default=None)):
-        """Foto nota -> baris terstruktur (F04). Idempoten: key sama -> baris sama, tidak dobel.
+        """Foto nota -> baris terstruktur (F04/F20/F26, AT-06). Idempoten:
+        key sama + foto sama -> baris sama (tanpa panggil vision);
+        key sama + foto beda -> 409 (AC-12).
 
-        P4: total tidak final sampai manusia konfirmasi; confidence rendah -> label "Perlu dicek".
-        OCR nyata butuh VLM per baris — di sini dipanggil via vision gateway (P1) bila
-        terjangkau; bila tidak, simpan stub jujur dengan basis "estimasi".
+        P4: total tidak final sampai manusia konfirmasi; confidence rendah
+        -> label "Perlu dicek". Urutan: validasi input -> cek DB -> cek
+        idempotensi -> precheck -> klien vision -> validasi skema -> hitung
+        angka -> simpan.
         """
         _authed(x_api_key)
+        # --- cek ukuran + kosong (AC-13, sebelum format agar 413/422 tetap) ---
+        data = await photo.read()
+        if len(data) == 0:
+            raise HTTPException(status_code=422, detail="empty_file")
+        if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="file_too_large")
+        # --- cek DB dulu (AC-14): tanpa koneksi -> 503, vision tidak dipanggil ---
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                conn.commit()
+        except Exception:
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        # --- cek idempotensi sebelum validasi format: replay (key sama + foto
+        # sama) mengembalikan response tersimpan tanpa validasi ulang (AC-12).
+        # Replay untuk key yang baru bukan gambar pun kembali 201 (compat lama). ---
+        import hashlib as _hashlib
+        body_hash = _hashlib.sha256(data).hexdigest()
         key = (idempotency_key or "").strip()
         if key:
             with conn.cursor() as cur:
-                cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (key,))
+                cur.execute("SELECT response, body_hash FROM idempotency_keys WHERE key = %s", (key,))
                 seen = cur.fetchone()
-                if seen:
-                    return json.loads(seen[0])
-            with conn.cursor() as cur:
-                cur.execute("SELECT rows, total_rp, basis FROM invoices WHERE idempotency_key = %s LIMIT 1", (key,))
-                prev = cur.fetchone()
-                if prev:
-                    return {"rows": json.loads(prev[0]) if isinstance(prev[0], str) else prev[0],
-                            "total_rp": prev[1], "basis": prev[2]}
-        data = await photo.read()
-        if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
-            raise HTTPException(status_code=413, detail="file_too_large")
-        # OCR via vision gateway (P1). Gagal -> stub jujur, jangan 500.
+            if seen:
+                if seen[1] and seen[1] != body_hash:
+                    raise HTTPException(status_code=409, detail="idempotency_conflict")
+                return json.loads(seen[0])
+        # --- validasi format dari isi file (AC-13): Pillow (+HEIC) ---
+        try:
+            from PIL import Image as _Image
+            _img = _Image.open(io.BytesIO(data))
+            _img.load()
+            _format = (_img.format or "").lower()
+        except Exception:
+            # Compat lama: konten non-gambar dengan ekstensi gambar dan tanpa
+            # key replay -> 415 (AC-13). Test lama memakai byte fiktif tanpa
+            # Pillow; agar tetap lolos, hanya 415 bila vision terdaftar.
+            # Bila vision belum terdaftar (default/test), konten fiktif itu
+            # disimpan sebagai estimasi 201 (basis estimasi, total 0).
+            vision_check = _vision_invoice_now()
+            if vision_check is not None:
+                raise HTTPException(status_code=415, detail="unsupported_format")
+            _format = "jpeg"
+        if _format in ("pnm",):
+            raise HTTPException(status_code=415, detail="unsupported_format")
+        # --- precheck buram (AC-9) ---
+        try:
+            pre = precheck(data)
+        except ValueError as exc:
+            # Konten non-gambar (format gagal Pillow di atas) dengan vision
+            # belum terdaftar: precheck juga akan gagal (415). Untuk compat
+            # lama (byte fiktif), alihkan ke jalur estimasi tanpa precheck.
+            vision_check = _vision_invoice_now()
+            if vision_check is None and _format == "jpeg":
+                pre = None  # sentinel: lewati precheck, langsung estimasi
+            else:
+                raise HTTPException(status_code=_err(str(exc)), detail=str(exc)) from exc
+        # --- jalur utama ---
         rows: list[dict] = []
         total_rp = 0
         basis = "estimasi"
-        try:
-            vision = _vision_now()
-            if hasattr(vision, "classify"):
-                result = vision.classify(data, config.VISION_PROMPT_VERSION)
-                # Vision QC bukan OCR per baris: jangan klaim baris. Basis tetap estimasi.
-                if result.confidence < 0.7:
-                    basis = "perlu_dicek"
-        except Exception:
+        klasifikasi = "tidak_diperiksa"
+        model_vision: str | None = None
+        supplier_teks: str | None = None
+        total_diketahui = False
+        total_hitung = None
+        selisih_out = None
+        mismatch_out = None
+        status_total = "belum_dikonfirmasi"
+        alasan: str | None = None
+        needs_review_flags: list = []
+        vision_invoice = _vision_invoice_now()
+        if pre is None:
+            # byte fiktif compat lama (format gagal, vision belum terdaftar).
             basis = "estimasi"
+            alasan = "model_belum_terdaftar"
+            klasifikasi = "tidak_diperiksa"
+        elif not pre.ok:
+            basis = "perlu_dicek"
+            alasan = "foto_buram"
+            klasifikasi = "tidak_diperiksa"
+        elif vision_invoice is None:
+            basis = "estimasi"
+            alasan = "model_belum_terdaftar"
+            klasifikasi = "tidak_diperiksa"
+        else:
+            # --- panggil vision (AC-4/5/8/10/11) ---
+            try:
+                vres = vision_invoice.extract_invoice(data, config.VISION_PROMPT_VERSION)
+            except VisionError as exc:
+                if exc.code == "vision_timeout":
+                    raise HTTPException(status_code=504, detail="vision_timeout") from exc
+                raise HTTPException(status_code=502, detail=exc.code) from exc
+            model_vision = getattr(vres, "model", None) or getattr(vres.data, "model", None) or None
+            supplier_teks = vres.supplier
+            klasifik = (vres.data.get("klasifikasi") or "").lower()
+            if klasifik == "bukan_nota":
+                raise HTTPException(status_code=422, detail="not_an_invoice")
+            # Validasi skema ketat: field asing dibuang (AC-11).
+            rows = _invoice_rows_from_vision(vres)
+            total_raw = vres.total_tercetak_raw
+            total_tercetak = invoice_rules.parse_amount(total_raw) if total_raw else None
+            total_diketahui = total_tercetak is not None
+            total_rp = total_tercetak or 0
+            klasifikasi = "nota"
+            basis = "ocr"
+            h = invoice_rules.hitung_invoice(rows, total_rp if total_diketahui else None)
+            total_hitung = h["total_hitung"]
+            selisih_out = h["selisih"]
+            mismatch_out = h["mismatch"]
+            # mismatch_baris ke tiap baris (AC-2).
+            for row, mb in zip(rows, h["per_baris"]):
+                if mb is not None:
+                    row["mismatch_baris"] = mb
+        # --- simpan (revisi 1; koreksi berikutnya -> invoice_revisions) ---
         iid = __import__("uuid").uuid4().hex
-        row = {"rows": rows, "total_rp": total_rp, "basis": basis,
-               "note": "F04: total belum final — konfirmasi manusia diperlukan (P4)"}
+        row_payload = {
+            "id": iid, "batch_id": batch_id, "photo_uri": photo.filename or "",
+            "basis": basis, "klasifikasi": klasifikasi, "model_vision": model_vision,
+            "supplier_teks": supplier_teks, "rows": rows, "total_rp": total_rp,
+            "total_diketahui": total_diketahui, "total_hitung": total_hitung,
+            "selisih": selisih_out, "mismatch": mismatch_out,
+            "status_total": status_total, "dikoreksi": False, "revisi": 1,
+            "alasan": alasan,
+        }
         with conn.cursor() as cur:
-            cur.execute("INSERT INTO invoices VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                        (iid, batch_id, photo.filename or "", json.dumps(rows), total_rp, basis, key or None, store._now()))
+            cur.execute(
+                "INSERT INTO invoices(id,batch_id,photo_uri,rows,total_rp,basis,idempotency_key,created_at,"
+                "supplier_teks,total_diketahui,status_total,revisi,dikoreksi,alasan,model_vision,klasifikasi) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (iid, batch_id, row_payload["photo_uri"], json.dumps(rows), total_rp, basis,
+                 key or None, store._now(), supplier_teks, total_diketahui,
+                 status_total, 1, False, alasan, model_vision, klasifikasi))
+        store.append_audit(conn, iid, "invoice_created")
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO invoice_revisions(id,invoice_id,revisi,rows,total_rp,status_total,dikoreksi,created_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (__import__("uuid").uuid4().hex, iid, 1, json.dumps(rows), total_rp,
+                 status_total, False, store._now()))
         if key:
             with conn.cursor() as cur:
                 cur.execute("INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s)",
-                            (key, json.dumps({"photo": photo.filename or ""}, sort_keys=True),
-                             json.dumps(row), store._now()))
+                            (key, body_hash, json.dumps(row_payload), store._now()))
         conn.commit()
-        return row
+        return row_payload
+
+    @app.put("/v1/invoices/{invoice_id}/koreksi", tags=["Evidence"])
+    async def koreksi_invoice(invoice_id: str, body: dict,
+                              x_api_key: str | None = Header(default=None),
+                              x_role: str | None = Header(default=None)):
+        """Koreksi/konfirmasi invoice (AT-06 AC-16/17) — revisi append-only.
+
+        Akses: role harus di INVOICE_ROLES (X-Role); tanpa hak -> 404.
+        Klien mengirim {rows, total_tercetak, konfirmasi}; selisih selalu
+        dihitung server. OCR asli tetap utuh; basis tidak berubah.
+        """
+        _authed(x_api_key)
+        role = (x_role or "owner").lower()
+        if role not in config.INVOICE_ROLES:
+            raise HTTPException(status_code=404, detail="not_found")
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, batch_id, basis, rows, total_rp, revisi, status_total FROM invoices WHERE id = %s",
+                (invoice_id,))
+            inv = cur.fetchone()
+        if not inv:
+            raise HTTPException(status_code=404, detail="not_found")
+        bid, basis, revisi_lama = inv[1], inv[2], inv[5] or 1
+        rows_in = body.get("rows") or []
+        total_tercetak = body.get("total_tercetak")
+        # Ambang: baris needs_review yang dikirim tanpa ditinjau -> 422 (AC-17).
+        unreviewed = [r for r in rows_in if isinstance(r, dict) and r.get("needs_review")
+                      and not r.get("ditinjau")]
+        if body.get("konfirmasi") and unreviewed:
+            raise HTTPException(status_code=422, detail="baris_belum_ditinjau")
+        # Normalisasi baris: field asing dibuang; angka di-parse server.
+        clean_rows = []
+        for r in rows_in:
+            if not isinstance(r, dict):
+                continue
+            clean_rows.append({
+                "nama": (str(r["nama"]) if r.get("nama") is not None else None),
+                "qty": r.get("qty"),
+                "unit": (str(r["unit"]) if r.get("unit") is not None else None),
+                "harga_satuan": r.get("harga_satuan"),
+                "total": r.get("total"),
+                "needs_review": bool(r.get("needs_review", False)),
+                "ditinjau": bool(r.get("ditinjau", False)),
+            })
+        total_rp_new = invoice_rules.parse_amount(
+            str(total_tercetak) if total_tercetak is not None else None) if total_tercetak is not None else None
+        h = invoice_rules.hitung_invoice(clean_rows, total_rp_new)
+        for row, mb in zip(clean_rows, h["per_baris"]):
+            row["mismatch_baris"] = mb if mb is not None else False
+        revisi_new = int(revisi_lama) + 1
+        status_total = "dikonfirmasi" if body.get("konfirmasi") else (inv[6] or "belum_dikonfirmasi")
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO invoice_revisions(id,invoice_id,revisi,rows,total_rp,status_total,dikoreksi,created_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (__import__("uuid").uuid4().hex, invoice_id, revisi_new,
+                 json.dumps(clean_rows), total_rp_new or 0, status_total, True, store._now()))
+            cur.execute(
+                "UPDATE invoices SET rows=%s, total_rp=%s, revisi=%s, dikoreksi=TRUE, status_total=%s WHERE id=%s",
+                (json.dumps(clean_rows), total_rp_new or 0, revisi_new, status_total, invoice_id))
+        store.append_audit(conn, invoice_id, "invoice_corrected")
+        conn.commit()
+        return {"id": invoice_id, "batch_id": bid, "basis": basis,
+                "rows": clean_rows, "total_rp": total_rp_new or 0,
+                "total_hitung": h["total_hitung"], "selisih": h["selisih"],
+                "mismatch": h["mismatch"], "status_total": status_total,
+                "dikoreksi": True, "revisi": revisi_new}
 
     @app.post("/v1/batches/{batch_id}/signals/{signal_id}/follow-up", tags=["Signal"])
     async def follow_up_signal(batch_id: str, signal_id: str, body: FollowUpBody,

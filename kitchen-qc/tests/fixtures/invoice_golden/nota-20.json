@@ -1,0 +1,24 @@
+{
+  "id": "nota-20",
+  "photo": "nota-20.jpg",
+  "expected_rows": [
+    {
+      "nama": "Degraded 1",
+      "qty": 1,
+      "harga_satuan": 20000,
+      "total": 20000
+    },
+    {
+      "nama": "Degraded 2",
+      "qty": 1,
+      "harga_satuan": 20000,
+      "total": 20000
+    }
+  ],
+  "total_tercetak": 45000,
+  "verifikator": [
+    "a",
+    "b"
+  ],
+  "selisih_sengaja": true
+}
