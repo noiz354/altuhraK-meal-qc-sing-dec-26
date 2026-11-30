@@ -976,7 +976,16 @@ def _validate_setting(key: str, value: dict):
 def get_settings(conn) -> dict:
     with conn.cursor() as cur:
         cur.execute("SELECT key, value FROM app_settings")
-        return {r[0]: r[1] for r in cur.fetchall()}
+        rows = {r[0]: r[1] for r in cur.fetchall()}
+    # Sumber tunggal eskalasi: ESCALATION_*_MIN di config.py (5/10/30 mnt).
+    # Nilai 5/10/30 ini habis diambil dari config.py — bukan aturan baru, hanya
+    # ditulis ulang agar backend tidak berlawanan dengan apa yang dilihat owner.
+    rows.setdefault("escalation", {
+        "tier1_minutes": config.ESCALATION_CRITICAL_MIN,
+        "tier2_minutes": config.ESCALATION_DINAS_MIN,
+        "tier3_minutes": config.ESCALATION_WARN_MIN,
+    })
+    return rows
 
 def put_setting(conn, key: str, value: dict, updated_by: str = "owner"):
     _validate_setting(key, value or {})

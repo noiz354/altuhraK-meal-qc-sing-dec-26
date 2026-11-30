@@ -21,10 +21,9 @@ const SETTING_FIELDS: Record<string, [string, string][]> = {
   escalation: [["tier1_minutes", "Tier 1 (mnt)"], ["tier2_minutes", "Tier 2 (mnt)"], ["tier3_minutes", "Tier 3 (mnt)"]],
 };
 
-// Asumsi kunci (D2/D17, TICKET-004): tier eskalasi 15/30/60 menit, AI auto 0.70.
-// Nilai ini JANGAN di-hardcode di UI: dibaca dari /v1/settings pada saat render
-// (settings dengan fallback default bila backend belum menyimpannya). Lihat
-// SettingsPage di bawah — owner dapat mengubahnya lewat PUT /v1/settings/{key}.
+// Sumber tunggal eskalasi: ESCALATION_*_MIN di config.py (5/10/30 mnt).
+// Nilai di bawah dibaca dari /v1/settings (default dari env config.py) —
+// ubah lewat formulir, bukan hardcode 15/30/60 lagi.
 function SettingsPage() {
   const { settings, loading, error, saveSetting } = useSettings() as {
     settings: Record<string, Record<string, number>>;
@@ -73,9 +72,9 @@ function SettingsPage() {
     <div>
       {msg && <p className="hint" role="status">{msg}</p>}
       <p className="hint">
-        Asumsi kunci (D2/D17): tier eskalasi 15/30/60 menit, ambang auto AI 0.70.
+        Sumber tunggal eskalasi: ESCALATION_*_MIN di config.py (5/10/30 mnt).
         Nilai di bawah ini dibaca dari backend (<code>/v1/settings</code>) — ubah lewat formulir,
-        bukan angka diam-diam di kode.
+        bukan hardcode 15/30/60 lagi.
       </p>
       {Object.entries(SETTING_FIELDS).map(([key, fields]) => (
         <section key={key} className="card">
