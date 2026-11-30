@@ -13,6 +13,22 @@ tanpa mengubah API/loader Dapur 3D, tanpa file demo/test baru, tanpa CDN/import 
 
 ## 2. Perubahan
 
+### 2026-11-30 (status nyata Q-k3d-1): backend `GET /v1/qc/zones` + wiring frontend
+
+| File | Perubahan |
+|---|---|
+| `kitchen-qc/app/store.py` | `zone_status(conn, batch_id)`: status nyata per zona dari `batches` (terima/kirim lifecycle), `coldchain_readings` (simpan), `signals` + `qc_records` (prep/masak/plating). Tanpa tabel baru; tanpa bukti = `tone:"none"`; tanpa evidence = `gate:"needs_review"` (P4 advisory); `mode: "real"` bila ada tone nyata, `"simulasi"` bila tidak |
+| `kitchen-qc/app/api.py` | Endpoint `GET /v1/qc/zones?batch_id=...` (read-only, 401 tanpa `X-Api-Key`, fallback ke batch terbaru bila `batch_id` tak dikenal) |
+| `kitchen-qc/tests/test_qc_zones.py` (baru) | 7 test: auth 401, tanpa batch = semua `none`, `dikirim` => `kirim:warn`+`mode:real`, `diterima` => `terima/kirim:ok`, coldchain 48 °C => `simpan:alert`, sinyal `high` => `prep/masak/plating:alert`, batch tak dikenal => fallback terbaru |
+| `docs/inspiration/api-client.js` | `getZones(batchId)` (`GET /v1/qc/zones`, timeout 8 dtk, throw bila gagal) diekspor via `window.MealQC.getZones` |
+| `docs/inspiration/app.js` | `loadK3dStatus()`: pakai `getZones()` bila terkonfigurasi; mapping respons -> `K3D_STATUS` (`tone/text/evidence/gate/confidence`), `k3dMode` (`real`/`simulasi`); `K3D_STATUS_DEMO` dipertahankan sebagai fallback; sheet zona menampilkan `Zona dapur · data nyata`, tag `[OK]/[WARN]/[ALERT]`, evidence, dan `batch_status`; tombol mount memanggil `await loadK3dStatus()` |
+| `kitchen-qc/tests/test_prototype_contracts.py` | Test baru `test_inspiration_k3d_loads_real_zones_from_api` (kontrak: `/v1/qc/zones`, `loadK3dStatus`, `window.MealQC.getZones`, `k3dMode === "real"`, `K3D_STATUS = await loadK3dStatus()`) |
+| `docs/work/2026-11-30-dapur-3d-bedah.md` | Work log ini (§5 Q-k3d-1 dijawab, §6 mode `real` belum dibuktikan di browser) |
+
+Tidak diubah: API/loader Dapur 3D (`mount`, dispose, threshold `> 6`),
+flag `kitchen3d` OFF default, tanpanya tidak ada migrasi tabel/framework baru.
+F39 di `05-TRACEABILITY.md` tetap `FLAG`.
+
 ### 2026-11-30 (awal): warna zona + label bracketed
 
 | File | Perubahan |
@@ -57,6 +73,15 @@ timeout 60 python3 scripts/verify_docs.py --fast
 Server statis: `python3 -m http.server 8765 --directory docs/inspiration`
 (url benar `http://127.0.0.1:8765/index.html`; `/docs/inspiration/` dari root
 8765 adalah 404 — perangkap path yang hampir menyesatkan).
+
+Server statis kedua (sesi status-nyata): `python3 -m http.server 8766
+--directory docs/inspiration` (8765 sudah mati saat sesi ini; url benar
+`http://127.0.0.1:8766/index.html`). Bukti fallback simulasi (API tidak
+terkonfigurasi -> `K3D_STATUS_DEMO` dipakai): label 5 zona tanpa tag
+`data-tone="none"`, `Pengiriman [WARN]` (`data-tone="warn"`), bar k3d
+`Simulasi · geometri fiktif`. Mode `real` (backend hidup + API key terisi)
+belum dibuktikan di browser karena backend API tidak jalan di sesi ini;
+dicatat sebagai yang dilewati di §6, bukan klaim lulus.
 
 Hasil yang terverifikasi di Chrome via MCP chrome-devtools:
 
@@ -130,10 +155,21 @@ Setelah fix logika tag, `node --check docs/inspiration/kitchen-3d.js` lolos dan
 
 ## 5. Open question
 
-- `Q-k3d-1` — Apakah zona selain Pengiriman boleh diberi status nyata dari data
-  batch/API, atau tetap simulasi? Dampak: badge `[OK]/[WARN]/[ALERT]` per zona
-  adalah data fiktif sampai ada sumbernya; jangan klaim sebagai data QC.
-  Pemilik produk yang memutuskan.
+- `Q-k3d-1` — **DIJAWAB 2026-11-30 (user): status nyata, backend apa pun yang dibutuhkan.**
+  Jawaban: bangun `GET /v1/qc/zones` (read-only, tanpa tabel baru) yang membaca
+  `batches` + `coldchain_readings` + `signals` + `qc_records` yang sudah ada,
+  dan wiring frontend `loadK3dStatus()` di `app.js` via `window.MealQC.getZones()`
+  (`docs/inspiration/api-client.js`). Mode `real` bila API terjangkau dan ada
+  bukti nyata (`mode === "real"`); bila tidak, fallback ke `K3D_STATUS_DEMO`
+  (`mode === "simulasi"`, label `Zona dapur · simulasi`).
+  Tanpa evidence tetap `gate: "needs_review"` (P4): status adalah advisory,
+  bukan vonis. Test: `kitchen-qc/tests/test_qc_zones.py` (7 test) +
+  `test_inspiration_k3d_loads_real_zones_from_api` di kontrak prototipe.
+  Bukti runtime chrome-devtools §3 (fallback simulasi terverifikasi:
+  5 zona tanpa tag, Pengiriman `[WARN]`, bar "Simulasi · geometri fiktif").
+  Pelonggaran `05-TRACEABILITY.md` F39 tetap `FLAG` sampai ada bukti data
+  per zona dari batch nyata di demo (bukti runtime nyata dengan API aktif
+  belum diambil — backend API tidak jalan di sesi chrome-devtools ini).
 
 ## 6. Yang dilewati (wajib bila ada)
 
@@ -143,7 +179,20 @@ Setelah fix logika tag, `node --check docs/inspiration/kitchen-3d.js` lolos dan
   `docs/inspiration/screenshots/k3d-flag-off.png`, bukan di work log.
   Dampak: tidak ada lagi klaim tanpa bukti; kedua screenshot adalah artefak
   nyata hasil tangkapan Chrome via MCP.
-- Bukan simulasi: tidak ada; semua perubahan §2 terverifikasi di §3.
+- Bukti runtime mode `real` (backend `GET /v1/qc/zones` hidup + API key terisi
+  di panel "Sambungkan API" + browser): **belum diambil** — backend API
+  tidak jalan di sesi chrome-devtools (port 8000 tidak listen), sehingga
+  yang terverifikasi di browser hanya fallback simulasi. Backend terverifikasi
+  secara unit (7 test `test_qc_zones.py` lulus, termasuk coldchain 48 °C ->
+  `simpan: alert` dan sinyal `high` -> `prep/masak/plating: alert`).
+  Dampak: klaim "zona nyata di demo" belum terbukti end-to-end (API->DOM);
+  tindak lanjut: jalankan backend (`uvicorn`), isi API key, buka Dapur 3D,
+  screenshot label + `mode: real`.
+- Jalur `POST /v1/qc/videos` memanggil `store.save_compliance_video` /
+  `store.list_compliance_results` yang tidak ada (AttributeError di runtime
+  bila modul itu dicapai) — di luar cakupan tugas ini, dicatat agar tidak
+  dikira sudah jalan. Tidak disentuh.
+- Bukan simulasi: selain dua baris di atas, semua perubahan §2 terverifikasi di §3.
 
 ## 7. Next step
 

@@ -1680,6 +1680,19 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                 "release_gate": gate, "experiment_id": experiment_id,
                 "project": config.PHOENIX_PROJECT_NAME}
 
+    @app.get("/v1/qc/zones", tags=["QC"])
+    async def qc_zones(batch_id: str | None = None,
+                       x_api_key: str | None = Header(default=None)):
+        """Status nyata per zona dapur 3D (Q-k3d-1, tanpa tabel baru).
+
+        Membaca batches + waste + qc_records + coldchain_readings + signals
+        yang sudah ada. Read-only; tanpa evidence (P4) gate = "needs_review".
+        Tanpa batch / tanpa bukti per zona -> tone "none" (abu, simulasi),
+        bukan ditentukan. Advisory: keputusan tetap di petugas.
+        """
+        _authed(x_api_key)
+        return store.zone_status(conn, batch_id=batch_id)
+
     @app.get("/v1/platform/metrics", tags=["Platform"])
     async def platform_metrics(x_api_key: str | None = Header(default=None)):
         """F10 FR-1: cache_hit_ratio per fitur + counter inference_calls (counter global)."""

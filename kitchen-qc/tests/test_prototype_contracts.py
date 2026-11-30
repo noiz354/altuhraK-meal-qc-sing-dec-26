@@ -114,6 +114,17 @@ def test_inspiration_k3d_status_all_zones_explicit():
     assert 'kirim: { tone: "warn"' in APP, "Pengiriman harus warn (data demo coldchain)"
 
 
+def test_inspiration_k3d_loads_real_zones_from_api():
+    """Dapur 3D mengambil status nyata dari GET /v1/qc/zones bila terjangkau (Q-k3d-1)."""
+    assert "/v1/qc/zones" in APP, "app.js harus memanggil endpoint zones"
+    assert "loadK3dStatus" in APP and "window.MealQC.getZones" in APP
+    assert 'k3dMode = res.mode === "real"' in APP, "mode real/simulasi tidak dipetakan"
+    assert "K3D_STATUS = await loadK3dStatus()" in APP, "mount harus memakai status hasil fetch"
+    client = (INSP / "api-client.js").read_text()
+    assert "async function getZones" in client and "getZones" in client
+    assert '"/v1/qc/zones"' in client or "'/v1/qc/zones'" in client
+
+
 def test_inspiration_clock_three_timezones():
     """Jam di topbar prototipe memakai peta zona Indonesia (bedah 2026-11-30).
 
