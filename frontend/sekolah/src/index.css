@@ -2,8 +2,8 @@
   --primary: oklch(0.79 0.155 162); /* tema banner 2026-11-29, docs/research/REFERENSI-UI-UX-BANNER.md §2 */
   --on-primary: oklch(0.15 0.030 172);
   --accent: oklch(0.81 0.135 205);
-  --accent-ink: #0E6B4F;
-  --primary-soft: #E7F3EE;
+  --accent-ink: oklch(0.79 0.155 162);
+  --primary-soft: oklch(0.79 0.155 162 / 0.16);
   --brand-800: #07362A;
   --brand-900: #031E18;
   --on-accent: oklch(0.15 0.030 172);
