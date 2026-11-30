@@ -82,6 +82,14 @@ CREATE TABLE IF NOT EXISTS waste (
   kuadran_terisi INTEGER NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL
 );
+-- AT-11 Slice 2: asal-usul rekaman (nyata|sintetis|tidak_diketahui).
+ALTER TABLE waste ADD COLUMN IF NOT EXISTS sumber_data TEXT NOT NULL DEFAULT 'tidak_diketahui';
+-- AT-11 Slice 3: estimasi gizi foto (bukan nilai TKPI/AKG; tabel sendiri).
+CREATE TABLE IF NOT EXISTS nutrition_photo_estimates (
+  id TEXT PRIMARY KEY, estimasi JSONB NOT NULL, model TEXT NOT NULL DEFAULT '',
+  prompt_version TEXT NOT NULL DEFAULT '', catatan TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sppg (
   id TEXT PRIMARY KEY, nama TEXT NOT NULL, alamat TEXT NOT NULL,
   kapasitas_per_hari INTEGER NOT NULL, status TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL
@@ -104,6 +112,8 @@ CREATE TABLE IF NOT EXISTS routes (
   sppg_id TEXT PRIMARY KEY, supplier TEXT NOT NULL,
   sekolah_ids JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL
 );
+-- AT-11: kolom aditif pemasok berkoordinat (null = tak diketahui, bukan 0).
+ALTER TABLE routes ADD COLUMN IF NOT EXISTS suppliers JSONB NOT NULL DEFAULT '[]';
 -- F15 jadwal mingguan: satu baris per sppg+tanggal (upsert).
 CREATE TABLE IF NOT EXISTS schedules (
   sppg_id TEXT NOT NULL, tanggal TEXT NOT NULL, menu TEXT NOT NULL,
@@ -541,7 +551,8 @@ def set_status(conn, batch_id, status, jumlah=None):
     append_audit(conn, batch_id, f"batch_transition:{status}")
     conn.commit()
 
-def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
+def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None, sumber_data=None):
+    # AT-11 AC-15: asal-usul rekaman. Sintetis tidak boleh naik menjadi nyata.
     with conn.cursor() as cur:
         cur.execute("SELECT status FROM batches WHERE batch_id = %s", (batch_id,))
         st = cur.fetchone()
@@ -549,17 +560,28 @@ def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
         raise KeyError("not_found")
     if st[0] != "diterima":
         raise PermissionError("batch_not_received")
+    if sumber_data is not None and sumber_data not in ("nyata", "sintetis"):
+        raise ValueError("invalid_sumber_data")
+    with conn.cursor() as cur:
+        cur.execute("SELECT sumber_data FROM waste WHERE batch_id = %s", (batch_id,))
+        existing = cur.fetchone()
+    existing_sd = existing[0] if existing else None
+    if existing_sd == "sintetis" and sumber_data == "nyata":
+        raise PermissionError("sumber_data_immutable")
     vals = [v for v in [q1, q2, q3, q4] if v is not None]
     total = (sum(vals) / len(vals)) if vals else 0.0
     complete = len(vals) == 4  # Q1-Q4 lengkap -> batch selesai dihitung
+    efektif = sumber_data or existing_sd or "tidak_diketahui"
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO waste VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+            "INSERT INTO waste(batch_id,q1,q2,q3,q4,total_persen,kuadran_terisi,updated_at,sumber_data) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
             "ON CONFLICT(batch_id) DO UPDATE SET q1 = COALESCE(EXCLUDED.q1, waste.q1), "
             "q2 = COALESCE(EXCLUDED.q2, waste.q2), q3 = COALESCE(EXCLUDED.q3, waste.q3), "
             "q4 = COALESCE(EXCLUDED.q4, waste.q4), total_persen = EXCLUDED.total_persen, "
-            "kuadran_terisi = EXCLUDED.kuadran_terisi, updated_at = EXCLUDED.updated_at",
-            (batch_id, q1, q2, q3, q4, total, len(vals), _now()))
+            "kuadran_terisi = EXCLUDED.kuadran_terisi, updated_at = EXCLUDED.updated_at, "
+            "sumber_data = EXCLUDED.sumber_data",
+            (batch_id, q1, q2, q3, q4, total, len(vals), _now(), efektif))
     if complete:
         # Tutup deadlock sopir-jemput: sisa lengkap => transisi diterima->dihitung eksplisit.
         # Tidak mengubah status selain diterima; failure tidak boleh menggagalkan sisa.
@@ -572,7 +594,20 @@ def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
                 cur.execute("UPDATE batches SET status='dihitung', updated_at=%s WHERE batch_id=%s", (_now(), batch_id))
     conn.commit()
     return {"batch_id": batch_id, "total_persen": total, "kuadran_terisi": len(vals),
+            "sumber_data": efektif,
             "status": "dihitung" if complete else st[0]}
+
+# --- AT-11 Slice 3: estimasi gizi foto (tabel sendiri, bukan tabel TKPI) ---
+def save_nutrition_estimate(conn, estimasi, model="", prompt_version=""):
+    import uuid as _uuid
+    eid = "NFE-" + _uuid.uuid4().hex[:8].upper()
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO nutrition_photo_estimates(id,estimasi,model,prompt_version,created_at) "
+            "VALUES (%s,%s,%s,%s,%s)",
+            (eid, json.dumps(estimasi), model, prompt_version, _now()))
+    conn.commit()
+    return {"id": eid, "estimasi": estimasi, "model": model, "prompt_version": prompt_version}
 
 # --- SPPG / Schools ---
 def create_sppg(conn, nama, alamat, kapasitas_per_hari):
@@ -592,24 +627,27 @@ def create_school(conn, nama, sppg_id, kuota_porsi_per_hari):
     return sid
 
 # --- F14/F15/F19/F21: rute, jadwal, evaluasi supplier, pembayaran ---
-def upsert_route(conn, sppg_id, supplier, sekolah_ids):
+def upsert_route(conn, sppg_id, supplier, sekolah_ids, suppliers=None):
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO routes(sppg_id, supplier, sekolah_ids, updated_at) VALUES (%s,%s,%s,%s) "
+            "INSERT INTO routes(sppg_id, supplier, sekolah_ids, suppliers, updated_at) VALUES (%s,%s,%s,%s,%s) "
             "ON CONFLICT (sppg_id) DO UPDATE SET supplier=EXCLUDED.supplier, "
-            "sekolah_ids=EXCLUDED.sekolah_ids, updated_at=EXCLUDED.updated_at",
-            (sppg_id, supplier, json.dumps(sekolah_ids), _now()))
+            "sekolah_ids=EXCLUDED.sekolah_ids, suppliers=EXCLUDED.suppliers, updated_at=EXCLUDED.updated_at",
+            (sppg_id, supplier, json.dumps(sekolah_ids), json.dumps(suppliers or []), _now()))
     conn.commit()
-    return {"sppg_id": sppg_id, "supplier": supplier, "sekolah_ids": sekolah_ids}
+    return {"sppg_id": sppg_id, "supplier": supplier, "sekolah_ids": sekolah_ids,
+            "suppliers": suppliers or []}
 
 
 def get_route(conn, sppg_id):
     with conn.cursor() as cur:
-        cur.execute("SELECT sppg_id, supplier, sekolah_ids FROM routes WHERE sppg_id=%s", (sppg_id,))
+        cur.execute("SELECT sppg_id, supplier, sekolah_ids, suppliers FROM routes WHERE sppg_id=%s", (sppg_id,))
         r = cur.fetchone()
     if not r:
         return None
-    return {"sppg_id": r[0], "supplier": r[1], "sekolah_ids": r[2] if isinstance(r[2], list) else json.loads(r[2])}
+    return {"sppg_id": r[0], "supplier": r[1],
+            "sekolah_ids": r[2] if isinstance(r[2], list) else json.loads(r[2]),
+            "suppliers": (r[3] if isinstance(r[3], list) else json.loads(r[3] or "[]"))}
 
 
 def upsert_location(conn, kind, ref_id, lat, lon, jam_makan=None):
