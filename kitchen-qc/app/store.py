@@ -576,6 +576,151 @@ def save_reading(conn, batch_id, suhu_c, ts):
     conn.commit()
     return rid, viol
 
+# --- Dapur 3D: status zona nyata (Q-k3d-1) ---
+# Tanpa tabel baru: baca batches + waste + qc_records + coldchain_readings + signals
+# yang sudah ada. Tanpa evidence (P4) -> gate "needs_review", bukan klaim final.
+ZONE_IDS = ("terima", "simpan", "prep", "masak", "plating", "kirim")
+
+def _waste_tone(total_persen: float | None) -> str:
+    if total_persen is None:
+        return "none"
+    if total_persen >= 80:
+        return "alert"
+    if total_persen >= 50:
+        return "warn"
+    return "ok"
+
+def _verdict_tone(verdict: str | None) -> str:
+    if verdict is None:
+        return "none"
+    if verdict == "PASS":
+        return "ok"
+    if verdict == "WARN":
+        return "warn"
+    if verdict in ("FAIL", "retake"):
+        return "alert"
+    return "none"
+
+def zone_status(conn, batch_id: str | None = None) -> dict:
+    """Status nyata per zona dapur untuk satu batch (atau batch terbaru).
+
+    Mapping (tanpa data = "none", bukan ditentukan):
+      terima    <- batches.status: diterima/dihitung/dibalikkan => ok; dikirim => none
+      simpan    <- coldchain_readings terakhir: pelanggaran => alert, suhu salah
+                   dingin (8-40C) => warn, else none
+      prep/masak/plating <- signals urgentitas (dari sinyal batch ini saja):
+                   ada high/critical => alert; medium/urgent => warn; low => ok;
+                   tidak ada sinyal => none
+      kirim     <- batches.status dikirim=>warn (belum diterima); diterima/dihitung=>ok;
+                   dibalikkan=>alert; tidak_diterima=>alert
+        plus qc_records.verdict terbaru untuk prep/masak/plating:
+                   PASS=>ok, WARN=>warn, FAIL/retake=>alert
+    Setiap zona membawa evidence (sumber tabel + nilai), confidence=1.0 untuk
+    aturan deterministik (bukan AI), dan gate "ok"|"needs_review"|"simulasi".
+    """
+    batch = None
+    if batch_id:
+        batch = get_batch(conn, batch_id)
+    if batch is None:
+        with conn.cursor() as cur:
+            cur.execute("SELECT * FROM batches ORDER BY created_at DESC LIMIT 1")
+            batch = cur.fetchone()
+    zones: dict = {z: {"tone": "none", "evidence": [], "confidence": 1.0,
+                        "gate": "simulasi", "text": None} for z in ZONE_IDS}
+    if batch is None:
+        return {"batch_id": None, "zones": zones, "mode": "simulasi",
+                "note": "Belum ada batch; semua zona tanpa data."}
+    bid, status, updated_at = batch[0], batch[5], batch[9]
+    # --- terima + kirim dari batches.status ---
+    if status in ("diterima", "dihitung", "dibalikkan"):
+        zones["terima"].update(tone="ok", gate="ok",
+                               evidence=[f"batches.status={status}"],
+                               text=f"Batch diterima ({status}).")
+    elif status == "tidak_diterima":
+        zones["terima"].update(tone="alert", gate="needs_review",
+                               evidence=[f"batches.status={status}"],
+                               text="Batch tidak diterima; tindak lanjut diperlukan.")
+    else:  # dikirim
+        zones["terima"].update(tone="none", gate="simulasi",
+                               evidence=[f"batches.status={status}"],
+                               text="Batch masih dikirim; belum ada bukti penerimaan.")
+    if status in ("dikirim",):
+        zones["kirim"].update(tone="warn", gate="needs_review",
+                              evidence=[f"batches.status={status}"],
+                              text="Batch dalam pengiriman; belum tiba di sekolah.")
+    elif status in ("diterima", "dihitung"):
+        zones["kirim"].update(tone="ok", gate="ok",
+                              evidence=[f"batches.status={status}"],
+                              text=f"Batch tiba ({status}); pengiriman selesai.")
+    elif status == "dibalikkan":
+        zones["kirim"].update(tone="alert", gate="needs_review",
+                              evidence=[f"batches.status={status}"],
+                              text="Batch dibalikkan; periksa sisa dan rantai dingin.")
+    else:
+        zones["kirim"].update(tone="alert", gate="needs_review",
+                              evidence=[f"batches.status={status}"],
+                              text=f"Status batch tidak dikenal: {status}.")
+    # --- simpan dari coldchain_readings terakhir ---
+    with conn.cursor() as cur:
+        cur.execute("SELECT suhu_c, pelanggaran, ts FROM coldchain_readings WHERE batch_id=%s ORDER BY ts DESC LIMIT 1", (bid,))
+        reading = cur.fetchone()
+    if reading:
+        suhu, viol, ts = reading[0], int(reading[1]), reading[2]
+        if viol:
+            zones["simpan"].update(tone="alert", gate="needs_review",
+                                   evidence=[f"coldchain_readings.suhu_c={suhu} C", f"ts={ts}"],
+                                   text=f"Suhu {suhu} C melanggar ambang (pelanggaran).")
+        elif 8.0 <= suhu <= 40.0:
+            zones["simpan"].update(tone="warn", gate="needs_review",
+                                   evidence=[f"coldchain_readings.suhu_c={suhu} C (rentang 8-40 C)"],
+                                   text=f"Suhu {suhu} C di rentang waspada (8-40 C).")
+        else:
+            zones["simpan"].update(tone="ok", gate="ok",
+                                   evidence=[f"coldchain_readings.suhu_c={suhu} C"],
+                                   text=f"Suhu {suhu} C sesuai ambang.")
+    # --- prep/masak/plating dari signals batch ini + qc_records terbaru ---
+    with conn.cursor() as cur:
+        cur.execute("SELECT urgency, COUNT(*) FROM signals WHERE batch_id=%s GROUP BY urgency", (bid,))
+        by_urgency = {r[0]: r[1] for r in cur.fetchall()}
+    sig_tone = "none"
+    if any(by_urgency.get(u, 0) > 0 for u in ("high", "critical")):
+        sig_tone = "alert"
+    elif any(by_urgency.get(u, 0) > 0 for u in ("medium", "urgent")):
+        sig_tone = "warn"
+    elif sum(by_urgency.values()) > 0:
+        sig_tone = "ok"
+    with conn.cursor() as cur:
+        cur.execute("SELECT verdict, confidence, created_at FROM qc_records ORDER BY created_at DESC LIMIT 1")
+        qc = cur.fetchone()
+    qc_tone = _verdict_tone(qc[0]) if qc else "none"
+    order = {"none": 0, "ok": 1, "warn": 2, "alert": 3}
+    for zid in ("prep", "masak", "plating"):
+        tone = sig_tone if order[sig_tone] >= order[qc_tone] else qc_tone
+        if tone == "none":
+            zones[zid].update(tone="none", gate="simulasi", evidence=[],
+                              text="Belum ada sinyal atau hasil QC untuk zona ini.")
+        elif tone == "ok":
+            zones[zid].update(tone="ok", gate="ok",
+                              evidence=([f"qc_records.verdict={qc[0]} ({qc[1]:.2f})"] if qc and qc_tone == "ok" else [])
+                                        + ([f"signals.low={by_urgency.get('low', 0)}"] if sig_tone == "ok" else []),
+                              text="Tidak ada sinyal mendesak; hasil QC terakhir baik.")
+        elif tone == "warn":
+            zones[zid].update(tone="warn", gate="needs_review",
+                              evidence=([f"qc_records.verdict={qc[0]}"] if qc and qc_tone == "warn" else [])
+                                        + ([f"signals.medium/urgent={by_urgency.get('medium',0)+by_urgency.get('urgent',0)}"] if sig_tone == "warn" else []),
+                              text="Ada sinyal perhatian atau hasil QC borderline.")
+        else:
+            zones[zid].update(tone="alert", gate="needs_review",
+                              evidence=([f"qc_records.verdict={qc[0]}"] if qc and qc_tone == "alert" else [])
+                                        + ([f"signals.high/critical={by_urgency.get('high',0)+by_urgency.get('critical',0)}"] if sig_tone == "alert" else []),
+                              text="Ada sinyal mendesak atau hasil QC gagal.")
+    has_real = any(z["tone"] != "none" for z in zones.values())
+    return {"batch_id": bid, "batch_status": status, "zones": zones,
+            "mode": "real" if has_real else "simulasi",
+            "updated_at": updated_at,
+            "note": ("Status dari data batch nyata." if has_real
+                     else "Batch ada tapi belum ada bukti per zona; semua zona tanpa kesimpulan.")}
+
 # --- Jobs + Outbox (durable async) ---
 def create_job(conn, *, kind: str, payload: dict | None = None, idempotency_key: str | None = None) -> str:
     """Buat job pending; idempoten via idempotency_key (ada -> return job_id sama)."""

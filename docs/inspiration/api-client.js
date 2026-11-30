@@ -80,6 +80,25 @@
     return postMultipart("/v1/kitchen-logs/voice", fd, { timeoutMs: 60000 });
   }
 
+  /** Status nyata per zona dapur 3D (Q-k3d-1): GET /v1/qc/zones.
+   *  Melempar bila API tak terjangkau; pemanggil wajib fallback ke simulasi. */
+  async function getZones(batchId) {
+    if (!isConfigured()) throw new Error("api_key_kosong");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const qs = batchId ? `?batch_id=${encodeURIComponent(batchId)}` : "";
+      const res = await fetch(apiBase() + "/v1/qc/zones" + qs, {
+        headers: { "X-Api-Key": apiKey() },
+        signal: ctrl.signal,
+      });
+      if (!res.ok) throw new Error(await errorMessage(res));
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** Cek server hidup tanpa menyentuh model (murah). */
   async function ping() {
     const ctrl = new AbortController();
@@ -94,5 +113,5 @@
     }
   }
 
-  window.MealQC = { postPhoto, postVoice, ping, isConfigured, apiBase, apiKey, setCfg };
+  window.MealQC = { postPhoto, postVoice, getZones, ping, isConfigured, apiBase, apiKey, setCfg };
 })();
