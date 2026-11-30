@@ -69,6 +69,10 @@ def test_3d_module_contract():
     assert "controls.dispose()" in js
     assert "prefers-reduced-motion" in js           # Q4: hormati preferensi gerak
     assert "±6" not in js and "> 6" in js           # klik tidak boleh menangkap drag orbit
+    # Zona tanpa data (tone none) dilarang diberi tag bracketed (bug 2026-11-30:
+    # TONE_LABEL[none] fallback "[WARN]" membuat 5 zona abu tampil "[WARN]").
+    assert 'toneKey === "none" ? null' in js, "zone none harus tanpa tag bracketed"
+    assert 'TONE_LABEL[toneKey] || "[WARN]"' not in js, "fallback [WARN] melanggar zona none"
     # DESIGN.md §2.1 (2026-11-30 bedah): warna zona mengikuti token semantik
     for hx in ("34d399", "fbbf24", "f87171", "94a3b8"):
         assert hx in js.lower(), f"token DESIGN.md {hx} hilang dari kitchen-3d.js"

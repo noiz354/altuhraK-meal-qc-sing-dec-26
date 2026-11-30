@@ -78,7 +78,10 @@ export function mount(root, opts = {}) {
     const st = status[z.id];
     const toneKey = st && st.tone ? String(st.tone).toLowerCase() : "none";
     const toneHex = TONE[toneKey] || TONE.none;
-    const tag = st ? (TONE_LABEL[toneKey] || "[WARN]") : null;
+    /* Zona tanpa data (tone none) tidak boleh diberi tag bracketed: tanpa status
+       berarti tanpa kesimpulan. Hanya tone ok/warn/alert yang punya tag.
+       TONE_LABEL tidak punya kunci "none", jadi undefined (bukan "[WARN]"). */
+    const tag = toneKey === "none" ? null : (TONE_LABEL[toneKey] || null);
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
       color: toneHex
     }));

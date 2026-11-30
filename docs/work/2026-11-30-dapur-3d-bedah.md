@@ -40,6 +40,8 @@ Tidak diubah: F39 tetap `FLAG` di `05-TRACEABILITY.md`; belum ada data QC nyata 
 
 ## 3. Bukti
 
+### Statis (sub-sesi pertama)
+
 ```bash
 cd ~/wt-k3d2
 node --check docs/inspiration/app.js        # lolos (setelah perbaiki komentar "*/" di string jam)
@@ -50,8 +52,61 @@ timeout 60 python3 scripts/verify_docs.py --fast
 # PASS: dokumen, link, spec, work log, traceability, flag, ikon, JS
 ```
 
-Screenshot dan bukti DevTools "OFF = 0 byte" belum diambil (tidak ada browser
-di sesi ini); dicatat di §6. Klaim visual bukan bukti.
+### Runtime (sub-sesi chrome-devtools, 2026-11-30)
+
+Server statis: `python3 -m http.server 8765 --directory docs/inspiration`
+(url benar `http://127.0.0.1:8765/index.html`; `/docs/inspiration/` dari root
+8765 adalah 404 — perangkap path yang hampir menyesatkan).
+
+Hasil yang terverifikasi di Chrome via MCP chrome-devtools:
+
+1. **Jam 3 zona waktu Indonesia terpasang & jalan.**
+   `div.clock` render: `<time id="clock-time">12.43.22</time>`,
+   `<span id="clock-date">Senin, 30 November 2026</span>`,
+   `<span id="clock-tz">WIB</span>`, dengan `Intl.DateTimeFormat().resolvedOptions().timeZone`
+   = `Asia/Jakarta` → `WIB` cocok dengan label yang ditampilkan.
+
+2. **Bug nyata ditemukan & diperbaiki: zona `none` tampil `[WARN]`.**
+   Label DOM: 5 zona `data-tone="none"` berteks `Penerimaan [WARN]` dst dengan
+   warna abu `rgb(148,163,184)`, dan daftar tombol zona semuanya
+   `· ada data`. Akar: `TONE_LABEL[toneKey]` undefined untuk `none`,
+   sehingga fallback `|| "[WARN]"` selalu terpilih; tombol
+   `· ada data` tampil untuk zona `none` karena `status[z.id]` adalah objek
+   `{tone:"none"}` (truthy), bukan `null`.
+   Perbaikan di `kitchen-3d.js`:
+   `const tag = toneKey === "none" ? null : (TONE_LABEL[toneKey] || null);`
+   (hapus fallback `"[WARN]"`). Setelah reload browser (cache-bypass `?v=2`):
+   label: `Penerimaan`, `Penyimpanan`, `Persiapan`, `Masak`, `Plating`
+   (tanpa tag, `data-tone="none"`, warna `#94A3B8`), `Pengiriman [WARN]`
+   (`data-tone="warn"`, `rgb(251,191,36)`). Terverifikasi benar di DOM.
+
+3. **Klik zona membuka panel (sheet 2D).**
+   Klik tombol zona `Pengiriman` → sheet terbuka dengan
+   `Zona dapur · simulasi`, `Pengiriman`, teks coldchain
+   `Suhu 48 °C saat serah terima...`, pesan `Geometri fiktif...`,
+   dan tombol `Buka catatan rantai dingin`. Sheet ditutup lagi dengan tombol
+   `Tutup` — terverifikasi.
+
+4. **OFF = 0 byte three.js terverifikasi.**
+   `performance.getEntriesByType('resource')` sebelum membuka 3D:
+   `three*` = 0, `kitchen-3d.js` = 0, total 27 resource (CSS, font, chart,
+   gambar, skrip Kaspersky ekstensi). Setelah klik `Buka dapur 3D`:
+   resource yang masuk persis 3: `kitchen-3d.js`,
+   `assets/vendor/three.module.js`, `assets/vendor/three.core.js`.
+   Server log (`http.server`) mengkonfirmasi: GET tiga file itu 200,
+   tidak ada request lain terkait 3D. Setelah tutup (`[data-k3d-close]`),
+   `k3d.hidden=true`, `children=0`, `canvas=0` (GPU dibebaskan via
+   `setAnimationLoop(null)` + `forceContextLoss`).
+
+5. **Screenshot diambil** (bukan klaim tanpa bukti; file nyata):
+   `docs/inspiration/screenshots/k3d-flag-on.png` (2561×1398, 169 KB)
+   dan `docs/inspiration/screenshots/k3d-flag-off.png` (184 KB).
+   Lihat §6 untuk daftar file yang belum disertakan.
+
+Setelah fix logika tag, `node --check docs/inspiration/kitchen-3d.js` lolos dan
+`pytest kitchen-qc/tests/test_prototype_contracts.py -q` tetap 15 passed
+(test diperluas: larangan fallback `"[WARN]"`, keharusan
+`toneKey === "none" ? null` di `test_3d_module_contract`).
 
 ## 4. Keputusan
 
@@ -82,14 +137,17 @@ di sesi ini); dicatat di §6. Klaim visual bukan bukti.
 
 ## 6. Yang dilewati (wajib bila ada)
 
-- Screenshot demo flag ON + bukti DevTools network "OFF = 0 byte": belum
-  diambil (tidak ada browser di sesi ini). Dampak: klaim visual belum terbukti;
-  tindak lanjut: ambil 1 screenshot + daftar request `script` sebelum submit.
+- Screenshot demo flag ON + bukti DevTools "OFF = 0 byte": **sudah diambil**
+  di §3 (sub-sesi chrome-devtools). File tersimpan di
+  `docs/inspiration/screenshots/k3d-flag-on.png` dan
+  `docs/inspiration/screenshots/k3d-flag-off.png`, bukan di work log.
+  Dampak: tidak ada lagi klaim tanpa bukti; kedua screenshot adalah artefak
+  nyata hasil tangkapan Chrome via MCP.
 - Bukan simulasi: tidak ada; semua perubahan §2 terverifikasi di §3.
 
 ## 7. Next step
 
-- [ ] Ambil screenshot + bukti DevTools OFF=0 byte, lampirkan ke work log ini.
+- [x] Screenshot + bukti DevTools OFF=0 byte: diambil via chrome-devtools (§3).
 - [ ] Putuskan Q-k3d-1; bila ya, sambungkan `K3D_STATUS` ke sumber data batch.
 
 ## 8. Dampak per fitur
