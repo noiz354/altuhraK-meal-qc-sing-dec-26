@@ -1,4 +1,4 @@
-# Perbaikan bedah Dapur 3D (DESIGN.md warna + bracket) — 2026-11-30
+# Perbaikan bedah Dapur 3D (DESIGN.md warna + bracket + jam 3 zona) — 2026-11-30
 
 Status: **Selesai** · Pemilik: agen
 Terkait: `docs/design-system/DESIGN.md` §2.1 · `docs/FEATURE-FLAGS.md` (`kitchen3d`) · `docs/05-TRACEABILITY.md` F39
@@ -6,12 +6,14 @@ Terkait: `docs/design-system/DESIGN.md` §2.1 · `docs/FEATURE-FLAGS.md` (`kitch
 ## 1. Tujuan
 
 Perbaiki Dapur 3D Labs (`docs/inspiration/kitchen-3d.js`) secara bedah: samakan
-warna zona + label dengan token DESIGN.md §2.1, tanpa mengubah API/loader
-(`mount`, `setAnimationLoop(null)`, `forceContextLoss`, `controls.dispose()`,
-threshold drag `> 6`, dynamic import di `app.js`), tanpa file demo/test baru,
-tanpa CDN/import map.
+warna zona + label dengan token DESIGN.md §2.1, kunci temuan no-emoji dengan
+test, buat status 6 zona eksplisit, dan pasang jam realtime tiga zona waktu
+Indonesia (WIB/WITA/WIT) di topbar prototipe seperti di mockup + 4 PWA —
+tanpa mengubah API/loader Dapur 3D, tanpa file demo/test baru, tanpa CDN/import map.
 
 ## 2. Perubahan
+
+### 2026-11-30 (awal): warna zona + label bracketed
 
 | File | Perubahan |
 |---|---|
@@ -22,23 +24,30 @@ tanpa CDN/import map.
 
 Tidak diubah: API `mount(root,{status,onZone,onClose})`, loader dynamic import,
 vendor lokal (`three.module.js` + `OrbitControls.js` relative), flag `kitchen3d`
-OFF default, toggle di `index.html` + `FLAG_DEFAULTS` di `app.js`, status
-`K3D_STATUS` di `app.js`.
+OFF default, toggle di `index.html` + `FLAG_DEFAULTS` di `app.js`.
+
+### 2026-11-30 (lanjut): 3 tugas satu per satu
+
+| # | File | Perubahan |
+|---|---|---|
+| 1 | `kitchen-qc/tests/test_prototype_contracts.py` | Test baru `test_3d_module_has_no_emoji`: tidak ada emoji di `kitchen-3d.js`, ikon wajib SVG (`<svg` + `use href`) |
+| 2 | `docs/inspiration/app.js` | `K3D_STATUS` eksplisit keenam zona: `terima/simpan/prep/masak/plating: {tone:"none"}` (abu/simulasi), `kirim: {tone:"warn", text: DECISIONS.coldchain.meta}` (data demo). Test baru `test_inspiration_k3d_status_all_zones_explicit` |
+| 3 | `docs/inspiration/index.html` | Jam realtime di topbar: `<div class="clock" id="clock">` dengan `#clock-time`, `#clock-date`, `#clock-tz` (pola yang sama dengan `mockup/index.html`) |
+| 3 | `docs/inspiration/app.js` | Logika jam: `TZ_ZONES` (Asia/Jakarta+Asia/Pontianak→WIB, Asia/Makassar→WITA, Asia/Jayapura→WIT), `zoneLabel()` + fallback `getTimezoneOffset` UTC offset, `tickClock()` tiap detik dengan `Intl.DateTimeFormat("id-ID", ...)`. Test baru `test_inspiration_clock_three_timezones` |
+| 3 | `docs/inspiration/styles.css` | Gaya `.clock`, `.clock-time` (mono tabular), `.clock-date`, `.clock-tz` (pill seperti `.mq-clock-tz` di `shell.js`) |
+
+Tidak diubah: F39 tetap `FLAG` di `05-TRACEABILITY.md`; belum ada data QC nyata per zona.
 
 ## 3. Bukti
 
 ```bash
-cd ~/wt-k3d
-timeout 120 python3 -m pytest kitchen-qc/tests/test_prototype_contracts.py -q -k "3d"
-# 3 passed, 9 deselected in 0.11s
+cd ~/wt-k3d2
+node --check docs/inspiration/app.js        # lolos (setelah perbaiki komentar "*/" di string jam)
+node --check docs/inspiration/kitchen-3d.js # lolos
 timeout 120 python3 -m pytest kitchen-qc/tests/test_prototype_contracts.py -q
-# 12 passed in 0.31s
+# 15 passed in 0.38s
 timeout 60 python3 scripts/verify_docs.py --fast
 # PASS: dokumen, link, spec, work log, traceability, flag, ikon, JS
-node --check docs/inspiration/kitchen-3d.js   # SYNTAX_OK
-node --input-type=module -e "import('./docs/inspiration/kitchen-3d.js')"
-# ReferenceError: matchMedia is not defined (modul top-level memakai API browser;
-# import di Node memang gagal, bukan regresi; mount hanya dipanggil di browser)
 ```
 
 Screenshot dan bukti DevTools "OFF = 0 byte" belum diambil (tidak ada browser
@@ -56,6 +65,13 @@ di sesi ini); dicatat di §6. Klaim visual bukan bukti.
   mengimpor `'./three.module.js'`); path `three/examples/jsm/` tidak ada di repo.
 - Tanpa panel/legenda baru: panel detail tetap via `onZone` di `app.js`
   (sheet 2D); Dapur 3D tetap viewport saja.
+- Jam prototipe mengikuti pola yang sama dengan mockup + 4 PWA
+  (`frontend/*/src/shell.js`, `mockup/app.js`): waktu perangkat + singkatan
+  WIB/WITA/WIT dari zona IANA perangkat, fallback UTC offset. Sept 2026:
+  `Asia/Pontianak` tetap WIB (Kalimantan Barat); `Asia/Makassar` WITA;
+  `Asia/Jayapura` WIT. Tidak ada pemetaan wilayah manual.
+- `K3D_STATUS` lima zona eksplisit `none` agar audit zona tidak bergantung
+  pada absennya kunci di objek.
 
 ## 5. Open question
 
@@ -82,6 +98,9 @@ di sesi ini); dicatat di §6. Klaim visual bukan bukti.
 |---|---|---|
 | F39 Dapur 3D Labs (flag `kitchen3d`) | `test_prototype_contracts.py::test_3d_module_contract` | Kontrak mount/cleanup pecah: GPU merender terus setelah tutup, atau mapper tone hilang sehingga zona salah warna/label |
 | F39 Dapur 3D Labs (flag `kitchen3d`) | `test_prototype_contracts.py::test_3d_label_tone_css` | Label zona tidak berwarna DESIGN.md: operator tidak bisa bedakan `[OK]`/`[ALERT]` sekilas |
+| F39 Dapur 3D Labs (flag `kitchen3d`) | `test_prototype_contracts.py::test_3d_module_has_no_emoji` | Emoji masuk ke UI prototipe (standar repo: SVG saja); inkonsisten dengan 4 PWA |
+| F39 Dapur 3D Labs (flag `kitchen3d`) | `test_prototype_contracts.py::test_inspiration_k3d_status_all_zones_explicit` | Zona hilang dari `K3D_STATUS`: status zona ambigu, tidak jelas simulasi atau data |
+| Jam prototipe (3 zona Indonesia) | `test_prototype_contracts.py::test_inspiration_clock_three_timezones` | Jam hilang/salah zona: operator di Papua (`Asia/Jayapura`) membaca waktu WIB |
 | F39 Dapur 3D Labs (flag `kitchen3d`) | `test_prototype_contracts.py::test_feature_modules_are_lazy_loaded` | three.js dimuat top-level: melanggar OFF = 0 byte, tablet lambat di luar Labs |
 | F39 Dapur 3D Labs (flag `kitchen3d`) | `test_prototype_contracts.py::test_every_lab_flag_has_a_toggle` | Flag tanpa toggle: fitur 3D tidak bisa dibuka, demo gagal |
 
