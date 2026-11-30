@@ -2,6 +2,11 @@
 .env
 *.env
 !.env.example
+!infra/terraform/gcp/config.example.env
+infra/terraform/gcp/terraform.tfvars
+infra/terraform/gcp/terraform.tfstate
+infra/terraform/gcp/terraform.tfstate.*
+infra/terraform/gcp/.terraform/
 
 # Python
 .venv/
