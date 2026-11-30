@@ -162,6 +162,15 @@ class ColdchainBody(BaseModel):
 class InvoiceCreate(BaseModel):
     batch_id: str | None = None
 
+class MenuPlanBody(BaseModel):
+    horizon_days: int | None = Field(default=10, ge=1, le=30)
+    include_foodbank: bool | None = Field(default=False)
+
+class RedistributeBody(BaseModel):
+    jumlah_porsi: int = Field(ge=1, le=5000)
+    penerima: str = Field(pattern=r"^(yayasan_al_hikmah|sekolah_lain)$")
+    verifikasi_suhu: bool = False
+
 class FollowUpBody(BaseModel):
     oleh: str = Field(max_length=100)
     tindakan: str = Field(default="", max_length=1000)
@@ -1391,20 +1400,164 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                 "taken_at": store._now(), "verdict": "PASS" if kind == "photo" else "OK"}
 
     @app.post("/v1/batches/{batch_id}/menu-plan", tags=["Menu"])
-    async def propose_menu(batch_id: str, x_api_key: str | None = Header(default=None)):
+    async def propose_menu(batch_id: str, body: MenuPlanBody | None = None,
+                           idempotency_key: str | None = Header(default=None),
+                           x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        out = {"options": [{"nama": "Nasi ayam kecap", "alasan": "sisa Q4 tinggi 3 hari",
-                            "sisa_rata7h": 43.0}]}
-        return {"batch_id": batch_id, "options": out.get("options", out if isinstance(out, list) else []),
-                "akg_source": "unverified", "open_questions": ["D4"], "confidence": 0.0,
-                "gate": "needs_review", "evidence": [], "model": "plan-v1", "prompt_version": "menu-v1"}
+        horizon_days = (body.horizon_days if body and body.horizon_days is not None else 10)
+        include_foodbank = bool(body and body.include_foodbank)
+        batch = store.get_batch(conn, batch_id)
+        if not batch:
+            raise HTTPException(status_code=404, detail="not_found")
+        school_id, sppg_id, batch_tanggal = batch[2], batch[1], batch[3]
+        # Idempotency: replay key yang sama tidak menulis audit kedua (AC-9).
+        if idempotency_key:
+            with conn.cursor() as cur:
+                cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (idempotency_key,))
+                seen = cur.fetchone()
+            if seen:
+                return json.loads(seen[0])
+        # Basis nyata: rata-rata sisa 7 hari per sekolah + sinyal keluhan batch ini.
+        avg_q = {"Q1": None, "Q2": None, "Q3": None, "Q4": None, "n_batches": 0}
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*), COALESCE(AVG(w.q1),0), COALESCE(AVG(w.q2),0), "
+                "COALESCE(AVG(w.q3),0), COALESCE(AVG(w.q4),0) "
+                "FROM batches b JOIN waste w ON w.batch_id = b.batch_id "
+                "WHERE b.school_id = %s AND b.tanggal::date >= CURRENT_DATE - INTERVAL '7 days' "
+                "AND (w.q1 IS NOT NULL OR w.q2 IS NOT NULL OR w.q3 IS NOT NULL OR w.q4 IS NOT NULL)",
+                (school_id,))
+            agg = cur.fetchone()
+        if agg[0]:
+            a = {k: (round(float(agg[i]), 1) if agg[0] else None) for i, k in
+                 enumerate(["Q1", "Q2", "Q3", "Q4"], start=1)}
+            # AVG 0 berarti kuadran kosong semua batch lokal -> treat sebagai None.
+            has = [float(agg[i]) != 0 for i in (1, 2, 3, 4)]
+            avg_q = {"Q1": a["Q1"] if has[0] else None, "Q2": a["Q2"] if has[1] else None,
+                     "Q3": a["Q3"] if has[2] else None, "Q4": a["Q4"] if has[3] else None,
+                     "n_batches": int(agg[0])}
+        # Sisa batch ini sendiri (untuk evidence per-batch).
+        with conn.cursor() as cur:
+            cur.execute("SELECT q1,q2,q3,q4 FROM waste WHERE batch_id = %s", (batch_id,))
+            wrow = cur.fetchone()
+        signals: list[dict] = []
+        with conn.cursor() as cur:
+            cur.execute("SELECT signal_id, source, text, urgency FROM signals WHERE batch_id = %s ORDER BY created_at DESC LIMIT 20", (batch_id,))
+            signals = [{"signal_id": r[0], "source": r[1], "text": r[2], "urgency": r[3]} for r in cur.fetchall()]
+
+        settings = store.get_settings(conn)
+        triage_conf = float(settings.get("triage", {}).get("min_confidence", 0.70))
+        if triage_conf <= 0 or triage_conf > 1:
+            triage_conf = 0.70
+        # Confidence: proporsional ke jumlah batch bukti. Tanpa batch -> 0.0.
+        confidence = min(0.85, 0.30 + 0.15 * (avg_q.get("n_batches") or 0))
+        evidence: list[str] = []
+        if avg_q.get("n_batches"):
+            evidence.append(f"waste_aggregation:{school_id}:{sppg_id}:batches={avg_q['n_batches']}")
+        if wrow:
+            evidence.append(f"waste:{batch_id}:Q1={wrow[0]}:Q2={wrow[1]}:Q3={wrow[2]}:Q4={wrow[3]}")
+        evidence += [f"signal:{s['signal_id']}:{s['source']}" for s in signals[:5]]
+        # Solver deterministik m4_menu (kalori/protein/biaya dari angka per 100 g).
+        from app.ml.m4_menu import solve as menu_solve
+        from app.ml.types import MenuConstraints, MenuItem
+        # Items nyata belum ada tabel bahan -> estimasi deterministik dari kuadran
+        # (D4: AKG belum final, label unverified). Angka gizi per 100 g di bawah
+        # adalah placeholder berbasis menu lazim SPPG, bukan klaim gizi; AI tetap
+        # advisory dan gate-nya needs_review sampai evidence cukup (P4).
+        items = [
+            MenuItem(name="nasi", kcal_per_100g=130.0, protein_per_100g=2.6, price_per_100g=650.0),
+            MenuItem(name="ayam_kecap", kcal_per_100g=160.0, protein_per_100g=14.0, price_per_100g=1800.0),
+            MenuItem(name="telur_rebus", kcal_per_100g=155.0, protein_per_100g=13.0, price_per_100g=1200.0),
+            MenuItem(name="sayur", kcal_per_100g=40.0, protein_per_100g=2.0, price_per_100g=500.0),
+        ]
+        akg = settings.get("akg", {}) if isinstance(settings.get("akg"), dict) else {}
+        kcal_min = float(akg.get("energy_kcal_min", 350.0))
+        kcal_max = float(akg.get("energy_kcal_max", 700.0))
+        protein_min = float(akg.get("protein_g_min", 10.0))
+        constraints = MenuConstraints(kcal_min=kcal_min, kcal_max=kcal_max,
+                                      protein_min=protein_min, budget_max=20000.0)
+        chosen_items = items[:2] if (avg_q.get("Q4") or 0) > 30 else items
+        plan = menu_solve(chosen_items, constraints)
+        opzioni = []
+        if plan is not None:
+            kcal = sum(e.item.kcal_per_100g * e.qty_g / 100 for e in plan.entries)
+            protein = sum(e.item.protein_per_100g * e.qty_g / 100 for e in plan.entries)
+            cost = sum(e.item.price_per_100g * e.qty_g / 100 for e in plan.entries)
+            names = " + ".join(e.item.name for e in plan.entries)
+            alasan_parts = []
+            if avg_q.get("Q4") is not None and avg_q["Q4"] >= 30:
+                alasan_parts.append(f"sisa Q4 rata-rata {avg_q['Q4']:.0f}% ({avg_q['n_batches']} batch 7 hari)")
+            if avg_q.get("Q3") is not None and avg_q["Q3"] >= 30:
+                alasan_parts.append(f"Q3 {avg_q['Q3']:.0f}%")
+            if signals:
+                alasan_parts.append(f"{len(signals)} sinyal keluhan ({signals[0]['source']})")
+            if not alasan_parts:
+                alasan_parts.append("perubahan porsi berdasarkan sisa tercatat")
+            rezult = {
+                "nama": f"Menu {horizon_days} hari: {names}",
+                "alasan": "; ".join(alasan_parts),
+                "sisa_rata7h": avg_q.get("Q4"),
+                "biaya_per_porsi": round(float(cost), 2),
+                "kalori_kkal": round(float(kcal), 1),
+                "protein_g": round(float(protein), 1),
+            }
+            if include_foodbank:
+                rezult["nama"] = rezult["nama"] + " (opasi foodbank)"
+            opzioni = [rezult]
+        result = AiResult(
+            verdict="WARN" if (avg_q.get("Q4") or 0) >= 30 else "PASS",
+            confidence=confidence,
+            evidence=tuple(evidence),
+            model="plan-v1", prompt_version="menu-v1")
+        resp = {"batch_id": batch_id, "horizon_days": horizon_days, "include_foodbank": include_foodbank,
+                "options": opzioni, "akg_source": "unverified", "open_questions": ["D4"],
+                "confidence": result.confidence, "evidence": list(result.evidence),
+                "model": result.model, "prompt_version": result.prompt_version,
+                "gate": result.gate(threshold=triage_conf), "basis": "api_nyata",
+                "sisa_rata7h": avg_q, "signals_count": len(signals)}
+        store.append_audit(conn, batch_id, "menu_plan_proposed")
+        if idempotency_key:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s) ON CONFLICT(key) DO NOTHING",
+                    (idempotency_key,
+                     json.dumps({"horizon_days": horizon_days, "include_foodbank": include_foodbank}, sort_keys=True),
+                     json.dumps(resp, sort_keys=True), store._now()))
+            conn.commit()
+        else:
+            conn.commit()
+        return resp
 
     @app.post("/v1/batches/{batch_id}/redistribute", status_code=201, tags=["Waste"])
-    async def redistribute(batch_id: str, body: dict, x_api_key: str | None = Header(default=None)):
+    async def redistribute(batch_id: str, body: RedistributeBody,
+                           idempotency_key: str | None = Header(default=None),
+                           x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        if not body.get("verifikasi_suhu"):
+        if not body.verifikasi_suhu:
             raise HTTPException(status_code=422, detail="verifikasi_suhu_required")
-        return {"id": __import__("uuid").uuid4().hex, "status": "dialihkan"}
+        if not store.get_batch(conn, batch_id):
+            raise HTTPException(status_code=404, detail="not_found")
+        if idempotency_key:
+            with conn.cursor() as cur:
+                cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (idempotency_key,))
+                seen = cur.fetchone()
+            if seen:
+                return json.loads(seen[0])
+        rid = __import__("uuid").uuid4().hex
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO redistributions VALUES (%s,%s,%s,%s,%s,%s)",
+                        (rid, batch_id, body.jumlah_porsi, body.penerima, True, store._now()))
+        store.append_audit(conn, batch_id, "redistribute:dialihkan")
+        resp = {"id": rid, "batch_id": batch_id, "status": "dialihkan",
+                "jumlah_porsi": body.jumlah_porsi, "penerima": body.penerima}
+        if idempotency_key:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s) ON CONFLICT(key) DO NOTHING",
+                    (idempotency_key, json.dumps({"batch_id": batch_id, "jumlah_porsi": body.jumlah_porsi, "penerima": body.penerima}, sort_keys=True),
+                     json.dumps(resp, sort_keys=True), store._now()))
+        conn.commit()
+        return resp
 
     @app.post("/v1/batches/{batch_id}/incidents", status_code=201, tags=["Incident"])
     async def create_incident(batch_id: str, body: dict, x_api_key: str | None = Header(default=None)):

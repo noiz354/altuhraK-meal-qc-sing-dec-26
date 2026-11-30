@@ -963,6 +963,15 @@ def _validate_setting(key: str, value: dict):
         c = num("min_confidence")
         if c is not None and not (0 <= c <= 1):
             raise ValueError("triage: min_confidence must be between 0 and 1")
+    elif key == "escalation":
+        t1, t2, t3 = num("tier1_minutes"), num("tier2_minutes"), num("tier3_minutes")
+        for name, val in (("tier1_minutes", t1), ("tier2_minutes", t2), ("tier3_minutes", t3)):
+            if val is not None and val <= 0:
+                raise ValueError(f"escalation: {name} must be > 0")
+        if t1 is not None and t2 is not None and t2 <= t1:
+            raise ValueError("escalation: tier2_minutes must be > tier1_minutes")
+        if t2 is not None and t3 is not None and t3 <= t2:
+            raise ValueError("escalation: tier3_minutes must be > tier2_minutes")
 
 def get_settings(conn) -> dict:
     with conn.cursor() as cur:

@@ -1,18 +1,27 @@
 import { useEffect, useState } from "react";
 
 const API_KEY = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_KEY || "dev-admin-token";
+const headers = () => ({ "X-Api-Key": API_KEY });
 
 type BatchList = { items?: Array<{ batch_id: string; school_id?: string; status?: string; porsi?: number }> };
 type SettingsMap = Record<string, Record<string, number>>;
+type Waste = { Q1?: number; Q2?: number; Q3?: number; Q4?: number; total_persen?: number } | null;
+type Signal = { signal_id?: string; id?: string; source?: string; text?: string; urgency?: string; created_at?: string };
+type MenuPlan = {
+  batch_id: string; options: Array<{ nama: string; alasan: string; sisa_rata7h?: number | null; biaya_per_porsi?: number | null; kalori_kkal?: number | null; protein_g?: number | null }>;
+  confidence: number; evidence: string[]; model: string; prompt_version: string; gate: string;
+  akg_source: string; open_questions: string[]; horizon_days?: number; include_foodbank?: boolean; basis?: string;
+  sisa_rata7h?: { Q1?: number | null; Q2?: number | null; Q3?: number | null; Q4?: number | null; n_batches?: number };
+  signals_count?: number; _fetchError?: string;
+};
 
 export function useBatchList(): { data: BatchList | null; loading: boolean; error: string | null } {
   const [data, setData] = useState<BatchList | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
   useEffect(() => {
     let alive = true;
-    fetch("/v1/batches", { headers: { "X-Api-Key": API_KEY } })
+    fetch("/v1/batches", { headers: headers() })
       .then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json() as Promise<BatchList>;
@@ -21,24 +30,19 @@ export function useBatchList(): { data: BatchList | null; loading: boolean; erro
       .catch((e: Error) => { if (alive) { setError(e.message); setLoading(false); } });
     return () => { alive = false; };
   }, []);
-
   return { data, loading, error };
 }
 
 export function useSettings(): {
-  settings: SettingsMap;
-  loading: boolean;
-  error: string | null;
-  refresh: () => void;
+  settings: SettingsMap; loading: boolean; error: string | null; refresh: () => void;
   saveSetting: (key: string, value: Record<string, number>) => Promise<void>;
 } {
   const [settings, setSettings] = useState<SettingsMap>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
   const refresh = () => {
     setLoading(true); setError(null);
-    fetch("/v1/settings", { headers: { "X-Api-Key": API_KEY } })
+    fetch("/v1/settings", { headers: headers() })
       .then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json() as Promise<{ settings?: SettingsMap }>;
@@ -46,32 +50,108 @@ export function useSettings(): {
       .then((j) => { setSettings(j.settings || {}); setLoading(false); })
       .catch((e: Error) => { setError(e.message); setLoading(false); });
   };
-
   useEffect(refresh, []);
-
   const saveSetting = async (key: string, value: Record<string, number>) => {
     const r = await fetch(`/v1/settings/${key}`, {
-      method: "PUT",
-      headers: { "X-Api-Key": API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify(value),
+      method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(value),
     });
+    if (r.status === 403) throw new Error("403");
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     setSettings((s) => ({ ...s, [key]: value }));
   };
-
   return { settings, loading, error, saveSetting, refresh };
 }
 
-export function useWaste(batchId: string | null): { Q1?: number; Q2?: number; Q3?: number; Q4?: number } | null {
-  const [waste, setWaste] = useState<{ Q1?: number; Q2?: number; Q3?: number; Q4?: number } | null>(null);
+export function useWaste(batchId: string | null): { waste: Waste; loading: boolean; error: string | null } {
+  const [waste, setWaste] = useState<Waste>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (!batchId) return;
+    if (!batchId) { setWaste(null); setLoading(false); setError(null); return; }
     let alive = true;
-    fetch(`/v1/batches/${batchId}/waste`, { headers: { "X-Api-Key": API_KEY } })
-      .then((r) => (r.ok ? r.json() as Promise<{ Q1?: number; Q2?: number; Q3?: number; Q4?: number }> : null))
-      .then((j) => { if (alive && j) setWaste(j); })
-      .catch(() => {});
+    setLoading(true); setError(null);
+    fetch(`/v1/batches/${batchId}/waste`, { headers: headers() })
+      .then((r) => (r.ok ? r.json() as Promise<{ Q1?: number; Q2?: number; Q3?: number; Q4?: number; total_persen?: number }> : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setWaste(j); setLoading(false); } })
+      .catch((e: Error) => { if (alive) { setWaste(null); setError(e.message); setLoading(false); } });
     return () => { alive = false; };
   }, [batchId]);
-  return waste;
+  return { waste, loading, error };
+}
+
+export function useSignals(batchId: string | null): { items: Signal[]; loading: boolean; error: string | null } {
+  const [items, setItems] = useState<Signal[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!batchId) { setItems([]); setLoading(false); setError(null); return; }
+    let alive = true;
+    setLoading(true); setError(null);
+    fetch(`/v1/batches/${batchId}/signals`, { headers: headers() })
+      .then((r) => (r.ok ? r.json() as Promise<{ items?: Signal[] }> : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setItems(j.items || []); setLoading(false); } })
+      .catch((e: Error) => { if (alive) { setItems([]); setError(e.message); setLoading(false); } });
+    return () => { alive = false; };
+  }, [batchId]);
+  return { items, loading, error };
+}
+
+export function useMenuPlan(batchId: string | null, opts: { horizon_days?: number; include_foodbank?: boolean } = {}): { data: MenuPlan | null; loading: boolean; error: string | null } {
+  const horizon_days = opts.horizon_days ?? 10;
+  const include_foodbank = opts.include_foodbank ?? false;
+  const [data, setData] = useState<MenuPlan | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!batchId) { setData(null); setLoading(false); setError(null); return; }
+    let alive = true;
+    setLoading(true); setError(null);
+    fetch(`/v1/batches/${batchId}/menu-plan`, {
+      method: "POST", headers: { ...headers(), "Content-Type": "application/json" },
+      body: JSON.stringify({ horizon_days, include_foodbank }),
+    })
+      .then((r) => (r.ok ? r.json() as Promise<MenuPlan> : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setData(j); setLoading(false); } })
+      .catch((e: Error) => {
+        if (!alive) return;
+        setData({ batch_id: batchId, options: [], confidence: 0, evidence: [], gate: "needs_review",
+          model: "plan-v1", prompt_version: "menu-v1", akg_source: "unverified", open_questions: ["D4"], _fetchError: e.message });
+        setError(e.message); setLoading(false);
+      });
+    return () => { alive = false; };
+  }, [batchId, horizon_days, include_foodbank]);
+  return { data, loading, error };
+}
+
+export async function followUpSignal(batchId: string, signalId: string, opts: { oleh?: string; tindakan?: string } = {}): Promise<unknown> {
+  const r = await fetch(`/v1/batches/${batchId}/signals/${signalId}/follow-up`, {
+    method: "POST", headers: { ...headers(), "Content-Type": "application/json" },
+    body: JSON.stringify({ oleh: opts.oleh ?? "owner", tindakan: opts.tindakan ?? "" }),
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+export async function redistribute(batchId: string, opts: { jumlah_porsi: number; penerima: string; verifikasi_suhu: boolean; idempotency_key?: string }): Promise<unknown> {
+  const h: Record<string, string> = { ...headers(), "Content-Type": "application/json" };
+  if (opts.idempotency_key) h["Idempotency-Key"] = opts.idempotency_key;
+  const r = await fetch(`/v1/batches/${batchId}/redistribute`, {
+    method: "POST", headers: h,
+    body: JSON.stringify({ jumlah_porsi: opts.jumlah_porsi, penerima: opts.penerima, verifikasi_suhu: opts.verifikasi_suhu }),
+  });
+  if (!r.ok) {
+    let detail = `HTTP ${r.status}`;
+    try { const j = await r.json() as { detail?: string }; detail = j.detail || detail; } catch { /* abaikan */ }
+    throw new Error(detail);
+  }
+  return r.json();
+}
+
+export async function createIncident(batchId: string, opts: { reported_by: string; symptoms: string[]; severity?: string }): Promise<unknown> {
+  const r = await fetch(`/v1/batches/${batchId}/incidents`, {
+    method: "POST", headers: { ...headers(), "Content-Type": "application/json" },
+    body: JSON.stringify({ reported_by: opts.reported_by, symptoms: opts.symptoms, severity: opts.severity ?? "critical" }),
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
 }
