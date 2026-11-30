@@ -111,7 +111,7 @@ Dua lokasi, keduanya sudah ada di folder ini:
 - `.opencode/skills/` — skill proyek lama bentuk API kompatibel-OpenAI. Dipertahankan sebagai referensi bentuk API saja; **bukan** ketergantungan vendor (P1 kini gateway generik).
 - Global `~/.agents/skills/` (167 skill) juga terlihat; muat lewat ID nama direktori.
 
-**Aturan:** maksimal **2 skill per task**; muat hanya jika task benar-benar menyentuh domainnya; jangan `npx skills add` ulang (skill global di `~/.agents/skills/` sudah cukup; jangan pasang ke `.agents/skills/` lokal kecuali diminta); jangan mengubah isi `.agents/skills/`.
+**Aturan:** maksimal **2 skill per task**; muat hanya jika task benar-benar menyentuh domainnya; `npx skills add` boleh dipakai bila perlu skill khusus (atau bila skill global di `~/.agents/skills/` tidak cukup); jangan mengubah isi `.agents/skills/`.
 
 ### Peta skill → pekerjaan
 

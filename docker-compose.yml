@@ -90,6 +90,18 @@ services:
       timeout: 5s
       retries: 3
 
+  # MediaMTX — proxy RTSP→HLS/WHEP (CCTV-01, ADR 0001; profil "cctv",
+  # binary MIT, bukan framework/kode; config di infra/mediamtx/mediamtx.yml)
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: mealqc-mediamtx
+    profiles: ["cctv"]
+    command: ["/conf/mediamtx.yml"]
+    volumes:
+      - ./infra/mediamtx:/conf:ro
+    ports: ["8554:8554", "8888:8888", "8889:8889"]
+    restart: unless-stopped
+
   # Worker ARQ — proses job (vision/stt/webhook/ocr/menu/triage)
   worker:
     image: meal-qc:local

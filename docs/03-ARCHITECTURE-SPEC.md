@@ -197,3 +197,21 @@ Golden set 20 per fitur (P5) baru terpenuhi untuk F01; fitur lain belum.
 - `adr/0004-sqlite-prototype-deviation.md`
 - `adr/0005-live-monitor-t1-adaptive.md`
 - `adr/0007-staff-auth-passkey.md`
+
+## 11. Shared libraries frontend (2026-11-30)
+
+`frontend/shared/packages/{audio,video,camera,networking,sandbox}/` — kode ported dari `adopt/frontend-library-adopt/`
+(hasil clone→cek lisensi→ekstrak 15 repo Track A–E + 15 repo Track F–N, lihat `adopt/shared-frontend-repos/REPOS.md`
+dan `REPOS-FN.md`). Prinsip: TETAP tanpa framework kedua; semua adaptasi hormati token 00-MASTER.md + `min-h-12` (48px);
+inferensi tetap via adapter registry (P1); flag OFF = 0 byte (AGENTS.md §3A).
+
+| Paket | Sumber MIT/Apache verbatim | Flag memakai |
+|---|---|---|
+| `packages/audio/` | F01 `react-media-recorder` (hook), F02 `react-voice-visualizer` (waveform) | `voice_note` (sudah ada) |
+| `packages/video/` | G03 `Screen-Recorder-React-JS-Frontend` (WebCodecs exportService; React 19+Vite 6 exact), G02 `react-media-tools` (editor), G04 `Video-Trim` (trim + test 44×44) | `incident_clip` (sudah ada) |
+| `packages/camera/` | H01 `react-hls-player` (HlsPlayer); H02 404 SKIP | `live_monitor` (sudah ada) |
+| `packages/networking/` | I01 `offline-ts` (zero-dep), I02 `connectivity-js` (`<Connectivity>`, `useAction`) | offline banner (bukan fitur baru) |
+| `packages/sandbox/` | J01 `DOMPurify` (**≥ 3.3.2**, CVE-2026-0540), J02 `isomorphic-dompurify` (prioritas rendah) | XSS sanitizer (bukan fitur baru) |
+
+Belum terintegrasi ke `frontend/shared/` (pola saja): AMBER F03/F04/F05; RED G01 `kody-video` (FSL-1.1-ALv2 — otomatis proprietary setelah 2 tahun).
+Track K–N (Location/Security/Cookie/Lainnya) belum di-scout.

@@ -69,8 +69,22 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | F43 Passkey login | `specs/F43-passkey-login.md` | 43 | — (flag) | `test_passkey_lock_contract` | **FLAG** | simulasi 0,9 dtk |
 | F44 Face server | `specs/F44-face-server-locked.md` | 44 | — (LOCKED) | — | **LOCKED** | DITOLAK P4 |
 | F45 Provider alternatif | `specs/F45-provider-alt-locked.md` | 45 | — (RETIRED) | — | **RETIRED** | usang 2026-11-28: ganti vendor = konfigurasi gateway env (P1 baru); model lokal tetap wajib lewat adapter + approval owner |
+| Shared libs F–J | lihat §2B | `frontend/shared/packages/{audio,video,camera,networking,sandbox}/` | (tidak ada endpoint baru) | `test_prototype_contracts::test_every_lab_flag_has_a_toggle` | **FLAG** (port MIT/Apache; belum terhubung ke app) | Track K–N belum di-scout; integrasi ke app dikerjakan Checkpoint 5 lanjutan |
 
 **Ringkasan fitur:** F01–F11 induk (0 BUILD · 9 PARTIAL · 2 SPEC_ONLY; F01 PARTIAL per sesi paralel — drift A1 + idempotency mode=qc) + F12–F45 inferensi layar: 16 BUILD · 5 PARTIAL · 0 SPEC_ONLY · 11 FLAG · 1 LOCKED · 1 RETIRED. Total F01–F45: 16 BUILD · 14 PARTIAL · 2 SPEC_ONLY · 11 FLAG · 1 LOCKED · 1 RETIRED.
+
+## 2B. Shared libraries frontend (2026-11-30, Track F–J)
+
+| Paket | Sumber | Flag | Test | Keterangan |
+|---|---|---|---|---|
+| `packages/audio/` | F01 `react-media-recorder` (MIT) + F02 `react-voice-visualizer` (MIT) | `voice_note` (sudah ada) | `test_api_f03_voice`, `test_wav_encoder_writes_valid_riff_header` | Hook + waveform; STT tetap via adapter (P1) |
+| `packages/video/` | G03 `Screen-Recorder` (MIT, React 19+Vite 6) + G02 `react-media-tools` (MIT) + G04 `Video-Trim` (Apache) | `incident_clip` (sudah ada) | `test_media_module_contract`, `test_feature_modules_are_lazy_loaded` | WebCodecs export; 0 byte bila OFF |
+| `packages/camera/` | H01 `react-hls-player` (MIT); H02 404 SKIP | `live_monitor` (sudah ada) | `test_prototype_contracts::test_every_lab_flag_has_a_toggle` | HlsPlayer tile; overlay skor dari Meal QC (P4: tidak menilai orang) |
+| `packages/networking/` | I01 `offline-ts` (MIT, zero-dep) + I02 `connectivity-js` (MIT) | — (banner, bukan flag baru) | `test_prototype_contracts::test_every_lab_flag_has_a_toggle` | Probe + backoff + `<Connectivity>`; mutasi retry hanya dengan Idempotency-Key (F23) |
+| `packages/sandbox/` | J01 `DOMPurify` (Apache/MPL, **≥ 3.3.2**, CVE-2026-0540) + J02 `isomorphic-dompurify` (MIT) | — (sanitizer, bukan flag baru) | sanitizer kontraktual via `SafeHtmlRenderer` | XSS untuk laporan/menus dari lapangan; iframe dilarang |
+
+Catatan: G01 `kentcdodds/kody-video` adalah RED (FSL-1.1-ALv2) — pola saja, tidak disalin verbatim.
+F03–F05 (audio AMBER) juga pola saja. Track K–N (Location/Security/Cookie/Lainnya) belum di-scout.
 
 Level requirement (bukan fitur): 5 komponen **BUILD** — foto→verdict, gate confidence,
 precheck blur/gelap, audit hash chain, HMAC library. 5 **PARTIAL** (RAG, triage, menu,

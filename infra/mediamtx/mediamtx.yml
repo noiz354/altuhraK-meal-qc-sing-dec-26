@@ -1,0 +1,39 @@
+# MediaMTX — proxy RTSP → HLS / WHEP (CCTV-01)
+# Referensi config: bluenviron/mediamtx (MIT, adopt/cctv-skill-repos/mediamtx/mediamtx.yml)
+# Ditulis ulang minimal untuk jalur CCTV Meal QC: tanpa RTMP/SRT server, tanpa record
+# di proxy (DVR di CCTV-07), fail-open — aplikasi tidak hang bila stream kosong.
+# Port host sesuai ADR 0001: RTSP 8554, HLS 8888, WHEP 8889, API 9997.
+logLevel: info
+logDestinations: [stdout]
+
+readTimeout: 10s
+writeTimeout: 10s
+
+rtsp: true
+rtspTransports: [tcp]
+rtspAddress: :8554
+
+hls: true
+hlsAddress: :8888
+hlsSegmentCount: 7
+hlsSegmentDuration: 2s
+hlsPartDuration: 1s
+hlsVariant: mpegts
+
+webrtc: true
+webrtcAddress: :8889
+
+api: true
+apiAddress: :9997
+
+rtmp: false
+srt: false
+
+paths:
+  # Path uji tanpa kamera nyata: publish test stream ke rtsp://.../test-publish
+  test:
+    source: rtsp://127.0.0.1:8554/test-publish
+  # Satu path per kamera (cameras.id, CCTV-03) = publish-only bawaan:
+  # kamera nyata publish ke rtsp://mediamtx:8554/<kamera-id>, viewer
+  # ambil HLS/WHEP dari path itu. Tanpa source = tidak crash (fail-open).
+  all_others: {}

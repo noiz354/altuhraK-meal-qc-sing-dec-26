@@ -33,10 +33,10 @@ def test_pwa_lang_switch_wired(app):
     engine = _read(src / "i18n.js")
     assert "'en' : 'en'" not in engine
     assert re.search(r"=== 'id' \? 'id' : 'en'", engine), "bahasa bawaan harus EN"
-    main = _read(src / "main.jsx")
+    main = _read(src / "main.tsx")
     assert "startI18n(DICT, RULES)" in main and main.index("startI18n(") < main.index("createRoot("), \
         "startI18n wajib dipanggil sebelum React merender"
-    assert "<LangSwitch" in _read(src / "App.jsx"), "pemilih bahasa tidak dipasang"
+    assert "<LangSwitch" in _read(src / "App.tsx"), "pemilih bahasa tidak dipasang"
     lang = _read(src / "lang.js")
     assert "export const DICT" in lang and "export const RULES" in lang
 
@@ -64,7 +64,7 @@ def test_ui_text_has_no_em_or_en_dash(path):
 TECH_TERMS = re.compile(r"localStorage\)|\bSPEC_ONLY\b|OPEN-QUESTION|\bsiswa_ref\b|Choose File|Retake|Settings<|School ID|Siswa ref|\bOnboard\b")
 
 
-@pytest.mark.parametrize("path", [MOCKUP / "index.html"] + [ROOT / "frontend" / a / "src" / "App.jsx" for a in APPS],
+@pytest.mark.parametrize("path", [MOCKUP / "index.html"] + [ROOT / "frontend" / a / "src" / "App.tsx" for a in APPS],
                          ids=lambda p: str(p.relative_to(ROOT)))
 def test_ui_text_has_no_developer_terms(path):
     """Teks yang tampil tidak memakai istilah pemrograman/kode internal (pengguna umum)."""
@@ -76,8 +76,8 @@ def test_ui_text_has_no_developer_terms(path):
 
 def test_sekolah_returns_trays_with_backend_status():
     """Status kembalikan ompreng = 'dibalikkan' (state machine backend), bukan 'dibalikin'."""
-    src = _read(ROOT / "frontend" / "sekolah" / "src" / "App.jsx")
-    assert "doTransition('dibalikkan')" in src and "'dibalikin'" not in src
+    src = _read(ROOT / "frontend" / "sekolah" / "src" / "App.tsx")
+    assert ('doTransition("dibalikkan")' in src or "doTransition('dibalikkan')" in src) and 'dibalikin' not in src.replace('dibalikkan', '')
 
 
 def test_mockup_mobile_drawer_and_hamburger():
@@ -116,7 +116,7 @@ def test_pwa_shared_modules_in_sync():
 
 @pytest.mark.parametrize("app", APPS)
 def test_pwa_clock_and_footer_used(app):
-    src = _read(ROOT / "frontend" / app / "src" / "App.jsx")
+    src = _read(ROOT / "frontend" / app / "src" / "App.tsx")
     assert "<Clock" in src and "<AppFooter" in src
     assert "<span>9:41</span>" not in src, "jam status bar masih angka statis"
 
