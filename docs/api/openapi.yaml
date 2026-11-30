@@ -579,7 +579,24 @@ paths:
       description: |
         Keluaran AI, jadi wajib `evidence` + `model` + `prompt_version`. AKG belum final (D4):
         field `akg_source` wajib `unverified` selama D4 terbuka.
+
+        Asumsi kunci (D2/D17) — mulai 2026-11-30, tercatat di work log + tiket 004.
+        Batas eskalasi dan ambang auto-vs-manual mengikuti Settings.owner (lihat GET /v1/settings).
+        Menu-plan dihitung dari sisa 7 hari + keluhan (Signals) + biaya per porsi yang sudah ada di DB;
+        kalau data bahan belum lengkap: tetap 200, `basis: estimasi` + label OPEN-QUESTION (D4), bukan angka final.
+
+        Frontend wajib menampilkan `confidence + evidence + model + prompt_version` di sheet
+        "Tinjau keputusan" sebelum owner konfirmasi. Keputusan menu terakhir ada di owner — AI hanya saran.
       x-status: implemented
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                horizon_days: { type: integer, default: 10, minimum: 1, maximum: 30 }
+                include_foodbank: { type: boolean, default: false }
       responses:
         "200":
           description: Usulan
@@ -2427,6 +2444,9 @@ components:
                   nama: { type: string }
                   alasan: { type: string }
                   sisa_rata7h: { type: [number, "null"] }
+                  biaya_per_porsi: { type: [number, "null"] }
+                  kalori_kkal: { type: [number, "null"] }
+                  protein_g: { type: [number, "null"] }
             akg_source: { type: string, const: unverified }
             open_questions:
               type: array
