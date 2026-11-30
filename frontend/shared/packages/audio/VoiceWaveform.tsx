@@ -4,7 +4,7 @@
 //   src/components/VoiceVisualizer.tsx (canvas props: mainBarColor/secondaryBarColor/barWidth/gap/rounded).
 // Adaptasi Meal QC: warna bar → token 00-MASTER.md (--primary #2563EB, bukan hardcode string);
 // button min-h-12 (48px); dibungkus flag `voice_note` (OFF = 0 byte, lazy import di consumer).
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type VoiceVisualizerProps = {
   height?: number;
@@ -38,16 +38,16 @@ export function VoiceWaveform(props: VoiceVisualizerProps = {}) {
   const [isRecording, setIsRecording] = useState(false);
   const [level, setLevel] = useState(0);
 
-  const draw = useCallback(() => {
+  useEffect(() => {
     const canvas = canvasRef.current;
-    const analyser = analyserRef.current;
-    if (!canvas || !analyser) return;
+    if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const data = new Uint8Array(analyser.frequencyBinCount);
-    const loop = () => {
-      analyser.getByteFrequencyData(data);
-      const avg = data.reduce((s, v) => s + v, 0) / data.length / 255;
+    const data = new Uint8Array(analyserRef.current?.frequencyBinCount || 64);
+    const draw = () => {
+      if (!analyserRef.current) return;
+      analyserRef.current.getByteFrequencyData(data);
+      const avg = data.reduce((s: number, v: number) => s + v, 0) / data.length / 255;
       setLevel(avg);
       ctx.fillStyle = backgroundColor;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -62,29 +62,35 @@ export function VoiceWaveform(props: VoiceVisualizerProps = {}) {
         ctx.roundRect(x, y, barWidth, h, rounded);
         ctx.fill();
       }
-      rafRef.current = requestAnimationFrame(loop);
+      rafRef.current = requestAnimationFrame(draw);
     };
-    loop();
+    if (analyserRef.current) draw();
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
   }, [width, height, barWidth, gap, rounded, mainBarColor, secondaryBarColor, backgroundColor]);
 
-  const start = useCallback(async () => {
-    const s = await navigator.mediaDevices.getUserMedia({ audio: true });
-    setStream(s);
-    ctxRef.current = ctxRef.current ?? new AudioContext();
-    analyserRef.current = ctxRef.current.createAnalyser();
-    ctxRef.current.createMediaStreamSource(s).connect(analyserRef.current);
-    setIsRecording(true);
-    draw();
-  }, [draw]);
+  const start = async () => {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      setStream(s);
+      ctxRef.current = ctxRef.current ?? new AudioContext();
+      analyserRef.current = ctxRef.current.createAnalyser();
+      ctxRef.current.createMediaStreamSource(s).connect(analyserRef.current);
+      setIsRecording(true);
+    } catch (e) {
+      // permission_denied
+    }
+  };
 
-  const stop = useCallback(() => {
+  const stop = () => {
     stream?.getTracks().forEach((t) => t.stop());
     setStream(null);
     setIsRecording(false);
     analyserRef.current = null;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     setLevel(0);
-  }, [stream]);
+  };
 
   useEffect(() => () => {
     stream?.getTracks().forEach((t) => t.stop());
@@ -96,17 +102,11 @@ export function VoiceWaveform(props: VoiceVisualizerProps = {}) {
       <canvas ref={canvasRef} width={width} height={height} style={{ background: backgroundColor }} />
       <div style={{ display: "flex", gap: 8 }}>
         {!isRecording ? (
-          <button
-            onClick={() => void start()}
-            style={{ minHeight: 48, background: "var(--primary)", color: "#fff", border: 0, borderRadius: 8, padding: "10px 16px" }}
-          >
+          <button onClick={() => void start()} style={{ minHeight: 48, background: "var(--primary)", color: "#fff", border: 0, borderRadius: 8, padding: "10px 16px" }}>
             Mulai rekam
           </button>
         ) : (
-          <button
-            onClick={stop}
-            style={{ minHeight: 48, background: "var(--fail-bg, #FEE2E2)", color: "var(--fail-fg)", border: 0, borderRadius: 8, padding: "10px 16px" }}
-          >
+          <button onClick={stop} style={{ minHeight: 48, background: "var(--fail-bg, #FEE2E2)", color: "var(--fail-fg)", border: 0, borderRadius: 8, padding: "10px 16px" }}>
             Berhenti ({level.toFixed(2)})
           </button>
         )}
@@ -133,7 +133,7 @@ export function useVoiceVisualizer(stream: MediaStream | null) {
     };
   }, [stream]);
 
-  const startRecording = useCallback(async () => {
+  const startRecording = async () => {
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: true });
       const ctx = new AudioContext();
@@ -143,12 +143,12 @@ export function useVoiceVisualizer(stream: MediaStream | null) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "permission_denied");
     }
-  }, []);
+  };
 
-  const stopRecording = useCallback(() => {
+  const stopRecording = () => {
     analyserRef.current = null;
     setIsRecording(false);
-  }, []);
+  };
 
   return { isRecording, error, startRecording, stopRecording, analyser: analyserRef.current };
 }

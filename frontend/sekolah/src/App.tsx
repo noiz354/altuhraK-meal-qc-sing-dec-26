@@ -12,6 +12,7 @@ import { BatchListSchema } from "@shared/schemas";
 import { WasteFormSchema, KategoriPantanganSchema } from "@shared/forms";
 import { useConnectivity } from "@shared/networking/useConnectivity";
 import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
+import { lazyImportVoice } from "@shared/audio/lazyVoice";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, touchSession } from "@shared/flowGuard";
 
 const EMPTY_WASTE = { Q1: "", Q2: "", Q3: "", Q4: "" };
@@ -32,6 +33,7 @@ function StatusChip({ status }) {
 
 export default function App() {
   const [tab, setTab] = useState("terima");
+  const [VoiceMod, setVoiceMod] = useState(null);
   const [batchId, setBatchId] = useState("");
   const [batches, setBatches] = useState([]);
   const [waste, setWaste] = useState(EMPTY_WASTE);
@@ -225,7 +227,7 @@ export default function App() {
     setVerifyResult(result);
   }
 
-  const TABS = [["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["daftar", "Daftar"]];
+  const TABS = [["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["daftar", "Daftar"], ["pesan-suara", "Suara"]];
 
   return (
     <div className="phone">
@@ -352,6 +354,16 @@ export default function App() {
             <h2>Tercatat di perangkat ini</h2>
             {!pantanganDone.length ? <p className="hint">Belum ada pantangan. Tambahkan kode siswa yang punya alergi atau pantangan.</p> : (
               <ul className="queue">{pantanganDone.map((p) => <li key={`${p.ref}-${p.kategori}`}>{`${p.ref} · ${(KATEGORI.find(([v]) => v === p.kategori) || [0, p.kategori])[1]}`}</li>)}</ul>
+            )}
+          </>
+        )}
+
+        {tab === "pesan-suara" && (
+          <>
+            <h1>Pesan suara (voice_note)</h1>
+            <p className="hint">Rekam laporan suara ke dapur. Audio di-queue ke perangkat bila offline; STT tetap di server.</p>
+            {VoiceMod ? <VoiceMod.AudioRecorder /> : (
+              <button className="btn primary" onClick={() => void lazyImportVoice().then(setVoiceMod)}>Buka perekam suara</button>
             )}
           </>
         )}

@@ -24,14 +24,14 @@ _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg
 _TEST_PROVIDER_PREFIXES = ("test-", "p1", "a-first", "b-default", "down", "g", "v-test", "x")
 
 def _reap_orphan_conns() -> None:
-    # create_app() membuka app.state.conn per test tanpa pernah menutupnya
-    # (legacy). 220+ test × koneksi -> max_connections=100 habis + 'tuple
+    # Hanya tutup koneksi yatim milik test sebelumnya:
+    # (legacy) 220+ test × koneksi -> max_connections=100 habis + 'tuple
     # concurrently updated' saat 30 tabel CREATE IF NOT EXISTS bersamaan.
-    #
     # Dulu: membunuh semua backend idle di DB ini — itu membunuh proses pytest
     # paralel/other-tool yang sedang idle (→ AdminShutdown + golden 502).
-    # Sekarang: hanya menutup koneksi yatim MILIK proses ini (current backend
-    # tidak boleh di-kill; yang lain tidak boleh disentuh).
+    # Sekarang: gabungan dua pelajaran — idle DALAM transaction (belum commit,
+    # yang menahan lock) DAN application_name='mealqc-tests' (milik test) +
+    # idle >2 menit. Simbol mereka yang lain (koneksi commit) tidak disentuh.
     # Sembuh permanen: naikkan max_connections PG (migrate/INSTALL-HOST.md).
     try:
         me = psycopg.connect(config.DATABASE_URL, connect_timeout=5)
@@ -40,7 +40,9 @@ def _reap_orphan_conns() -> None:
             cur.execute(
                 "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
                 "WHERE datname = current_database() AND pid <> pg_backend_pid() "
-                "AND state = 'idle' AND application_name = 'mealqc-tests' "
+                "AND backend_type = 'client backend' "
+                "AND state = 'idle in transaction' "
+                "AND application_name = 'mealqc-tests' "
                 "AND backend_start < now() - interval '2 minutes'"
             )
             cur.fetchall()

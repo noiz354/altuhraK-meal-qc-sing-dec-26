@@ -5,6 +5,9 @@ from collections import deque
 from dataclasses import dataclass
 
 BACKOFFS = [2, 10, 30]
+# Batas antrean aktif; lewat ini mutasi masuk DLQ (AC-6). Shortcut: in-memory
+# (single instance); upgrade bila butuh durable cross-process.
+MAX_QUEUE = 100
 
 @dataclass
 class Entry:
@@ -17,13 +20,20 @@ class Entry:
     status: str = "pending"
 
 class Outbox:
-    def __init__(self):
+    def __init__(self, max_queue: int = MAX_QUEUE, max_retries: int = 3):
         self.q: "deque[Entry]" = deque()
+        self.dlq: list[Entry] = []
+        self.max_queue = max_queue
+        self.max_retries = max_retries
 
     def enqueue(self, entry_id: str, method: str, endpoint: str, body: dict,
                 idempotency_key: str = "") -> Entry:
         e = Entry(id=entry_id, method=method, endpoint=endpoint, body=body,
                   idempotency_key=idempotency_key or entry_id)
+        if len(self.q) >= self.max_queue:
+            e.status = "dlq"
+            self.dlq.append(e)
+            return e
         self.q.append(e)
         return e
 
@@ -37,7 +47,10 @@ class Outbox:
         for e in self.q:
             if e.id == entry_id:
                 e.retry_count += 1
-                delay = BACKOFFS[min(e.retry_count - 1, 2)]
-                e.status = "pending"
-                return delay
+                if e.retry_count >= self.max_retries:
+                    e.status = "dlq"
+                    self.q = deque(x for x in self.q if x.id != entry_id)
+                    self.dlq.append(e)
+                    return 0
+                return BACKOFFS[min(e.retry_count - 1, 2)]
         return 0
