@@ -209,7 +209,6 @@ O01_CHART_WINDOWS = [int(w.strip()) for w in
 CARD_REVIEW_CONFIDENCE = float(os.environ.get("CARD_REVIEW_CONFIDENCE", "0.7"))
 WASTE_DECISION_ROLES = {r.strip().lower() for r in
                         os.environ.get("WASTE_DECISION_ROLES", "owner,admin").split(",") if r.strip()}
->>>>>>> ad16bb1 (at13: panel evidence O01 + prediktor advisory + catatan keputusan (Slice 1-3))
 
 # --- App ---
 APP_TITLE = os.environ.get("APP_TITLE", "Kitchen QC")
