@@ -194,6 +194,10 @@ CREATE TABLE IF NOT EXISTS live_frames (
   masked INTEGER NOT NULL, captured_at TIMESTAMPTZ NOT NULL, received_at TIMESTAMPTZ NOT NULL,
   record_id TEXT
 );
+CREATE TABLE IF NOT EXISTS live_alerts (
+  id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, teks TEXT NOT NULL,
+  catatan TEXT, created_at TIMESTAMPTZ NOT NULL
+);
 CREATE TABLE IF NOT EXISTS jobs (
   job_id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload JSONB NOT NULL DEFAULT '{}',
   status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
@@ -412,6 +416,10 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
             # tambahkan bila belum ada (idempoten).
             cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+            # AT-07 alert manual (teks bebas pengawas, tanpa skor orang).
+            cur.execute("""CREATE TABLE IF NOT EXISTS live_alerts (
+              id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, teks TEXT NOT NULL,
+              catatan TEXT, created_at TIMESTAMPTZ NOT NULL)""")
             # Migrasi AT-05: tabel cold-chain baru (CREATE IF NOT EXISTS di SCHEMA).
             # Migrasi AT-04 untuk DB lama (tabel kitchen_logs sudah ada tanpa kolom baru).
             cur.execute("ALTER TABLE kitchen_logs ADD COLUMN IF NOT EXISTS stt_ms INTEGER")
@@ -765,21 +773,56 @@ def create_pantangan(conn, siswa_ref, kategori):
     return pid
 
 # --- Live F11: retensi frame (FR-6) ---
-def purge_live_frames(conn, days: int = 30) -> int:
-    """Hapus baris live_frames yang received_at lebih tua dari `days` hari.
+def purge_live_frames(conn, days: int = 30, now=None, delete_file=None) -> int:
+    """Hapus frame lebih tua dari `days` hari: baris + berkas + audit (FR-6).
 
     Idempoten: run kedua menambah 0 baris audit bila tidak ada baris baru.
-    Tulis audit frame_purged untuk setiap frame yang dihapus.
+    Gagal hapus berkas -> baris tetap ada, kegagalan tercatat di audit
+    (payload frame_purge_failed). `now` = datetime tz-aware opsional untuk
+    test (jam disuntik, tanpa sleep).
     """
+    import os as _os
+
     with conn.cursor() as cur:
-        cur.execute("SELECT id FROM live_frames WHERE received_at < now() - (%s || ' days')::interval", (str(days),))
+        if now is not None:
+            cur.execute(
+                "SELECT id FROM live_frames WHERE received_at < %s - (%s || ' days')::interval",
+                (now, str(days)))
+        else:
+            cur.execute(
+                "SELECT id FROM live_frames WHERE received_at < now() - (%s || ' days')::interval",
+                (str(days),))
         ids = [r[0] for r in cur.fetchall()]
     for fid in ids:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM live_frames WHERE id = %s", (fid,))
-        append_audit(conn, fid, "frame_purged")
+        deleted = True
+        if delete_file is not None:
+            try:
+                delete_file(fid)
+            except Exception:
+                deleted = False
+                append_audit(conn, fid, "frame_purge_failed")
+        else:
+            try:
+                from app.live import storage_path
+
+                _os.remove(storage_path(fid))
+            except FileNotFoundError:
+                pass
+            except Exception:
+                deleted = False
+                append_audit(conn, fid, "frame_purge_failed")
+        if deleted:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM live_frames WHERE id = %s", (fid,))
+            append_audit(conn, fid, "frame_purged")
     conn.commit()
-    return len(ids)
+    return sum(1 for fid in ids if _row_gone(conn, fid))
+
+
+def _row_gone(conn, fid) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM live_frames WHERE id = %s", (fid,))
+        return cur.fetchone() is None
 
 # --- Coldchain webhook (E) ---
 def save_reading(conn, batch_id, suhu_c, ts):
