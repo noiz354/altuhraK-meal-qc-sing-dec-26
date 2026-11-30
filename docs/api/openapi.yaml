@@ -569,6 +569,113 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { detail: already_acked }
 
+  /v1/incidents:
+    get:
+      tags: [Incident]
+      operationId: listColdchainIncidents
+      summary: Daftar incident cold-chain AT-05 terurut prioritas
+      x-status: implemented
+      parameters:
+        - name: kelompok
+          in: query
+          required: false
+          schema: { type: string, enum: [aktif, riwayat], default: aktif }
+        - { $ref: "#/components/parameters/ApiKey" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kelompok: { type: string }
+                  items: { type: array, items: { type: object } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422":
+          description: kelompok tidak valid
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: DB tidak tersedia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { detail: "Layanan sementara tidak tersedia, data suhu belum bisa ditampilkan" }
+
+  /v1/incidents/{incident_id}/ack:
+    post:
+      tags: [Incident]
+      operationId: ackColdchainIncident
+      summary: Akui incident cold-chain AT-05 (update kondisional + audit)
+      x-status: implemented
+      parameters:
+        - name: incident_id
+          in: path
+          required: true
+          schema: { type: string }
+        - { $ref: "#/components/parameters/ApiKey" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                acked_by: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: Diakui (atau idempotent pengguna sama)
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Peran di luar COLDCHAIN_ACK_ROLES
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: incident tidak ditemukan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { detail: "incident tidak ditemukan" }
+        "409":
+          description: Sudah diakui pengguna lain
+          content:
+            application/json:
+              schema: { type: object }
+        "503":
+          description: Pengakuan belum tersimpan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { detail: "Pengakuan belum tersimpan, coba lagi" }
+
+  /v1/coldchain/panel:
+    get:
+      tags: [Incident]
+      operationId: coldchainPanel
+      summary: Panel control-room X01 (kelompok + ringkasan server)
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/ApiKey" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503":
+          description: DB tidak tersedia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { detail: "Layanan sementara tidak tersedia, data suhu belum bisa ditampilkan" }
+
   /v1/batches/{batch_id}/menu-plan:
     parameters:
       - { $ref: "#/components/parameters/BatchId" }
@@ -577,13 +684,14 @@ paths:
       operationId: proposeMenu
       summary: Usulan menu berikutnya
       description: |
-        Keluaran AI, jadi wajib `evidence` + `model` + `prompt_version`. AKG belum final (D4):
-        field `akg_source` wajib `unverified` selama D4 terbuka.
+        Keluaran AI, jadi wajib `evidence` + `model` + `prompt_version`. AKG dari CSV resmi
+        (D4/D11 RESOLVED 2026-11-30: `akg.csv` Permenkes 28/2019 + `sumber/tkpi.csv` TKPI 2017);
+        status kepatuhan `null` + "ambang belum diputuskan" sampai ambang per porsi diputuskan (AT-01).
 
         Asumsi kunci (D2/D17) — mulai 2026-11-30, tercatat di work log + tiket 004.
         Batas eskalasi dan ambang auto-vs-manual mengikuti Settings.owner (lihat GET /v1/settings).
         Menu-plan dihitung dari sisa 7 hari + keluhan (Signals) + biaya per porsi yang sudah ada di DB;
-        kalau data bahan belum lengkap: tetap 200, `basis: estimasi` + label OPEN-QUESTION (D4), bukan angka final.
+        gizi per zat dihitung deterministik dari `tkpi.csv` terhadap AKG golongan yang dipilih.
 
         Frontend wajib menampilkan `confidence + evidence + model + prompt_version` di sheet
         "Tinjau keputusan" sebelum owner konfirmasi. Keputusan menu terakhir ada di owner — AI hanya saran.
@@ -1653,7 +1761,7 @@ paths:
     post:
       tags: [Evidence]
       operationId: kitchenLogTTS
-      summary: TTS konfirmasi 2 kalimat, fail-open 503 bila model kosong (F03 FR-2)
+      summary: TTS konfirmasi 2 kalimat dari log_id tersimpan (F03 FR-2, AT-04)
       x-status: implemented
       requestBody:
         required: true
@@ -1661,19 +1769,39 @@ paths:
           application/json:
             schema:
               type: object
-              required: [text]
               properties:
-                text: { type: string, maxLength: 500 }
+                log_id: { type: string, maxLength: 64 }
+                text: { type: string, maxLength: 500, description: Legacy; log_id menang bila keduanya ada }
+              anyOf:
+                - required: [log_id]
+                - required: [text]
       responses:
         "200":
-          description: Audio MP3
+          description: Skema konfirmasi TTS (base64 JSON, pola Voice_Module)
           content:
-            audio/mpeg:
-              schema: { type: string, format: binary }
+            application/json:
+              schema:
+                type: object
+                required: [teks_konfirmasi, audio_base64, latensi_ms]
+                properties:
+                  log_id: { type: string, nullable: true }
+                  transkrip: { type: string }
+                  teks_konfirmasi: { type: string }
+                  audio_base64: { type: string }
+                  format: { type: string, example: wav }
+                  durasi_audio_ms: { type: integer }
+                  latensi_ms: { type: integer }
+                  stt_ms: { type: integer, nullable: true }
+                  tts_ms: { type: integer }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Log tidak ditemukan (AC-8)
+          content:
+            application/json:
+              schema: { $ref: "#/components/responses/Unprocessable" }
         "422": { $ref: "#/components/responses/Unprocessable" }
-        "503":
-          description: Provider TTS kosong
+        "502":
+          description: Model TTS belum terdaftar atau gateway gagal (AC-4/AC-6); teks_konfirmasi tetap tampil
           content:
             application/json:
               schema: { $ref: "#/components/responses/Unprocessable" }
@@ -2568,4 +2696,4 @@ components:
               harga: { type: integer }
               confidence: { type: number, minimum: 0, maximum: 1 }
         total_rp: { type: integer }
-        basis: { type: string, enum: [hitung, estimasi], description: "estimasi bila D4 belum final" }
+        basis: { type: string, enum: [hitung, estimasi], description: "estimasi hanya untuk baris tanpa padanan TKPI (D4/D11 RESOLVED 2026-11-30)" }

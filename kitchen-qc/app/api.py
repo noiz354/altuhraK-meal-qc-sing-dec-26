@@ -27,12 +27,33 @@ from app.metrics import MetricsRegistry
 from app.sop.retriever import search as sop_search
 from app.ml.m1_vision_qc import precheck
 from app.ml import p3_router, p4_cache, p5_eval, p2_tts
+from app.ml.p2_confirm import confirmation_text
+from app.adapters.llm_tts_local import from_env as local_tts_from_env
+from app.adapters.llm_tts_cloud import OpenRouterTTS
+from app import config as _cfg
 from app.ml import m10_route
 from app.ml.types import EvalCase
 from app.sse import TicketStore, format_sse, heartbeat
 from app.video_audio import mjpeg_boundary, mjpeg_chunk, mjpeg_stream
 
 log = logging.getLogger("kitchen-qc.api")
+
+def _tts_client_from_env(conn):
+    """Pilih adapter TTS dari TTS_MODEL (P1): local:piper -> Piper offline;
+    openrouter:<model> -> SSE pcm16; google -> GatewayTTS kompatibel-OpenAI.
+    Tanpa pilih -> GatewayTTS.from_provider (registry)."""
+    model = (config.TTS_MODEL or "").strip()
+    if model.lower().startswith("local:"):
+        return local_tts_from_env()
+    if ":" in model:
+        prefix, _, rest = model.partition(":")
+        kind = prefix.lower()
+        if kind == "openrouter":
+            return OpenRouterTTS(model=rest.strip() or "openai/gpt-audio-mini")
+        if kind == "google":
+            return GatewayTTS.from_provider(conn)
+    return GatewayTTS.from_provider(conn)
+
 
 def _placeholder_jpeg() -> bytes:
     """1x1 hitam JPEG untuk MJPEG keep-alive (tanpa data nyata)."""
@@ -57,6 +78,43 @@ def _wav_seconds(data: bytes) -> float | None:
             return wav.getnframes() / (wav.getframerate() or 1)
     except (wave.Error, EOFError):
         return None
+
+
+def _wav_duration_ms(data: bytes) -> int | None:
+    """Durasi dari data audio (jumlah sampel), bukan header — AT-04 AC-5a."""
+    try:
+        with wave.open(io.BytesIO(data)) as wav:
+            frames, rate = wav.getnframes(), wav.getframerate()
+            return int(frames * 1000 / rate) if rate else None
+    except (wave.Error, EOFError):
+        return None
+
+
+def _wav_is_valid_16k_mono(data: bytes) -> bool:
+    """True bila WAV 16 kHz mono 16-bit (validasi rekaman / audio konfirmasi)."""
+    try:
+        with wave.open(io.BytesIO(data)) as wav:
+            return (wav.getframerate() == 16000 and wav.getnchannels() == 1
+                    and wav.getsampwidth() == 2 and wav.getnframes() > 0)
+    except (wave.Error, EOFError):
+        return False
+
+
+def _pcm_rms(data: bytes) -> float:
+    """RMS PCM 16-bit mono — deteksi hening untuk AC-3 (stub murni)."""
+    if len(data) < 4 or data[:4] != b"RIFF":
+        return 0.0
+    try:
+        with wave.open(io.BytesIO(data)) as wav:
+            frames = wav.readframes(wav.getnframes())
+    except (wave.Error, EOFError):
+        return 0.0
+    import struct
+    n = len(frames) // 2
+    if not n:
+        return 0.0
+    samples = struct.unpack(f"<{n}h", frames[: 2 * n])
+    return (sum(s * s for s in samples) / n) ** 0.5
 
 # --- request models (kontrak) ---
 class BatchCreate(BaseModel):
@@ -175,7 +233,10 @@ class IncidentAckBody(BaseModel):
     acked_by: str | None = None
 
 class TtsBody(BaseModel):
-    text: str = Field(min_length=1, max_length=500)
+    """POST /v1/kitchen-logs/tts (AT-04): input log_id; `text` dipertahankan
+    untuk pemanggil lama (Bruno/FE lama) — bila keduanya ada, log_id menang."""
+    log_id: str | None = Field(default=None, min_length=1, max_length=64)
+    text: str | None = Field(default=None, max_length=500)
 
 class ProviderTestBody(BaseModel):
     model: str | None = None
@@ -200,6 +261,21 @@ class MenuIngredient(BaseModel):
     kode: str
     berat_g: float = Field(gt=0)
 
+class MenuPlansBody(BaseModel):
+    """F05 FR-1: kendala untuk planner 2 minggu (POST /v1/menu-plans)."""
+    sppg_id: str
+    hari_sekolah: int = Field(default=10, ge=1, le=14)
+    kalori_min_kkal: float = Field(default=550, gt=0)
+    kalori_max_kkal: float = Field(default=650, gt=0)
+    protein_min_g: float = Field(default=20, gt=0)
+    budget_max_rp: int = Field(default=15000, gt=0)
+    alergi_dilarang: list[str] = Field(default_factory=list)
+    jk: str = Field(default="semua", pattern=r"^(semua|L|P)$")
+    usia_min: int = Field(default=7, ge=0, le=120)
+    usia_max: int = Field(default=9, ge=0, le=120)
+    waktu: str = Field(default="siang", pattern=r"^(pagi|siang)$")
+    include_foodbank: bool = Field(default=False)
+
 class MenuPlanBody(BaseModel):
     horizon_days: int | None = Field(default=10, ge=1, le=30)
     include_foodbank: bool | None = Field(default=False)
@@ -208,6 +284,7 @@ class MenuPlanBody(BaseModel):
     jk: str | None = Field(default=None, pattern=r"^(semua|L|P)$")
     usia_min: int | None = Field(default=None, ge=0, le=120)
     usia_max: int | None = Field(default=None, ge=0, le=120)
+    waktu: str | None = Field(default=None, pattern=r"^(pagi|siang)$")
 
 class RedistributeBody(BaseModel):
     jumlah_porsi: int = Field(ge=1, le=5000)
@@ -318,7 +395,7 @@ def _load_cameras() -> dict[str, str]:
     return out
 
 def create_app(vision=None, stt=None, database_url: str | None = None,
-               chat=None, nl_enabled: bool | None = None) -> FastAPI:
+               chat=None, nl_enabled: bool | None = None, tts=None, voice_enabled: bool | None = None) -> FastAPI:
     app = FastAPI(title=config.APP_TITLE, version=config.APP_VERSION)
     if config.CORS_ORIGINS:
         app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS,
@@ -331,7 +408,10 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     app.state.vision = vision
     app.state.stt = stt
     app.state.nl_chat = chat
+    app.state.tts_override = tts
     app.state.nl_enabled = config.F07_NL_SQL_ENABLED if nl_enabled is None else nl_enabled
+    # Flag server-side voice_note (AT-04): injeksi untuk test seperti nl_enabled F07.
+    app.state.voice_enabled = config.VOICE_NOTE_ENABLED if voice_enabled is None else voice_enabled
 
     def _vision_now():
         if app.state.vision is not None:
@@ -685,6 +765,100 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def metrics():
         """Prometheus scrape endpoint (tanpa auth: di belakang reverse proxy internal)."""
         return Response(content=app.state.metrics.render(), media_type="text/plain; version=0.0.4")
+
+    # --- F05 FR-1: planner 2 minggu (POST /v1/menu-plans) ---
+
+    @app.post("/v1/menu-plans", status_code=201, tags=["Menu"])
+    async def create_menu_plans(body: MenuPlansBody, x_api_key: str | None = Header(default=None)):
+        from app.ml import m4_menu
+        from app.ml.types import MenuConstraints
+        from app import nutrition
+        _authed(x_api_key)
+        if body.kalori_min_kkal > body.kalori_max_kkal:
+            raise HTTPException(status_code=422, detail="kalori_min_kkal harus <= kalori_max_kkal")
+        if nutrition.find_golongan(body.jk, int(body.usia_min), int(body.usia_max)) is None:
+            raise HTTPException(status_code=404, detail=m4_menu.GOLONGAN_TIDAK_TERSEDIA)
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT kode FROM bahan_lokal LIMIT 1")
+                cur.fetchone()
+        except Exception:
+            raise HTTPException(status_code=503, detail="Layanan sementara tidak tersedia, data belum bisa ditampilkan")
+        try:
+            store.seed_bahan_lokal(conn, list(nutrition.tkpi().values()))
+        except Exception:
+            raise HTTPException(status_code=503, detail="Layanan sementara tidak tersedia, data belum bisa ditampilkan")
+        settings = store.get_settings(conn)
+        harga_raw = settings.get("harga_bahan", {}) if isinstance(settings.get("harga_bahan"), dict) else {}
+        harga = {str(k): float(v) for k, v in harga_raw.items() if isinstance(v, (int, float)) and v > 0}
+        if not harga:
+            raise HTTPException(status_code=422, detail="sumber harga belum ada (harga_bahan di settings)")
+        constraints = MenuConstraints(
+            kcal_min=float(body.kalori_min_kkal), kcal_max=float(body.kalori_max_kkal),
+            protein_min=float(body.protein_min_g), budget_max=float(body.budget_max_rp),
+            forbidden_allergens=tuple(body.alergi_dilarang))
+        llm_choices = None
+        llm_model = ""
+        try:
+            client = _chat("chat")
+            llm_model = getattr(client, "model", "") or ""
+            llm_choices = m4_menu.llm_pilih_kombinasi(
+                client, hari=int(body.hari_sekolah), constraints=constraints,
+                alergi_dilarang=tuple(body.alergi_dilarang))
+        except Exception:
+            llm_choices = None
+            llm_model = ""
+        try:
+            hasil = m4_menu.generate_menu_plans(
+                sppg_id=body.sppg_id, constraints=constraints, hari=int(body.hari_sekolah),
+                harga_per_kg=harga, alergi_dilarang=tuple(body.alergi_dilarang),
+                jk=body.jk, usia_min=int(body.usia_min), usia_max=int(body.usia_max),
+                waktu=body.waktu, llm_choices=llm_choices, seed=0)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        plan_id = __import__("uuid").uuid4().hex
+        plan_row = {"id": plan_id, "sppg_id": body.sppg_id,
+                    "constraints": body.model_dump(),
+                    "menu_plan": hasil["menu_plan"], "shopping_list": hasil["shopping_list"],
+                    "basis": "api_nyata + llm_kombinasi" if llm_choices else "api_nyata + rotasi_deterministik",
+                    "gate": "needs_review"}
+        store.save_menu_plan(conn, plan_row)
+        store.append_audit(conn, plan_id, "menu_plans_proposed")
+        return {"plan_id": plan_id, "sppg_id": body.sppg_id,
+                "menu_plan": hasil["menu_plan"], "shopping_list": hasil["shopping_list"],
+                "akg_status": hasil["menu_plan"][0]["akg_status"] if hasil["menu_plan"] else [],
+                "basis": plan_row["basis"], "gate": plan_row["gate"],
+                "kombinasi_dari": "llm" if llm_choices else "rotasi_deterministik",
+                "model": llm_model or "menu-planner-v1",
+                "akg_source": m4_menu.AKG_SOURCE, "validasi_ambang": m4_menu.VALIDASI_AMBANG,
+                "open_questions": ["ambang per porsi final (Peraturan BGN 5/2026 Pasal 5(3); Juknis 401.1/2025 Tabel 2)"]}
+
+
+    @app.get("/v1/menu-plans/{plan_id}", tags=["Menu"])
+    async def get_menu_plan(plan_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        plan = store.get_menu_plan(conn, plan_id)
+        if plan is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return {"plan_id": plan["id"], "sppg_id": plan["sppg_id"],
+                "menu_plan": plan["menu_plan"], "shopping_list": plan["shopping_list"],
+                "basis": plan["basis"], "gate": plan["gate"]}
+
+    @app.post("/v1/menu-plans/{plan_id}/export.csv", tags=["Menu"])
+    async def export_menu_plan(plan_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        plan = store.get_menu_plan(conn, plan_id)
+        if plan is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        import csv as _csv, io as _io
+        buf = _io.StringIO()
+        w = _csv.writer(buf)
+        w.writerow(["day", "kode", "nama", "qty_g"])
+        for h in plan["menu_plan"]:
+            for b in h.get("bahan", []):
+                w.writerow([h.get("day"), b.get("kode"), b.get("nama"), b.get("qty_g")])
+        return Response(content=buf.getvalue(), media_type="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="menu-plan-{plan_id}.csv"'})
 
     @app.post("/v1/batches", status_code=201, tags=["Batch"])
     async def create_batch(body: BatchCreate, x_api_key: str | None = Header(default=None)):
@@ -1694,7 +1868,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             try:
                 akg_status = m4_menu.nilai_menu(
                     [(i.kode, float(i.berat_g)) for i in body.menu],
-                    body.jk, int(body.usia_min), int(body.usia_max))
+                    body.jk, int(body.usia_min), int(body.usia_max),
+                    waktu=body.waktu or "siang")
             except ValueError as e:
                 raise HTTPException(status_code=422, detail=str(e))
             if akg_status.get("golongan_tidak_tersedia"):
@@ -1702,7 +1877,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                     "pesan", m4_menu.GOLONGAN_TIDAK_TERSEDIA))
         resp = {"batch_id": batch_id, "horizon_days": horizon_days, "include_foodbank": include_foodbank,
                 "options": opzioni, "akg_source": "akg.csv (Permenkes 28/2019) + tkpi.csv (TKPI 2017)",
-                "open_questions": ["ambang per porsi"],
+                "open_questions": ["ambang per porsi final (Peraturan BGN 5/2026 Pasal 5(3); Juknis 401.1/2025 Tabel 2)"],
                 "confidence": result.confidence, "evidence": list(result.evidence),
                 "model": result.model, "prompt_version": result.prompt_version,
                 "gate": result.gate(threshold=triage_conf), "basis": "api_nyata",
@@ -1711,6 +1886,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             resp["akg_status"] = akg_status["akg_status"]
             resp["tidak_lengkap"] = akg_status["tidak_lengkap"]
             resp["golongan"] = akg_status["golongan"]
+            resp["waktu"] = akg_status["waktu"]
+            resp["validasi_ambang"] = akg_status["validasi_ambang"]
         store.append_audit(conn, batch_id, "menu_plan_proposed")
         if idempotency_key:
             with conn.cursor() as cur:
@@ -1763,11 +1940,82 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "sent_at": store._now(), "acked": False}
 
     @app.post("/v1/batches/{batch_id}/incidents/{incident_id}/ack", tags=["Incident"])
-    async def ack_incident(batch_id: str, incident_id: str, body: IncidentAckBody,
-                           x_api_key: str | None = Header(default=None)):
+    async def ack_incident_batch(batch_id: str, incident_id: str, body: IncidentAckBody,
+                                 x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         return {"incident_id": incident_id, "batch_id": batch_id, "status": "acked",
                 "acked": True, "acked_at": store._now()}
+
+    # --- AT-05 F06/F29 control-room (di atas incident AT-03; jalur batch lama di atas tidak diubah) ---
+    _ACK_ROLES = getattr(config, "COLDCHAIN_ACK_ROLES", {"owner", "admin", "pengawas", "kadapur"})
+
+    @app.get("/v1/incidents", tags=["Incident"])
+    async def list_coldchain_incidents(kelompok: str = "aktif",
+                                       x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if kelompok not in ("aktif", "riwayat"):
+            raise HTTPException(status_code=422, detail="kelompok harus aktif|riwayat")
+        from app.coldchain import store as cc_store
+        from app.coldchain.eskalasi import EskalasiConfig
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+            rows = cc_store.list_incidents(conn, kelompok=kelompok)
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503,
+                                detail="Layanan sementara tidak tersedia, data suhu belum bisa ditampilkan")
+        items = []
+        for r in rows:
+            items.append({"incident_id": r["incident_id"], "sensor_id": r["sensor_id"],
+                          "nama_unit": r["nama_unit"], "kondisi": r["kondisi"],
+                          "pengakuan": r["pengakuan"], "suhu_puncak": r["suhu_puncak"],
+                          "batas_ambang": r["batas_ambang"], "tingkat_eskalasi": r["tingkat_eskalasi"],
+                          "terdeteksi_pada": r["terdeteksi_pada"].isoformat(),
+                          "ambang_status": r["ambang_status"]})
+        return {"kelompok": kelompok, "items": items}
+
+    @app.post("/v1/incidents/{incident_id}/ack", tags=["Incident"])
+    async def ack_coldchain_incident(incident_id: str, body: IncidentAckBody | None = None,
+                                     x_api_key: str | None = Header(default=None),
+                                     x_role: str | None = Header(default=None),
+                                     x_actor: str | None = Header(default=None)):
+        _authed(x_api_key)
+        role = (x_role or "owner").lower()
+        if role not in _ACK_ROLES:
+            raise HTTPException(status_code=403, detail="forbidden")
+        actor = (x_actor or ((body.acked_by if body else None) or "owner")).strip() or "owner"
+        from app.coldchain import store as cc_store
+        try:
+            got = cc_store.ack_incident(conn, incident_id, actor)
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail="Pengakuan belum tersimpan, coba lagi")
+        if got["result"] == "not_found":
+            raise HTTPException(status_code=404, detail="incident tidak ditemukan")
+        if got["result"] == "conflict":
+            return JSONResponse(status_code=409, content={
+                "detail": "incident sudah diakui", "incident_id": incident_id,
+                "diakui_oleh": got["diakui_oleh"], "diakui_pada": got["diakui_pada"]})
+        return {"incident_id": incident_id, "status": "diakui", "pengakuan": "sudah",
+                "diakui_oleh": got["diakui_oleh"], "diakui_pada": got["diakui_pada"]}
+
+    @app.get("/v1/coldchain/panel", tags=["Incident"])
+    async def coldchain_panel(x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        from app.coldchain import store as cc_store
+        from app.coldchain.eskalasi import EskalasiConfig
+        ambang = getattr(config, "COLDCHAIN_AMBANG_STATUS", "belum_diputuskan")
+        status_esk = getattr(config, "COLDCHAIN_ESKALASI_STATUS", "belum_diputuskan")
+        cfg = EskalasiConfig(status=status_esk)
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+            return cc_store.panel(conn, cfg=cfg, ambang_status=ambang)
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503,
+                                detail="Layanan sementara tidak tersedia, data suhu belum bisa ditampilkan")
 
     # --- F01/F03 + F11 mode monitoring (frame dari HP, bukan bukti QC) ---
     @app.post("/v1/qc/photos")
@@ -1940,7 +2188,12 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
 
     @app.post("/v1/kitchen-logs/voice", status_code=201)
     async def kitchen_log_voice(audio: UploadFile = File(...), sppg_id: str = Form(...),
-                                x_api_key: str | None = Header(default=None)):
+                                x_api_key: str | None = Header(default=None),
+                                idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
+        # Flag server-side voice_note (AT-04 edge flag OFF): OFF -> 404 seperti F07;
+        # perilaku FR-1 tidak berubah saat flag ON.
+        if not app.state.voice_enabled:
+            return JSONResponse(status_code=404, content={"error": "not_found"})
         _authed(x_api_key)
         ext = (audio.filename or "").rsplit(".", 1)[-1].lower()
         if ext not in config.ALLOWED_AUDIO_EXTS:
@@ -1951,21 +2204,47 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         seconds = _wav_seconds(data)
         if seconds is not None and seconds > config.MAX_AUDIO_SECONDS:
             return JSONResponse(status_code=413, content={"error": "max_120s_8_mb"})
+        # AC-3: audio jelas tidak berisi ujaran -> minta ulangi, tanpa log, TTS tidak dipanggil.
+        # Hening (RMS ~0) atau terlalu pendek (<0,5 dtk, usulan AT-04) terdeteksi walau STT.stub mengarang teks.
+        if _wav_seconds(data) is not None:
+            if seconds is not None and seconds < config.VOICE_MIN_SECONDS:
+                return JSONResponse(status_code=422, content={"error": "audio_terlalu_pendek"})
+            if _pcm_rms(data) < config.VOICE_SILENCE_RMS:
+                return JSONResponse(status_code=422, content={"error": "tidak_ada_ucapan"})
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         try:
             _stt = _stt_now()
         except Exception:
             return JSONResponse(status_code=502, content={"error": "stt_gagal"})
+        _stt_t0 = time.perf_counter()
         try:
             transcript = _stt.transcribe(data, audio.filename or f"log.{ext}",
                                          audio.content_type or "application/octet-stream")
         except STTError as exc:
             log.warning(json.dumps({"event": "stt_gagal", "sppg_id": sppg_id, "reason": str(exc)[:80]}, separators=(",", ":")))
             return JSONResponse(status_code=502, content={"error": "stt_gagal"})
+        if not (transcript or "").strip():
+            return JSONResponse(status_code=422, content={"error": "tidak_ada_ucapan"})
         result, fields = _stt.extract(transcript, config.LOG_PROMPT_VERSION)
         gate = result.gate()
-        record_id = store.save_kitchen_log(conn, sppg_id=sppg_id, audio_ext=ext, audio_bytes=len(data),
-                                           transcript=transcript, fields=fields, model=result.model,
-                                           prompt_version=result.prompt_version, gate=gate)
+        stt_ms = int((time.perf_counter() - _stt_t0) * 1000)
+        try:
+            record_id = store.save_kitchen_log(conn, sppg_id=sppg_id, audio_ext=ext, audio_bytes=len(data),
+                                               transcript=transcript, fields=fields, model=result.model,
+                                               prompt_version=result.prompt_version, gate=gate,
+                                               stt_ms=stt_ms, idempotency_key=idempotency_key)
+        except Exception as exc:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            # AC-7: DB down -> 503, tidak ada konfirmasi "tercatat"; rekaman tetap di perangkat.
+            log.warning(json.dumps({"event": "db_unavailable", "sppg_id": sppg_id,
+                                    "reason": type(exc).__name__}, separators=(",", ":")))
+            return JSONResponse(status_code=503, content={"error": "db_unavailable"})
         return {"id": record_id, "transcript": transcript, "gate": gate,
                 "suhu_c": fields.get("suhu_c"), "porsi": fields.get("porsi"),
                 "menu": fields.get("menu"), "kategori": result.verdict,
@@ -1973,29 +2252,99 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "jumlah_korban": fields.get("jumlah_korban"), "sekolah": fields.get("sekolah"),
                 "evidence": list(result.evidence), "model": result.model,
                 "prompt_version": result.prompt_version, "latency_ms": result.latency_ms,
-                "duration_checked": seconds is not None}
+                "stt_ms": stt_ms, "duration_checked": seconds is not None}
 
     @app.post("/v1/kitchen-logs/tts", tags=["Evidence"])
-    async def kitchen_log_tts(body: TtsBody, x_api_key: str | None = Header(default=None)):
-        """TTS konfirmasi 2 kalimat (F03 FR-2) — via provider TTS terdaftar.
+    async def kitchen_log_tts(body: TtsBody, x_api_key: str | None = Header(default=None),
+                              x_role: str | None = Header(default=None)):
+        """TTS konfirmasi 2 kalimat (F03 FR-2, AT-04) dari log_id tersimpan.
 
-        Fail-open jujur: tidak ada provider TTS -> 503 provider_unavailable (teks saja).
+        Teks disusun server dari template p2_confirm (bukan LLM): kalimat 1
+        memuat transkrip tersimpan (normalisasi), kalimat 2 generik.
+        Fail-closed jujur: tanpa provider TTS -> 502 tts_model_not_registered
+        (bukan 204/empty bytes); log tetap tersimpan, teks tetap ditampilkan
+        pemanggil. `text` legacy tetap diterima bila log_id kosong.
+        Flag voice_note OFF -> 404 (edge flag OFF). AC-8: peran harus di
+        VOICE_ROLES (bawaan owner/admin via X-Role), selain itu 403.
         """
+        if not app.state.voice_enabled:
+            return JSONResponse(status_code=404, content={"detail": "not_found", "code": "not_found"})
         _authed(x_api_key)
-        text = str(body.text or "").strip()
-        if not text:
+        role = (x_role or "owner").lower()
+        if role not in config.VOICE_ROLES:
+            return JSONResponse(status_code=403, content={
+                "detail": "forbidden", "code": "forbidden",
+                "teks_konfirmasi": "", "pesan": "layanan belum bisa menjawab sekarang"})
+        transcript = ""
+        log_id = (body.log_id or "").strip()
+        if log_id:
+            try:
+                log_row = store.get_kitchen_log(conn, log_id)
+            except Exception:
+                # DB down saat baca: perlakukan sebagai tidak ditemukan (fail-honest)
+                log_row = None
+            if not log_row:
+                body_json = {"detail": "catatan tidak ditemukan",
+                             "code": "log_not_found"}
+                return JSONResponse(status_code=404, content=body_json)
+            transcript = (log_row.get("transcript") or "").strip()
+        else:
+            transcript = str(body.text or "").strip()
+        if not transcript:
             raise HTTPException(status_code=422, detail="text_required")
-        if len(text) > 500:
-            raise HTTPException(status_code=422, detail="text_too_long")
+        teks = confirmation_text(transcript)
+        _tts_t0 = time.perf_counter()
         try:
-            tts = GatewayTTS.from_provider(conn)
+            tts_client = app.state.tts_override
+            if tts_client is None:
+                tts_client = _tts_client_from_env(conn)
         except Exception:
-            return JSONResponse(status_code=503, content={"detail": "provider_unavailable", "basis": "tts_kosong"})
+            return JSONResponse(status_code=502, content={
+                "detail": "tts_model_not_registered",
+                "code": "tts_model_not_registered",
+                "teks_konfirmasi": teks,
+                "pesan": "layanan belum bisa menjawab sekarang"})
         try:
-            audio = tts.speak(text[:500])
+            audio = tts_client.speak(teks)
         except TTSError as exc:
-            return JSONResponse(status_code=502, content={"detail": "tts_gagal", "reason": str(exc)[:80]})
-        return Response(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
+            code = "tts_timeout" if exc.status is None and "time" in str(exc).lower() else "tts_gateway_unavailable"
+            return JSONResponse(status_code=502, content={
+                "detail": code, "code": code, "teks_konfirmasi": teks,
+                "pesan": "layanan belum bisa menjawab sekarang"})
+        except Exception:
+            return JSONResponse(status_code=502, content={
+                "detail": "tts_gateway_unavailable", "code": "tts_gateway_unavailable",
+                "teks_konfirmasi": teks,
+                "pesan": "layanan belum bisa menjawab sekarang"})
+        tts_ms = int((time.perf_counter() - _tts_t0) * 1000)
+        if not audio:
+            return JSONResponse(status_code=502, content={
+                "detail": "tts_gateway_unavailable", "code": "tts_gateway_unavailable",
+                "teks_konfirmasi": teks,
+                "pesan": "layanan belum bisa menjawab sekarang"})
+        # AC-5a: audio kosong/durasi tak masuk akal diperlakukan gagal (AC-6)
+        dur_ms = _wav_duration_ms(audio)
+        if dur_ms is not None and (dur_ms <= 0 or dur_ms > config.TTS_MAX_AUDIO_MS):
+            return JSONResponse(status_code=502, content={
+                "detail": "tts_gateway_unavailable", "code": "tts_gateway_unavailable",
+                "teks_konfirmasi": teks,
+                "pesan": "layanan belum bisa menjawab sekarang"})
+        # Latensi tercatat di log server bersama log_id, tanpa isi transkrip
+        try:
+            stt_ms_row = store.get_kitchen_log(conn, log_id).get("stt_ms") if log_id else None
+        except Exception:
+            stt_ms_row = None
+        total_ms = (stt_ms_row or 0) + tts_ms
+        log.info(json.dumps({"event": "tts_confirmation", "log_id": log_id or None,
+                             "tts_ms": tts_ms, "stt_ms": stt_ms_row, "total_ms": total_ms,
+                             "tts_model_registered": True}, separators=(",", ":")))
+        import base64 as _b64
+        return {"log_id": log_id or None, "transkrip": transcript, "teks_konfirmasi": teks,
+                "audio_base64": _b64.b64encode(audio).decode("ascii"),
+                "format": "wav" if (dur_ms is not None) else "audio/mpeg",
+                "durasi_audio_ms": dur_ms if dur_ms is not None else len(audio),
+                "latensi_ms": total_ms if log_id else tts_ms,
+                "stt_ms": stt_ms_row, "tts_ms": tts_ms}
 
     @app.post("/v1/copilot/ingest", tags=["RAG"])
     async def copilot_ingest(body: CopilotIngest, x_api_key: str | None = Header(default=None)):

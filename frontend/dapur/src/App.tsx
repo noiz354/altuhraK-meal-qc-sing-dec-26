@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LangSwitch, t } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending } from "./db.js";
-import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice } from "./api.js";
+import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice, type TtsConfirm } from "./api.js";
 import { VerdictSchema, type Batch, type Verdict } from "@shared/schemas";
 import { PinSchema } from "@shared/forms";
 import { useReactMediaRecorder } from "@shared/audio/useAudioRecorder";
@@ -30,6 +30,10 @@ export default function App() {
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [queueCount, setQueueCount] = useState(0);
   const [apiStatus, setApiStatus] = useState("");
+  // AT-04: konfirmasi suara 2 kalimat setelah voice note tersimpan.
+  const [confirmText, setConfirmText] = useState("");
+  const [confirmAudio, setConfirmAudio] = useState<string | null>(null);
+  const [confirmPesan, setConfirmPesan] = useState("");
 
   const [apd, setApd] = useState({ kepala: false, mask: false, ceram: false });
   const [timelapse, setTimelapse] = useState<{ count: number; at: string } | null>(null);
@@ -157,9 +161,26 @@ export default function App() {
         clearDraft("mealqc.dapur.draft");
         resetIdem(idemRef);
         if (audioBlob) {
-          await uploadVoice(audioBlob, "SPPG-01").catch(() => {});
-          const tts = await requestTtsConfirm(`Konfirmasi ${verdictParsed.data.verdict}. Diterima.`).catch(() => null);
-          if (tts) new Audio(URL.createObjectURL(tts)).play().catch(() => {});
+          // AT-04 Slice 2: voice -> STT -> log tersimpan -> TTS 2 kalimat -> tampil + putar.
+          // Rekaman tidak dihapus sebelum server mengonfirmasi (konfirmasi = respons 201).
+          const voiceIdem = `voice-${idem}`;
+          const v = await uploadVoice(audioBlob, "SPPG-01", voiceIdem).catch(() => ({ error: "gagal" as const }));
+          const logId = (v as { result?: { id?: string } }).result?.id;
+          const tts = await requestTtsConfirm(logId || "").catch(() => null);
+          if (tts) {
+            setConfirmText(tts.teks_konfirmasi || "");
+            setConfirmPesan(tts.pesan || "");
+            if (tts.audio_base64) {
+              const bin = atob(tts.audio_base64);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              const url = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+              setConfirmAudio(url);
+              new Audio(url).play().catch(() => { /* autoplay diblokir: tombol putar besar menangani */ });
+            }
+          } else {
+            setConfirmText("");
+          }
         }
       } catch (e) {
         setApiStatus(`Gagal: ${(e as Error).message} — tersimpan di antrean lokal.`);
@@ -266,6 +287,18 @@ export default function App() {
               <span>{voiceState === "rec" ? "● Merekam… klik untuk berhenti" : voiceState === "done" ? "✓ Rekaman siap" : "Rekam pesan suara"}</span>
             </button>
             {voiceState === "rec" && <VoiceWaveform />}
+            {confirmText && (
+              <div className="verdict" role="status">
+                <strong>{confirmText}</strong>
+                <p className="hint">Konfirmasi suara: dengarkan, atau tekan putar bila otomatis diblokir.</p>
+                {confirmPesan && <p className="hint">{confirmPesan}</p>}
+                {confirmAudio && (
+                  <audio controls src={confirmAudio} style={{ width: "100%", minHeight: 48 }}>
+                    Putar konfirmasi suara
+                  </audio>
+                )}
+              </div>
+            )}
             <label style={{ display: "block", marginTop: 12 }}>
               <span className="hint">Catatan (opsional)</span>
               <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Contoh: lauk terasa asin, nasi sisa banyak" />

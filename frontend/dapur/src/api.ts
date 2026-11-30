@@ -16,13 +16,15 @@ export async function uploadPhoto(file: File, opts: { idempotencyKey?: string } 
   return { result: body };
 }
 
-export async function uploadVoice(blob: Blob, sppgId: string) {
+export async function uploadVoice(blob: Blob, sppgId: string, idem?: string) {
   const fd = new FormData();
   fd.append("audio", blob, blob.type?.includes("wav") ? "log.wav" : "log.ogg");
   fd.append("sppg_id", sppgId || "SPPG-01");
+  const headers: Record<string, string> = headersAuth();
+  if (idem) headers["Idempotency-Key"] = idem;
   const res = await fetch("/v1/kitchen-logs/voice", {
     method: "POST",
-    headers: headersAuth(),
+    headers,
     body: fd,
   });
   const body = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
@@ -30,14 +32,29 @@ export async function uploadVoice(blob: Blob, sppgId: string) {
   return { result: body };
 }
 
-export async function requestTtsConfirm(text: string): Promise<Blob | null> {
+export interface TtsConfirm {
+  log_id?: string | null;
+  transkrip?: string;
+  teks_konfirmasi?: string;
+  pesan?: string;
+  audio_base64?: string;
+  format?: string;
+  durasi_audio_ms?: number;
+  latensi_ms?: number;
+}
+
+/** Konfirmasi suara 2 kalimat dari log tersimpan (AT-04): kirim log_id.
+ * Legacy: bila argumen string, dikirim sebagai text (penuh, bukan log_id). */
+export async function requestTtsConfirm(logIdOrText: string): Promise<TtsConfirm | null> {
+  const payload = logIdOrText ? { log_id: logIdOrText } : {};
   const res = await fetch("/v1/kitchen-logs/tts", {
     method: "POST",
     headers: headersAuth({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(payload),
   });
-  if (!res.ok) return null;
-  return res.blob();
+  const body = (await res.json().catch(() => ({}))) as TtsConfirm & { code?: string; detail?: string };
+  if (!res.ok) return { teks_konfirmasi: body.teks_konfirmasi, pesan: body.pesan, log_id: body.log_id ?? null };
+  return body;
 }
 
 export async function uploadInvoice(file: File, idempotencyKey: string) {

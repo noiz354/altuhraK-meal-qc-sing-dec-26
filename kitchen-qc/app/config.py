@@ -45,6 +45,12 @@ RERANK_MODEL = os.environ.get("RERANK_MODEL", "")
 TTS_MODEL = os.environ.get("TTS_MODEL", "")
 ROUTER_MODEL = os.environ.get("ROUTER_MODEL", "")
 TTS_VOICE = os.environ.get("TTS_VOICE", "alloy")
+# TTS lokal offline (Gratis, tanpa jaringan): Piper ONNX Bahasa Indonesia.
+PIPER_MODEL_PATH = os.environ.get("PIPER_MODEL_PATH", "")  # kosong -> default di adapter
+# OpenRouter (murah, ~$0.60/M): gpt-audio-mini HANYA via /chat/completions SSE pcm16.
+OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+GOOGLE_TTS_MODEL = os.environ.get("GOOGLE_TTS_MODEL", "gemini-2.5-flash-preview-tts")
 
 
 def default_model_for(capability: str) -> str:
@@ -99,6 +105,10 @@ MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "8"))
 ALLOWED_UPLOAD_EXTS = {e.strip() for e in os.environ.get("ALLOWED_UPLOAD_EXTS", "jpg,jpeg,png,heic").split(",") if e.strip()}
 ALLOWED_AUDIO_EXTS = {e.strip() for e in os.environ.get("ALLOWED_AUDIO_EXTS", "ogg,wav,m4a").split(",") if e.strip()}
 MAX_AUDIO_SECONDS = int(os.environ.get("MAX_AUDIO_SECONDS", "120"))  # F03 FR-1
+# AT-04: batas audio konfirmasi (usulan tiket 15 dtk) + deteksi ujaran AC-3.
+TTS_MAX_AUDIO_MS = int(os.environ.get("TTS_MAX_AUDIO_MS", "15000"))
+VOICE_MIN_SECONDS = float(os.environ.get("VOICE_MIN_SECONDS", "0.5"))
+VOICE_SILENCE_RMS = float(os.environ.get("VOICE_SILENCE_RMS", "100"))
 HMAC_TOLERANCE_S = int(os.environ.get("HMAC_TOLERANCE_S", "300"))
 
 # --- Observability / Rate limit / Valkey / Cache ---
@@ -148,6 +158,14 @@ ARQ_KEEP_RESULT_S = int(os.environ.get("ARQ_KEEP_RESULT_S", "3600"))
 ARQ_MAX_TRIES = int(os.environ.get("ARQ_MAX_TRIES", "3"))
 
 # --- App ---
+# --- F03 Voice note (AT-04, flag server-side; OFF = endpoint 404 seperti F07) ---
+# Voice note Lab: perekam + STT -> log + TTS konfirmasi, dibalik flag yang sama
+# dengan FE/mockup (FEATURE-FLAGS.md). Default OFF (AGENTS.md §3A).
+VOICE_NOTE_ENABLED = os.environ.get("VOICE_NOTE_ENABLED", "false").lower() in ("1", "true", "yes")
+# Peran yang boleh meminta konfirmasi TTS sebuah log (AC-8). X-Api-Key tunggal:
+# owner+admin = QC_API_KEY (role bawaan "owner"); peran lain wajib header X-Role.
+VOICE_ROLES = {r.strip().lower() for r in os.environ.get("VOICE_ROLES", "owner,admin").split(",") if r.strip()}
+
 # --- F07 NL-to-SQL (AT-02 Slice 2, default OFF; D13 belum diputuskan) ---
 F07_NL_SQL_ENABLED = os.environ.get("F07_NL_SQL_ENABLED", "false").lower() in ("1", "true", "yes")
 DATABASE_URL_RO = os.environ.get("DATABASE_URL_RO") or DATABASE_URL
@@ -211,6 +229,19 @@ def _menit(name: str, default: int) -> int:
 ESCALATION_CRITICAL_MIN = _menit("ESCALATION_CRITICAL_MIN", 5)   # petugas -> kepala SPPG
 ESCALATION_DINAS_MIN = _menit("ESCALATION_DINAS_MIN", 10)        # kepala SPPG -> dinas
 ESCALATION_WARN_MIN = _menit("ESCALATION_WARN_MIN", 30)          # WARN -> kepala SPPG
+
+# AT-05 F06/F29 control-room: status ambang (AT-03) dan status eskalasi.
+# Kosong = belum_diputuskan (timer tidak berjalan; panel bukan "Semua normal").
+def _status3(nama: str) -> str:
+    v = (os.environ.get(nama) or "belum_diputuskan").strip().lower()
+    if v not in ("belum_diputuskan", "sementara", "diputuskan"):
+        raise RuntimeError(f"{nama} harus belum_diputuskan|sementara|diputuskan, dapat {v!r}")
+    return v
+
+COLDCHAIN_AMBANG_STATUS = _status3("COLDCHAIN_AMBANG_STATUS")
+COLDCHAIN_ESKALASI_STATUS = _status3("COLDCHAIN_ESKALASI_STATUS")
+COLDCHAIN_ACK_ROLES = {r.strip().lower() for r in
+                       os.environ.get("COLDCHAIN_ACK_ROLES", "owner,admin,pengawas,kadapur").split(",") if r.strip()}
 # Setelan platform (layar X02): boleh eskalasi otomatis ke dinas? Default TIDAK,
 # karena false positive yang sampai ke pemerintah merusak hubungan.
 ESCALATION_AUTO_DINAS = os.environ.get("ESCALATION_AUTO_DINAS", "false").lower() in ("1", "true", "yes")

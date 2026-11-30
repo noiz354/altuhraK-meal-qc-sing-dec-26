@@ -30,21 +30,25 @@ export async function uploadPhoto(file, { idempotencyKey } = {}) {
   return req('POST', '/v1/qc/photos', { form: fd, headers })
 }
 
-export async function uploadVoice(blob, sppgId) {
+export async function uploadVoice(blob, sppgId, idem) {
   const fd = new FormData()
   fd.append('audio', blob, blob.type?.includes('wav') ? 'log.wav' : 'log.ogg')
   fd.append('sppg_id', sppgId || 'SPPG-01')
-  return req('POST', '/v1/kitchen-logs/voice', { form: fd })
+  const headers = {}
+  if (idem) headers['Idempotency-Key'] = idem
+  return req('POST', '/v1/kitchen-logs/voice', { form: fd, headers })
 }
 
-export async function requestTtsConfirm(text) {
+export async function requestTtsConfirm(logId) {
   const res = await fetch('/v1/kitchen-logs/tts', {
     method: 'POST',
     headers: { 'X-Api-Key': API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(logId ? { log_id: logId } : {}),
   })
-  if (!res.ok) return null
-  return res.blob()
+  const data = await res.json().catch(() => null)
+  if (!data) return null
+  // {teks_konfirmasi, pesan, audio_base64} : skema base64 JSON AT-04
+  return data
 }
 
 export async function uploadInvoice(file, idempotencyKey) {

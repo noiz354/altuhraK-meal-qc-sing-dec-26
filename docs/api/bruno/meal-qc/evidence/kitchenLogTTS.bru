@@ -1,5 +1,5 @@
 meta {
-  name: TTS konfirmasi 2 kalimat, fail-open 503 bila model kosong (F03 FR-2)
+  name: TTS konfirmasi 2 kalimat dari log_id (F03 FR-2, AT-04)
   type: http
   seq: 48
 }
@@ -39,7 +39,7 @@ script:pre-request {
 
 script:post-response {
   const opId = "kitchenLogTTS";
-  const allowed = [200, 401, 422, 503];
+  const allowed = [200, 401, 404, 422, 502];
   const got = res.getStatus();
   // Kontrak: status harus salah satu yang didokumentasikan di openapi.yaml
   if (!allowed.includes(got)) {
@@ -51,11 +51,11 @@ script:post-response {
 docs {
   Kontrak: `docs/api/openapi.yaml` — `kitchenLogTTS`.
   Status implementasi: **implemented**.
-  Status yang diizinkan: 200, 401, 422, 503.
+  Status yang diizinkan: 200, 401, 404, 422, 502.
 }
 
 body:json {
   {
-    "text": ""
+    "log_id": ""
   }
 }
