@@ -736,7 +736,19 @@
             </div>
             <div class="lab-demo" data-flag-demo="fraud_detection" hidden>
               <div class="mini-alert"><strong>Variance 18%</strong><span>Supplier B · harga kontrak vs porsi 7 hari</span></div>
-              <p class="hint">Indikasi untuk audit — bukan tuduhan.</p>
+              <p class="hint">Indikasi untuk audit — bukan tuduhan · Eksperimen · data simulasi.</p>
+              <section class="card" aria-label="Skor supplier (observasi)">
+                <h2>Skor supplier — observasi (Eksperimen · data simulasi)</h2>
+                <p class="hint">Skor observasi, bukan vonis. Data kurang → insufficient_data.
+                Variance ekstrem → indikasi, perlu verifikasi (bukan fraud).</p>
+                <form data-supplier-form>
+                  <label>ID supplier<input name="supplier_id" placeholder="mis. SUP-001"></label>
+                  <label>Harga per porsi (Rp)<input name="harga_per_porsi" inputmode="numeric"></label>
+                  <label>Indeks pasar/kontrak (Rp)<input name="harga_pasar" inputmode="numeric"></label>
+                  <button class="btn primary" type="submit">Lihat skor</button>
+                </form>
+                <p data-supplier-result role="status"></p>
+              </section>
             </div>
           </article>
 

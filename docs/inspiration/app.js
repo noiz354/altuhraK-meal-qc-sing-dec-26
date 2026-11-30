@@ -757,4 +757,34 @@
         { duration: 240, delay: Math.min(i * 30, 240), easing: "ease-out", fill: "backwards" });
     });
   }
+
+  /* AT-12 Slice 3: form skor supplier (flag fraud_detection; OFF = tidak fetch) */
+  const supplierForm = $("[data-supplier-form]");
+  if (supplierForm) {
+    supplierForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!flags.fraud_detection) return;
+      const data = new FormData(supplierForm);
+      const id = String(data.get("supplier_id") || "").trim();
+      if (!id) return;
+      const qs = new URLSearchParams();
+      const hp = String(data.get("harga_per_porsi") || "").trim();
+      const pas = String(data.get("harga_pasar") || "").trim();
+      if (hp) qs.set("harga_per_porsi", hp);
+      if (pas) qs.set("harga_pasar", pas);
+      const out = $("[data-supplier-result]");
+      try {
+        const key = (window.__MEALQC_API_KEY || "dev-admin-token");
+        const r = await fetch(`/v1/suppliers/${encodeURIComponent(id)}/evals?${qs}`, { headers: { "X-Api-Key": key } });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json();
+        const o = j.observasi || {};
+        out.textContent = o.status === "insufficient_data"
+          ? `Data belum cukup (${o.jumlah_evals} riwayat) — bukan skor rendah.`
+          : `Skor observasi: ${o.skor}/100 · basis: observasi · model ${o.model?.id || "-"} · NDCG@5 ${o.model?.ndcg_at_5 ?? "-"}${o.alert ? ` · ${o.alert.label} (${o.alert.variance_pct}%)` : ""}`;
+      } catch {
+        out.textContent = "Data supplier belum bisa ditampilkan. Coba lagi.";
+      }
+    });
+  }
 })();

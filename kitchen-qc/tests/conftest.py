@@ -17,7 +17,8 @@ from app import config
 _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg", "schools",
            "signals", "pantangan", "coldchain_readings", "idempotency_keys",
            "jobs", "outbox", "invoices", "live_frames", "live_alerts", "incidents", "redistributions",
-           "sync_queue", "siswa_alerts", "locations", "route_plans"]
+           "sync_queue", "siswa_alerts", "locations", "route_plans",
+           "supplier_evals", "schedules", "invoice_payments", "alerts", "cameras"]
 
 # Baris providers yang dimiliki test — hanya baris-baris ini yang boleh dibersihkan
 # oleh fixture. Baris registry terdaftar di luar prefix ini tidak disentuh.
@@ -58,7 +59,11 @@ def _truncate_tables():
     # fixture tidak perlu lock, dan koneksi app tidak menahan apa pun.
     # Trigger immutable di audit_logs menahan DELETE — cabut dulu.
     # Juga flush Valkey rate-limit/cache antar test (agar test tidak kena 429 bersama).
-    _reap_orphan_conns()
+    # AT-12: _reap_orphan_conns() dipanggil SEBELUM yield — versi main sudah
+    # scoped application_name='mealqc-tests'; AT-11 tidak mengubah ini.
+    # (Reap after-yield di AT-12 branch digabung: tetap before untuk
+    # kompatibilitas dgn AT-08/AT-11; koneksi yatim milik test ini ditutup
+    # oleh lifespan create_app + reap sebelum test berikutnya.)
     conn = psycopg.connect(config.DATABASE_URL, connect_timeout=5, autocommit=True)
     try:
         with conn.cursor() as cur:

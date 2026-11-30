@@ -188,6 +188,16 @@ F07_ROLES = {r.strip().lower() for r in os.environ.get("F07_ROLES", "owner,admin
 # X-Api-Key tunggal: bawaan role owner; pipapvisi lain wajib header X-Role.
 INVOICE_ROLES = {r.strip().lower() for r in os.environ.get("INVOICE_ROLES", "dapur,owner,admin").split(",") if r.strip()}
 
+# --- F19 Evaluasi supplier (AT-12, skor = observasi bukan vonis) ---
+# Sementara (owner): ambang data + ambang variance; final menunggu kontrak D10.
+SUPPLIER_MIN_ROWS = int(os.environ.get("SUPPLIER_MIN_ROWS", "10"))
+SUPPLIER_VARIANCE_THRESHOLD = float(os.environ.get("SUPPLIER_VARIANCE_THRESHOLD", "0.15"))
+# Hanya penanggung jawab belanja + owner/admin yang boleh melihat skor.
+SUPPLIER_ROLES = {r.strip().lower() for r in os.environ.get(
+    "SUPPLIER_ROLES", "owner,admin,purchasing").split(",") if r.strip()}
+# AT-12 Slice 2 (ADR-0015): model ranking di registry. Kosong = fallback heuristik.
+SUPPLIER_RANK_MODEL = os.environ.get("SUPPLIER_RANK_MODEL", "")
+
 # --- App ---
 APP_TITLE = os.environ.get("APP_TITLE", "Kitchen QC")
 APP_VERSION = os.environ.get("APP_VERSION", "0.1.0")

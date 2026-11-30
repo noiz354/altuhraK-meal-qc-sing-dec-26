@@ -1,0 +1,8 @@
+{"supplier_id": "SUP-01", "hasil": "bersih", "catatan": "riwayat pengiriman baik"}
+{"supplier_id": "SUP-01", "hasil": "perlu_dicek", "catatan": "harga di atas indeks pasar"}
+{"supplier_id": "SUP-01", "hasil": "tidak_layak", "catatan": "komplain keterlambatan"}
+{"supplier_id": "SUP-02", "hasil": "bersih", "catatan": "riwayat pengiriman baik"}
+{"supplier_id": "SUP-02", "hasil": "bersih", "catatan": "harga sesuai kontrak"}
+{"supplier_id": "SUP-02", "hasil": "perlu_dicek", "catatan": "variasi kualitas"}
+{"supplier_id": "SUP-03", "hasil": "tidak_layak", "catatan": "penolakan sertifikasi"}
+{"supplier_id": "SUP-03", "hasil": "bersih", "catatan": "perbaikan setelah teguran"}

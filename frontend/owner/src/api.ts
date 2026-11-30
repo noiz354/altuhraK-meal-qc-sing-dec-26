@@ -164,3 +164,29 @@ export async function askNl(question: string, batchId: string | null): Promise<{
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
+
+export type SupplierObservation = {
+  status: "ok" | "insufficient_data";
+  basis: "observasi";
+  jumlah_evals: number;
+  skor: number | null;
+  confidence: number;
+  fitur: { riwayat_pengiriman: number; komplain: number; harga?: { per_porsi: number; pasar: number } };
+  model: { id: string; ndcg_at_5: number };
+  pesan: string;
+  variance_pct?: number;
+  harga?: { prediksi: number | null; q10: number | null; q90: number | null; measured_error: number | null };
+  alert?: { label: string; variance_pct: number; detail: string };
+};
+
+export async function fetchSupplierObservation(
+  supplierId: string,
+  opts: { harga_per_porsi?: number; harga_pasar?: number } = {},
+): Promise<{ observasi: SupplierObservation; items: unknown[] }> {
+  const qs = new URLSearchParams();
+  if (opts.harga_per_porsi) qs.set("harga_per_porsi", String(opts.harga_per_porsi));
+  if (opts.harga_pasar) qs.set("harga_pasar", String(opts.harga_pasar));
+  const r = await fetch(`/v1/suppliers/${supplierId}/evals?${qs.toString()}`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json() as Promise<{ observasi: SupplierObservation; items: unknown[] }>;
+}
