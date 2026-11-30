@@ -111,6 +111,16 @@ insiden, dan audit bersarang di `/v1/batches/{batch_id}/...`. Tidak ada endpoint
 `frontend/src/lib/provider-presets.ts` (`kind`/`url`/`model`/`needsKey` → `kind`/`base_url`/`default_model`/`keyRequired`,
 satu sumber kebenaran antara Settings dan Onboarding) — **tanpa menyalin kode AGPL, tanpa runtime AGPL**.
 Padanan di Meal QC: `GET /v1/providers` + `app/providers.py` (`resolve(conn, "vision")` membaca DB per request).
+Provider yang didaftarkan untuk AT-08 (2026-11-30): `name=openrouter-vision-AT08`,
+`kind=openai_compatible`, `base_url=https://openrouter.ai/api/v1`,
+`api_key_env=OPENROUTER_KEY` (key di `~/.bashrc`, hanya nama env masuk DB),
+`models={"vision": "deepseek/deepseek-v4-flash-vision-exp"}` (vision-exp; **bukan**
+`deepseek/deepseek-v4-flash` yang non-vision → 404 image-unsupported), `is_default=true`.
+Perintah daftar: `tools/register_openrouter_vision.py` (produces 201, ping 200 `pong`).
+Golden nyata lewat endpoint: `tools/golden_openrouter_vision.py`
+(`real_kitchen.jpg` → `FAIL 0.9 auto`; kafe `036` → `PASS 0.55 needs_review`; blur-bokeh → retake precheck).
+Catatan DB: fixture `conftest._TABLES` mencakup `providers` — test lain menghapus baris
+provider bersamaan; pendaftaran wajib dijalankan ulang sebelum golden.
 
 | Kontrak F01 | Nilai |
 |---|---|
@@ -123,8 +133,10 @@ Padanan di Meal QC: `GET /v1/providers` + `app/providers.py` (`resolve(conn, "vi
 | `default_model` | model vision bila ada, jatuh ke chat (pola Nurby `default_model`) |
 | Flag | `cctv_analytics` OFF tidak mengikat F01 foto ompreng (jalur demo utama) |
 
-**Provider vision belum terdaftar** (Blocked): `_vision_now()` jatuh ke adapter `unconfigured`,
-`classify` gagal → 502 jujur. Status F01 tetap PARTIAL sampai kontrak A1 diputuskan + provider vision nyata terdaftar.
+**Provider vision sudah terdaftar** (AT-08, 2026-11-30): `openrouter-vision-AT08`
+(`deepseek/deepseek-v4-flash-vision-exp`). Tanpa provider ini `_vision_now()` jatuh ke
+adapter `unconfigured`, `classify` gagal → 502 jujur. Status F01 tetap PARTIAL sampai
+kontrak A1 diputuskan.
 
 Aturan kontrak (dijaga `scripts/check_api_contract.py`):
 

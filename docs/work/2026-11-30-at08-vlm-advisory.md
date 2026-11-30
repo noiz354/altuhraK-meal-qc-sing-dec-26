@@ -37,6 +37,21 @@ Hasil exact: lihat §3 di bawah. `vision.calls == 0` untuk precheck blur terveri
 di `test_precheck_blur_rejects_without_model`. Golden F01 ≥18/20. Status F01/F11/F37
 tidak berubah di `05-TRACEABILITY.md §2` (AC-4).
 
+Eksekusi §4 (rencana `docs/work/archive/adaptasi-adopt-at08.md`):
+- `tools/register_openrouter_vision.py` → `create: 201`, `ping: 200 {"ok":true,
+  "model":"deepseek/deepseek-v4-flash-vision-exp","reply":"pong"}` (model vision
+  **deepseek/deepseek-v4-flash-vision-exp**; `deepseek/deepseek-v4-flash` tanpa
+  `-vision-exp` ditolak OpenRouter `404 image-unsupported`).
+- `tools/golden_openrouter_vision.py` (foto nyata): run 1 — `real_kitchen.jpg` →
+  `FAIL 0.9 auto`, `036` → `PASS 0.55 needs_review`, blur-bokeh → retake; run 2 —
+  `real_kitchen` → `PASS 0.7 auto`, `036` → `FAIL 0.9 auto` (variasi prompt/state;
+  keduanya `prompt_version=f01-v0`, `model=deepseek/deepseek-v4-flash-vision-exp`).
+- Sinkron `03 §4.2b`: provider terdaftar (`openrouter-vision-AT08`, `api_key_env=
+  OPENROUTER_KEY`, key dari `~/.bashrc`) + perintah perintah daftar/golden + catatan
+  `conftest _TABLES` menghapus `providers` (wajib re-register sebelum golden).
+- Sinkron `05 §2` F01: `test_at08_vlm_advisory` + golden nyata terdaftar; status
+  tetap **PARTIAL** (A1 + idempotency mode=qc belum diputuskan).
+
 ## 4. Keputusan
 
 - **Gateway mati → 502, bukan dummy**: `GatewayVision.classify` melempar `GatewayError`
@@ -59,8 +74,11 @@ tidak berubah di `05-TRACEABILITY.md §2` (AC-4).
 
 ## 6. Yang dilewati (wajib)
 
-- Model vision nyata terdaftar + keputusan A1 — **Blocked** (Dependensi tiket); dibangun
-  sebagai stub jujur 502 bila provider kosong / mati.
+- ~~Model vision nyata terdaftar + keputusan A1 — **Blocked** (Dependensi tiket);
+  dibangun sebagai stub jujur 502 bila provider kosong / mati.~~ **Selesai
+  2026-11-30** — `tools/register_openrouter_vision.py` (`openrouter-vision-AT08`,
+  `deepseek/deepseek-v4-flash-vision-exp`, ping 200) + `tools/golden_openrouter_vision.py`
+  (golden nyata 200). Keputusan A1 tetap terbuka — status F01 tetap PARTIAL.
 - Retensi 30 hari, idempotency mode=qc — di luar cakupan (tiket terpisah).
 - Argus/Basira/SpatioScribe/Trace — tidak dipakai (bukan sumber pola).
 - `test_focus_is_scale_invariant` mengukur 320/480 px + fixture `bokeh.jpg`; bila
