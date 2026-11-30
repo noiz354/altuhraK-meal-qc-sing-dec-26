@@ -4,6 +4,7 @@ import { listBatches, transition } from "./api.js";
 import { BatchListSchema, type Batch } from "@shared/schemas";
 import { useConnectivity } from "@shared/networking/useConnectivity";
 import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
+import { EmptyState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft } from "@shared/flowGuard";
 
 type Task = Omit<Batch, "status"> & { phase: "antar" | "jemput"; status?: string };
@@ -80,7 +81,7 @@ export default function App() {
           <button className="btn warn" disabled={spinner} onClick={() => void act(t, "dibalikin")}>Tandai dibalikin</button>
         </div>
       ))}
-      {!tasks.length && <p className="hint">Belum ada tugas.</p>}
+      {!tasks.length && <EmptyState title="Belum ada tugas" body="Tugas pengantar dari dapur akan muncul di sini." />}
       {status && <p className="hint" role="status">{status}</p>}
     </div>
   );

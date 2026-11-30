@@ -13,21 +13,21 @@
     "./video/*": "./packages/video/*"
   },
   "dependencies": {
-    "zod": "^4.1.8",
+    "dexie": "^4.0.0",
+    "hls.js": "^1.5.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "dexie": "^4.0.0",
-    "hls.js": "^1.5.0"
+    "zod": "^4.1.8"
   },
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "typescript": "^5.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.0",
+    "typescript": "^5.0.0",
     "vite": "^6.0.0"
   }
 }

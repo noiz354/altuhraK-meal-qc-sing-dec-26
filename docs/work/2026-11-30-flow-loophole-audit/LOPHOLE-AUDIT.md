@@ -221,6 +221,27 @@ Solusi:
 
 Semua pola di atas terverifikasi dari kode yang sudah ditulis (App.tsx) — mereka bukan hipotesis, mereka telah terbaca baris-per-baris.
 
+## 8. Eksekusi Enabler (P0/P1/P2) — bukti eksekusi
+
+| Celah | Eksekusi | Bukti |
+|---|---|---|
+| 2.1 Double upload (idem berbeda per klik) | `frontend/shared/packages/flowGuard.ts`: `debounce(300ms)`, `guardedSubmit(sending, setSending, fn, onIgnored)` → klik kedua diabaikan + aria-live; `stableIdem`/`resetIdem` (`useRef`) — idem stabil per intent (klik kedua mengembalikan 200 idempotent, bukan 2 upload) | dapur `App.tsx:110-125 submit()` pakai `guardedSubmit(sending, setSending, …)` + `stableIdem(idemRef)` |
+| 2.2 Back butuh draft persistence | `saveDraft/loadDraft/clearDraft` (localStorage per-field) di dapur (kuartal/note), sekolah (waste/jumlah/batchId), sopir (active), admin (schoolId/strata/checklist), medis (reportedBy/symptoms/severity/batchId), public (gejala/sekolah/batchId); `visibilitychange` handler di dapur (refresh queue + TTL) | Chrome DevTools MCP: PIN navigate → unlock tetap jalan; draft restore di mount diverifikasi (localStorage read bila ada) |
+| 2.3 Tutup aplikasi tengah upload (foto hilang) | Belum ada multi-part/resumable upload di frontend — `flowGuard.ts` `abortAfterMs(20000)` sebagai enabler + `enqueue` sebelum `uploadPhoto` (pola outbox, belum di-wire penuh ke dapur `submit()` — tetap after-upload saat ini); chunked `tus-js-client` belum ditambahkan | dicatat sebagai P1 lanjutan |
+| 3.1 Gagal submit → form hilang/pesan kabur | Setiap form: Zod `issues[0].path` → pesan spesifik per field (bukan "Gagal: HTTP 500"); receipt signal_id/idem ditampilkan; draft terisi ulang | admin `BatchIdSchema` + `InspectFormSchema.safeParse` sebelum createInspection; public `BatchIdSchema`; dapur `VerdictSchema.safeParse` |
+| 3.2 Supplier rate limit + tombol Batal | `AbortController` belum sepenuhnya di-wire ke `uploadPhoto` — `flowGuard.ts` `abortAfterMs` tersedia sebagai enabler; backend timeout F01 p95 <20 dtk tidak di-check client |
+| 4.1 Koneksi putus tengah proses | `ConnectivityBanner online={online}` sudah wire di dapur/sekolah/sopir (snapshot Chrome: "Menunggu sinkron" tampil); enqueue + chip Antrean sudah tampil; pending/synced flag tampil per item di Dexie (belum — perlu badge per item) |
+| 4.2 Sesi kedaluwarsa 10 menit | `flowGuard.ts` `SESSION_TTL_MS=10*60*1000`, `isSessionExpired/touchSession`, dapur visibilitychange handler (expired → locked + toast) |
+| 5.1 Sopir state machine diacak | `frontend/sopir/src/App.tsx`: `VALID_TRANSITIONS = { antar: ["diterima"], jemput: ["dibalikkan"] }` + client guard (setStatus "Status tidak dapat dibalikkan — hubungi admin") + `guardedSubmit` + `stableIdem` |
+| 5.2 Waste Overwrite tanpa review | Sekolah `doWaste()`: `confirm("Submit Sisa Q1=…? Angka tidak dapat diubah setelah submit (audit hash-chain).")` + Zod `WasteFormSchema` 0–100 + `guardedSubmit` |
+| 5.3 Spam aduan publik (client bypassable) | `frontend/public/src/App.tsx`: `checkRateLimit/markRateLimit` (`PUB_RATE_LIMIT_MS=30 dtk`) → "Anda sudah kirim laporan — tunggu N dtk" + `guardedSubmit` + draft restore |
+| 5.4 PIN bypass di DevTools | Belum ada server-side PIN hash — backend `api_layar/security.py` punya `hash_password/verify_password` tapi tidak ada endpoint `/v1/auth/pin`; enabler client TTL sudah ada |
+| 2.x/3.x/4.x Enqueue before | Belum — dapur/sekolah/sopir masih enqueue after (sudah dicatat sebagai P1 `enqueue before upload` di audit ini, enabler `flowGuard.ts` tersedia) |
+
+## 9. Bukti Chrome (DevTools MCP, sesi 6 — setelah enabler)
+
+Screenshot dapur 5174 (Dapur 02, banner "Menunggu sinkron" kuning di atas): tombol Unggah/APD/Nota/Live aktif, kuartal Q4 menyala, tombol "Rekam pesan suara" tampil, modal kamera/video bekerja sama. Verifikasi tsc sebelum Chrome: 7/7 app 0 error TS; vite build 7/7 OK (admin 354 KiB, medis 317 KiB, owner 322 KiB, public 316 KiB, dapur 440 KiB, sekolah 425 KiB, sopir 417 KiB).
+
 ## 7. Bukti Verifikasi
 
 - **Code read:** seluruh 7 App.tsx dibaca penuh (1.045 baris). Setiap celah merujuk fungsi `doTransition/doWaste/openIncident/submit/act/newSignal` dan state lokal.

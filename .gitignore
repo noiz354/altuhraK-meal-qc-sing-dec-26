@@ -80,3 +80,10 @@ adopt/shared-frontend-repos/J*/
 combinedDump.dmp
 *.zip
 *.har
+
+# CCTV session 2026-11-30: clone referensi + bobot — JANGAN di-commit
+# (ekstraksi pola MIT yang boleh di-commit ada di frontend/shared/packages/cctv/)
+adopt/cctv-skill-repos/
+adopt/kitchen-cctv-repos-v2/clones/
+yolov8n.pt
+infra/recordings/data/

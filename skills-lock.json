@@ -141,6 +141,13 @@
       "skillPath": "skills/develop-spike-summary/SKILL.md",
       "computedHash": "ba949ca175ee5a4b1db43831d8903b4a8665a92656c11958ed7ac6d773442853"
     },
+    "developing-with-streamlit": {
+      "source": "streamlit/agent-skills",
+      "commit": "c69a265613f17cdd69d42e6f67b704214178fae5",
+      "sourceType": "github",
+      "skillPath": "developing-with-streamlit/SKILL.md",
+      "computedHash": "f3a8a72566b27db4972db92d23cb59a944c10c9c5769f6bfb35d295472cdf397"
+    },
     "discover-competitive-analysis": {
       "source": "product-on-purpose/pm-skills",
       "commit": "3456e5e309f38ac2a66943f20d4aaf8031268dfb",
@@ -192,10 +199,10 @@
     },
     "fastapi": {
       "source": "fastapi/fastapi",
-      "commit": "a1b3be01aadc61c67edc09eed4f6cc1fcc3d3b8f",
+      "commit": "05e6df7e906c3decba377c37548019973f40bf15",
       "sourceType": "github",
       "skillPath": "fastapi/.agents/skills/fastapi/SKILL.md",
-      "computedHash": "27e7911866460c5c8e69761f492f077b24130a748b980e604b88660a022bd893"
+      "computedHash": "141f0146e357365d518029ccc74e5b0a256f9a352573c65856780995d1bea52c"
     },
     "flow-ai-chat": {
       "source": "jpoindexter/ux-flow-skills",
@@ -834,6 +841,13 @@
       "skillPath": "src/skills/web-pwa-service-workers/SKILL.md",
       "computedHash": "58cccee83328ae13433570b9d7905b99826d782594e29888268d799b8ef7cef1"
     },
+    "webrtc": {
+      "source": "claude-dev-suite/claude-dev-suite",
+      "commit": "b6a8182be20e76fc2744877af3126d1e58779876",
+      "sourceType": "github",
+      "skillPath": "skills/real-time/webrtc/SKILL.md",
+      "computedHash": "00008f409d7b953862eb3f9753b05c670f9d4298744ab72d4b15620b8ce4af6a"
+    },
     "whatsapp-webhooks": {
       "source": "hookdeck/webhook-skills",
       "commit": "38aba14f8bdb6cbbd41b57ab8833f47d097d56d8",
@@ -847,6 +861,20 @@
       "sourceType": "github",
       "skillPath": "skills/xlsx/SKILL.md",
       "computedHash": "5100b54957a73ce2cb55933b224a483793f5f71555a181f287f43f94a9c1e149"
+    },
+    "yolo": {
+      "source": "ultralytics/skills",
+      "commit": "8323d5f16f08769a78fd28f995539f21d848793f",
+      "sourceType": "github",
+      "skillPath": "plugins/yolo/skills/yolo/SKILL.md",
+      "computedHash": "409a22b2a37985d46b5a9e1d0a2fcfb439ea44fecf94f935bb671db98f281a71"
+    },
+    "yolo-inference": {
+      "source": "ultralytics/skills",
+      "commit": "8323d5f16f08769a78fd28f995539f21d848793f",
+      "sourceType": "github",
+      "skillPath": "plugins/yolo/skills/yolo-inference/SKILL.md",
+      "computedHash": "30c2355d1d8ebb88fb237b4c32710035f6a788fc7ae65113d96dbb40d66d9170"
     }
   }
 }

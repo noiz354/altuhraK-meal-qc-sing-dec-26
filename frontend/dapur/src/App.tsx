@@ -7,7 +7,9 @@ import { useReactMediaRecorder } from "@shared/audio/useAudioRecorder";
 import { VoiceWaveform } from "@shared/audio/VoiceWaveform";
 import { useConnectivity } from "@shared/networking/useConnectivity";
 import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
+import { EmptyState, ErrorState, SuccessState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, SESSION_TTL_MS, SESSION_KEY, isSessionExpired, touchSession } from "@shared/flowGuard";
+import { DapurLiveCctv } from "./DapurLiveCctv";
 
 type Tab = "unggah" | "apd" | "nota" | "live";
 type PasskeyState = "idle" | "busy" | "ok" | "failed" | "unsupported";
@@ -53,14 +55,20 @@ export default function App() {
   });
   const voiceState = recorder.status === "recording" ? "rec" : recorder.status === "stopped" ? "done" : "idle";
 
+  // P1: restore draft (kuartal/note) dari localStorage bila ada — progres tidak hilang diam-diam
   useEffect(() => {
-    listPending().then((rows) => setQueueCount(rows.length)).catch(() => {});
-    // P1: restore draft (kuartal/note) dari localStorage bila ada — progres tidak hilang diam-diam
     const draft = loadDraft<{ kuartal?: string; note?: string }>("mealqc.dapur.draft");
     if (draft?.kuartal) setKuartal(draft.kuartal);
     if (draft?.note) setNote(draft.note);
     touchSession();
   }, []);
+
+  // History: tab state direfleksikan ke URL (?tab=) agar hardware back kembali ke tab sebelumnya
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    window.history.replaceState(null, "", url.toString());
+  }, [tab]);
 
   // Draft persistence: simpan setiap perubahan kuartal/note ke localStorage (progres live)
   useEffect(() => {
@@ -321,9 +329,16 @@ export default function App() {
               {frames.map((f) => (
                 <li key={f.id} className="hint">{f.camera_id || "cam"} · rung {f.rung} · {f.bytes} B · {f.captured_at}</li>
               ))}
-              {!frames.length && <li className="hint">Belum ada frame.</li>}
+              {!policy ? (
+                <ErrorState title="Fitur live belum diaktifkan" body="LIVE_ENABLED belum aktif di server. Hubungi admin infra (ADR-0005 snapshot, bukan WebRTC)." />
+              ) : !frames.length ? (
+                <EmptyState title="Belum ada frame hari ini" body="Policy aktif — kamera akan memutar snapshot setiap interval server." action={<span className="chip">policy {policy.policy_version} · min {policy.min_interval_s} dtk</span>} />
+              ) : (
+                <SuccessState title="Live aktif" body={`${frames.length} frame dari server.`} />
+              )}
             </ul>
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
+            <DapurLiveCctv dapurId="sppg-01" />
           </>
         )}
       </div>

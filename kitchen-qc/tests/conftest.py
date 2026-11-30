@@ -29,7 +29,7 @@ def _truncate_tables():
             cur.execute("DROP TRIGGER IF EXISTS audit_no_delete ON audit_logs")
             cur.execute("DROP TRIGGER IF EXISTS audit_no_update ON audit_logs")
             cur.execute("DROP TRIGGER IF EXISTS audit_logs_no_update ON audit_logs")
-            for t in reversed(_TABLES):
+            for t in _TABLES:  # alerts SEBELUM cameras (FK)
                 cur.execute(f"DELETE FROM {t}")
     except Exception:
         pass
@@ -46,7 +46,7 @@ def _truncate_tables():
             cur.execute("DROP TRIGGER IF EXISTS audit_no_delete ON audit_logs")
             cur.execute("DROP TRIGGER IF EXISTS audit_no_update ON audit_logs")
             cur.execute("DROP TRIGGER IF EXISTS audit_logs_no_update ON audit_logs")
-            for t in reversed(_TABLES):
+            for t in _TABLES:  # alerts SEBELUM cameras (FK)
                 cur.execute(f"DELETE FROM {t}")
     finally:
         conn.close()

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { listBatches, listSignals, createIncident, ackIncident } from "./api.js";
 import { BatchListSchema, type Batch, type Signal } from "@shared/schemas";
 import { BatchIdSchema, SeveritySchema } from "@shared/forms";
+import { EmptyState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft } from "@shared/flowGuard";
 
 export default function App() {
@@ -86,7 +87,7 @@ export default function App() {
               ))}
             </tbody>
           </table>
-          {!signals.length && <p className="hint">Belum ada sinyal.</p>}
+          {!signals.length && <EmptyState title="Belum ada sinyal" body="Pengaduan masuk lewat sekolah (penuh) atau publik (form); cluster ≥3 gejala sama dalam 24 jam otomatis dipantau dinas (F08)." />}
         </section>
 
         <section className="card">

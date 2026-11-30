@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useBatchList, useWaste, useSettings } from "./api.js";
 import { BatchListSchema, WasteSchema, type Batch, type Waste } from "@shared/schemas";
 import { SettingValueSchema } from "@shared/forms";
+import { EmptyState, SuccessState, PartialState } from "@shared/states/index";
+import { CctvPage } from "./CctvPage";
 import { guardedSubmit, stableIdem, resetIdem } from "@shared/flowGuard";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
 
@@ -84,13 +86,16 @@ function DecisionCard({ decision, onReview }: { decision: { title: string; meta:
 }
 
 function SisaTable({ rows }: { rows: Array<Batch & { Q1?: number | null; Q2?: number | null; Q3?: number | null; Q4?: number | null }> }) {
-  if (!rows?.length) return <p className="hint">Belum ada batch hari ini — mulai dari unggah bukti pertama di layar Dapur.</p>;
+  if (!rows?.length) return <EmptyState title="Belum ada batch hari ini" body="Mulai dari unggah bukti pertama di layar Dapur." />;
   const wasteParsed = rows.map((r) => {
     const parsed = WasteSchema.safeParse({ Q1: r.Q1, Q2: r.Q2, Q3: r.Q3, Q4: r.Q4 });
     return parsed.success ? parsed.data : { Q1: null, Q2: null, Q3: null, Q4: null };
   });
+  const hasPartial = wasteParsed.some((w) => [w.Q1, w.Q2, w.Q3, w.Q4].some((v) => v === null));
   return (
-    <table>
+    <div>
+      {hasPartial && <PartialState title="Data sebagian" body="Belum semua kuadran terisi di sekolah ini." />}
+      <table>
       <thead><tr><th>Sekolah</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>Status</th></tr></thead>
       <tbody>
         {rows.map((r, i) => {
@@ -108,13 +113,15 @@ function SisaTable({ rows }: { rows: Array<Batch & { Q1?: number | null; Q2?: nu
         })}
       </tbody>
     </table>
+      <SuccessState title="Semua batch tampil" />
+    </div>
   );
 }
 
 export default function App() {
   const { data, loading, error } = useBatchList() as { data: { items?: Batch[] } | null; loading: boolean; error: string | null };
   const [selected, setSelected] = useState<string | null>(null);
-  const [page, setPage] = useState("keputusan");
+  const [page, setPage] = useState("keputusan"); // keputusan | settings | cctv
   const [review, setReview] = useState<{ title: string; meta: string; evidence?: string[] } | null>(null);
   const waste = useWaste(selected) as Waste | null;
 
@@ -137,10 +144,16 @@ export default function App() {
           <span className="chip">Sinkron 12.41</span>
           <button className="btn" onClick={() => setPage("keputusan")}>Keputusan</button>
           <button className="btn" onClick={() => setPage("settings")}>Settings</button>
+          <button className="btn" onClick={() => setPage("cctv")}>Live CCTV</button>
         </nav>
       </header>
       <main>
-        {page === "settings" ? (
+        {page === "cctv" ? (
+          <>
+            <h1>Live CCTV — semua dapur</h1>
+            <CctvPage />
+          </>
+        ) : page === "settings" ? (
           <>
             <h1>Settings — batas yang bisa diubah</h1>
             <p>Threshold disimpan di Postgres (<code>app_settings</code>) dan dipakai backend. Role: owner.</p>

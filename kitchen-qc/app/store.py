@@ -121,6 +121,22 @@ CREATE TABLE IF NOT EXISTS invoice_payments (
   invoice_id TEXT PRIMARY KEY, status TEXT NOT NULL,
   paid_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL
 );
+-- CCTV-03: kamera dapur + alert YOLO (dedup 30 dtk per camera+zone via dedup_key).
+CREATE TABLE IF NOT EXISTS cameras (
+  id TEXT PRIMARY KEY, dapur_id TEXT NOT NULL, name TEXT NOT NULL,
+  rtsp_url TEXT NOT NULL, hls_url TEXT NOT NULL, webrtc_url TEXT NOT NULL,
+  zone TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
+  desired_state TEXT NOT NULL DEFAULT 'stopped', runtime_state TEXT NOT NULL DEFAULT 'stopped',
+  last_error TEXT, created_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alerts (
+  id TEXT PRIMARY KEY, camera_id TEXT NOT NULL REFERENCES cameras(id),
+  zone TEXT NOT NULL, class TEXT NOT NULL, confidence DOUBLE PRECISION NOT NULL,
+  bbox_seq JSONB NOT NULL DEFAULT '[]', dedup_key TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_alerts_camera_created ON alerts(camera_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_zone_created ON alerts(zone, created_at DESC);
 CREATE TABLE IF NOT EXISTS coldchain_readings (
   id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, suhu_c DOUBLE PRECISION NOT NULL,
   pelanggaran INTEGER NOT NULL, ts TEXT NOT NULL

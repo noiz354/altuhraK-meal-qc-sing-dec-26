@@ -81,6 +81,18 @@ class SignalCreate(BaseModel):
     text: str = Field(min_length=3, max_length=2000)
     urgency: str = "medium"
 
+class CameraCreate(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    dapur_id: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=128)
+    rtsp_url: str = Field(min_length=7, max_length=512)
+    hls_url: str = Field(min_length=7, max_length=512)
+    zone: str = "zona-a"
+    enabled: bool = True
+
+class CameraStateBody(BaseModel):
+    state: str  # connecting | live | stopped | error
+
 class SpgCreate(BaseModel):
     nama: str = Field(min_length=1, max_length=128)
     alamat: str = Field(max_length=512)
@@ -613,6 +625,21 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         _authed(x_api_key)
         if not store.get_batch(conn, batch_id):
             raise HTTPException(status_code=404, detail="not_found")
+        # P1a: per-batch rate limit server-side (celah audit 5.3) — 1 signal per 30 dtk per batch+source.
+        # Global RateLimiter (60/min per API-key) tidak cukup menahan spam per batch.
+        import time as _t
+        _now = _t.time()
+        _sig_key = f"sig:{batch_id}:{body.source or 'anon'}"
+        _lim = getattr(app.state, "sig_limiter", None)
+        if _lim is None:
+            from app.api_layar.security import RateLimiter as _RL
+            _lim = _RL(limit_per_minute=2, window_s=30, redis_client=_lim_redis)
+            app.state.sig_limiter = _lim
+        _allowed, _retry_after = _lim.allow(_sig_key, now=_now)
+        if not _allowed:
+            raise HTTPException(status_code=429, detail="rate_limit_exceeded",
+                                headers={"Retry-After": str(_retry_after)})
+
         sid = store.conn_id() if hasattr(store, "conn_id") else __import__("uuid").uuid4().hex
         with conn.cursor() as cur:
             cur.execute("INSERT INTO signals VALUES (%s,%s,%s,%s,%s,%s,%s)",
@@ -628,6 +655,89 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
             cur.execute("SELECT signal_id, source, text, urgency, created_at FROM signals WHERE batch_id = %s ORDER BY created_at DESC", (batch_id,))
             rows = cur.fetchall()
         return {"items": [{"signal_id": r[0], "source": r[1], "text": r[2], "urgency": r[3], "created_at": r[4]} for r in rows]}
+
+    # --- CCTV (CCTV-03/04): cameras + alerts, auth X-Api-Key existing ---
+    def _cam_row(r):
+        return {
+            "id": r[0], "dapurId": r[1], "name": r[2], "rtspUrl": r[3], "hlsUrl": r[4],
+            "webrtcUrl": r[5], "zone": r[6], "enabled": bool(r[7]),
+            "desiredState": r[8], "runtimeState": r[9], "lastError": r[10],
+            "stats": None,
+        }
+
+    @app.post("/v1/cameras", status_code=201, tags=["CCTV"])
+    async def create_camera(body: CameraCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO cameras VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'stopped','stopped',NULL,%s) ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name, rtsp_url=EXCLUDED.rtsp_url, hls_url=EXCLUDED.hls_url, webrtc_url=EXCLUDED.webrtc_url, zone=EXCLUDED.zone, enabled=EXCLUDED.enabled",
+                (body.id, body.dapur_id, body.name, body.rtsp_url, body.hls_url,
+                 body.hls_url.replace("/hls/", "/whep/") if "/hls/" in body.hls_url else body.hls_url,
+                 body.zone, 1 if body.enabled else 0, store._now()))
+        return {"camera": _cam_row((body.id, body.dapur_id, body.name, body.rtsp_url, body.hls_url,
+                body.hls_url, body.zone, 1 if body.enabled else 0, "stopped", "stopped", None))}
+
+    @app.get("/v1/cameras", tags=["CCTV"])
+    async def list_cameras(dapur_id: str | None = None, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            if dapur_id:
+                cur.execute("SELECT * FROM cameras WHERE dapur_id=%s ORDER BY id", (dapur_id,))
+            else:
+                cur.execute("SELECT * FROM cameras ORDER BY dapur_id, id")
+            rows = cur.fetchall()
+        return {"cameras": [_cam_row(r) for r in rows]}
+
+    @app.get("/v1/cameras/alerts", tags=["CCTV"])
+    async def list_alerts_all(limit: int = 100, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, camera_id, zone, class, confidence, bbox_seq, dedup_key, created_at "
+                "FROM alerts ORDER BY created_at DESC LIMIT %s", (min(max(limit, 1), 500),))
+            rows = cur.fetchall()
+        return {"alerts": [{
+            "eventId": r[0], "cameraId": r[1], "zone": r[2], "type": "person_detected",
+            "confidence": r[4], "bbox": {"x": 0, "y": 0, "width": 0, "height": 0},
+            "occurredAt": r[7], "snapshotUrl": None, "source": "worker",
+            "model": "yolov8n-coco", "dedupeKey": r[6],
+        } for r in rows]}
+
+    @app.get("/v1/cameras/{camera_id}/alerts", tags=["CCTV"])
+    async def list_camera_alerts(camera_id: str, limit: int = 50, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM cameras WHERE id=%s", (camera_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="camera_not_found")
+            cur.execute(
+                "SELECT id, camera_id, zone, class, confidence, bbox_seq, dedup_key, created_at "
+                "FROM alerts WHERE camera_id=%s ORDER BY created_at DESC LIMIT %s",
+                (camera_id, min(max(limit, 1), 500)))
+            rows = cur.fetchall()
+        return {"alerts": [{
+            "eventId": r[0], "cameraId": r[1], "zone": r[2], "type": "person_detected",
+            "confidence": r[4], "bbox": {"x": 0, "y": 0, "width": 0, "height": 0},
+            "occurredAt": r[7], "snapshotUrl": None, "source": "worker",
+            "model": "yolov8n-coco", "dedupeKey": r[6],
+        } for r in rows]}
+
+    @app.post("/v1/cameras/{camera_id}/alert", status_code=201, tags=["CCTV"])
+    async def ingest_alert(camera_id: str, body: dict, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM cameras WHERE id=%s", (camera_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="camera_not_found")
+            dedup_key = body.get("dedup_key") or (camera_id + ":" + str(body.get("zone", "zona-a")) + ":" + str(body.get("class", "person")))
+            cur.execute(
+                "INSERT INTO alerts (id, camera_id, zone, class, confidence, bbox_seq, dedup_key, created_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (dedup_key) DO NOTHING RETURNING id",
+                (store.conn_id() if hasattr(store, "conn_id") else __import__("uuid").uuid4().hex,
+                 camera_id, body.get("zone", "zona-a"), body.get("class", "person"),
+                 float(body.get("confidence", 0.0)), body.get("bbox_seq") or [], dedup_key, store._now()))
+            row = cur.fetchone()
+        return {"alert_id": row[0] if row else body.get("dedup_key"), "camera_id": camera_id}
 
     @app.post("/v1/sppg", status_code=201, tags=["Batch"])
     async def create_sppg(body: SpgCreate, x_api_key: str | None = Header(default=None)):
