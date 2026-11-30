@@ -164,6 +164,24 @@ CREATE TABLE IF NOT EXISTS outbox (
   last_error TEXT, created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_outbox_status ON outbox(status, created_at);
+-- Siswa sync queue offline-first (2026-11-30): dedup per Idempotency-Key, SOS didahulukan.
+CREATE TABLE IF NOT EXISTS sync_queue (
+  id TEXT PRIMARY KEY, siswa_id TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+  kind TEXT NOT NULL, prioritas TEXT NOT NULL DEFAULT 'normal',
+  status TEXT NOT NULL DEFAULT 'queued', payload JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_queue_key ON sync_queue(idempotency_key);
+CREATE INDEX IF NOT EXISTS idx_sync_queue_siswa ON sync_queue(siswa_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(status, created_at);
+-- Alert "jangan makan" per batch untuk SSE siswa (durable, survive reconnect).
+CREATE TABLE IF NOT EXISTS siswa_alerts (
+  id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, school_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'jangan_makan', pesan TEXT NOT NULL DEFAULT '',
+  incident_id TEXT, issued_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_siswa_alerts_batch ON siswa_alerts(batch_id, issued_at);
+CREATE INDEX IF NOT EXISTS idx_siswa_alerts_school ON siswa_alerts(school_id, issued_at);
 -- F02 pgvector (ADR-0009): embedding korpus SOP/halal; pgvector/pgvector:pg17 terpasang.
 -- Dimensi kolom vector(1536) = RAG_VECTOR_DIM default; HNSW butuh dimensi eksplisit.
 CREATE TABLE IF NOT EXISTS sop_documents (
@@ -617,6 +635,72 @@ def list_outbox(conn, *, status: str | None = "pending", limit: int = 50):
         else:
             cur.execute("SELECT id, kind, payload, status, attempts, last_error, created_at FROM outbox ORDER BY created_at ASC LIMIT %s", (min(200, max(1, limit)),))
         return cur.fetchall()
+
+# --- Sync queue offline-first (siswa) + alert SSE ---
+SYNC_CAP_PER_DAY = 100
+
+def enqueue_sync(conn, *, siswa_id: str, idempotency_key: str, kind: str, prioritas: str = "normal", payload: dict | None = None) -> str:
+    if not idempotency_key or len(idempotency_key) < 8 or len(idempotency_key) > 64:
+        raise ValueError("idempotency_key_required")
+    payload = payload or {}
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM sync_queue WHERE idempotency_key = %s", (idempotency_key,))
+        seen = cur.fetchone()
+        if seen:
+            return seen[0]
+        cur.execute("SELECT COUNT(*) FROM sync_queue WHERE siswa_id=%s AND created_at::date = CURRENT_DATE", (siswa_id,))
+        count = cur.fetchone()[0] or 0
+        if count >= SYNC_CAP_PER_DAY:
+            cur.execute("DELETE FROM sync_queue WHERE id IN (SELECT id FROM sync_queue WHERE siswa_id=%s AND status='queued' AND prioritas<>'sos' ORDER BY created_at ASC LIMIT 1)", (siswa_id,))
+            if cur.rowcount == 0:
+                cur.execute("SELECT COUNT(*) FROM sync_queue WHERE siswa_id=%s AND created_at::date = CURRENT_DATE", (siswa_id,))
+                count = cur.fetchone()[0] or 0
+                if count >= SYNC_CAP_PER_DAY:
+                    raise ValueError("sync_queue_full")
+    sid = uuid.uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO sync_queue(id, siswa_id, idempotency_key, kind, prioritas, status, payload, created_at, updated_at) VALUES (%s,%s,%s,%s,%s,'queued',%s,%s,%s)",
+                    (sid, siswa_id, idempotency_key, kind, prioritas or "normal", json.dumps(payload), _now(), _now()))
+    append_audit(conn, sid, f"sync_enqueued:{kind}:{prioritas or 'normal'}")
+    conn.commit()
+    return sid
+
+def get_sync(conn, idempotency_key: str):
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, siswa_id, idempotency_key, kind, prioritas, status, created_at, updated_at FROM sync_queue WHERE idempotency_key = %s", (idempotency_key,))
+        return cur.fetchone()
+
+def list_sync(conn, *, siswa_id: str, status: str | None = None, limit: int = 50):
+    with conn.cursor() as cur:
+        if status:
+            cur.execute("SELECT id, idempotency_key, kind, prioritas, status, created_at FROM sync_queue WHERE siswa_id=%s AND status=%s ORDER BY CASE WHEN prioritas='sos' THEN 0 ELSE 1 END, created_at ASC LIMIT %s", (siswa_id, status, min(200, max(1, limit))))
+        else:
+            cur.execute("SELECT id, idempotency_key, kind, prioritas, status, created_at FROM sync_queue WHERE siswa_id=%s ORDER BY CASE WHEN prioritas='sos' THEN 0 ELSE 1 END, created_at ASC LIMIT %s", (siswa_id, min(200, max(1, limit))))
+        return [{"id": r[0], "idempotency_key": r[1], "kind": r[2], "prioritas": r[3], "status": r[4], "created_at": str(r[5])} for r in cur.fetchall()]
+
+def update_sync(conn, sid: str, *, status: str):
+    with conn.cursor() as cur:
+        cur.execute("UPDATE sync_queue SET status=%s, updated_at=%s WHERE id=%s", (status, _now(), sid))
+    conn.commit()
+
+def create_alert(conn, *, batch_id: str, school_id: str, pesan: str, incident_id: str | None = None, status: str = "jangan_makan") -> str:
+    aid = uuid.uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO siswa_alerts(id, batch_id, school_id, status, pesan, incident_id, issued_at) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    (aid, batch_id, school_id, status, pesan or "", incident_id, _now()))
+    append_audit(conn, aid, f"siswa_alert:{status}:{batch_id}")
+    conn.commit()
+    return aid
+
+def list_alerts(conn, *, school_id: str | None = None, batch_id: str | None = None, limit: int = 50):
+    with conn.cursor() as cur:
+        if batch_id:
+            cur.execute("SELECT id, batch_id, school_id, status, pesan, incident_id, issued_at FROM siswa_alerts WHERE batch_id=%s ORDER BY issued_at DESC LIMIT %s", (batch_id, min(200, max(1, limit))))
+        elif school_id:
+            cur.execute("SELECT id, batch_id, school_id, status, pesan, incident_id, issued_at FROM siswa_alerts WHERE school_id=%s ORDER BY issued_at DESC LIMIT %s", (school_id, min(200, max(1, limit))))
+        else:
+            cur.execute("SELECT id, batch_id, school_id, status, pesan, incident_id, issued_at FROM siswa_alerts ORDER BY issued_at DESC LIMIT %s", (min(200, max(1, limit)),))
+        return [{"id": r[0], "batch_id": r[1], "school_id": r[2], "status": r[3], "pesan": r[4], "incident_id": r[5], "issued_at": str(r[6])} for r in cur.fetchall()]
 
 SETTING_KEYS = {"coldchain", "akg", "rag", "triage", "escalation"}
 

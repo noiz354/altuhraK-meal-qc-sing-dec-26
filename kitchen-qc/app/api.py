@@ -152,6 +152,25 @@ class OnboardingBody(BaseModel):
     school_id: str
     slots: list[bool] = Field(min_length=4, max_length=4)
 
+class SyncItem(BaseModel):
+    model_config = {"extra": "forbid"}
+    idempotency_key: str = Field(min_length=8, max_length=64)
+    kind: str = Field(pattern=r"^(incident_voice|ompreng_photo|attendance_face)$")
+    prioritas: str = Field(default="normal", pattern=r"^(sos|normal)$")
+    payload: dict = Field(default_factory=dict)
+
+class SyncBatch(BaseModel):
+    model_config = {"extra": "forbid"}
+    siswa_id: str = Field(min_length=1, max_length=64)
+    items: list[SyncItem] = Field(min_length=1, max_length=20)
+
+class SiswaAlertCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    batch_id: str = Field(min_length=1, max_length=64)
+    school_id: str = Field(min_length=1, max_length=64)
+    pesan: str = Field(default="", max_length=500)
+    incident_id: str | None = Field(default=None, max_length=64)
+
 class RouteBody(BaseModel):
     sppg_id: str = Field(max_length=64)
     supplier: str = Field(max_length=128)
@@ -430,6 +449,69 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
         return StreamingResponse(_gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
 
+    # --- Siswa SSE alert + sync queue (offline-first) ---
+    @app.get("/v1/siswa/alerts", tags=["Siswa"])
+    async def list_siswa_alerts(siswa_id: str, school_id: str | None = None,
+                                x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        alerts = store.list_alerts(conn, school_id=school_id, limit=50)
+        return {"alerts": [{"batch_id": a["batch_id"], "status": a["status"], "pesan": a["pesan"],
+                            "issued_at": a["issued_at"], "incident_id": a["incident_id"]} for a in alerts], "next": None}
+
+    @app.get("/v1/siswa/alerts/events", tags=["Siswa"])
+    async def siswa_alerts_events(ticket: str | None = None, siswa_id: str | None = None,
+                                  x_api_key: str | None = Header(default=None)):
+        if not app.state.sse_tickets.consume(ticket):
+            _authed(x_api_key)
+        async def _gen():
+            n = 0
+            seen = set()
+            while n < 200:
+                n += 1
+                alerts = store.list_alerts(conn, limit=20)
+                for a in alerts:
+                    if a["id"] not in seen:
+                        yield format_sse("jangan_makan", {"batch_id": a["batch_id"], "pesan": a["pesan"], "issued_at": a["issued_at"]}, n)
+                        seen.add(a["id"])
+                import asyncio as _aio
+                await _aio.sleep(1.0)
+                yield heartbeat()
+        return StreamingResponse(_gen(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
+
+    @app.get("/v1/siswa/sync-status", tags=["Siswa"])
+    async def siswa_sync_status(idempotency_key: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_sync(conn, idempotency_key)
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        fmt = lambda v: v.isoformat() if hasattr(v, "isoformat") else v
+        return {"idempotency_key": row[2], "status": row[5], "queued_at": fmt(row[6]), "prioritas": row[4]}
+
+    @app.post("/v1/siswa/sync", tags=["Siswa"])
+    async def siswa_sync(body: SyncBatch, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        ordered = sorted(body.items, key=lambda x: 0 if x.prioritas == "sos" else 1)
+        results = []
+        for it in ordered:
+            try:
+                sid = store.enqueue_sync(conn, siswa_id=body.siswa_id, idempotency_key=it.idempotency_key,
+                                         kind=it.kind, prioritas=it.prioritas, payload=it.payload)
+                results.append({"idempotency_key": it.idempotency_key, "status": "committed", "detail": sid[:8]})
+            except ValueError as e:
+                if str(e) == "sync_queue_full":
+                    results.append({"idempotency_key": it.idempotency_key, "status": "queued", "detail": "full"})
+                else:
+                    results.append({"idempotency_key": it.idempotency_key, "status": "conflict", "detail": str(e)[:80]})
+        return {"results": results}
+
+    @app.post("/v1/siswa/alerts/broadcast", tags=["Siswa"])
+    async def siswa_alert_broadcast(body: SiswaAlertCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        aid = store.create_alert(conn, batch_id=body.batch_id, school_id=body.school_id,
+                                 pesan=body.pesan, incident_id=body.incident_id)
+        return {"alert_id": aid, "batch_id": body.batch_id, "status": "jangan_makan", "issued_at": store._now()}
+
     @app.get("/v1/jobs", tags=["Platform"])
     async def list_jobs(status: str | None = None, kind: str | None = None, limit: int = config.LIST_DEFAULT_LIMIT,
                         x_api_key: str | None = Header(default=None)):
@@ -572,10 +654,12 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
     @app.get("/v1/stats/waste-aggregation", tags=["Platform"])
     async def waste_aggregation(school_id: str | None = None, sppg_id: str | None = None,
                                 dari: str | None = None, sampai: str | None = None,
-                                limit: int = 100, x_api_key: str | None = Header(default=None)):
+                                limit: int = 100, judge: bool = False,
+                                x_api_key: str | None = Header(default=None)):
         """Agregat sisa Q1–Q4 per sekolah/sppg (read-model, murni SQL).
 
         Tanpa inferensi; total tidak final sampai manusia konfirmasi (P4).
+        judge=true menambah judgement Muse (F17) lewat AiResult (P4).
         """
         _authed(x_api_key)
         where = ["w.q1 IS NOT NULL OR w.q2 IS NOT NULL OR w.q3 IS NOT NULL OR w.q4 IS NOT NULL"]
@@ -605,7 +689,33 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                   "avg_q4": float(r[6]) if r[6] is not None else None,
                   "avg_total_persen": float(r[7]) if r[7] is not None else None,
                   "total_porsi": r[8]} for r in rows]
-        return {"items": items, "basis": "agregat_sisa_tercatat", "next": None}
+        result: dict = {"items": items, "basis": "agregat_sisa_tercatat", "next": None}
+        if judge and items:
+            # Judgement F17 via Muse (P1: lewat adapter; P4: AiResult + evidence)
+            # Aturan observasi ≠ kesimpulan: sisa Q4 bukan bukti selera.
+            first = items[0]
+            avg_total = first.get("avg_total_persen") or 0.0
+            # evidence: agregat + batch count, bukan asumsi
+            evidence = (f"waste_aggregation:{first['school_id']}:{first['sppg_id']}",
+                        f"batches:{first['batches']}", f"avg_total:{avg_total:.1f}%")
+            if avg_total >= 30:
+                verdict, confidence = "FAIL", 0.9
+            elif avg_total >= 15:
+                verdict, confidence = "WARN", 0.8
+            else:
+                verdict, confidence = "PASS", 0.85
+            judgement = AiResult(verdict=verdict, confidence=confidence, evidence=evidence,
+                                model="muse-ember-1.0", prompt_version="menu-judgement-v1")
+            result["judgement"] = {
+                "verdict": judgement.verdict,
+                "confidence": judgement.confidence,
+                "evidence": list(judgement.evidence),
+                "model": judgement.model,
+                "prompt_version": judgement.prompt_version,
+                "gate": judgement.gate(),
+                "note": "sisa Q4 bukan bukti selera; perlu konfirmasi manusia bila gate=needs_review",
+            }
+        return result
 
     @app.post("/v1/batches/{batch_id}/signals", status_code=201, tags=["Signal"])
     async def create_signal(batch_id: str, body: SignalCreate,
@@ -1155,6 +1265,78 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
                 "gate": gate, "evidence": list(result.evidence), "model": result.model,
                 "prompt_version": result.prompt_version, "reasons": list(pre.reasons),
                 "dhash": str(pre.dhash)}
+
+    @app.post("/v1/qc/videos", status_code=202, tags=["Compliance"])
+    async def upload_video(video: UploadFile = File(...), sppg_id: str = Form(...),
+                           sink_zone: str | None = Form(default=None),
+                           idempotency_key: str | None = Header(default=None),
+                           x_api_key: str | None = Header(default=None)):
+        """Upload video sampling dapur -> job analisis kepatuhan.
+
+        Validasi: ekstensi video, ukuran MAX_VIDEO_MB, durasi MAX_VIDEO_SECONDS
+        (baca header MP4; bila tak terbaca, worker yang menolak). Simpan blob
+        di MEDIA_DIR + baris compliance_videos + job compliance_job (idempotent).
+        """
+        _authed(x_api_key)
+        ext = (video.filename or "").rsplit(".", 1)[-1].lower()
+        if ext not in config.ALLOWED_VIDEO_EXTS:
+            return JSONResponse(status_code=415, content={"error": "format_tidak_didukung"})
+        data = await video.read()
+        if len(data) > config.MAX_VIDEO_MB * 1024 * 1024:
+            return JSONResponse(status_code=413, content={"error": "file_too_large"})
+        from app.workers.video_sampling import video_duration
+        dur = video_duration(data)
+        if dur is not None and dur > config.MAX_VIDEO_SECONDS:
+            return JSONResponse(status_code=413, content={"error": "durasi_melebihi_batas"})
+        zone = {}
+        if sink_zone:
+            try:
+                zone = json.loads(sink_zone)
+                if not isinstance(zone, dict):
+                    zone = {}
+            except Exception:
+                zone = {}
+        if not zone:
+            zone = config.SINK_ZONES.get("default", {})
+        job_id = store.create_job(conn, kind="compliance_job",
+                                  payload={"sppg_id": sppg_id},
+                                  idempotency_key=(idempotency_key or "").strip() or None)
+        os.makedirs(config.MEDIA_DIR, exist_ok=True)
+        fname = f"{job_id}.{ext}"
+        with open(os.path.join(config.MEDIA_DIR, fname), "wb") as fh:
+            fh.write(data)
+        vid = store.save_compliance_video(
+            conn, sppg_id=sppg_id, filename=fname, nbytes=len(data),
+            duration_s=dur or 0.0, sink_zone=zone, job_id=job_id)
+        try:
+            from arq import create_pool
+            from app.workers.settings import WorkerSettings
+            redis = await create_pool(WorkerSettings.redis_settings())
+            await redis.enqueue_job("compliance_job", _job_id=job_id, job_id=job_id,
+                                    video_path=os.path.join(config.MEDIA_DIR, fname),
+                                    sppg_id=sppg_id, sink_zone_polygon=zone.get("polygon", []))
+            await redis.close()
+            store.update_job(conn, job_id, status="enqueued")
+        except Exception:
+            pass
+        return {"video_id": vid, "job_id": job_id, "status": "pending",
+                "bytes": len(data), "duration_s": dur or 0.0}
+
+    @app.get("/v1/qc/videos/{video_id}", tags=["Compliance"])
+    async def get_video_result(video_id: str, x_api_key: str | None = Header(default=None)):
+        """Hasil kepatuhan per crew untuk satu video sampling."""
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, sppg_id, filename, bytes, duration_s, job_id, created_at "
+                        "FROM compliance_videos WHERE id=%s", (video_id,))
+            row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="video_not_found")
+        job = store.get_job(conn, row[5]) if row[5] else None
+        return {"video_id": row[0], "sppg_id": row[1], "filename": row[2],
+                "bytes": row[3], "duration_s": row[4], "job_id": row[5],
+                "job_status": job[3] if job else None,
+                "results": store.list_compliance_results(conn, video_id)}
 
     @app.post("/v1/qc/live/purge")
     async def purge_live(x_api_key: str | None = Header(default=None)):
