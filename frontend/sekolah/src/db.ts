@@ -33,3 +33,12 @@ export async function enqueue(entry: Omit<QueueEntry, "id" | "created_at" | "syn
 export async function listPending(): Promise<QueueEntry[]> {
   return db.queue.filter((e) => !e.synced).toArray();
 }
+
+// Tandai terkirim setelah server menerima (atau menolak permanen, 4xx) supaya antrean tidak menumpuk.
+export async function markSynced(id: number): Promise<number> {
+  return db.queue.update(id, { synced: true } as Partial<QueueEntry>);
+}
+
+export async function markAttempt(id: number, error?: string): Promise<number> {
+  return db.queue.update(id, { error: error || undefined } as Partial<QueueEntry>);
+}

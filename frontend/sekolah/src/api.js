@@ -42,5 +42,5 @@ export const verifyOnboarding = (schoolId, slots) =>
 export const listSignals = (batchId) =>
   req('GET', `/v1/batches/${batchId}/signals`)
 
-export const createSignal = (batchId, source, text) =>
-  req('POST', `/v1/batches/${batchId}/signals`, { source, text })
+export const createSignal = (batchId, source, text, urgency = 'medium') =>
+  req('POST', `/v1/batches/${batchId}/signals`, { source, text, urgency })

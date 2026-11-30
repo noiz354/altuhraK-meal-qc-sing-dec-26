@@ -9,15 +9,15 @@ export function DapurLiveCctv({ dapurId }: { dapurId?: string }) {
   if (!show) {
     return (
       <section className="card">
-        <h2>Tile CCTV dapur (flag live_monitor)</h2>
-        <p>HLS via MediaMTX. Flag OFF = 0 byte.</p>
-        <button className="btn" onClick={() => setShow(true)}>Tampilkan tile CCTV</button>
+        <h2>Kamera dapur</h2>
+        <p>Tampilan kamera baru dimuat setelah tombol ditekan, supaya hemat kuota.</p>
+        <button className="btn" onClick={() => setShow(true)}>Tampilkan kamera</button>
       </section>
     );
   }
   return (
     <section>
-      <h2>Tile kamera dapur <span className="hint">({realtimeState})</span></h2>
+      <h2>Kamera dapur</h2>
       <Suspense fallback={<p className="hint">Memuat…</p>}>
         <CameraGrid cameras={cameras} alertsByCamera={alertsByCamera} dapurId={dapurId} />
       </Suspense>

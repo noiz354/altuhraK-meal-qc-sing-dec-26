@@ -31,11 +31,20 @@ export const getRoutePlan = (sppgId, tanggal, mode) =>
   req('GET', `/v1/routes/${encodeURIComponent(sppgId)}/plan?tanggal=${encodeURIComponent(tanggal)}&mode=${mode}`)
 export const getBatch = (batchId) => req('GET', `/v1/batches/${batchId}`)
 
+// actor 'sopir': custody PR #11: server menolak sopir menandai "diterima" (hanya sekolah).
 export const transition = (batchId, to, idem, jumlah = null) =>
   req('POST', `/v1/batches/${batchId}/transitions`, {
-    json: { to, jumlah, idempotency_key: idem },
+    json: { to, jumlah, idempotency_key: idem, actor: 'sopir' },
     headers: { 'Idempotency-Key': idem },
   })
+
+// Laporan sopir ke owner (tiba, suhu, alasan tolak, kendala jalan) sebagai sinyal lapangan.
+export const createSignal = (batchId, text, urgency = 'medium') =>
+  req('POST', `/v1/batches/${batchId}/signals`, { json: { source: 'sopir', text, urgency } })
+
+// Jadwal mingguan SPPG (F15): menu + porsi per tanggal.
+export const listSchedules = (sppgId, from, to) =>
+  req('GET', `/v1/schedules/${encodeURIComponent(sppgId)}?date_from=${from}&date_to=${to}`)
 
 export function uploadEvidence(batchId, kind, blob, idem) {
   const form = new FormData()

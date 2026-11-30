@@ -3,10 +3,10 @@
 :root {
   --primary: oklch(0.79 0.155 162);
   --primary-fg: #FFFFFF;
-  --primary-soft: #E7F3EE;
+  --primary-soft: oklch(0.79 0.155 162 / 0.16);
   --accent: oklch(0.81 0.135 205);
   --on-accent: oklch(0.15 0.030 172);
-  --accent-ink: #0E6B4F;
+  --accent-ink: oklch(0.79 0.155 162);
   --brand-900: #031E18;
   --brand-800: #07362A;
   --brand-700: #094334;
@@ -183,3 +183,12 @@ select { width: 100%; min-height: var(--tap); border: 2px solid var(--border); b
 .eta { display: inline-flex; flex-wrap: wrap; gap: 0 4px; font-size: 13px; font-weight: 600; color: var(--primary); }
 .eta.late { color: var(--fail-fg); }
 .route-note { margin-top: 0; }
+
+/* flow PDF 05: ringkasan sebelum kirim, kendala jalan, 3 tab */
+.facts.review { margin: 12px 0; }
+.issue { margin-top: 12px; }
+.issue .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.field textarea, .field #suhu { width: 100%; min-height: var(--tap); resize: vertical; font: inherit; color: inherit; padding: 10px 12px; border-radius: 10px; border: 2px solid var(--border); background: var(--card); }
+.field textarea { min-height: 64px; margin-top: 6px; }
+.field label + textarea, .field select + label { margin-top: 10px; display: block; }
+.tabs { grid-template-columns: repeat(3, 1fr); }

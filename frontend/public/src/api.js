@@ -1,19 +1,24 @@
 const API_KEY = import.meta.env.VITE_API_KEY || 'dev-admin-token'
 
-export async function listBatches() {
-  const res = await fetch('/v1/batches', { headers: { 'X-Api-Key': API_KEY } })
+// Hasil: { result } | { error, status } | { offline: true } (tidak sampai ke server).
+async function req(path, init = {}) {
+  let res
+  try {
+    res = await fetch(path, { ...init, headers: { 'X-Api-Key': API_KEY, ...(init.headers || {}) } })
+  } catch {
+    return { offline: true }
+  }
   const body = await res.json().catch(() => ({}))
-  if (!res.ok) return { error: body.detail || `HTTP ${res.status}` }
+  if (res.status >= 502 && res.status <= 504) return { offline: true }
+  if (!res.ok) return { error: body.detail || `HTTP ${res.status}`, status: res.status }
   return { result: body }
 }
 
-export async function createSignal(batchId, source, text) {
-  const res = await fetch(`/v1/batches/${batchId}/signals`, {
+export const listBatches = () => req('/v1/batches')
+
+export const createSignal = (batchId, source, text) =>
+  req(`/v1/batches/${batchId}/signals`, {
     method: 'POST',
-    headers: { 'X-Api-Key': API_KEY, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ source, text }),
   })
-  const body = await res.json().catch(() => ({}))
-  if (!res.ok) return { error: body.detail || `HTTP ${res.status}` }
-  return { result: body }
-}
