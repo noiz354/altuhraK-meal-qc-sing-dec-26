@@ -69,6 +69,22 @@ def test_3d_module_contract():
     assert "controls.dispose()" in js
     assert "prefers-reduced-motion" in js           # Q4: hormati preferensi gerak
     assert "±6" not in js and "> 6" in js           # klik tidak boleh menangkap drag orbit
+    # DESIGN.md §2.1 (2026-11-30 bedah): warna zona mengikuti token semantik
+    for hx in ("34d399", "fbbf24", "f87171", "94a3b8"):
+        assert hx in js.lower(), f"token DESIGN.md {hx} hilang dari kitchen-3d.js"
+    for tag in ("[OK]", "[WARN]", "[ALERT]"):
+        assert tag in js, f"label bracketed {tag} hilang dari kitchen-3d.js"
+    assert "three/examples/jsm" not in js           # vendor lokal rata, bukan path example
+    assert "from 'three'" not in js and 'from "three"' not in js  # tanpa bare specifier
+
+
+def test_3d_label_tone_css():
+    """Label .k3d-label berwarna per tone DESIGN.md (bedah 2026-11-30)."""
+    css = (INSP / "styles.css").read_text()
+    for hx in ("#34D399", "#FBBF24", "#F87171", "#94A3B8"):
+        assert hx in css, f"{hx} hilang dari styles.css"
+    assert '[data-tone="ok"]' in css and '[data-tone="warn"]' in css
+    assert '[data-tone="danger"]' in css and '[data-tone="alert"]' in css
 
 
 def test_media_module_contract():

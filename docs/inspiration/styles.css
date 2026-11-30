@@ -517,6 +517,10 @@ body.sheet-open .toast{top:14px;bottom:auto}
 .k3d-labels{position:absolute;inset:0;pointer-events:none}
 .k3d-label{position:absolute;transform:translate(-50%,-50%);padding:2px 7px;border-radius:999px;
   background:rgba(15,23,42,.72);color:#E2E8F0;font-size:11px;white-space:nowrap}
+.k3d-label[data-tone="ok"], .k3d-label[data-tone="pass"]{color:#34D399;border:1px solid #34D3998C}
+.k3d-label[data-tone="warn"]{color:#FBBF24;border:1px solid #FBBF248C}
+.k3d-label[data-tone="danger"], .k3d-label[data-tone="alert"]{color:#F87171;border:1px solid #F87171A6}
+.k3d-label[data-tone="none"]{color:#94A3B8}
 .k3d-zones{display:flex;gap:8px;flex-wrap:wrap;list-style:none;margin:0;padding:0}
 .k3d-fail{max-width:52ch;margin:40px auto;color:var(--muted-fg)}
 body:has(.k3d:not([hidden])){overflow:hidden}

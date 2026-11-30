@@ -1,5 +1,7 @@
 /* Dapur 3D — Labs (flag kitchen3d). Geometri fiktif; status hanya dari data demo 2D.
-   Dimuat lazy dari app.js, jadi 0 KB di perangkat yang tidak membuka 3D. */
+   Dimuat lazy dari app.js, jadi 0 KB di perangkat yang tidak membuka 3D.
+   Pola yang dipakai (bukan rewrite): OrbitControls + Raycaster dari three.js
+   contoh resmi. Atribusi di WORKLOG-dapur-3d-bedah.md § Sumber GitHub. */
 import * as THREE from "./assets/vendor/three.module.js";
 import { OrbitControls } from "./assets/vendor/OrbitControls.js";
 
@@ -12,7 +14,10 @@ const ZONES = [
   { id: "plating", label: "Plating",     x:  6, z: -3, w: 4, d: 4 },
   { id: "kirim",   label: "Pengiriman",  x:  6, z:  3, w: 4, d: 4 }
 ];
-const TONE = { none: 0xcbd5e1, warn: 0xf59e0b, danger: 0xdc2626 };
+/* DESIGN.md §2.1: ok #34D399, warn #FBBF24, alert #F87171, none/offline #94A3B8 */
+const TONE = { none: 0x94a3b8, ok: 0x34d399, pass: 0x34d399, warn: 0xfbbf24, danger: 0xf87171, alert: 0xf87171 };
+/* Label bracketed per tone; zona tanpa data tetap abu + "Simulasi · geometri fiktif". */
+const TONE_LABEL = { ok: "[OK]", pass: "[OK]", warn: "[WARN]", danger: "[ALERT]", alert: "[ALERT]" };
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function mount(root, opts = {}) {
@@ -71,8 +76,11 @@ export function mount(root, opts = {}) {
   for (const z of ZONES) {
     const geo = new THREE.BoxGeometry(z.w, H, z.d);
     const st = status[z.id];
+    const toneKey = st && st.tone ? String(st.tone).toLowerCase() : "none";
+    const toneHex = TONE[toneKey] || TONE.none;
+    const tag = st ? (TONE_LABEL[toneKey] || "[WARN]") : null;
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({
-      color: st ? TONE[st.tone] || TONE.none : TONE.none
+      color: toneHex
     }));
     mesh.position.set(z.x, H / 2, z.z);
     mesh.userData.zone = z;
@@ -84,7 +92,8 @@ export function mount(root, opts = {}) {
 
     const el = document.createElement("span");
     el.className = "k3d-label";
-    el.textContent = z.label;
+    el.dataset.tone = toneKey;
+    el.textContent = tag ? `${z.label} ${tag}` : z.label;
     labelBox.appendChild(el);
     labels.push({ el, at: new THREE.Vector3(z.x, H + 0.7, z.z) });
   }
