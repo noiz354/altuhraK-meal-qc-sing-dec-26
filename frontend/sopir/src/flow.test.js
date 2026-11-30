@@ -38,8 +38,27 @@ test('tombol jemput mengirim "dibalikkan", bukan "dibalikin"', () => {
 
 test('setiap tombol hanya memakai transisi yang sah', () => {
   for (const status of Object.keys(TRANSITIONS)) {
-    for (const a of taskFor({ status }).actions) assert.ok(canTransition(status, a.to), `${status} → ${a.to}`)
+    for (const arrived of [false, true]) {
+      for (const a of taskFor({ status }, arrived).actions) {
+        if (a.arrival) continue // "Tiba" = laporan (sinyal), bukan perubahan status
+        assert.ok(canTransition(status, a.to), `${status} → ${a.to}`)
+      }
+    }
   }
+})
+
+test('custody: sopir tidak pernah menandai diterima; tiba lalu menunggu konfirmasi sekolah', () => {
+  for (const status of Object.keys(TRANSITIONS)) {
+    for (const arrived of [false, true]) {
+      assert.ok(!taskFor({ status }, arrived).actions.some((a) => a.to === 'diterima'), status)
+    }
+  }
+  const before = taskFor({ status: 'dikirim' })
+  assert.equal(before.actions[0].arrival, true)
+  assert.equal(before.actions[0].needsTemp, true)
+  const after = taskFor({ status: 'dikirim' }, true)
+  assert.equal(after.actionable, false)
+  assert.deepEqual(after.actions.map((a) => a.to), ['tidak_diterima'])
 })
 
 test('fase dari status, bukan urutan', () => {

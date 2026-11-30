@@ -2,8 +2,8 @@
   --primary: oklch(0.79 0.155 162); /* tema banner 2026-11-29, docs/research/REFERENSI-UI-UX-BANNER.md §2 */
   --on-primary: oklch(0.15 0.030 172);
   --accent: oklch(0.81 0.135 205);
-  --accent-ink: #0E6B4F;
-  --primary-soft: #E7F3EE;
+  --accent-ink: oklch(0.79 0.155 162);
+  --primary-soft: oklch(0.79 0.155 162 / 0.16);
   --brand-800: #07362A;
   --brand-900: #031E18;
   --on-accent: oklch(0.15 0.030 172);
@@ -75,14 +75,16 @@ h2 { font-size: 16px; margin: 0 0 8px; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); }
 .btn {
-  border: 0;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  color: var(--fg);
   border-radius: 8px;
   padding: 10px 16px;
   font-family: inherit;
   cursor: pointer;
   min-height: 48px;
 }
-.btn.primary { background: var(--primary); color: var(--on-primary); }
+.btn.primary { background: var(--primary); color: var(--on-primary, var(--on-accent)); border-color: var(--primary); }
 .btn.accent { background: var(--accent); color: var(--on-accent); }
 .alertbar {
   background: var(--warn-bg);
@@ -161,3 +163,30 @@ nav { flex-wrap: wrap; align-items: center; }
 .table-scroll th small { display: block; font-weight: 400; font-size: 12px; color: var(--muted-fg); }
 .table-scroll tbody th { min-width: 140px; font-weight: 600; }
 .table-scroll td .qbar { display: block; width: 100%; max-width: 64px; margin-bottom: 4px; }
+
+/* flow PDF 04: KPI, sheet tinjau, sinyal lapangan */
+.kpis { margin: 16px 0; }
+.kpi { display: flex; flex-direction: column; gap: 4px; }
+.decision-card.done { opacity: .75; }
+.badge.danger { background: var(--fail-bg, rgba(220, 60, 60, .18)); color: var(--fail-fg, #ff8a8a); }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .5); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--card); color: var(--fg); border-radius: 16px 16px 0 0; padding: 20px; width: min(600px, 100%); max-height: 85vh; overflow: auto; }
+.sheet-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+.options { border: 0; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.options legend { font-weight: 600; margin-bottom: 8px; }
+.option { display: flex; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+.option.on { border-color: var(--primary); background: color-mix(in oklch, var(--primary) 16%, transparent); box-shadow: inset 0 0 0 1px var(--primary); }
+.field-block { display: grid; gap: 6px; }
+.field-block textarea { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+.filters .chip { cursor: pointer; border: 1px solid var(--border); }
+.filters .chip.on { border-color: var(--primary); color: var(--primary); }
+.signals { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.signals li { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.signals li.done { opacity: .7; }
+.signals p { margin: 0; }
+.table-scroll th small.driver { color: var(--primary); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; background: var(--card); border: 1px solid var(--primary); border-radius: 12px; padding: 10px 16px; }
+@media (max-width: 600px) { .signals li { grid-template-columns: 1fr; } }
+.batch-pick { display: block; width: 100%; text-align: left; margin: 6px 0; min-height: 44px; }
+.options label { display: flex; gap: 10px; align-items: center; }

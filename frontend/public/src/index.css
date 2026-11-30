@@ -22,3 +22,7 @@ input, select, textarea { width: 100%; border: 1px solid var(--border); border-r
 .btn { border: 0; border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 48px; font-size: 16px; }
 .btn.primary { background: var(--primary); color: var(--on-primary); width: 100%; }
 .hint { color: var(--muted-fg); font-size: 13px; }
+
+/* tema gelap untuk kolom isian + pesan galat */
+input, select, textarea { background: var(--card); color: var(--fg); }
+.hint.error { color: var(--fail-fg); font-weight: 600; }

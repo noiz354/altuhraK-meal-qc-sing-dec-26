@@ -1,86 +1,117 @@
-import { useEffect, useState } from "react";
+// @ts-nocheck
+// Kanal aduan orang tua (flow PDF 01: 7.10, 7.13). Gabungan TSX PR #9 (draf, batas kirim, skema)
+// dengan alur kode QR PR #11 yang sempat hilang. Tanpa akun, tanpa nama anak.
+import { useEffect, useMemo, useState } from "react";
 import { listBatches, createSignal } from "./api.js";
-import { BatchListSchema, type Batch } from "@shared/schemas";
-import { BatchIdSchema } from "@shared/forms";
+import { BatchListSchema } from "@shared/schemas";
 import { guardedSubmit, checkRateLimit, markRateLimit, saveDraft, loadDraft, clearDraft } from "@shared/flowGuard";
 
+const DRAFT = "mealqc.public.draft";
+
 export default function App() {
-  const [batches, setBatches] = useState<Batch[]>([]);
+  const [batches, setBatches] = useState([]);
   const [batchId, setBatchId] = useState("");
   const [gejala, setGejala] = useState("");
   const [sekolah, setSekolah] = useState("");
+  const [tanggal, setTanggal] = useState("");
+  const [kode, setKode] = useState("");
   const [sending, setSending] = useState(false);
-  const [done, setDone] = useState<{ signal_id?: string; id?: string } | null>(null);
+  const [done, setDone] = useState(null);
   const [error, setError] = useState("");
 
+  // Kode dari QR di kotak ompreng / papan sekolah: ?kode=... di tautan, atau ditempel manual.
+  function applyCode(code, list = batches) {
+    const c = String(code || "").trim();
+    if (!c) return;
+    const hit = list.find((b) => b.batch_id === c || b.batch_id.endsWith(c) || c.includes(b.batch_id));
+    if (hit) { setBatchId(hit.batch_id); setSekolah(hit.school_id || ""); setTanggal(hit.tanggal || ""); setError(""); }
+    else setError("Kode tidak cocok dengan kiriman yang ada. Periksa lagi atau pilih manual di bawah.");
+  }
+
   useEffect(() => {
-    listBatches().then(({ result }) => {
-      const parsed = BatchListSchema.safeParse(result ?? {});
-      if (parsed.success) setBatches(parsed.data.items);
-    }).catch(() => {});
-    // P1: restore draft aduan (gejala/sekolah/batchId) agar tidak hilang saat navigasi
-    const draft = loadDraft<{ gejala?: string; sekolah?: string; batchId?: string }>("mealqc.public.draft");
+    const draft = loadDraft(DRAFT);
     if (draft?.gejala) setGejala(draft.gejala);
     if (draft?.sekolah) setSekolah(draft.sekolah);
     if (draft?.batchId) setBatchId(draft.batchId);
-  }, []);
+    listBatches().then(({ result }) => {
+      const parsed = BatchListSchema.safeParse(result ?? {});
+      if (!parsed.success) { setError("Daftar kiriman belum bisa dimuat. Coba lagi sebentar."); return; }
+      setBatches(parsed.data.items);
+      const fromLink = new URLSearchParams(window.location.search).get("kode");
+      if (fromLink) { setKode(fromLink); applyCode(fromLink, parsed.data.items); }
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { saveDraft("mealqc.public.draft", { gejala, sekolah, batchId }); }, [gejala, sekolah, batchId]);
+  useEffect(() => { saveDraft(DRAFT, { gejala, sekolah, batchId }); }, [gejala, sekolah, batchId]);
 
-  async function submit(e: React.FormEvent) {
+  const schools = useMemo(() => [...new Set(batches.map((b) => b.school_id))].sort(), [batches]);
+  const visible = batches.filter((b) => (!sekolah.trim() || b.school_id === sekolah.trim()) && (!tanggal || b.tanggal === tanggal));
+
+  async function submit(e) {
     e.preventDefault();
-    const batchParsed = BatchIdSchema.safeParse(batchId);
-    if (!batchParsed.success || !gejala.trim()) { setError("Pilih batch dan tulis laporan."); return; }
-    // P2: client rate limit 30 dtk per submit per device (spam publik)
+    if (!batchId) { setError("Pilih sekolah dan tanggal makan, atau tempel kode dari QR."); return; }
+    if (gejala.trim().length < 5) { setError("Tulis keluhan singkat, minimal 5 huruf."); return; }
     const rl = checkRateLimit();
-    if (!rl.ok) { setError(`Anda sudah kirim laporan — tunggu ${Math.ceil(rl.waitMs / 1000)} dtk lagi.`); return; }
+    if (!rl.ok) { setError(`Laporan Anda sudah terkirim. Tunggu ${Math.ceil(rl.waitMs / 1000)} detik untuk mengirim lagi.`); return; }
     markRateLimit();
     return guardedSubmit(sending, setSending, async () => {
-      const { result, error } = await createSignal(batchParsed.data, "ortu", `[${sekolah || "sekolah"}] ${gejala.trim()}`);
-      if (error) { setError(error); return; }
-      setDone(result as { signal_id?: string; id?: string });
+      const { result, error: err, offline, status } = await createSignal(batchId, "ortu", `[Orang tua · ${sekolah || "sekolah"}] ${gejala.trim()}`);
+      if (offline) { setError("Tidak tersambung. Laporan masih tersimpan di kolom, coba kirim lagi saat ada sinyal."); return; }
+      if (err) { setError(status === 429 ? "Terlalu banyak laporan dalam waktu singkat. Coba lagi 30 detik lagi." : "Laporan belum terkirim. Coba lagi."); return; }
+      setDone(result);
       setError("");
-      clearDraft("mealqc.public.draft");
-    }, () => setError("Sedang mengirim… ditunggu dulu."));
+      clearDraft(DRAFT);
+    }, () => setError("Sedang mengirim. Tunggu sebentar."));
   }
+
+  const nomor = done ? String(done.signal_id || done.id || "").slice(-8).toUpperCase() : "";
 
   return (
     <div className="page">
       <h1>Kanal aduan orang tua</h1>
-      <p className="hint">Tanpa akun. Laporan Anda diteruskan ke petugas SPPG untuk ditindaklanjuti.</p>
+      <p className="hint">Tanpa akun dan tanpa nama anak. Laporan Anda diteruskan ke petugas SPPG untuk ditindaklanjuti.</p>
 
       {done ? (
         <div className="card" role="status">
           <h2>Laporan tercatat</h2>
-          <p>Signal ID: <strong>{done.signal_id || done.id || "—"}</strong></p>
-          <p className="hint">ID ini dipakai petugas untuk tindak lanjut.</p>
-          <button className="btn primary" onClick={() => { setDone(null); setGejala(""); setSekolah(""); }}>Kirim laporan lain</button>
+          <p>{"Nomor laporan: "}<strong>{nomor || "-"}</strong></p>
+          <p className="hint">Simpan nomor ini bila petugas menghubungi Anda.</p>
+          <button className="btn primary" onClick={() => { setDone(null); setGejala(""); }}>Kirim laporan lain</button>
         </div>
       ) : (
         <form className="card" onSubmit={(e) => void submit(e)}>
           <label className="field">
-            <span>Batch / sekolah</span>
+            <span>Kode dari QR di kotak ompreng atau papan sekolah (opsional)</span>
+            <input type="text" value={kode} onChange={(e) => setKode(e.target.value)} onBlur={() => applyCode(kode)} placeholder="Tempel kode dari QR" autoComplete="off" />
+            <span className="hint">Bila cocok, sekolah dan tanggal terisi otomatis.</span>
+          </label>
+          <label className="field">
+            <span>Sekolah</span>
+            <input type="text" list="daftar-sekolah" value={sekolah} onChange={(e) => { setSekolah(e.target.value); setBatchId(""); }} placeholder="SDN 05" />
+            <datalist id="daftar-sekolah">{schools.map((s) => <option key={s} value={s} />)}</datalist>
+          </label>
+          <label className="field">
+            <span>Tanggal makan</span>
+            <input type="date" value={tanggal} onChange={(e) => { setTanggal(e.target.value); setBatchId(""); }} />
+          </label>
+          <label className="field">
+            <span>Kiriman makanan</span>
             <select value={batchId} onChange={(e) => setBatchId(e.target.value)}>
-              <option value="">— pilih —</option>
-              {batches.map((b) => (
-                <option key={b.batch_id} value={b.batch_id}>{b.school_id} · {b.batch_id}</option>
-              ))}
+              <option value="">Pilih kiriman</option>
+              {visible.map((b) => <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""}`}</option>)}
             </select>
+            {(sekolah.trim() || tanggal) && !visible.length ? <span className="hint">Tidak ada kiriman untuk sekolah dan tanggal ini. Periksa ejaan atau kosongkan tanggal.</span> : null}
           </label>
           <label className="field">
-            <span>Sekolah (opsional)</span>
-            <input type="text" value={sekolah} onChange={(e) => setSekolah(e.target.value)} placeholder="SDN 05" />
+            <span>Keluhan</span>
+            <textarea value={gejala} onChange={(e) => setGejala(e.target.value)} rows={4} maxLength={1000} placeholder="Contoh: anak saya mual setelah makan siang" />
           </label>
-          <label className="field">
-            <span>Gejala / keluhan</span>
-            <textarea value={gejala} onChange={(e) => setGejala(e.target.value)} rows={4} placeholder="Contoh: anak saya mual setelah makan siang" />
-          </label>
-          {error && <p className="hint" role="alert">{error}</p>}
+          {error && <p className="hint error" role="alert">{error}</p>}
           <button className="btn primary" disabled={sending}>{sending ? "Mengirim…" : "Kirim laporan"}</button>
         </form>
       )}
 
-      <p className="hint">Sinyal masuk triase (F08) — cluster ≥3 gejala sama dalam 24 jam → dipantau dinas.</p>
+      <p className="hint">Laporan dibaca petugas. Bila beberapa keluhan serupa muncul dalam 24 jam, petugas medis ikut memantau. Laporan bukan bukti keracunan.</p>
     </div>
   );
 }

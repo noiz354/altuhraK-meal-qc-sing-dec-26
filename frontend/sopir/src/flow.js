@@ -37,14 +37,26 @@ export function statusInfo(status) {
 // Urutan prioritas daftar tugas: yang bisa dikerjakan sopir sekarang di atas.
 const PRIORITY = { dikirim: 0, tidak_diterima: 1, dihitung: 2, diterima: 3, dibalikkan: 9 }
 
-export function taskFor(batch) {
+// Aksi tolak dipakai sebelum dan sesudah tiba (sekolah bisa menolak saat serah terima).
+const REJECT = { to: 'tidak_diterima', label: 'Ditolak sekolah', kind: 'danger', needsReason: true }
+
+// arrived = sopir sudah melapor "Tiba" (dicatat di perangkat + sinyal ke owner).
+// Custody (PR #11): sopir TIDAK menandai "diterima"; sekolah yang mengonfirmasi jumlah di aplikasi Sekolah.
+export function taskFor(batch, arrived = false) {
   const s = batch.status
+  if (s === 'dikirim' && arrived) {
+    return {
+      phase: 'antar', title: 'Menunggu konfirmasi sekolah', actionable: false, arrived: true,
+      actions: [REJECT],
+      note: 'Sekolah mengonfirmasi jumlah ompreng yang diterima di aplikasi Sekolah.',
+    }
+  }
   if (s === 'dikirim') {
     return {
       phase: 'antar', title: 'Antar makanan', actionable: true,
       actions: [
-        { to: 'diterima', label: 'Sampai, diterima sekolah', kind: 'primary', needsCount: true, countLabel: 'Ompreng diterima sekolah', needsProof: true },
-        { to: 'tidak_diterima', label: 'Ditolak sekolah', kind: 'danger', needsReason: true },
+        { to: 'tiba', label: 'Tiba di sekolah', kind: 'primary', arrival: true, needsProof: true, needsTemp: true },
+        REJECT,
       ],
     }
   }

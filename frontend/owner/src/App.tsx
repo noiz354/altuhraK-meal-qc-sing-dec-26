@@ -3,8 +3,7 @@ import { LangSwitch, t } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import {
   useBatchList, useWaste, useSettings, useSignals, useMenuPlan,
-  followUpSignal, redistribute, createIncident,
-  useColdchainPanel, ackColdchainIncident,
+  followUpSignal, redistribute, createIncident, askNl,
 } from "./api.js";
 import { EmptyState, SuccessState, PartialState } from "@shared/states/index";
 import { CctvPage } from "./CctvPage";
@@ -15,12 +14,18 @@ import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
 // 403 di backend. Pesan kepemilikan hanya ditampilkan bila server benar-benar
 // mengirim 403; jinak: pesan generik dari server (bukan hardcode kebijakan).
 const SETTING_FIELDS: Record<string, [string, string][]> = {
-  coldchain: [["temp_min_c", "Suhu min (°C)"], ["temp_max_c", "Suhu max (°C)"]],
-  akg: [["energy_kcal_min", "Energi min (kkal)"], ["energy_kcal_max", "Energi max (kkal)"], ["protein_g_min", "Protein min (g)"]],
-  rag: [["min_similarity", "Similarity min"], ["top_k", "Top K"]],
-  triage: [["min_confidence", "Confidence min"]],
-  escalation: [["tier1_minutes", "Tier 1 (mnt)"], ["tier2_minutes", "Tier 2 (mnt)"], ["tier3_minutes", "Tier 3 (mnt)"]],
+  coldchain: [["temp_min_c", "Suhu terendah (°C)"], ["temp_max_c", "Suhu tertinggi (°C)"]],
+  akg: [["energy_kcal_min", "Energi terendah (kkal)"], ["energy_kcal_max", "Energi tertinggi (kkal)"], ["protein_g_min", "Protein terendah (g)"]],
+  rag: [["min_similarity", "Kemiripan jawaban minimum"], ["top_k", "Jumlah dokumen rujukan"]],
+  triage: [["min_confidence", "Keyakinan AI minimum"]],
+  escalation: [["tier1_minutes", "Tahap 1 (menit)"], ["tier2_minutes", "Tahap 2 (menit)"], ["tier3_minutes", "Tahap 3 (menit)"]],
 };
+const SETTING_TITLES: Record<string, string> = { coldchain: "Rantai dingin", akg: "Angka gizi (AKG)", rag: "Tanya SOP", triage: "Triase sinyal", escalation: "Eskalasi" };
+const STATUS_LABEL: Record<string, string> = { dikirim: "Dikirim", diterima: "Diterima", dihitung: "Dihitung", dibalikkan: "Ompreng kembali", tidak_diterima: "Ditolak sekolah" };
+const GATE_LABEL: Record<string, string> = { auto: "Bisa dipakai", needs_review: "Perlu ditinjau" };
+const URGENCY_LABEL: Record<string, string> = { high: "Mendesak", medium: "Perlu dilihat", low: "Info" };
+const SOURCE_LABEL: Record<string, string> = { sopir: "Sopir", sekolah: "Sekolah", ortu: "Orang tua", dapur: "Dapur", chef: "Chef" };
+const short = (id?: string | null) => (id ? `#${String(id).slice(-6)}` : "-");
 
 // Sumber tunggal eskalasi: ESCALATION_*_MIN di config.py (5/10/30 mnt).
 // Nilai di bawah dibaca dari /v1/settings (default dari env config.py) —
@@ -47,7 +52,7 @@ function SettingsPage() {
     // Validasi angka ringan client-side; otoritas validasi ada di backend (store._validate_setting).
     for (const [k, v] of Object.entries(value)) {
       if (Number.isNaN(v)) {
-        setMsg(`Nilai ${key}.${k} harus angka.`);
+        setMsg(`${SETTING_TITLES[key] || key}: isi dengan angka saja.`);
         return;
       }
     }
@@ -55,34 +60,30 @@ function SettingsPage() {
     return guardedSubmit(saving === key, (v) => setSaving(v ? key : null), async () => {
       try {
         await saveSetting(key, value);
-        setMsg(`${key} tersimpan`);
+        setMsg(`${SETTING_TITLES[key] || key} tersimpan`);
         resetIdem(idemRef);
       } catch (e) {
         // AC-13: hanya bila server mengirim 403 yang berhak atas pesan kepemilikan.
         // Di backend saat ini tidak ada 403 untuk PUT settings; pesan generik dari server yang dipakai.
         if ((e as Error).message === "403") setMsg("Gagal menyimpan. Hanya owner yang dapat mengubah ambang.");
-        else setMsg(`Gagal simpan ${key}: ${(e as Error).message}`);
+        else setMsg(`Gagal menyimpan ${SETTING_TITLES[key] || key}. Coba lagi.`);
       }
-    }, () => setMsg("Sedang menyimpan… ditunggu dulu."));
+    }, () => setMsg("Sedang menyimpan. Tunggu sebentar."));
   };
 
-  if (loading) return <p className="hint">Memuat settings…</p>;
-  if (error) return <p className="hint">Gagal memuat settings: {error}</p>;
+  if (loading) return <p className="hint">Memuat pengaturan…</p>;
+  if (error) return <p className="hint">Gagal memuat pengaturan. Coba lagi.</p>;
 
   return (
     <div>
       {msg && <p className="hint" role="status">{msg}</p>}
-      <p className="hint">
-        Sumber tunggal eskalasi: ESCALATION_*_MIN di config.py (5/10/30 mnt).
-        Nilai di bawah ini dibaca dari backend (<code>/v1/settings</code>) — ubah lewat formulir,
-        bukan hardcode 15/30/60 lagi.
-      </p>
+      <p className="hint">Nilai di bawah dibaca dari sistem. Ubah lewat formulir ini; perubahan berlaku untuk semua dapur.</p>
       {Object.entries(SETTING_FIELDS).map(([key, fields]) => (
         <section key={key} className="card">
-          <h2>{key}</h2>
+          <h2>{SETTING_TITLES[key] || key}</h2>
           {fields.map(([field, label]) => (
             <label key={field} style={{ display: "block", margin: "8px 0" }}>
-              {label}:{" "}
+              {label}{" "}
               <input
                 type="number"
                 step="any"
@@ -156,7 +157,7 @@ type Decision = {
   batch_id?: string;
 };
 
-const ADVISORY_TEXT = "Hasil AI bersifat advisory. Verifikasi petugas sebelum dipakai.";
+const ADVISORY_TEXT = "Hasil AI hanya saran. Verifikasi petugas sebelum dipakai.";
 const AI_AUTO_THRESHOLD = 0.70; // D2/D17 — dibaca juga dari Settings.triage.min_confidence bila tersedia.
 
 function gateFor(confidence: number, evidence: string[]): string {
@@ -182,7 +183,7 @@ function DecisionCard({ decision, onReview }: { decision: Decision; onReview: (d
         <h3>{decision.title}</h3>
         <p className="hint">{decision.meta}</p>
         <div>
-          <span className={`badge ${decision.gate === "auto" ? "ok" : "warn"}`}>{decision.gate}</span>{" "}
+          <span className={`badge ${decision.gate === "auto" ? "ok" : "warn"}`}>{GATE_LABEL[decision.gate] || decision.gate}</span>{" "}
           {decision.evidence.map((e, i) => (
             <span key={i} className="chip">{e}</span>
           ))}
@@ -201,8 +202,8 @@ function MenuPlanPanel({ plan, loading, error, onRetry }: { plan: MenuPlan | nul
     // AC-11: menu-plan gagal -> needs_review + evidence kosong + pesan + coba lagi.
     return (
       <div role="alert">
-        <p><strong>Verdict: needs_review</strong> · confidence 0.00 · evidence []</p>
-        <p className="hint">Model gagal; hasil tidak bisa dipakai otomatis.</p>
+        <p><strong>Perlu ditinjau</strong> · usulan menu belum tersedia</p>
+        <p className="hint">Model gagal memberi usulan; hasil tidak dipakai otomatis.</p>
         <button className="btn" onClick={onRetry}>Coba lagi</button>
       </div>
     );
@@ -211,7 +212,7 @@ function MenuPlanPanel({ plan, loading, error, onRetry }: { plan: MenuPlan | nul
     // AC-10: menu-plan kosong -> empty state.
     return (
       <div>
-        <p className="hint">Belum ada usulan — tunggu data sisa berikutnya</p>
+        <p className="hint">Belum ada usulan. Tunggu data sisa berikutnya.</p>
         <button className="btn" onClick={() => document.querySelector('[data-testid="dapur-link"]')?.dispatchEvent(new Event("click"))}>
           Buka layar Dapur
         </button>
@@ -221,55 +222,51 @@ function MenuPlanPanel({ plan, loading, error, onRetry }: { plan: MenuPlan | nul
   }
   return (
     <div>
-      <p className="hint">Hasil AI bersifat advisory. Verifikasi petugas sebelum dipakai.</p>
+      <p className="hint">Hasil AI hanya saran. Verifikasi petugas sebelum dipakai.</p>
       {plan.akg_status && plan.akg_status.length > 0 && (
         <section className="card" data-testid="akg-card" aria-label="Kartu AKG">
-          <h3>Kartu AKG{plan.golongan ? ` — ${plan.golongan.jk} ${plan.golongan.usia_min}–${plan.golongan.usia_max} th` : ""}</h3>
-          {plan.tidak_lengkap && <p className="hint">Total menu tidak lengkap — ada zat gizi yang tidak diketahui.</p>}
+          <h3>{`Kartu AKG${plan.golongan ? `: ${plan.golongan.jk} ${plan.golongan.usia_min}-${plan.golongan.usia_max} tahun` : ""}`}</h3>
+          {plan.tidak_lengkap && <p className="hint">Total menu tidak lengkap: ada zat gizi yang belum diketahui.</p>}
           {!plan.tidak_lengkap && plan.akg_status.every((r) => r.alasan_status_null === "ambang_belum_diputuskan") && (
-            <p className="hint">Ambang belum diputuskan — status kepatuhan belum dapat dinyatakan.</p>
+            <p className="hint">Ambang belum diputuskan, jadi status kepatuhan belum bisa dinyatakan.</p>
           )}
           {plan.validasi_ambang && <p className="hint">Ambang: {plan.validasi_ambang}</p>}
-          <table>
+          <div className="table-scroll"><table>
             <thead><tr><th>Zat gizi</th><th>Aktual</th><th>AKG</th><th>Selisih</th><th>Capaian</th><th>Status</th></tr></thead>
             <tbody>
               {plan.akg_status.map((r) => (
                 <tr key={r.zat}>
                   <td>{r.zat}</td>
                   <td>{r.aktual ?? r.label ?? "Tidak diketahui"}</td>
-                  <td>{r.akg ?? "—"}</td>
-                  <td>{r.selisih ?? "—"}</td>
-                  <td>{r.capaian_pct != null ? `${r.capaian_pct}%` : "—"}</td>
-                  <td>{r.status ? <span className={`badge ${r.status === "memenuhi" ? "ok" : "warn"}`}>{r.status}</span> : (r.alasan_status_null === "ambang_belum_diputuskan" ? "—" : "—")}</td>
+                  <td>{r.akg ?? "-"}</td>
+                  <td>{r.selisih ?? "-"}</td>
+                  <td>{r.capaian_pct != null ? `${r.capaian_pct}%` : "-"}</td>
+                  <td>{r.status ? <span className={`badge ${r.status === "memenuhi" ? "ok" : "warn"}`}>{r.status}</span> : (r.alasan_status_null === "ambang_belum_diputuskan" ? "Ambang belum diputuskan" : "-")}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
-          <p className="hint">Sumber: {plan.akg_source}</p>
+          </table></div>
+          <p className="hint">{`Sumber: ${plan.akg_source}`}</p>
         </section>
       )}
-      <table>
-        <thead><tr><th>Usulan</th><th>Alasan</th><th>Sisa 7h</th><th>Biaya/porsi</th><th>Kalori</th><th>Protein</th><th>Gate</th></tr></thead>
+      <div className="table-scroll"><table>
+        <thead><tr><th>Usulan</th><th>Alasan</th><th>Sisa 7 hari</th><th>Biaya/porsi</th><th>Kalori</th><th>Protein</th><th>Status</th></tr></thead>
         <tbody>
           {plan.options.map((o, i) => (
             <tr key={i}>
               <td>{o.nama}</td>
               <td>{o.alasan}</td>
-              <td><MenuBar value={o.sisa_rata7h} /> {o.sisa_rata7h ?? "—"}%</td>
-              <td>{o.biaya_per_porsi ?? "—"}</td>
-              <td>{o.kalori_kkal ?? "—"}</td>
-              <td>{o.protein_g ?? "—"}</td>
-              <td><span className={`badge ${plan.gate === "auto" ? "ok" : "warn"}`}>{plan.gate}</span></td>
+              <td><MenuBar value={o.sisa_rata7h} /> {o.sisa_rata7h ?? "-"}%</td>
+              <td>{o.biaya_per_porsi ?? "-"}</td>
+              <td>{o.kalori_kkal ?? "-"}</td>
+              <td>{o.protein_g ?? "-"}</td>
+              <td><span className={`badge ${plan.gate === "auto" ? "ok" : "warn"}`}>{GATE_LABEL[plan.gate] || plan.gate}</span></td>
             </tr>
           ))}
         </tbody>
-      </table>
-      <p className="hint">
-        confidence {plan.confidence.toFixed(2)} · model {plan.model} · prompt {plan.prompt_version} · akg_source {plan.akg_source}
-        {plan.open_questions?.length ? ` · open: ${plan.open_questions.join(",")}` : ""}
-        {plan.basis ? ` · basis: ${plan.basis}` : ""}
-      </p>
-      <p className="hint">Bukti: {plan.evidence?.join(" · ") || "—"}</p>
+      </table></div>
+      <p className="hint">{`Keyakinan ${plan.confidence.toFixed(2)} · model ${plan.model} · versi ${plan.prompt_version}${plan.open_questions?.length ? ` · belum diputuskan: ${plan.open_questions.join(", ")}` : ""}`}</p>
+      <p className="hint">{`Bukti: ${plan.evidence?.join(" · ") || "-"}`}</p>
     </div>
   );
 }
@@ -282,8 +279,8 @@ function SignalList({ signals, onFollowUp, sendingId }: { signals: Signal[]; onF
         const sid = s.signal_id || s.id || `signal-${i}`;
         return (
           <li key={sid} style={{ margin: "8px 0" }}>
-            <strong>{s.source || "—"}</strong> · {s.text || "(tanpa teks)"}
-            <span className={`badge ${s.urgency === "high" ? "danger" : "warn"}`}>{s.urgency || "medium"}</span>
+            <strong>{SOURCE_LABEL[s.source || ""] || s.source || "-"}</strong> · {s.text || "(tanpa teks)"}{" "}
+            <span className={`badge ${s.urgency === "high" ? "danger" : s.urgency === "low" ? "ok" : "warn"}`}>{URGENCY_LABEL[s.urgency || "medium"] || s.urgency}</span>{" "}
             <button className="btn primary" disabled={sendingId === sid} onClick={() => onFollowUp(s)}>
               {sendingId === sid ? "Mencatat…" : "Tindak lanjut"}
             </button>
@@ -378,6 +375,7 @@ export default function App() {
   const [deferred, setDeferred] = useState<Record<string, string>>({});
   const menuIdem = useRef<string | null>(null);
   const signalIdem = useRef<string | null>(null);
+  // F07 NL-to-SQL (Norman 4cbdbaf): kartu hanya tampil bila VITE_F07_NL_SQL=1 (default OFF).
   const [nlQ, setNlQ] = useState("");
   const [nlMsg, setNlMsg] = useState("");
   const nlEnabled = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_F07_NL_SQL === "1";
@@ -409,7 +407,7 @@ export default function App() {
         id: `menu-${firstBatchId}`,
         kind: "menu",
         title: `Revisi menu: ${opt.nama}`,
-        meta: `${opt.alasan} · sisa 7h ${opt.sisa_rata7h ?? "—"}%`,
+        meta: `${opt.alasan} · sisa 7 hari ${opt.sisa_rata7h ?? "-"}%`,
         evidence: plan.evidence || [],
         confidence: plan.confidence,
         gate: plan.gate,
@@ -425,12 +423,12 @@ export default function App() {
       // text/urgency/created_at) — pakai 0 = needs_review jujur sampai backend
       // m3_triage menyediakan skor. Jangan mengarang angka lama.
       const conf = 0;
-      const ev = [`signal:${sid}`, s.source || "sinyal"];
+      const ev = [`sinyal ${short(sid)}`, SOURCE_LABEL[s.source || ""] || s.source || "sinyal"];
       decisions.push({
         id: `signal-${sid}`,
         kind: "signal",
         title: `Tindak lanjut: ${s.text || "sinyal tanpa teks"}`,
-        meta: `${s.source || "—"} · urgency ${s.urgency || "medium"} · ${s.created_at || ""}`,
+        meta: `${SOURCE_LABEL[s.source || ""] || s.source || "-"} · ${URGENCY_LABEL[s.urgency || "medium"] || s.urgency} · ${s.created_at ? new Date(s.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : ""}`,
         evidence: ev,
         confidence: conf,
         gate: gateFor(conf, ev),
@@ -447,12 +445,12 @@ export default function App() {
     return guardedSubmit(sendingId === sid, (v) => setSendingId(v ? sid : null), async () => {
       try {
         await followUpSignal(firstBatchId, sid, { oleh: "owner", tindakan: "ditindaklanjuti" });
-        setSignalMsg(`Sinyal ${sid} tercaju (tindak lanjut tercatat).`);
+        setSignalMsg("Sinyal ditindaklanjuti. Jejak audit bertambah 1.");
         resetIdem(signalIdem);
       } catch (e) {
-        setSignalMsg(`Gagal tindak lanjut: ${(e as Error).message}`);
+        setSignalMsg("Gagal menyimpan tindak lanjut. Coba lagi.");
       }
-    }, () => setSignalMsg("Sedang mencatat… ditunggu dulu."));
+    }, () => setSignalMsg("Sedang mencatat. Tunggu sebentar."));
   };
 
   const onConfirmReview = async () => {
@@ -462,12 +460,12 @@ export default function App() {
     try {
       if (action === "tunda") {
         // AC-6: butuh bukti dulu -> Deferred (customer-facing, bukan error).
-        setDeferred((d) => ({ ...d, [review.id]: "Deferred — minta bukti tambahan" }));
-        setReviewMsg("Deferred — minta bukti tambahan.");
+        setDeferred((d) => ({ ...d, [review.id]: "Ditunda: minta bukti tambahan" }));
+        setReviewMsg("Ditunda: minta bukti tambahan.");
       } else if (action === "tolak") {
         // AC-7: menolak saran AI.
-        setDeferred((d) => ({ ...d, [review.id]: "Deferred (penolakan saran AI)" }));
-        setReviewMsg("Deferred (penolakan saran AI).");
+        setDeferred((d) => ({ ...d, [review.id]: "Ditunda: saran AI ditolak" }));
+        setReviewMsg("Ditunda: saran AI ditolak.");
       } else if (review.kind === "signal" && review.signal?.signal_id) {
         const idem = stableIdem(signalIdem);
         await followUpSignal(firstBatchId, review.signal.signal_id, { oleh: "owner", tindakan: action });
@@ -488,13 +486,13 @@ export default function App() {
           severity: "critical",
         });
         setConfirmCount((c) => c + 1);
-        setReviewMsg("Insiden dibuka, eskalasi ikut Settings.escalation. Tercatat.");
+        setReviewMsg("Insiden dibuka dan diteruskan ke petugas medis sesuai pengaturan eskalasi. Tercatat.");
       } else {
         setConfirmCount((c) => c + 1);
         setReviewMsg("Tercatat.");
       }
     } catch (e) {
-      setReviewMsg(`Gagal mencatat: ${(e as Error).message}`);
+      setReviewMsg("Gagal mencatat. Coba lagi.");
     } finally {
       setSending(false);
     }
@@ -511,40 +509,42 @@ export default function App() {
         penerima: "yayasan_al_hikmah",
         verifikasi_suhu: suhuVerified,
       });
-      setRedistMsg("Dialihkan (201 dialihkan). Tercatat.");
+      setRedistMsg("Dialihkan. Tercatat.");
     } catch (e) {
       if ((e as Error).message.includes("verifikasi_suhu")) {
-        setRedistMsg("Verifikasi suhu dulu (48°C belum terverifikasi).");
+        setRedistMsg("Verifikasi suhu dulu (48 °C belum diverifikasi petugas).");
       } else {
-        setRedistMsg(`Gagal alihkan: ${(e as Error).message}`);
+        setRedistMsg("Gagal mengalihkan. Coba lagi.");
       }
     }
   };
 
-  const kpiQ4 = q4 !== null && q4 !== undefined ? `${q4}%` : "—";
+  const kpiQ4 = q4 !== null && q4 !== undefined ? `${q4}%` : "-";
 
   return (
     <>
       <header>
-        <strong>Meal QC — Web Owner</strong>
+        <strong className="brand-name"><img src="/logo-mark.png" alt="" width="24" height="24" style={{ borderRadius: "50%", verticalAlign: "-6px", marginRight: 8 }} />Meal QC · Owner</strong>
         <nav>
-          <span className="chip">{items.length} batch</span>
-          <span className="chip">Sisa Q4 {kpiQ4}</span>
-          <span className="chip">Keputusan menunggu {Math.max(0, decisions.length - confirmCount)}</span>
-          <span className="chip">Sinyal {signalsTotal}</span>
-          <span className="chip">Diterima {diterima}</span>
-          <button className="btn" onClick={() => setPage("keputusan")}>Keputusan</button>
-          <button className="btn" onClick={() => setPage("controlroom")}>Control-room</button>
-          <button className="btn" onClick={() => setPage("settings")}>Pengaturan</button>
-          <button className="btn" onClick={() => setPage("cctv")}>Live CCTV</button>
-          <Clock />
+          <span className="owner-chips">
+            <span className="chip">{`${items.length} kiriman`}</span>
+            <span className="chip">{`Sisa Q4 ${kpiQ4}`}</span>
+            <span className="chip">{`Keputusan menunggu ${Math.max(0, decisions.length - confirmCount)}`}</span>
+            <span className="chip">{`Sinyal ${signalsTotal}`}</span>
+            <span className="chip">{`Diterima ${diterima}`}</span>
+          </span>
+          <button className={`btn${page === "keputusan" ? " primary" : ""}`} onClick={() => setPage("keputusan")}>Keputusan</button>
+          <button className={`btn${page === "settings" ? " primary" : ""}`} onClick={() => setPage("settings")}>Pengaturan</button>
+          <button className={`btn${page === "cctv" ? " primary" : ""}`} onClick={() => setPage("cctv")}>Pantau dapur</button>
+          <Clock className="owner-clock" />
           <LangSwitch />
         </nav>
       </header>
       <main>
         {page === "cctv" ? (
           <>
-            <h1>Live CCTV — semua dapur</h1>
+            <h1>Pantau dapur</h1>
+            <p className="hint">Gambar hanya untuk pemantauan, bukan bukti QC.</p>
             <CctvPage />
           </>
         ) : page === "controlroom" ? (
@@ -554,38 +554,38 @@ export default function App() {
           </>
         ) : page === "settings" ? (
           <>
-            <h1>Pengaturan — batas yang bisa diubah</h1>
-            <p>Threshold disimpan di Postgres (<code>app_settings</code>) dan dipakai backend. Role: owner.</p>
+            <h1>Pengaturan batas</h1>
+            <p>Batas ini dipakai sistem untuk semua dapur. Hanya owner yang bisa mengubahnya.</p>
             <SettingsPage />
           </>
         ) : (
           <>
             <h1>Keputusan pagi ini</h1>
-            <p>Sisa ompreng Q1–Q4 dan sinyal lapangan. Hasil AI bersifat advisory — petugas tetap yang memutuskan.</p>
+            <p>Sisa ompreng Q1-Q4 dan sinyal lapangan. Hasil AI hanya saran; petugas tetap yang memutuskan.</p>
 
-            {loading && <p className="hint">Memuat batch…</p>}
-            {error && <p className="hint">Gagal memuat: {error} — coba lagi.</p>}
+            {loading && <p className="hint">Memuat kiriman…</p>}
+            {error && <p className="hint">Gagal memuat data. Coba lagi.</p>}
 
             {!loading && !error && (
               <>
                 {q4 !== null && q4 !== undefined && q4 >= 30 && (
                   <div className="alertbar" role="alert">
-                    <strong>Q4 di bawah ambang? Bukan bukti selera.</strong>
+                    <strong>{`Sisa Q4 ${q4}% pada kiriman terpilih`}</strong>
                     <p>Sisa tinggi bukan bukti selera. Cek porsi, lauk, dan waktu makan sebelum menyimpulkan.</p>
                   </div>
                 )}
                 {q4 === null && (
                   <div className="alertbar" role="status">
                     <strong>Belum ada data sisa Q4</strong>
-                    <p>Data waste belum masuk. Keputusn buta dilarang — tunggu bukti.</p>
+                    <p>Data sisa belum masuk. Jangan memutuskan tanpa bukti; tunggu hitungan sekolah.</p>
                   </div>
                 )}
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
+                <div className="owner-grid">
                   <section className="card">
-                    <h2>Keputusan menunggu ({Math.max(0, decisions.length - confirmCount)})</h2>
+                    <h2>{`Keputusan menunggu (${Math.max(0, decisions.length - confirmCount)})`}</h2>
                     {decisions.length === 0 ? (
-                      <EmptyState title="Belum ada keputusan" body="Usulan menu dan sinyal akan muncul setelah batch + waste tercatat." />
+                      <EmptyState title="Belum ada keputusan" body="Usulan menu dan sinyal muncul setelah kiriman dan hitungan sisa tercatat." />
                     ) : (
                       decisions.map((d) => (
                         <div key={d.id}>
@@ -595,7 +595,7 @@ export default function App() {
                       ))
                     )}
                     {signalsState.loading && <p className="hint">Memuat sinyal…</p>}
-                    {signalsState.error && <p className="hint">Gagal memuat sinyal: {signalsState.error}</p>}
+                    {signalsState.error && <p className="hint">Gagal memuat sinyal. Coba lagi.</p>}
                     <h3>Triase sinyal lapangan</h3>
                     {signalMsg && <p className="hint" role="status">{signalMsg}</p>}
                     <SignalList signals={signalsState.items} onFollowUp={(s) => void onFollowUp(s)} sendingId={sendingId} />
@@ -604,27 +604,27 @@ export default function App() {
                   <section className="card">
                     <h2>Sisa per sekolah</h2>
                     {items.map((b) => (
-                      <button key={b.batch_id} className="btn" onClick={() => setSelected(b.batch_id)}>
-                        {b.batch_id} · {b.school_id} · {b.status} · {b.porsi ?? ""} ompreng
+                      <button key={b.batch_id} className={`btn batch-pick${b.batch_id === firstBatchId ? " primary" : ""}`} onClick={() => setSelected(b.batch_id)}>
+                        {`${b.school_id} · ${b.tanggal || ""} · ${STATUS_LABEL[b.status || ""] || b.status} · ${b.porsi ?? ""} ompreng · ${short(b.batch_id)}`}
                       </button>
                     ))}
                     {firstBatchId && (
                       <>
-                        {wasteState.loading && <p className="hint">Memuat waste…</p>}
-                        {wasteState.error && <p className="hint">Gagal memuat waste: {wasteState.error}</p>}
+                        {wasteState.loading && <p className="hint">Memuat sisa…</p>}
+                        {wasteState.error && <p className="hint">Gagal memuat sisa. Coba lagi.</p>}
                         {waste && (
                           <table>
                             <thead><tr><th>Kuadran</th><th>Sisa</th><th>Total</th></tr></thead>
                             <tbody>
-                              <tr><td>Q1</td><td><MenuBar value={waste.Q1} /> {waste.Q1 ?? "—"}%</td><td rowSpan={4}>{waste.total_persen ?? "—"}%</td></tr>
-                              <tr><td>Q2</td><td><MenuBar value={waste.Q2} /> {waste.Q2 ?? "—"}%</td></tr>
-                              <tr><td>Q3</td><td><MenuBar value={waste.Q3} /> {waste.Q3 ?? "—"}%</td></tr>
-                              <tr><td>Q4</td><td><MenuBar value={waste.Q4} /> {waste.Q4 ?? "—"}%</td></tr>
+                              <tr><td>Q1</td><td><MenuBar value={waste.Q1} /> {waste.Q1 ?? "-"}%</td><td rowSpan={4}>{waste.total_persen ?? "-"}%</td></tr>
+                              <tr><td>Q2</td><td><MenuBar value={waste.Q2} /> {waste.Q2 ?? "-"}%</td></tr>
+                              <tr><td>Q3</td><td><MenuBar value={waste.Q3} /> {waste.Q3 ?? "-"}%</td></tr>
+                              <tr><td>Q4</td><td><MenuBar value={waste.Q4} /> {waste.Q4 ?? "-"}%</td></tr>
                             </tbody>
                           </table>
                         )}
                         {!waste && !wasteState.loading && !wasteState.error && (
-                          <EmptyState title="Belum ada waste batch ini" body="Waste tercatat setelah batch diterima dan Q1–Q4 diisi." />
+                          <EmptyState title="Belum ada data sisa kiriman ini" body="Sisa tercatat setelah sekolah menerima kiriman dan mengisi Q1-Q4." />
                         )}
                       </>
                     )}
@@ -632,33 +632,33 @@ export default function App() {
                 </div>
 
                 <section className="card">
-                  <h2>Menu dua mingguan — usulan AI (advisory)</h2>
+                  <h2>Menu dua mingguan: usulan AI (saran)</h2>
                   <MenuPlanPanel plan={menuState.data} loading={menuState.loading} error={menuState.error} onRetry={() => setSelected(firstBatchId)} />
                   {menuConfirmed && (
-                    <p className="hint" role="status">Chip: rencana ditetapkan 10 hari (konfirmasi owner).</p>
+                    <p className="hint" role="status"><span className="badge ok">Rencana 10 hari ditetapkan</span> oleh owner.</p>
                     )}
                 </section>
 
                 <section className="card">
                   <h2>Dasar keputusan</h2>
-                  <p className="hint">Bahan: sisa 7 hari + keluhan + biaya di samping usulan — keputusan tidak buta.</p>
+                  <p className="hint">Bahan: sisa 7 hari, keluhan, dan biaya di samping usulan, supaya keputusan tidak buta.</p>
                   {menuState.data?.sisa_rata7h && (
                     <table>
-                      <thead><tr><th>Kuadran</th><th>Rata-rata 7 hari</th><th>Batch</th></tr></thead>
+                      <thead><tr><th>Kuadran</th><th>Rata-rata 7 hari</th><th>Kiriman</th></tr></thead>
                       <tbody>
-                        <tr><td>Q1</td><td><MenuBar value={menuState.data.sisa_rata7h.Q1} /> {menuState.data.sisa_rata7h.Q1 ?? "—"}%</td><td rowSpan={4}>{menuState.data.sisa_rata7h.n_batches ?? 0}</td></tr>
-                        <tr><td>Q2</td><td><MenuBar value={menuState.data.sisa_rata7h.Q2} /> {menuState.data.sisa_rata7h.Q2 ?? "—"}%</td></tr>
-                        <tr><td>Q3</td><td><MenuBar value={menuState.data.sisa_rata7h.Q3} /> {menuState.data.sisa_rata7h.Q3 ?? "—"}%</td></tr>
-                        <tr><td>Q4</td><td><MenuBar value={menuState.data.sisa_rata7h.Q4} /> {menuState.data.sisa_rata7h.Q4 ?? "—"}%</td></tr>
+                        <tr><td>Q1</td><td><MenuBar value={menuState.data.sisa_rata7h.Q1} /> {menuState.data.sisa_rata7h.Q1 ?? "-"}%</td><td rowSpan={4}>{menuState.data.sisa_rata7h.n_batches ?? 0}</td></tr>
+                        <tr><td>Q2</td><td><MenuBar value={menuState.data.sisa_rata7h.Q2} /> {menuState.data.sisa_rata7h.Q2 ?? "-"}%</td></tr>
+                        <tr><td>Q3</td><td><MenuBar value={menuState.data.sisa_rata7h.Q3} /> {menuState.data.sisa_rata7h.Q3 ?? "-"}%</td></tr>
+                        <tr><td>Q4</td><td><MenuBar value={menuState.data.sisa_rata7h.Q4} /> {menuState.data.sisa_rata7h.Q4 ?? "-"}%</td></tr>
                       </tbody>
                     </table>
                   )}
-                  <p className="hint">Keluhan: {menuState.data?.signals_count ?? signalsState.items.length} sinyal · Biaya/porsi: {menuState.data?.options[0]?.biaya_per_porsi ?? "—"}</p>
+                  <p className="hint">{`Keluhan: ${menuState.data?.signals_count ?? signalsState.items.length} sinyal · Biaya/porsi: ${menuState.data?.options[0]?.biaya_per_porsi ?? "-"}`}</p>
                 </section>
 
                 <section className="card">
-                  <h2>Pengalihan sisa (I5 — jangan otomatis)</h2>
-                  <p className="hint">Redistribusi hanya setelah verifikasi suhu. Status berubah hanya setelah POST 201.</p>
+                  <h2>Pengalihan sisa (tidak otomatis)</h2>
+                  <p className="hint">Sisa hanya dialihkan setelah suhu diverifikasi petugas. Sisa piring bukan otomatis layak donasi.</p>
                   <label>
                     <input type="checkbox" checked={suhuVerified} onChange={(e) => setSuhuVerified(e.target.checked)} /> Suhu telah diverifikasi petugas
                   </label>
@@ -669,13 +669,13 @@ export default function App() {
                   )}
                 </section>
 
-                <p className="hint">Output AI advisory. Setiap angka menunjuk bukti; keputusan tetap di tangan petugas.</p>
+                <p className="hint">Hasil AI hanya saran. Setiap angka punya bukti; keputusan tetap di tangan petugas.</p>
 
                 {nlEnabled && (
                   <section className="card nl-card" aria-label="Tanya data sisa">
                     <h2>Tanya data sisa (Eksperimen · data simulasi)</h2>
-                    <input aria-label="Pertanyaan" placeholder="mis. berapa % sisa Q4 untuk batch B-TEST?" value={nlQ} onChange={(e) => setNlQ(e.target.value)} />
-                    <button className="btn" disabled={!nlQ.trim()} onClick={() => { void askNl(nlQ, firstBatchId).then((r) => setNlMsg(r.jawaban)).catch((e) => setNlMsg(String(e))); }}>
+                    <input aria-label="Pertanyaan" placeholder="mis. berapa % sisa Q4 untuk kiriman ini?" value={nlQ} onChange={(e) => setNlQ(e.target.value)} />
+                    <button className="btn" disabled={!nlQ.trim()} onClick={() => { void askNl(nlQ, firstBatchId).then((r) => setNlMsg(r.jawaban)).catch(() => setNlMsg("Pertanyaan belum bisa dijawab. Coba lagi.")); }}>
                       Tanya
                     </button>
                     {nlMsg && <p role="status">{nlMsg}</p>}
@@ -688,27 +688,27 @@ export default function App() {
       </main>
       <AppFooter />
       {review && (
-        <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.4)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
-          <div style={{ background: "var(--card)", color: "var(--fg)", borderRadius: 12, padding: 16, width: "min(560px, 100%)", maxHeight: "80vh", overflow: "auto" }}>
+        <div className="sheet-backdrop" role="presentation" onClick={() => setReview(null)}>
+          <div className="sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <h2>{review.title}</h2>
             <p className="hint">{review.meta}</p>
-            <p className="hint">confidence {review.confidence.toFixed(2)} · gate {review.gate} · model {review.model || "—"} · prompt {review.prompt_version || "—"}</p>
-            <SafeHtmlRenderer html={`<p>Bukti: ${review.evidence?.join(" · ") ?? "—"}</p><p>${ADVISORY_TEXT}</p>`} />
-            <fieldset>
+            <p className="hint">{`Keyakinan ${review.confidence.toFixed(2)} · ${GATE_LABEL[review.gate] || review.gate} · model ${review.model || "-"} · versi ${review.prompt_version || "-"}`}</p>
+            <SafeHtmlRenderer html={`<p>Bukti: ${review.evidence?.join(" · ") ?? "-"}</p><p>${ADVISORY_TEXT}</p>`} />
+            <fieldset className="options">
               <legend>Pilih tindakan</legend>
               {[
                 ["terima", "Terima saran AI"],
                 ["tolak", "Tolak saran AI"],
-                ["tunda", "Tunda – butuh bukti"],
+                ["tunda", "Tunda, butuh bukti tambahan"],
                 ["medis", "Kirim ke petugas medis"],
               ].map(([v, l]) => (
-                <label key={v} style={{ display: "block" }}>
+                <label key={v} className={`option${reviewChoice === v ? " on" : ""}`}>
                   <input type="radio" name="review-choice" value={v} checked={reviewChoice === v} onChange={() => setReviewChoice(v)} /> {l}
                 </label>
               ))}
             </fieldset>
             {reviewMsg && <p className="hint" role="status">{reviewMsg}</p>}
-            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            <div className="sheet-actions">
               <button className="btn primary" disabled={sending} onClick={() => void onConfirmReview()}>
                 {sending ? "Mencatat…" : "Konfirmasi"}
               </button>

@@ -1,234 +1,395 @@
-import { useEffect, useRef, useState } from "react";
-import { LangSwitch, t } from "./i18n.js";
+// @ts-nocheck
+// Link Sekolah (flow PDF 02). Menggabungkan TSX PR #9 (skema, flowGuard, koneksi) dengan perbaikan PR #11
+// yang sempat hilang (antrean ditulis dulu, 409 tidak diantre ulang, status Dihitung) dan celah flow:
+// terima + jumlah, tolak, kurang dilaporkan, ringkasan sebelum simpan sisa, antrean jujur + kirim ulang,
+// sinyal tanpa prompt(), pantangan dengan kode siswa, status selalu teks + warna.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LangSwitch } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
-import { enqueue, listPending } from "./db.js";
-import {
-  transition, putWaste, listBatches,
-  createPantangan, verifyOnboarding, listSignals, createSignal,
-} from "./api.js";
-import { BatchListSchema, WasteSchema, type Batch, type Waste } from "@shared/schemas";
-import { BatchIdSchema, WasteFormSchema, KategoriPantanganSchema } from "@shared/forms";
+import { enqueue, listPending, markAttempt, markSynced } from "./db.js";
+import { transition, putWaste, listBatches, createPantangan, verifyOnboarding, listSignals, createSignal } from "./api.js";
+import { BatchListSchema } from "@shared/schemas";
+import { WasteFormSchema, KategoriPantanganSchema } from "@shared/forms";
 import { useConnectivity } from "@shared/networking/useConnectivity";
 import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
-import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, isSessionExpired, touchSession } from "@shared/flowGuard";
-
-type Tab = "terima" | "hitung" | "antrean" | "pantangan" | "onboard";
+import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, touchSession } from "@shared/flowGuard";
 
 const EMPTY_WASTE = { Q1: "", Q2: "", Q3: "", Q4: "" };
+const STATUS = {
+  dikirim: ["Dalam perjalanan", "warn"], diterima: ["Diterima, belum dihitung", "info"], dihitung: ["Dihitung, siap dijemput", "ok"],
+  dibalikkan: ["Ompreng kembali", "ok"], tidak_diterima: ["Ditolak sekolah", "danger"],
+};
+const REJECT = ["Kiriman terlambat", "Sekolah libur", "Makanan rusak", "Jumlah tidak sesuai", "Lainnya"];
+const KATEGORI = [["alergi", "Alergi (wajib dicek sebelum dibagi)"], ["non-halal", "Tidak boleh non-halal"], ["halal + vegan", "Halal dan vegan"]];
+const TYPE_LABEL = { transition: "Status kiriman", waste: "Hitungan sisa", pantangan: "Pantangan", signal: "Sinyal" };
+const short = (id) => `#${String(id).slice(-6)}`;
+const fmt = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "-");
+
+function StatusChip({ status }) {
+  const [label, tone] = STATUS[status] || [status || "-", "info"];
+  return <span className={`badge ${tone}`}>{label}</span>;
+}
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("terima");
+  const [tab, setTab] = useState("terima");
   const [batchId, setBatchId] = useState("");
-  const [batches, setBatches] = useState<Batch[]>([]);
+  const [batches, setBatches] = useState([]);
   const [waste, setWaste] = useState(EMPTY_WASTE);
   const [jumlah, setJumlah] = useState("");
-  const [status, setStatus] = useState("");
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState(REJECT[0]);
+  const [rejectNote, setRejectNote] = useState("");
+  const [wasteReview, setWasteReview] = useState(null);
+  const [msg, setMsg] = useState(null); // { tone, text }
   const [spinner, setSpinner] = useState(false);
-  const [queue, setQueue] = useState<Array<{ id: number; type?: string; batchId?: string; created_at?: string }>>([]);
-  const [signals, setSignals] = useState<Array<{ signal_id?: string; source?: string; text?: string; created_at?: string }>>([]);
-
+  const [queue, setQueue] = useState([]);
+  const [signals, setSignals] = useState([]);
+  const [signalText, setSignalText] = useState("");
+  const [signalUrgency, setSignalUrgency] = useState("medium");
   const [siswaRef, setSiswaRef] = useState("");
-  const [kategori, setKategori] = useState("non-halal");
-
+  const [kategori, setKategori] = useState("alergi");
+  const [pantanganDone, setPantanganDone] = useState([]);
   const [schoolId, setSchoolId] = useState("");
   const [slots, setSlots] = useState([false, false, false, false]);
-  const [verifyResult, setVerifyResult] = useState<{ verified?: boolean; missing?: string[] } | null>(null);
-  const draftIdemRef = useRef<string | null>(null);
-  const wasteIdemRef = useRef<string | null>(null);
+  const [verifyResult, setVerifyResult] = useState(null);
+  const idemRef = useRef(null);
+  const wasteIdemRef = useRef(null);
+  const syncing = useRef(false);
 
   const { online } = useConnectivity("/v1/health");
+  const say = (tone, text) => setMsg({ tone, text });
+
+  const refreshQueue = useCallback(() => listPending().then(setQueue).catch(() => {}), []);
+  const loadBatches = useCallback(() => listBatches().then(({ result }) => {
+    const parsed = BatchListSchema.safeParse(result ?? {});
+    if (parsed.success) setBatches(parsed.data.items);
+  }).catch(() => {}), []);
+  const loadSignals = useCallback((id) => {
+    if (!id) { setSignals([]); return; }
+    listSignals(id).then(({ result }) => setSignals(Array.isArray(result?.items) ? result.items : [])).catch(() => {});
+  }, []);
 
   useEffect(() => {
-    listBatches().then(({ result }) => {
-      const parsed = BatchListSchema.safeParse(result ?? {});
-      if (parsed.success) setBatches(parsed.data.items);
-    }).catch(() => {});
-    listPending().then((rows) => setQueue(rows as typeof queue)).catch(() => {});
-    // P1: restore draft waste/jumlah agar progres tidak hilang saat navigasi
-    const draft = loadDraft<{ waste?: typeof EMPTY_WASTE; jumlah?: string; batchId?: string }>("mealqc.sekolah.draft");
+    void loadBatches();
+    void refreshQueue();
+    const draft = loadDraft("mealqc.sekolah.draft");
     if (draft?.waste) setWaste(draft.waste);
     if (draft?.jumlah) setJumlah(draft.jumlah);
     if (draft?.batchId) setBatchId(draft.batchId);
     touchSession();
-  }, []);
+  }, [loadBatches, refreshQueue]);
 
   useEffect(() => { saveDraft("mealqc.sekolah.draft", { waste, jumlah, batchId }); }, [waste, jumlah, batchId]);
+  useEffect(() => { loadSignals(batchId); }, [batchId, loadSignals]);
 
-  useEffect(() => {
-    if (batchId) listSignals(batchId).then(({ result }) => {
-      const r = result as { items?: Array<{ signal_id?: string; source?: string; text?: string; created_at?: string }> } | undefined;
-      if (r && Array.isArray(r.items)) setSignals(r.items);
-    }).catch(() => {});
-  }, [batchId]);
+  const batch = batches.find((b) => b.batch_id === batchId);
+  useEffect(() => { if (batch && !jumlah) setJumlah(String(batch.porsi ?? "")); }, [batch?.batch_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function doTransition(to: string) {
-    const parsedBatch = BatchIdSchema.safeParse(batchId);
-    if (!parsedBatch.success) { setStatus(parsedBatch.error.issues[0]?.message ?? "Pilih batch dulu."); return; }
-    const idem = stableIdem(draftIdemRef);
-    return guardedSubmit(spinner, setSpinner, async () => {
-      try {
-        const { result, error } = await transition(parsedBatch.data, to, jumlah ? Number(jumlah) : null, idem);
-        if (error) throw new Error(error);
-        setStatus(`Status: ${(result as { status?: string })?.status} ✓`);
-        await enqueue({ type: "transition", batchId: parsedBatch.data, to, idem }).catch(() => {});
-        resetIdem(draftIdemRef);
-        clearDraft("mealqc.sekolah.draft");
-      } catch (e) {
-        setStatus(`Gagal: ${(e as Error).message} — antrean lokal.`);
-        await enqueue({ type: "transition", batchId: parsedBatch.data, to, idem, error: (e as Error).message }).catch(() => {});
-      }
-    }, () => setStatus("Sedang mengirim… ditunggu dulu."));
+  const lack = batch && jumlah !== "" ? Math.max(0, Number(batch.porsi || 0) - Number(jumlah)) : 0;
+  const sopirArrived = signals.find((s) => s.source === "sopir" && String(s.text || "").startsWith("Tiba"));
+  const sorted = useMemo(() => [...batches].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)) || String(a.school_id).localeCompare(String(b.school_id))), [batches]);
+
+  // Kirim satu entri antrean ke server. true = selesai (terkirim atau ditolak permanen).
+  async function sendEntry(e) {
+    let r;
+    if (e.type === "transition") r = await transition(e.batchId, e.to, e.jumlah ?? null, e.idem, "sekolah");
+    else if (e.type === "waste") r = await putWaste(e.batchId, e.payload);
+    else if (e.type === "pantangan") r = await createPantangan(e.siswaRef, e.kategori);
+    else if (e.type === "signal") r = await createSignal(e.batchId, "sekolah", e.text, e.urgency);
+    else return { done: true };
+    if (r.offline) return { done: false, offline: true };
+    await markSynced(e.id);
+    return { done: true, ...r };
   }
 
-  async function doWaste() {
-    const parsedBatch = BatchIdSchema.safeParse(batchId);
-    if (!parsedBatch.success) { setStatus(parsedBatch.error.issues[0]?.message ?? "Pilih batch dulu."); return; }
-    const wasteParsed = WasteFormSchema.safeParse(waste);
-    if (!wasteParsed.success) { setStatus(wasteParsed.error.issues[0]?.message ?? "Isi Q1–Q4 dulu."); return; }
-    const payload: Record<string, number> = {};
-    for (const [k, v] of Object.entries(wasteParsed.data)) if (v !== null) payload[k] = v;
-    if (!Object.keys(payload).length) { setStatus("Isi Q1–Q4 dulu."); return; }
-    // Confirm dialog sebelum submit (audit hash-chain, angka tidak dapat diubah tanpa jejak)
-    const summary = Object.entries(payload).map(([k, v]) => `${k}=${v}%`).join(" · ");
-    if (!window.confirm(`Submit Sisa ${summary}?\nAngka tidak dapat diubah setelah submit (audit hash-chain).`)) return;
-    const idem = stableIdem(wasteIdemRef);
-    return guardedSubmit(spinner, setSpinner, async () => {
+  // Antrean ditulis DULU, lalu dikirim (PR #11). Gagal jaringan = tetap di antrean.
+  async function queued(entry) {
+    const id = await enqueue(entry);
+    const out = await sendEntry({ ...entry, id });
+    await refreshQueue();
+    return out;
+  }
+
+  async function sync() {
+    if (syncing.current) return;
+    syncing.current = true;
+    let sent = 0, failed = 0;
     try {
-      const { result, error } = await putWaste(parsedBatch.data, payload);
-      if (error) throw new Error(error);
-      setStatus(`Sisa terisi ${(result as { kuadran_terisi?: number })?.kuadran_terisi}/4 kuadran ✓`);
-      await enqueue({ type: "waste", batchId: parsedBatch.data, payload }).catch(() => {});
-      resetIdem(wasteIdemRef);
-      clearDraft("mealqc.sekolah.draft");
-    } catch (e) { setStatus(`Gagal: ${(e as Error).message}`); }
-    }, () => setStatus("Sedang mengirim… ditunggu dulu."));
+      for (const e of await listPending()) {
+        const out = await sendEntry(e);
+        if (out.offline) { await markAttempt(e.id, "offline"); failed++; break; }
+        if (out.error) failed++; else sent++;
+      }
+    } finally {
+      syncing.current = false;
+      await refreshQueue();
+      await loadBatches();
+    }
+    if (failed && !sent) say("warn", "Belum terkirim. Sinyal belum kembali, coba lagi nanti.");
+    else say("ok", `${sent} data terkirim.`);
+  }
+  useEffect(() => { if (online && queue.length) void sync(); }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function needBatch() {
+    if (!batch) { say("warn", "Pilih kiriman dulu."); return true; }
+    return false;
   }
 
-  async function doPantangan() {
-    const refParsed = BatchIdSchema.safeParse(siswaRef.toUpperCase());
-    if (!refParsed.success) { setStatus("ID siswa minimal 4 karakter (pseudonim saja)."); return; }
-    const katParsed = KategoriPantanganSchema.safeParse(kategori);
-    if (!katParsed.success) { setStatus("Kategori tidak valid."); return; }
-    const idem = crypto.randomUUID?.() || `idem-${Date.now()}`;
-    const { error } = await createPantangan(refParsed.data, katParsed.data);
-    if (error) { setStatus(`Gagal: ${error}`); return; }
-    setStatus(`Pantangan ${refParsed.data} (${katParsed.data}) tercatat.`);
-    await enqueue({ type: "pantangan", siswaRef: refParsed.data, kategori: katParsed.data, idem }).catch(() => {});
+  async function receive() {
+    if (needBatch()) return;
+    const n = Number(jumlah);
+    if (jumlah === "" || !Number.isInteger(n) || n < 0) { say("warn", "Isi jumlah ompreng yang diterima."); return; }
+    if (n > Number(batch.porsi || 0)) { say("warn", `Tidak boleh lebih dari kiriman (${batch.porsi}).`); return; }
+    const idem = stableIdem(idemRef);
+    return guardedSubmit(spinner, setSpinner, async () => {
+      const out = await queued({ type: "transition", batchId: batch.batch_id, to: "diterima", jumlah: n, idem });
+      if (out.offline) { say("warn", "Tidak tersambung. Disimpan di HP dan dikirim saat sinyal kembali."); return; }
+      if (out.error) { say("fail", out.status === 409 ? "Status kiriman sudah berubah. Daftar dimuat ulang." : "Ditolak sistem. Coba lagi atau hubungi dapur."); await loadBatches(); return; }
+      resetIdem(idemRef);
+      if (lack > 0) await queued({ type: "signal", batchId: batch.batch_id, text: `Ompreng diterima kurang ${lack} dari kiriman (${n}/${batch.porsi})`, urgency: "medium" });
+      say("ok", lack > 0 ? `Diterima ${n} ompreng. Kekurangan ${lack} dilaporkan ke owner.` : `Diterima ${n} ompreng ✓`);
+      await loadBatches(); loadSignals(batch.batch_id);
+    }, () => say("info", "Sedang mengirim. Tunggu sebentar."));
   }
 
-  async function doVerify() {
-    const { result, error } = await verifyOnboarding(schoolId, slots);
-    if (error) { setStatus(`Gagal: ${error}`); return; }
-    setVerifyResult(result as { verified?: boolean; missing?: string[] });
+  async function reject() {
+    if (needBatch()) return;
+    if (rejectReason === "Lainnya" && rejectNote.trim().length < 3) { say("warn", "Tulis keterangan singkat."); return; }
+    const idem = stableIdem(idemRef);
+    return guardedSubmit(spinner, setSpinner, async () => {
+      const out = await queued({ type: "transition", batchId: batch.batch_id, to: "tidak_diterima", jumlah: null, idem });
+      if (out.offline) { say("warn", "Tidak tersambung. Disimpan di HP dan dikirim saat sinyal kembali."); setRejectOpen(false); return; }
+      if (out.error) { say("fail", "Ditolak sistem. Status kiriman mungkin sudah berubah."); await loadBatches(); return; }
+      resetIdem(idemRef);
+      const why = rejectReason === "Lainnya" ? rejectNote.trim() : rejectReason;
+      await queued({ type: "signal", batchId: batch.batch_id, text: `Sekolah tidak menerima kiriman: ${why}`, urgency: "high" });
+      setRejectOpen(false); setRejectNote("");
+      say("ok", "Kiriman ditandai tidak diterima. Dapur akan mengantar ulang.");
+      await loadBatches(); loadSignals(batch.batch_id);
+    }, () => say("info", "Sedang mengirim. Tunggu sebentar."));
   }
 
-  async function newSignal() {
-    if (!batchId) return;
-    const text = prompt("Catat sinyal baru:");
-    if (!text) return;
-    const { error } = await createSignal(batchId, "sekolah", text);
-    if (error) { setStatus(`Gagal: ${error}`); return; }
-    listSignals(batchId).then(({ result }) => {
-      const r = result as { items?: Array<{ signal_id?: string; source?: string; text?: string; created_at?: string }> } | undefined;
-      if (r && Array.isArray(r.items)) setSignals(r.items);
-    });
+  function reviewWaste() {
+    if (needBatch()) return;
+    if (batch.status !== "diterima" && batch.status !== "dihitung") { say("warn", "Hitung sisa dibuka setelah kiriman diterima."); return; }
+    const parsed = WasteFormSchema.safeParse(waste);
+    if (!parsed.success) { say("warn", "Isi angka 0-100 untuk setiap kuadran."); return; }
+    const payload = {};
+    for (const [k, v] of Object.entries(parsed.data)) if (v !== null) payload[k] = v;
+    if (!Object.keys(payload).length) { say("warn", "Isi sisa Q1-Q4 dulu."); return; }
+    setWasteReview(payload);
   }
+
+  async function saveWaste() {
+    const payload = wasteReview;
+    setWasteReview(null);
+    stableIdem(wasteIdemRef);
+    return guardedSubmit(spinner, setSpinner, async () => {
+      const out = await queued({ type: "waste", batchId: batch.batch_id, payload });
+      if (out.offline) { say("warn", "Tidak tersambung. Sisa disimpan di HP dan dikirim nanti."); return; }
+      if (out.error) { say("fail", "Gagal menyimpan sisa. Coba lagi."); return; }
+      resetIdem(wasteIdemRef); clearDraft("mealqc.sekolah.draft"); setWaste(EMPTY_WASTE);
+      const r = out.result || {};
+      say("ok", r.status === "dihitung" ? "Sisa tersimpan. Status: Dihitung, siap dijemput sopir." : `Sisa tersimpan (${r.kuadran_terisi ?? Object.keys(payload).length}/4 kuadran). Lengkapi Q1-Q4 agar sopir bisa menjemput.`);
+      await loadBatches();
+    }, () => say("info", "Sedang mengirim. Tunggu sebentar."));
+  }
+
+  async function sendSignal() {
+    if (needBatch()) return;
+    const text = signalText.trim();
+    if (text.length < 3) { say("warn", "Tulis sinyal singkat, minimal 3 huruf."); return; }
+    const out = await queued({ type: "signal", batchId: batch.batch_id, text, urgency: signalUrgency });
+    if (out.offline) say("warn", "Tidak tersambung. Sinyal disimpan di HP dan dikirim nanti.");
+    else if (out.error) say("fail", out.status === 429 ? "Terlalu cepat. Tunggu 30 detik lalu coba lagi." : "Gagal mencatat sinyal. Coba lagi.");
+    else { say("ok", "Sinyal tercatat dan diteruskan ke owner."); setSignalText(""); loadSignals(batch.batch_id); }
+  }
+
+  async function savePantangan() {
+    const ref = siswaRef.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,6}$/.test(ref)) { say("warn", "Kode siswa 4-6 huruf/angka, tanpa nama asli."); return; }
+    const kat = KategoriPantanganSchema.safeParse(kategori);
+    if (!kat.success) { say("warn", "Pilih kategori."); return; }
+    if (pantanganDone.some((p) => p.ref === ref && p.kategori === kat.data)) { say("warn", "Kode siswa ini sudah tercatat dengan kategori yang sama."); return; }
+    const out = await queued({ type: "pantangan", siswaRef: ref, kategori: kat.data });
+    if (out.offline) say("warn", "Tidak tersambung. Pantangan disimpan di HP dan dikirim nanti.");
+    else if (out.error) say("fail", "Gagal menyimpan pantangan. Coba lagi.");
+    else { say("ok", `Pantangan ${ref} tercatat.`); setPantanganDone((l) => [{ ref, kategori: kat.data }, ...l]); setSiswaRef(""); }
+  }
+
+  async function verify() {
+    if (schoolId.trim().length < 3) { say("warn", "Isi kode sekolah dulu."); return; }
+    const { result, error, offline } = await verifyOnboarding(schoolId.trim(), slots);
+    if (offline) { say("warn", "Tidak tersambung. Coba lagi saat ada sinyal."); return; }
+    if (error) { say("fail", "Gagal memverifikasi. Coba lagi."); return; }
+    setVerifyResult(result);
+  }
+
+  const TABS = [["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["daftar", "Daftar"]];
 
   return (
     <div className="phone">
-      <div className="statusbar"><Clock compact /><span>79</span></div>
+      <div className="statusbar"><Clock compact /><LangSwitch /></div>
       <ConnectivityBanner online={online} />
       <div className="app-head">
-        <div><strong>Link Sekolah</strong><br /><span className="hint">SDN 05 · tanpa install</span></div>
-        <span className="chip">Antrean {queue.length}</span>
+        <div><strong>Link Sekolah</strong><br /><span className="hint">Tanpa pasang aplikasi</span></div>
+        <button className="chip" onClick={() => setTab("antrean")}>{`Antrean ${queue.length}`}</button>
       </div>
-      <nav style={{ display: "flex", gap: 4, padding: "8px 16px", borderBottom: "1px solid var(--border)", flexWrap: "wrap" }}>
-        {([["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["onboard", "Daftar"]] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} className="btn" style={{ minHeight: 40, background: tab === id ? "var(--primary)" : "var(--card)", color: tab === id ? "var(--on-primary)" : "var(--fg)" }} onClick={() => setTab(id)}>{label}</button>
+      <nav className="tabs-row" aria-label="Menu sekolah">
+        {TABS.map(([id, label]) => (
+          <button key={id} className={`btn${tab === id ? " on" : ""}`} aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); setMsg(null); }}>{label}</button>
         ))}
-      <Clock compact /><LangSwitch /></nav>
+      </nav>
       <div className="phone-body">
-        <label className="field">
-          <span>Batch</span>
-          <select value={batchId} onChange={(e) => setBatchId(e.target.value)}>
-            <option value="">— pilih batch —</option>
-            {batches.map((b) => (
-              <option key={b.batch_id} value={b.batch_id}>{b.batch_id} · {b.school_id} · {b.status}</option>
-            ))}
-          </select>
-        </label>
+        {tab !== "pantangan" && tab !== "daftar" && (
+          <label className="field">
+            <span>Kiriman</span>
+            <select value={batchId} onChange={(e) => { setBatchId(e.target.value); setJumlah(""); setMsg(null); }}>
+              <option value="">Pilih kiriman</option>
+              {sorted.map((b) => (
+                <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""} · ${(STATUS[b.status] || [b.status])[0]} · ${short(b.batch_id)}`}</option>
+              ))}
+            </select>
+            {!batches.length && <span className="hint">Belum ada kiriman. Daftar muncul setelah dapur memberangkatkan makanan.</span>}
+          </label>
+        )}
+        {batch && tab !== "pantangan" && tab !== "daftar" && (
+          <p className="hint">{`${batch.porsi} ompreng · `}<StatusChip status={batch.status} />{sopirArrived && batch.status === "dikirim" ? <span className="badge info">Sopir sudah tiba</span> : null}</p>
+        )}
 
         {tab === "terima" && (
           <>
-            <h1>Terima ompreng</h1>
-            <p className="hint">SC01: terima → hitung → balikin.</p>
-            <label className="field"><span>Jumlah diterima</span><input type="number" value={jumlah} onChange={(e) => setJumlah(e.target.value)} /></label>
-            <button className="btn primary" onClick={() => void doTransition("diterima")} disabled={spinner}>Terima (diterima)</button>
-            <p><button className="btn warn" onClick={() => void doTransition("dibalikkan")} disabled={spinner}>Balikin</button></p>
+            <h1>Terima kiriman</h1>
+            <p className="hint">Urutan: terima kiriman, hitung sisa, lalu sopir menjemput ompreng.</p>
+            {batch?.status === "dikirim" ? (
+              <>
+                <label className="field"><span>Jumlah ompreng diterima</span>
+                  <input type="number" inputMode="numeric" min="0" value={jumlah} onChange={(e) => setJumlah(e.target.value.replace(/[^0-9]/g, ""))} />
+                </label>
+                {lack > 0 && <p className="msg warn">{`Kurang ${lack} dari kiriman. Kekurangan akan dilaporkan ke owner, jangan diambil dari kiriman lain.`}</p>}
+                <button className="btn primary" onClick={() => void receive()} disabled={spinner}>Terima kiriman</button>
+                <button className="btn danger" onClick={() => setRejectOpen((v) => !v)} aria-expanded={rejectOpen}>Tidak diterima</button>
+                {rejectOpen && (
+                  <div className="card">
+                    <label className="field"><span>Alasan</span>
+                      <select value={rejectReason} onChange={(e) => setRejectReason(e.target.value)}>{REJECT.map((r) => <option key={r}>{r}</option>)}</select>
+                    </label>
+                    {rejectReason === "Lainnya" && <label className="field"><span>Keterangan</span><textarea rows={2} value={rejectNote} onChange={(e) => setRejectNote(e.target.value)} /></label>}
+                    <button className="btn danger" onClick={() => void reject()} disabled={spinner}>Kirim penolakan</button>
+                  </div>
+                )}
+              </>
+            ) : batch ? (
+              <p className="hint">{batch.status === "tidak_diterima" ? "Kiriman ini ditolak. Tunggu dapur mengantar ulang." : "Kiriman ini sudah diterima. Lanjut ke tab Hitung."}</p>
+            ) : <p className="hint">Pilih kiriman di atas.</p>}
           </>
         )}
 
         {tab === "hitung" && (
           <>
-            <h1>Hitung sisa Q1–Q4</h1>
-            <p className="hint">SC02: sisa per kuadran (%) — per sekolah atau per siswa (sekolah remote/bagus).</p>
+            <h1>Hitung sisa Q1-Q4</h1>
+            <p className="hint">Isi sisa per kuadran dalam persen. Sisa tinggi diteruskan ke owner sebagai sinyal, bukan vonis selera.</p>
             <div className="qgrid">
-              {(Object.entries(waste) as [string, string][]).map(([k, v]) => (
-                <label key={k} className="field"><span>{k} (%)</span><input type="number" min="0" max="100" value={v} onChange={(e) => setWaste({ ...waste, [k]: e.target.value })} /></label>
+              {Object.entries(waste).map(([k, v]) => (
+                <label key={k} className="field"><span>{`${k} (%)`}</span>
+                  <input type="number" inputMode="numeric" min="0" max="100" value={v} onChange={(e) => setWaste({ ...waste, [k]: e.target.value })} />
+                </label>
               ))}
             </div>
-            <button className="btn primary" onClick={() => void doWaste()} disabled={spinner}>Simpan sisa</button>
+            <button className="btn primary" onClick={reviewWaste} disabled={spinner}>Simpan hitungan</button>
+            {batch?.status === "tidak_diterima" && <p className="hint">Kiriman ditolak, tidak perlu menghitung.</p>}
           </>
         )}
 
         {tab === "antrean" && (
           <>
-            <h1>Antrean offline</h1>
+            <h1>Antrean kirim</h1>
             <div className="offline" role="status">
-              <span>Sinyal lemah · <strong>{queue.length} bukti</strong> menunggu sinkron</span>
-              <button className="btn" onClick={() => void listPending().then((rows) => setQueue(rows as typeof queue))}>Sinkron</button>
+              <span>{queue.length ? `${queue.length} data menunggu dikirim` : "Semua data sudah terkirim."}</span>
+              <button className="btn" onClick={() => void sync()} disabled={!queue.length}>Kirim ulang</button>
             </div>
+            <ul className="queue">
+              {queue.map((q) => (
+                <li key={q.id}>{`${TYPE_LABEL[q.type] || "Data"} · ${fmt(q.created_at)}${q.attempts ? ` · dicoba ${q.attempts}x` : ""}`}</li>
+              ))}
+            </ul>
+            <h2>Sinyal kiriman ini</h2>
+            {!batch && <p className="hint">Pilih kiriman untuk melihat dan mencatat sinyal.</p>}
+            {batch && !signals.length && <p className="hint">Belum ada sinyal untuk kiriman ini.</p>}
             {signals.map((s, i) => (
               <article key={s.signal_id ?? i} className="signal">
-                <span className="badge info">{s.source}</span>
+                <span className="badge info">{s.source === "sopir" ? "Sopir" : s.source === "sekolah" ? "Sekolah" : "Lainnya"}</span>
                 <p>{s.text}</p>
-                <p className="hint">{s.created_at}</p>
+                <p className="hint">{fmt(s.created_at)}</p>
               </article>
             ))}
-            <button className="btn primary" onClick={() => void newSignal()}>Catat sinyal baru</button>
+            {batch && (
+              <div className="card">
+                <label className="field"><span>Catat sinyal baru</span>
+                  <textarea rows={2} maxLength={500} value={signalText} onChange={(e) => setSignalText(e.target.value)} placeholder="Contoh: 3 siswa kelas 2 mual setelah makan" />
+                </label>
+                <div className="chips" role="group" aria-label="Tingkat">
+                  {[["high", "Mendesak"], ["medium", "Perlu dilihat"], ["low", "Info"]].map(([k, l]) => (
+                    <button key={k} className={`chip${signalUrgency === k ? " on" : ""}`} aria-pressed={signalUrgency === k} onClick={() => setSignalUrgency(k)}>{l}</button>
+                  ))}
+                </div>
+                <button className="btn primary" onClick={() => void sendSignal()}>Kirim sinyal</button>
+              </div>
+            )}
           </>
         )}
 
         {tab === "pantangan" && (
           <>
-            <h1>Pantangan siswa (SC05)</h1>
-            <p className="hint">Pseudonim siswa (A–Z0–9, 4–6) + kategori. Tanpa nama asli (P4).</p>
-            <label className="field"><span>Siswa</span><input type="text" placeholder="AB12" value={siswaRef} onChange={(e) => setSiswaRef(e.target.value)} /></label>
+            <h1>Pantangan siswa</h1>
+            <p className="hint">Pakai kode siswa (4-6 huruf/angka). Tanpa nama asli, demi privasi.</p>
+            <label className="field"><span>Kode siswa</span><input type="text" placeholder="AB12" maxLength={6} value={siswaRef} onChange={(e) => setSiswaRef(e.target.value.toUpperCase())} /></label>
             <label className="field"><span>Kategori</span>
-              <select value={kategori} onChange={(e) => setKategori(e.target.value)}>
-                <option>non-halal</option><option>halal + vegan</option><option>alergi</option>
-              </select>
+              <select value={kategori} onChange={(e) => setKategori(e.target.value)}>{KATEGORI.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             </label>
-            <button className="btn primary" onClick={() => void doPantangan()}>Simpan pantangan</button>
+            {kategori === "alergi" && <p className="msg warn">Alergi wajib dicek sebelum makanan dibagikan.</p>}
+            <button className="btn primary" onClick={() => void savePantangan()}>Simpan pantangan</button>
+            <h2>Tercatat di perangkat ini</h2>
+            {!pantanganDone.length ? <p className="hint">Belum ada pantangan. Tambahkan kode siswa yang punya alergi atau pantangan.</p> : (
+              <ul className="queue">{pantanganDone.map((p) => <li key={`${p.ref}-${p.kategori}`}>{`${p.ref} · ${(KATEGORI.find(([v]) => v === p.kategori) || [0, p.kategori])[1]}`}</li>)}</ul>
+            )}
           </>
         )}
 
-        {tab === "onboard" && (
+        {tab === "daftar" && (
           <>
-            <h1>Daftar sekolah (SC06)</h1>
-            <label className="field"><span>ID sekolah</span><input type="text" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} /></label>
+            <h1>Verifikasi sekolah baru</h1>
+            <p className="hint">Empat foto wajib ada. Sekolah yang belum lengkap tidak ditebak.</p>
+            <label className="field"><span>Kode sekolah</span><input type="text" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} /></label>
             {["Bangunan", "Depan sekolah", "Kantin", "Operator MBG"].map((l, i) => (
-              <label key={l} className="field"><input type="checkbox" checked={slots[i]} onChange={() => setSlots(slots.map((s, j) => (j === i ? !s : s)))} /> {l}</label>
+              <label key={l} className="check"><input type="checkbox" checked={slots[i]} onChange={() => setSlots(slots.map((s, j) => (j === i ? !s : s)))} /> {`Foto ${l.toLowerCase()}`}</label>
             ))}
-            <button className="btn primary" onClick={() => void doVerify()}>Verifikasi foto</button>
-            {verifyResult && <p className="hint">{verifyResult.verified ? "Terverifikasi ✓" : `Kurang: ${verifyResult.missing?.join(", ")}`}</p>}
+            <button className="btn primary" onClick={() => void verify()}>Periksa kelengkapan</button>
+            {verifyResult && (verifyResult.verified
+              ? <p className="msg ok">Lengkap ✓ Siap disetujui admin.</p>
+              : <p className="msg warn">{`Belum lengkap: ${(verifyResult.missing || []).join(", ")}`}</p>)}
           </>
         )}
 
-        {status && <p className="hint" role="status">{status}</p>}
-        <p className="hint">Bukti masuk antrean; aman saat sinyal buruk.</p>
+        {msg && <p className={`msg ${msg.tone}`} role="status">{msg.text}</p>}
+        <p className="hint">Data masuk antrean dulu, aman saat sinyal buruk.</p>
       </div>
       <AppFooter />
+
+      {wasteReview && (
+        <div className="sheet-backdrop" role="presentation" onClick={() => setWasteReview(null)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="w-title" onClick={(e) => e.stopPropagation()}>
+            <h2 id="w-title">Simpan hitungan sisa?</h2>
+            <p className="hint">{batch ? `${batch.school_id} · ${batch.tanggal || ""}` : ""}</p>
+            <dl className="facts">{Object.entries(wasteReview).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{`${v}%`}</dd></div>)}</dl>
+            <p className="hint">Setelah disimpan, perubahan tercatat di jejak audit.</p>
+            <div className="sheet-actions">
+              <button className="btn" onClick={() => setWasteReview(null)}>Periksa lagi</button>
+              <button className="btn primary" onClick={() => void saveWaste()}>Simpan</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

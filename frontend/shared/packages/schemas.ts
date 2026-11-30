@@ -35,7 +35,9 @@ export const WasteSchema = z.object({
 export type Waste = z.infer<typeof WasteSchema>;
 
 export const VerdictSchema = z.object({
-  verdict: z.enum(["PASS", "WARN", "FAIL", "retake"]),
+  // needs_review: gate AI tanpa bukti / model belum dikonfigurasi (backend AiResult.gate). Bukan gagal kirim.
+  verdict: z.enum(["PASS", "WARN", "FAIL", "retake", "needs_review"]),
+  gate: z.string().optional(),
   confidence: z.number().check(z.gte(0), z.lte(1)),
   evidence: z.array(z.string()).default([]),
   model: z.string().optional(),

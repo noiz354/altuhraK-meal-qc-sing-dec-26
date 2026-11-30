@@ -175,3 +175,14 @@ export async function acknowledgeIncident(batchId, incidentId, { acked_by = 'own
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.json()
 }
+
+// F07 NL-to-SQL (Norman 4cbdbaf; versi .ts sudah ada, App.tsx memuat api.js lewat Vite).
+export async function askNl(question, batchId) {
+  const r = await fetch('/v1/nl-to-sql', {
+    method: 'POST',
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, batch_id: batchId }),
+  })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
