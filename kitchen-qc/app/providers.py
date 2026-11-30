@@ -32,6 +32,19 @@ GOOGLE_PRESET_MODELS = {
     "embed": "gemini-embedding-001",
 }
 
+# AT-10: preset OpenRouter (router/rerank + embed Perplexity).
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_FREE_MODELS = [
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "upstage/solar-mini-4-5",
+    "inclusionai/ling-3.0-flash",
+    "mistralai/mistral-nemo",
+]
+OPENROUTER_NL_MODEL = "upstage/solar-mini-4-5"
+
 # Default bila admin belum mendaftarkan provider apa pun (fallback env generik).
 # Kosong = tidak ada provider; pemanggil wajib fail-open / 503 jujur.
 ENV_FALLBACK = {

@@ -219,24 +219,29 @@ CREATE TABLE IF NOT EXISTS siswa_alerts (
 CREATE INDEX IF NOT EXISTS idx_siswa_alerts_batch ON siswa_alerts(batch_id, issued_at);
 CREATE INDEX IF NOT EXISTS idx_siswa_alerts_school ON siswa_alerts(school_id, issued_at);
 -- F02 pgvector (ADR-0009): embedding korpus SOP/halal; pgvector/pgvector:pg17 terpasang.
--- Dimensi kolom vector(1536) = RAG_VECTOR_DIM default; HNSW butuh dimensi eksplisit.
+-- AT-10: dimensi 1024 (model pplx-embed-v1-0.6b) — migrasi dari 1536.
+-- tenant_id/sppg_id untuk isolasi multi-tenant (AT-10 edge).
 CREATE TABLE IF NOT EXISTS sop_documents (
   id TEXT PRIMARY KEY, doc_title TEXT NOT NULL, version TEXT NOT NULL,
-  uploaded_at TIMESTAMPTZ NOT NULL
+  uploaded_at TIMESTAMPTZ NOT NULL,
+  tenant_id TEXT NOT NULL DEFAULT '_', sppg_id TEXT
 );
--- vector(1536) <= 2000 dimensi untuk HNSW (dimensi ikut RAG_VECTOR_DIM).
+-- vector(1024) <= 2000 dimensi untuk HNSW (dimensi ikut RAG_VECTOR_DIM).
 CREATE TABLE IF NOT EXISTS sop_chunks (
   id TEXT PRIMARY KEY, doc_id TEXT NOT NULL REFERENCES sop_documents(id) ON DELETE CASCADE,
   page INTEGER NOT NULL, content TEXT NOT NULL,
-  embedding vector(1536) NOT NULL, model TEXT NOT NULL
+  embedding vector(1024) NOT NULL, model TEXT NOT NULL,
+  tenant_id TEXT NOT NULL DEFAULT '_', sppg_id TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sop_chunks_embedding ON sop_chunks
   USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
 CREATE INDEX IF NOT EXISTS idx_sop_chunks_doc ON sop_chunks(doc_id);
+CREATE INDEX IF NOT EXISTS idx_sop_docs_tenant ON sop_documents(tenant_id, sppg_id);
+CREATE INDEX IF NOT EXISTS idx_sop_chunks_tenant ON sop_chunks(tenant_id, sppg_id);
 -- F10 FR-1 semantic cache (ADR-0009): key = embedding prompt + hash konteks.
 CREATE TABLE IF NOT EXISTS semantic_cache (
   id TEXT PRIMARY KEY, feature TEXT NOT NULL,
-  prompt_embedding vector(1536) NOT NULL, context_hash TEXT NOT NULL,
+  prompt_embedding vector(1024) NOT NULL, context_hash TEXT NOT NULL,
   answer TEXT NOT NULL, citations JSONB NOT NULL DEFAULT '[]',
   model TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL, expires_at TIMESTAMPTZ NOT NULL
 );
@@ -366,7 +371,8 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
     # psycopg autocommit=True: tiap statement commit sendiri -> tidak ada idle
     # transaction yang menahan AccessShareLock, jadi TRUNCATE/DELETE di fixture
     # tidak perlu antre menunggu. lock_timeout tetap safety net untuk DDL.
-    conn = psycopg.connect(url, connect_timeout=5, autocommit=True)
+    conn = psycopg.connect(url, connect_timeout=5, autocommit=True,
+                            application_name="mealqc-tests")
     conn.autocommit = False
     try:
         with conn.cursor() as cur:
@@ -384,6 +390,51 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             cur.execute("ALTER TABLE kitchen_logs ADD COLUMN IF NOT EXISTS idempotency_key TEXT")
             cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kitchen_logs_idem "
                         "ON kitchen_logs(idempotency_key) WHERE idempotency_key IS NOT NULL")
+            # Migrasi AT-10: dimensi 1024 + tenant_id/sppg_id untuk isolasi.
+            # CREATE TABLE di SCHEMA pakai dimensi baru; DB lama pakai migrasi ini.
+            cur.execute(
+                "ALTER TABLE sop_documents ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT '_'")
+            cur.execute("ALTER TABLE sop_documents ADD COLUMN IF NOT EXISTS sppg_id TEXT")
+            cur.execute(
+                "ALTER TABLE sop_chunks ADD COLUMN IF NOT EXISTS tenant_id TEXT NOT NULL DEFAULT '_'")
+            cur.execute("ALTER TABLE sop_chunks ADD COLUMN IF NOT EXISTS sppg_id TEXT")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_sop_docs_tenant "
+                        "ON sop_documents(tenant_id, sppg_id)")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_sop_chunks_tenant "
+                        "ON sop_chunks(tenant_id, sppg_id)")
+            # Migrasi dimensi 1536 -> 1024 (F02 pgvector, AT-10 model pplx-embed-v1-0.6b):
+            # bila tipe kolom saat ini bukan vector(1024), ubah + rebuild index HNSW.
+            cur.execute("""
+                DO $$
+                DECLARE _dim INTEGER;
+                BEGIN
+                    SELECT CASE WHEN format_type(a.atttypid, a.atttypmod) LIKE 'vector(%'
+                        THEN split_part(split_part(format_type(a.atttypid, a.atttypmod), '(', 2), ')', 1)::int
+                        ELSE -1 END
+                      INTO _dim
+                      FROM pg_attribute a
+                      JOIN pg_class c ON c.oid = a.attrelid
+                     WHERE c.relname = 'sop_chunks' AND a.attname = 'embedding';
+                    IF _dim IS DISTINCT FROM 1024 THEN
+                        DROP INDEX IF EXISTS idx_sop_chunks_embedding;
+                        ALTER TABLE sop_chunks ALTER COLUMN embedding TYPE vector(1024) USING embedding::vector(1024);
+                        CREATE INDEX IF NOT EXISTS idx_sop_chunks_embedding ON sop_chunks
+                          USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+                    END IF;
+                    SELECT CASE WHEN format_type(a.atttypid, a.atttypmod) LIKE 'vector(%'
+                        THEN split_part(split_part(format_type(a.atttypid, a.atttypmod), '(', 2), ')', 1)::int
+                        ELSE -1 END
+                      INTO _dim
+                      FROM pg_attribute a
+                      JOIN pg_class c ON c.oid = a.attrelid
+                     WHERE c.relname = 'semantic_cache' AND a.attname = 'prompt_embedding';
+                    IF _dim IS DISTINCT FROM 1024 THEN
+                        DROP INDEX IF EXISTS idx_semantic_cache_embedding;
+                        ALTER TABLE semantic_cache ALTER COLUMN prompt_embedding TYPE vector(1024) USING prompt_embedding::vector(1024);
+                        CREATE INDEX IF NOT EXISTS idx_semantic_cache_embedding ON semantic_cache
+                          USING hnsw (prompt_embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+                    END IF;
+                END $$;""")
         conn.commit()
     finally:
         conn.autocommit = True
@@ -397,6 +448,34 @@ def release(conn) -> None:
             pool.putconn(conn)
         except Exception:
             pass
+
+
+def ensure_conn(dsn: str | None = None, *, conn: psycopg.Connection | None = None) -> psycopg.Connection:
+    """Kembalikan koneksi yang bisa dipakai; reconnect bila closed / AdminShutdown.
+
+    Postgres yang dibunuh ke backend (AdminShutdown/DeadlockDetected) membuat
+    ``conn.closed`` True atau ``SELECT 1`` gagal. Jalur ingest/ask AT-10
+    memanggil ini sebelum query, agar tidak mengejut 503 ``db_unavailable``
+    untuk koneksi yatim dari proses/test lain.
+    """
+    open_conn = conn
+    if open_conn is not None:
+        try:
+            if not open_conn.closed:
+                with open_conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+                    cur.fetchone()
+                try:
+                    open_conn.rollback()
+                except Exception:
+                    pass
+                return open_conn
+        except Exception:
+            try:
+                open_conn.close()
+            except Exception:
+                pass
+    return connect(dsn=dsn)
 
 def _now_for_hash() -> str:
     """Satu-satunya sumber string waktu yang di-hash.
