@@ -16,7 +16,7 @@ from app import config, store
 from app import providers as providers_mod
 from app.ai_contract import AiResult
 from app.adapters.llm_stt import STTError, GatewaySTT
-from app.adapters.llm_vision import GatewayVision
+from app.adapters.llm_vision import GatewayError, GatewayVision
 from app.adapters.llm_chat import GatewayChat, RouterError
 from app.adapters.llm_embed import GatewayEmbed, EmbedError
 from app.adapters.llm_tts import GatewayTTS, TTSError
@@ -2088,7 +2088,10 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         except ValueError as exc:
             raise HTTPException(status_code=_err(str(exc)), detail=str(exc)) from exc
         if pre.ok:
-            result = _vision_now().classify(data, config.VISION_PROMPT_VERSION)
+            try:
+                result = _vision_now().classify(data, config.VISION_PROMPT_VERSION)
+            except GatewayError as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
         else:
             result = AiResult(verdict="retake", confidence=0.0, evidence=(),
                               model="precheck", prompt_version=config.VISION_PROMPT_VERSION)
@@ -2486,8 +2489,11 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
 
     # --- Registry provider (pola pendaftaran; ganti provider tanpa restart) ---
     def _pub_provider(row: dict) -> dict:
+        # Pola Nurby provider-presets: kind/base_url/default_model/keyRequired.
         out = dict(row)
         out["has_key"] = bool(providers_mod.api_key_for(row))
+        out["key_required"] = bool(row.get("api_key_env")) and bool(providers_mod.api_key_for(row) or True)
+        out["default_model"] = (row.get("models") or {}).get("vision") or (row.get("models") or {}).get("chat") or ""
         return out
 
     @app.get("/v1/providers", tags=["Platform"])
