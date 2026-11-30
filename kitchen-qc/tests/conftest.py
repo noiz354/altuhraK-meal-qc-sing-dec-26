@@ -5,6 +5,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 # Isolasi data: truncate sebelum/after tiap test agar idempotency key tidak bocor
 # antar test (Postgres shared, bukan :memory:).
+# providers TIDAK di-truncate sebagai baris, tapi dijaga per-test:
+# test provider memakai name unik (scope inside test) + fixture menghapus baris
+# dengan name prefix test- sebelum/after test. Registry terdaftar (mis. OpenRouter
+# vision) bertahan antar test; UniqueViolation antar test tidak terjadi.
 import psycopg
 import pytest
 
@@ -12,16 +16,23 @@ from app import config
 
 _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg", "schools",
            "signals", "pantangan", "coldchain_readings", "idempotency_keys",
-           "jobs", "outbox", "invoices", "live_frames", "incidents", "redistributions", "providers",
+           "jobs", "outbox", "invoices", "live_frames", "live_alerts", "incidents", "redistributions",
            "sync_queue", "siswa_alerts", "locations", "route_plans"]
 
+# Baris providers yang dimiliki test — hanya baris-baris ini yang boleh dibersihkan
+# oleh fixture. Baris registry terdaftar di luar prefix ini tidak disentuh.
+_TEST_PROVIDER_PREFIXES = ("test-", "p1", "a-first", "b-default", "down", "g", "v-test", "x")
+
 def _reap_orphan_conns() -> None:
-    # create_app() membuka app.state.conn per test tanpa pernah menutupnya
-    # (legacy). 220+ test × koneksi -> max_connections=100 habis + 'tuple
+    # Hanya tutup koneksi yatim milik test sebelumnya:
+    # (legacy) 220+ test × koneksi -> max_connections=100 habis + 'tuple
     # concurrently updated' saat 30 tabel CREATE IF NOT EXISTS bersamaan.
-    # Tutup semua idle yatim di DB ini (bukan hanya idle-in-transaction),
-    # sebelum tiap test. Permanen sembuh: naikkan max_connections PG
-    # (butuh restart; perintah di migrate/INSTALL-HOST.md).
+    # Dulu: membunuh semua backend idle di DB ini — itu membunuh proses pytest
+    # paralel/other-tool yang sedang idle (→ AdminShutdown + golden 502).
+    # Sekarang: gabungan dua pelajaran — idle DALAM transaction (belum commit,
+    # yang menahan lock) DAN application_name='mealqc-tests' (milik test) +
+    # idle >2 menit. Simbol mereka yang lain (koneksi commit) tidak disentuh.
+    # Sembuh permanen: naikkan max_connections PG (migrate/INSTALL-HOST.md).
     try:
         me = psycopg.connect(config.DATABASE_URL, connect_timeout=5)
         me.autocommit = True
@@ -29,7 +40,10 @@ def _reap_orphan_conns() -> None:
             cur.execute(
                 "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
                 "WHERE datname = current_database() AND pid <> pg_backend_pid() "
-                "AND state = 'idle'"
+                "AND backend_type = 'client backend' "
+                "AND state = 'idle in transaction' "
+                "AND application_name = 'mealqc-tests' "
+                "AND backend_start < now() - interval '2 minutes'"
             )
             cur.fetchall()
         me.close()
@@ -54,6 +68,10 @@ def _truncate_tables():
             cur.execute("DROP TRIGGER IF EXISTS audit_logs_no_update ON audit_logs")
             for t in _TABLES:  # alerts SEBELUM cameras (FK)
                 cur.execute(f"DELETE FROM {t}")
+            for prefix in _TEST_PROVIDER_PREFIXES:
+                cur.execute(
+                    "DELETE FROM providers WHERE name LIKE %s", (f"{prefix}%",)
+                )
     except Exception:
         pass
     try:
@@ -73,6 +91,10 @@ def _truncate_tables():
             cur.execute("DROP TRIGGER IF EXISTS audit_logs_no_update ON audit_logs")
             for t in _TABLES:  # alerts SEBELUM cameras (FK)
                 cur.execute(f"DELETE FROM {t}")
+            for prefix in _TEST_PROVIDER_PREFIXES:
+                cur.execute(
+                    "DELETE FROM providers WHERE name LIKE %s", (f"{prefix}%",)
+                )
     finally:
         conn.close()
     try:

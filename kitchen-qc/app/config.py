@@ -48,8 +48,10 @@ TTS_VOICE = os.environ.get("TTS_VOICE", "alloy")
 # TTS lokal offline (Gratis, tanpa jaringan): Piper ONNX Bahasa Indonesia.
 PIPER_MODEL_PATH = os.environ.get("PIPER_MODEL_PATH", "")  # kosong -> default di adapter
 # OpenRouter (murah, ~$0.60/M): gpt-audio-mini HANYA via /chat/completions SSE pcm16.
+# Key dari lingkungan (diisi manual di ~/.bashrc); nama env cadangan untuk compat
+# dengan registry: provider vision yang api_key_env=OPENROUTER_API_KEY.
 OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "") or os.environ.get("OPENROUTER_KEY", "")
 GOOGLE_TTS_MODEL = os.environ.get("GOOGLE_TTS_MODEL", "gemini-2.5-flash-preview-tts")
 
 
@@ -182,6 +184,10 @@ F07_ALLOW_COLS = {
 # X-Api-Key tunggal di repo ini: owner+admin = QC_API_KEY; peran lain wajib header X-Role.
 F07_ROLES = {r.strip().lower() for r in os.environ.get("F07_ROLES", "owner,admin").split(",") if r.strip()}
 
+# Peran yang boleh memanggil koreksi/konfirmasi nota (AT-06 AC-16/17, diputuskan 2026-11-30).
+# X-Api-Key tunggal: bawaan role owner; pipapvisi lain wajib header X-Role.
+INVOICE_ROLES = {r.strip().lower() for r in os.environ.get("INVOICE_ROLES", "dapur,owner,admin").split(",") if r.strip()}
+
 # --- App ---
 APP_TITLE = os.environ.get("APP_TITLE", "Kitchen QC")
 APP_VERSION = os.environ.get("APP_VERSION", "0.1.0")
@@ -275,6 +281,11 @@ QC_API_KEY = os.environ.get("QC_API_KEY", ADMIN_TOKEN)   # dev: dev-admin-token
 VISION_PROMPT_VERSION = os.environ.get("VISION_PROMPT_VERSION", "f01-v0")
 LOG_PROMPT_VERSION = os.environ.get("LOG_PROMPT_VERSION", "f03-v0")
 
+# --- AT-06 F04/F20/F26 Invoice OCR ---
+# Ambang confidence di bawah ini -> baris needs_review (AC-8).
+OCR_REVIEW_CONFIDENCE = float(os.environ.get("OCR_REVIEW_CONFIDENCE", "0.85"))
+VISION_TIMEOUT_S = int(os.environ.get("VISION_TIMEOUT_S", "30"))
+
 # --- F11 Live pantau dapur T1 adaptif (ADR-0005) ---
 # QC_CAMERAS: format JSON {"cctv1": {"url": "http://cam1/snapshot", "mask": [[x,y,w,h],...]}}.
 # Bila kosong, GET /v1/qc/live/{id}.jpg -> 404 unknown_camera (anti-SSRF: URL hanya dari env).
@@ -287,7 +298,14 @@ try:
 except Exception:
     QC_CAMERAS = {}
 LIVE_ENABLED = os.environ.get("LIVE_ENABLED", "false").lower() in ("1", "true", "yes")
+LIVE_MONITOR_ENABLED = os.environ.get("LIVE_MONITOR_ENABLED", "false").lower() in ("1", "true", "yes")
 LIVE_CAMERA_TIMEOUT_S = int(os.environ.get("LIVE_CAMERA_TIMEOUT_S", "3"))
 LIVE_MJPEG_MAX_S = int(os.environ.get("LIVE_MJPEG_MAX_S", "60"))
 LIVE_FRAME_MAX_KB = int(os.environ.get("LIVE_FRAME_MAX_KB", "300"))
 LIVE_RETENTION_DAYS = int(os.environ.get("LIVE_RETENTION_DAYS", "30"))
+# AT-07 tile/galeri (usulan tiket; Q-F11-1: default rung final menunggu uplink SPPG).
+LIVE_TILE_REFRESH_S = int(os.environ.get("LIVE_TILE_REFRESH_S", "10"))
+LIVE_STALE_AFTER_S = int(os.environ.get("LIVE_STALE_AFTER_S", "30"))
+LIVE_OFFLINE_AFTER_FAILS = int(os.environ.get("LIVE_OFFLINE_AFTER_FAILS", "3"))
+LIVE_DEFAULT_RUNG = os.environ.get("LIVE_DEFAULT_RUNG", "L4")
+LIVE_STORE_INTERVAL_S = int(os.environ.get("LIVE_STORE_INTERVAL_S", "0"))

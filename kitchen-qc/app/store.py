@@ -159,6 +159,15 @@ CREATE TABLE IF NOT EXISTS invoices (
   rows JSONB NOT NULL, total_rp INTEGER NOT NULL, basis TEXT NOT NULL,
   idempotency_key TEXT, created_at TIMESTAMPTZ NOT NULL
 );
+-- AT-06: field aditif OCR per baris + revisi append-only.
+-- `invoice_revisions` menyimpan hasil koreksi; `invoices.rows` = hasil OCR asli.
+CREATE TABLE IF NOT EXISTS invoice_revisions (
+  id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL, revisi INTEGER NOT NULL,
+  rows JSONB NOT NULL, total_rp INTEGER NOT NULL,
+  status_total TEXT NOT NULL DEFAULT 'belum_dikonfirmasi',
+  dikoreksi BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_invoice_revisions_invoice ON invoice_revisions(invoice_id, revisi);
 CREATE TABLE IF NOT EXISTS incidents (
   incident_id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, reported_by TEXT NOT NULL,
   symptoms JSONB NOT NULL, severity TEXT NOT NULL, status TEXT NOT NULL,
@@ -194,6 +203,10 @@ CREATE TABLE IF NOT EXISTS live_frames (
   rung TEXT NOT NULL, bytes INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
   masked INTEGER NOT NULL, captured_at TIMESTAMPTZ NOT NULL, received_at TIMESTAMPTZ NOT NULL,
   record_id TEXT
+);
+CREATE TABLE IF NOT EXISTS live_alerts (
+  id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, teks TEXT NOT NULL,
+  catatan TEXT, created_at TIMESTAMPTZ NOT NULL
 );
 CREATE TABLE IF NOT EXISTS jobs (
   job_id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload JSONB NOT NULL DEFAULT '{}',
@@ -306,6 +319,29 @@ CREATE INDEX IF NOT EXISTS idx_menu_plans_sppg ON menu_plans(sppg_id);
 
 GENESIS = "0" * 64
 
+def body_hash(body: dict | str) -> str:
+    """Hash payload untuk deteksi reuse Idempotency-Key dengan payload berbeda (AC-3)."""
+    raw = json.dumps(body, sort_keys=True) if not isinstance(body, str) else body
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def idempotency_get(conn, key: str | None) -> tuple[str, str] | None:
+    """Return (body_hash, response) atau None bila kunci belum pernah dipakai."""
+    if not key:
+        return None
+    with conn.cursor() as cur:
+        cur.execute("SELECT body_hash, response FROM idempotency_keys WHERE key = %s", (key,))
+        return cur.fetchone()
+
+
+def idempotency_put(conn, key: str, body: dict, response: dict) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s) ON CONFLICT(key) DO NOTHING",
+            (key, body_hash(body), json.dumps(response, sort_keys=True), _now()))
+    conn.commit()
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -376,7 +412,9 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
     # psycopg autocommit=True: tiap statement commit sendiri -> tidak ada idle
     # transaction yang menahan AccessShareLock, jadi TRUNCATE/DELETE di fixture
     # tidak perlu antre menunggu. lock_timeout tetap safety net untuk DDL.
-    conn = psycopg.connect(url, connect_timeout=5, autocommit=True)
+    # Label koneksi agar reap yatim hanya menyentuh milik test (conftest).
+    conn = psycopg.connect(url, connect_timeout=5, autocommit=True,
+                            application_name="mealqc-tests")
     conn.autocommit = False
     try:
         with conn.cursor() as cur:
@@ -388,12 +426,25 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
             # tambahkan bila belum ada (idempoten).
             cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+            # AT-07 alert manual (teks bebas pengawas, tanpa skor orang).
+            cur.execute("""CREATE TABLE IF NOT EXISTS live_alerts (
+              id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, teks TEXT NOT NULL,
+              catatan TEXT, created_at TIMESTAMPTZ NOT NULL)""")
             # Migrasi AT-05: tabel cold-chain baru (CREATE IF NOT EXISTS di SCHEMA).
             # Migrasi AT-04 untuk DB lama (tabel kitchen_logs sudah ada tanpa kolom baru).
             cur.execute("ALTER TABLE kitchen_logs ADD COLUMN IF NOT EXISTS stt_ms INTEGER")
             cur.execute("ALTER TABLE kitchen_logs ADD COLUMN IF NOT EXISTS idempotency_key TEXT")
             cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_kitchen_logs_idem "
                         "ON kitchen_logs(idempotency_key) WHERE idempotency_key IS NOT NULL")
+            # AT-06: kolom aditif invoices (skema lama tidak diubah).
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_teks TEXT")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS total_diketahui BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS status_total TEXT NOT NULL DEFAULT 'belum_dikonfirmasi'")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS revisi INTEGER NOT NULL DEFAULT 1")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS dikoreksi BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS alasan TEXT")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS model_vision TEXT")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS klasifikasi TEXT")
         conn.commit()
     finally:
         conn.autocommit = True
@@ -760,21 +811,56 @@ def create_pantangan(conn, siswa_ref, kategori):
     return pid
 
 # --- Live F11: retensi frame (FR-6) ---
-def purge_live_frames(conn, days: int = 30) -> int:
-    """Hapus baris live_frames yang received_at lebih tua dari `days` hari.
+def purge_live_frames(conn, days: int = 30, now=None, delete_file=None) -> int:
+    """Hapus frame lebih tua dari `days` hari: baris + berkas + audit (FR-6).
 
     Idempoten: run kedua menambah 0 baris audit bila tidak ada baris baru.
-    Tulis audit frame_purged untuk setiap frame yang dihapus.
+    Gagal hapus berkas -> baris tetap ada, kegagalan tercatat di audit
+    (payload frame_purge_failed). `now` = datetime tz-aware opsional untuk
+    test (jam disuntik, tanpa sleep).
     """
+    import os as _os
+
     with conn.cursor() as cur:
-        cur.execute("SELECT id FROM live_frames WHERE received_at < now() - (%s || ' days')::interval", (str(days),))
+        if now is not None:
+            cur.execute(
+                "SELECT id FROM live_frames WHERE received_at < %s - (%s || ' days')::interval",
+                (now, str(days)))
+        else:
+            cur.execute(
+                "SELECT id FROM live_frames WHERE received_at < now() - (%s || ' days')::interval",
+                (str(days),))
         ids = [r[0] for r in cur.fetchall()]
     for fid in ids:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM live_frames WHERE id = %s", (fid,))
-        append_audit(conn, fid, "frame_purged")
+        deleted = True
+        if delete_file is not None:
+            try:
+                delete_file(fid)
+            except Exception:
+                deleted = False
+                append_audit(conn, fid, "frame_purge_failed")
+        else:
+            try:
+                from app.live import storage_path
+
+                _os.remove(storage_path(fid))
+            except FileNotFoundError:
+                pass
+            except Exception:
+                deleted = False
+                append_audit(conn, fid, "frame_purge_failed")
+        if deleted:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM live_frames WHERE id = %s", (fid,))
+            append_audit(conn, fid, "frame_purged")
     conn.commit()
-    return len(ids)
+    return sum(1 for fid in ids if _row_gone(conn, fid))
+
+
+def _row_gone(conn, fid) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM live_frames WHERE id = %s", (fid,))
+        return cur.fetchone() is None
 
 # --- Coldchain webhook (E) ---
 def save_reading(conn, batch_id, suhu_c, ts):

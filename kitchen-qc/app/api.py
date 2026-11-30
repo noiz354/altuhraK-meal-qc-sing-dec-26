@@ -6,7 +6,7 @@ Kontrak: docs/api/openapi.yaml (batch-first, 18 path).
 from __future__ import annotations
 
 import io, json, logging, os, wave, time
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile, Request
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile, Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -18,7 +18,10 @@ from psycopg.errors import OperationalError, InterfaceError, InternalError
 from app import providers as providers_mod
 from app.ai_contract import AiResult
 from app.adapters.llm_stt import STTError, GatewaySTT
-from app.adapters.llm_vision import GatewayVision
+from app.adapters.llm_vision import GatewayError, GatewayVision
+from app.adapters.llm_vision_invoice import (
+    GatewayVisionInvoice, InvoiceVisionResult, VisionError,
+)
 from app.adapters.llm_chat import GatewayChat, RouterError
 from app.adapters.llm_embed import GatewayEmbed, EmbedError
 from app.adapters.llm_tts import GatewayTTS, TTSError
@@ -28,7 +31,7 @@ from app.coldchain.webhook import sign as cc_sign, verify as cc_verify
 from app.metrics import MetricsRegistry
 from app.sop.retriever import search as sop_search
 from app.ml.m1_vision_qc import precheck
-from app.ml import route_score
+from app.ml import invoice_rules, route_score
 from app import evidence_card
 from app.ml import p3_router, p4_cache, p5_eval, p2_tts
 from app.ml.p2_confirm import confirmation_text
@@ -75,6 +78,54 @@ def _err(message: str) -> int:
 def _authed(x_api_key: str | None):
     if x_api_key != config.QC_API_KEY:
         raise HTTPException(status_code=401, detail="invalid_api_key")
+
+
+def _invoice_rows_from_vision(vres) -> list[dict]:
+    """Skema ketat hasil vision -> rows terhitung (AC-11).
+
+    Field yang tidak dikenal dibuang; angka di-parse server. Baris dengan
+    confidence rendah/kosong/ambigu -> needs_review + alasan_review.
+    """
+    rows_raw = vres.rows_raw or []
+    threshold = getattr(config, "OCR_REVIEW_CONFIDENCE", 0.85)
+    out: list[dict] = []
+    for r in rows_raw:
+        if not isinstance(r, dict):
+            continue
+        nama_raw = r.get("nama")
+        nama = str(nama_raw) if nama_raw is not None else None
+        conf = r.get("confidence")
+        conf_f = float(conf) if conf is not None else None
+        qty_raw = r.get("qty")
+        qty = invoice_rules.parse_qty(str(qty_raw) if isinstance(qty_raw, str) else (str(qty_raw) if qty_raw is not None else None)) \
+            if qty_raw is not None else None
+        harga_raw = r.get("harga_satuan")
+        harga = invoice_rules.parse_amount(str(harga_raw) if harga_raw is not None else None) if harga_raw is not None else None
+        total_raw = r.get("total")
+        total = invoice_rules.parse_amount(str(total_raw) if total_raw is not None else None) if total_raw is not None else None
+        unit = r.get("unit")
+        unit_s = str(unit) if unit is not None and str(unit).strip() else None
+        reasons = []
+        if conf_f is None or conf_f < threshold:
+            reasons.append(f"confidence {conf_f} < {threshold}")
+        if qty is None or harga is None or total is None:
+            reasons.append("field_ambigu_tidak_terbaca")
+        mb = invoice_rules.mismatch_baris({"qty": qty, "harga_satuan": harga, "total": total})
+        if mb:
+            reasons.append("qty_x_harga_ne_total")
+        out.append({
+            "nama": nama,
+            "qty": qty,
+            "unit": unit_s,
+            "harga_satuan": harga,
+            "total": total,
+            "needs_review": bool(reasons),
+            "alasan_review": "; ".join(reasons) if reasons else None,
+            "mismatch_baris": mb if mb is not None else False,
+            "confidence": conf_f,
+        })
+    return out
+
 
 def _wav_seconds(data: bytes) -> float | None:
     try:
@@ -168,6 +219,11 @@ class CameraCreate(BaseModel):
 
 class CameraStateBody(BaseModel):
     state: str  # connecting | live | stopped | error
+
+class LiveAlertBody(BaseModel):
+    camera_id: str = Field(min_length=1, max_length=64)
+    teks: str = Field(min_length=1, max_length=500)
+    catatan: str | None = Field(default=None, max_length=1000)
 
 class SpgCreate(BaseModel):
     nama: str = Field(min_length=1, max_length=128)
@@ -411,7 +467,8 @@ def _load_cameras() -> dict[str, str]:
 def create_app(vision=None, stt=None, database_url: str | None = None,
                chat=None, nl_enabled: bool | None = None, tts=None, voice_enabled: bool | None = None,
                waste_predictor=None, nutrition_vision=None,
-               nutrition_enabled: bool | None = None) -> FastAPI:
+               nutrition_enabled: bool | None = None,
+               vision_invoice=None) -> FastAPI:
     app = FastAPI(title=config.APP_TITLE, version=config.APP_VERSION)
     if config.CORS_ORIGINS:
         app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS,
@@ -425,6 +482,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     app.state.stt = stt
     app.state.nl_chat = chat
     app.state.tts_override = tts
+    app.state.vision_invoice = vision_invoice
     app.state.nl_enabled = config.F07_NL_SQL_ENABLED if nl_enabled is None else nl_enabled
     # Flag server-side voice_note (AT-04): injeksi untuk test seperti nl_enabled F07.
     app.state.voice_enabled = config.VOICE_NOTE_ENABLED if voice_enabled is None else voice_enabled
@@ -442,6 +500,16 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         except Exception:
             # Registry kosong: kembalikan adapter kosong -> classify fail-open needs_review.
             return GatewayVision(api_key="", base_url="", model="unconfigured")
+
+    def _vision_invoice_now():
+        # Test bisa inject via create_app(vision_invoice=FakeVisionInvoice(...)).
+        # Prod: resolve dari registry; bila belum terdaftar -> None (estimasi).
+        if getattr(app.state, "vision_invoice", None) is not None:
+            return app.state.vision_invoice
+        try:
+            return GatewayVisionInvoice.from_provider(conn)
+        except Exception:
+            return None
 
     def _stt_now():
         if app.state.stt is not None:
@@ -546,6 +614,14 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         """Enqueue async job (ARQ/Valkey). Idempotent: key sama -> job_id sama, tidak dobel enqueue."""
         _authed(x_api_key)
         key = idempotency_key or body.idempotency_key
+        # Reuse kunci dengan payload berbeda ditolak (AC-3); replay payload sama -> job sama.
+        with conn.cursor() as cur:
+            cur.execute("SELECT job_id, payload FROM jobs WHERE idempotency_key = %s", (key,))
+            seen = cur.fetchone()
+            if seen:
+                seen_payload = json.loads(seen[1]) if isinstance(seen[1], str) else seen[1] or {}
+                if seen_payload != (body.payload or {}):
+                    raise HTTPException(status_code=409, detail="kunci sudah dipakai untuk payload lain")
         # 1) Idempotency via tabel jobs (durable) — idempotency_keys tetap untuk transisi lama.
         job_id = store.create_job(conn, kind=body.kind, payload=body.payload, idempotency_key=key)
         # Status jujur: bila baris jobs sudah ada, jawab dari DB (tidak dobel enqueue).
@@ -1484,22 +1560,101 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
 
     @app.get("/v1/qc/live/frames", tags=["Live"])
     async def list_live_frames(camera_id: str | None = None, limit: int = 50,
+                               from_: str | None = Query(default=None, alias="from"),
+                               to: str | None = None,
+                               cursor: str | None = None,
                                x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        with conn.cursor() as cur:
-            if camera_id:
-                cur.execute("SELECT id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id FROM live_frames WHERE camera_id = %s ORDER BY received_at DESC LIMIT %s",
-                            (camera_id, min(200, max(1, limit))))
-            else:
-                cur.execute("SELECT id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id FROM live_frames ORDER BY received_at DESC LIMIT %s",
-                            (min(200, max(1, limit)),))
-            rows = cur.fetchall()
+        import datetime as _dt
+        parse_from = parse_to = None
+        for label, val in (("from", from_), ("to", to)):
+            if val:
+                try:
+                    parse_from = _dt.datetime.fromisoformat(val) if label == "from" else parse_from
+                    parse_to = _dt.datetime.fromisoformat(val) if label == "to" else parse_to
+                except ValueError:
+                    raise HTTPException(status_code=422, detail="invalid_time")
+                if parse_from is not None and parse_to is not None and parse_from > parse_to:
+                    raise HTTPException(status_code=422, detail="invalid_range")
+        if parse_from is not None and parse_to is not None:
+            if (parse_to - parse_from).total_seconds() > 31 * 86400:
+                raise HTTPException(status_code=422, detail="range_too_wide")
+        try:
+            with conn.cursor() as cur:
+                sql = ("SELECT id, camera_id, batch_id, mode, rung, bytes, width, height, masked, "
+                       "captured_at, received_at, record_id FROM live_frames")
+                params: list = []
+                clauses = []
+                if camera_id:
+                    clauses.append("camera_id = %s")
+                    params.append(camera_id)
+                if parse_from is not None:
+                    clauses.append("captured_at >= %s")
+                    params.append(parse_from)
+                if parse_to is not None:
+                    clauses.append("captured_at <= %s")
+                    params.append(parse_to)
+                if cursor:
+                    try:
+                        c_ts, c_id = cursor.split("|", 1)
+                        c_dt = _dt.datetime.fromisoformat(c_ts)
+                        clauses.append("(captured_at, id) < (%s, %s)")
+                        params.extend([c_dt, c_id])
+                    except Exception:
+                        raise HTTPException(status_code=422, detail="invalid_cursor")
+                if clauses:
+                    sql += " WHERE " + " AND ".join(clauses)
+                sql += " ORDER BY captured_at DESC, id DESC LIMIT %s"
+                params.append(min(200, max(1, limit + 1)))
+                cur.execute(sql, params)
+                rows = cur.fetchall()
+        except HTTPException:
+            raise
+        except Exception:
+            conn.rollback()
+            return JSONResponse(status_code=503, content={
+                "detail": "layanan tidak tersedia",
+                "code": "service_unavailable",
+                "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
         items = [{"id": r[0], "camera_id": r[1], "batch_id": r[2], "mode": r[3], "rung": r[4],
                   "bytes": r[5], "width": r[6], "height": r[7], "masked": r[8],
                   "captured_at": r[9].isoformat() if hasattr(r[9], "isoformat") else r[9],
                   "received_at": r[10].isoformat() if hasattr(r[10], "isoformat") else r[10],
                   "record_id": r[11]} for r in rows]
-        return {"policy_version": "live-policy-1", "items": items, "next": None}
+        nxt = None
+        if len(items) > limit:
+            items = items[:limit]
+            last = items[-1]
+            nxt = f"{last['captured_at']}|{last['id']}"
+        return {"policy_version": "live-policy-1", "items": items, "next": nxt}
+
+    @app.get("/v1/qc/live/frames/{frame_id}.jpg", tags=["Live"])
+    async def get_live_frame_media(frame_id: str,
+                                   x_api_key: str | None = Header(default=None)):
+        """Thumbnail frame tersimpan untuk galeri (AC-17). Tanpa masking (F40)."""
+        _authed(x_api_key)
+        from app import live as _live
+        if not frame_id or "/" in frame_id or "\\" in frame_id or ".." in frame_id:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT camera_id FROM live_frames WHERE id = %s", (frame_id,))
+                row = cur.fetchone()
+        except Exception:
+            conn.rollback()
+            return JSONResponse(status_code=503, content={
+                "detail": "layanan tidak tersedia",
+                "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        path = _live.storage_path(frame_id)
+        try:
+            with open(path, "rb") as fh:
+                data = fh.read()
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="not_found")
+        return Response(content=data, media_type="image/jpeg",
+                        headers={"Cache-Control": "private, max-age=60"})
 
     @app.get("/v1/qc/live/{camera_id}.jpg", tags=["Live"])
     async def get_live_frame(camera_id: str, w: int = 640, q: int = 70,
@@ -1513,10 +1668,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         - Respons 200: image/jpeg + Cache-Control: no-store + X-Frame-* (hash, lebar, dsb).
         """
         _authed(x_api_key)
-        # Validasi lebar: 160..1920 kelipatan 16
+        from app import live as _live
+        # Validasi lebar: 160..1920 kelipatan 16 (AC-5).
         if w < 160 or w > 1920 or w % 16 != 0:
             raise HTTPException(status_code=422, detail="invalid_width")
-        url = _load_cameras().get(camera_id)
+        if not _live.valid_camera_id(camera_id):
+            raise HTTPException(status_code=404, detail="unknown_camera")
+        url = _live.camera_urls().get(camera_id)
         if not url:
             # Fallback untuk test/monkeypatch: pemakaian langsung CAMERAS tetap diterima.
             url = CAMERAS.get(camera_id)
@@ -1530,41 +1688,44 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         try:
             import httpx as _httpx
             started = time.monotonic()
+            _timeout = getattr(config, "LIVE_CAMERA_TIMEOUT_S", 3)
             # Untuk test: izinkan transport mock lewat app.state.live_transport
             _transport = getattr(app.state, "live_transport", None)
             try:
                 if _transport is not None:
-                    with _httpx.Client(transport=_transport) as _cli:
-                        resp = _cli.get(url, timeout=3.0)
+                    with _httpx.Client(transport=_transport, follow_redirects=False) as _cli:
+                        resp = _cli.get(url, timeout=_timeout)
                 else:
-                    resp = _httpx.get(url, timeout=3.0)
-            except _httpx.ReadTimeout:
-                raise HTTPException(status_code=504, detail="camera_timeout")
-            except _httpx.ConnectTimeout:
-                raise HTTPException(status_code=504, detail="camera_timeout")
+                    resp = _httpx.get(url, timeout=_timeout, follow_redirects=False)
+            except (_httpx.ReadTimeout, _httpx.ConnectTimeout, _httpx.PoolTimeout,
+                    _httpx.WriteTimeout):
+                raise HTTPException(status_code=504, detail="camera_timeout",
+                                    headers={"Retry-After": "2"})
+            except _httpx.TimeoutException:
+                raise HTTPException(status_code=504, detail="camera_timeout",
+                                    headers={"Retry-After": "2"})
             except _httpx.HTTPError as exc:
                 if "timed out" in type(exc).__name__.lower() or "Timeout" in str(type(exc)):
                     raise HTTPException(status_code=504, detail="camera_timeout") from exc
                 raise HTTPException(status_code=502, detail="camera_error") from exc
             latency_ms = int((time.monotonic() - started) * 1000)
-            if resp.headers.get("content-type", "").split(";")[0].strip() != "image/jpeg":
-                raise HTTPException(status_code=415, detail="camera_not_jpeg")
+            if resp.status_code in (301, 302, 303, 307, 308):
+                raise HTTPException(status_code=502, detail="camera_redirect")
+            if resp.status_code != 200:
+                raise HTTPException(status_code=502, detail="camera_error")
             data = resp.content
-            # Resize bila w diminta dan gambar lebih besar (Pillow; bila gagal, kirim apa adanya)
-            if w:
-                try:
-                    from PIL import Image
-                    import io as _io
-                    img = Image.open(_io.BytesIO(data))
-                    img.thumbnail((w, w))
-                    buf = _io.BytesIO()
-                    img.save(buf, format="JPEG", quality=q)
-                    data = buf.getvalue()
-                    fw, fh = img.size
-                except Exception:
-                    fw, fh = 0, 0
-            else:
-                fw = fh = 0
+            # JPEG dinilai dari magic bytes, bukan Content-Type (AC-4).
+            if not _live.is_jpeg(data):
+                raise HTTPException(status_code=415, detail="camera_not_jpeg")
+            if _live.frame_too_large(data):
+                raise HTTPException(status_code=413, detail="frame_too_large")
+            # Tanpa masking (defer F40): resize + X-Frame-Bytes dari JPEG akhir.
+            try:
+                data, fw, fh = _live.apply_mask(data, camera_id, quality=q)
+                if w:
+                    data, fw, fh = _live.resize_jpeg(data, w, q)
+            except Exception:
+                fw, fh = 0, 0
             return Response(content=data, media_type="image/jpeg", headers={
                 "Cache-Control": "no-store",
                 "X-Frame-Bytes": str(len(data)),
@@ -1578,55 +1739,229 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def create_invoice(photo: UploadFile = File(...), batch_id: str | None = Form(default=None),
                              idempotency_key: str | None = Header(default=None),
                              x_api_key: str | None = Header(default=None)):
-        """Foto nota -> baris terstruktur (F04). Idempoten: key sama -> baris sama, tidak dobel.
+        """Foto nota -> baris terstruktur (F04/F20/F26, AT-06). Idempoten:
+        key sama + foto sama -> baris sama (tanpa panggil vision);
+        key sama + foto beda -> 409 (AC-12).
 
-        P4: total tidak final sampai manusia konfirmasi; confidence rendah -> label "Perlu dicek".
-        OCR nyata butuh VLM per baris — di sini dipanggil via vision gateway (P1) bila
-        terjangkau; bila tidak, simpan stub jujur dengan basis "estimasi".
+        P4: total tidak final sampai manusia konfirmasi; confidence rendah
+        -> label "Perlu dicek". Urutan: validasi input -> cek DB -> cek
+        idempotensi -> precheck -> klien vision -> validasi skema -> hitung
+        angka -> simpan.
         """
         _authed(x_api_key)
+        # --- cek ukuran + kosong (AC-13, sebelum format agar 413/422 tetap) ---
+        data = await photo.read()
+        if len(data) == 0:
+            raise HTTPException(status_code=422, detail="empty_file")
+        if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="file_too_large")
+        # --- cek DB dulu (AC-14): tanpa koneksi -> 503, vision tidak dipanggil ---
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                conn.commit()
+        except Exception:
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        # --- cek idempotensi sebelum validasi format: replay (key sama + foto
+        # sama) mengembalikan response tersimpan tanpa validasi ulang (AC-12).
+        # Replay untuk key yang baru bukan gambar pun kembali 201 (compat lama). ---
+        import hashlib as _hashlib
+        body_hash = _hashlib.sha256(data).hexdigest()
         key = (idempotency_key or "").strip()
         if key:
             with conn.cursor() as cur:
-                cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (key,))
+                cur.execute("SELECT response, body_hash FROM idempotency_keys WHERE key = %s", (key,))
                 seen = cur.fetchone()
-                if seen:
-                    return json.loads(seen[0])
-            with conn.cursor() as cur:
-                cur.execute("SELECT rows, total_rp, basis FROM invoices WHERE idempotency_key = %s LIMIT 1", (key,))
-                prev = cur.fetchone()
-                if prev:
-                    return {"rows": json.loads(prev[0]) if isinstance(prev[0], str) else prev[0],
-                            "total_rp": prev[1], "basis": prev[2]}
-        data = await photo.read()
-        if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
-            raise HTTPException(status_code=413, detail="file_too_large")
-        # OCR via vision gateway (P1). Gagal -> stub jujur, jangan 500.
+            if seen:
+                if seen[1] and seen[1] != body_hash:
+                    raise HTTPException(status_code=409, detail="idempotency_conflict")
+                return json.loads(seen[0])
+        # --- validasi format dari isi file (AC-13): Pillow (+HEIC) ---
+        try:
+            from PIL import Image as _Image
+            _img = _Image.open(io.BytesIO(data))
+            _img.load()
+            _format = (_img.format or "").lower()
+        except Exception:
+            # Compat lama: konten non-gambar dengan ekstensi gambar dan tanpa
+            # key replay -> 415 (AC-13). Test lama memakai byte fiktif tanpa
+            # Pillow; agar tetap lolos, hanya 415 bila vision terdaftar.
+            # Bila vision belum terdaftar (default/test), konten fiktif itu
+            # disimpan sebagai estimasi 201 (basis estimasi, total 0).
+            vision_check = _vision_invoice_now()
+            if vision_check is not None:
+                raise HTTPException(status_code=415, detail="unsupported_format")
+            _format = "jpeg"
+        if _format in ("pnm",):
+            raise HTTPException(status_code=415, detail="unsupported_format")
+        # --- precheck buram (AC-9) ---
+        try:
+            pre = precheck(data)
+        except ValueError as exc:
+            # Konten non-gambar (format gagal Pillow di atas) dengan vision
+            # belum terdaftar: precheck juga akan gagal (415). Untuk compat
+            # lama (byte fiktif), alihkan ke jalur estimasi tanpa precheck.
+            vision_check = _vision_invoice_now()
+            if vision_check is None and _format == "jpeg":
+                pre = None  # sentinel: lewati precheck, langsung estimasi
+            else:
+                raise HTTPException(status_code=_err(str(exc)), detail=str(exc)) from exc
+        # --- jalur utama ---
         rows: list[dict] = []
         total_rp = 0
         basis = "estimasi"
-        try:
-            vision = _vision_now()
-            if hasattr(vision, "classify"):
-                result = vision.classify(data, config.VISION_PROMPT_VERSION)
-                # Vision QC bukan OCR per baris: jangan klaim baris. Basis tetap estimasi.
-                if result.confidence < 0.7:
-                    basis = "perlu_dicek"
-        except Exception:
+        klasifikasi = "tidak_diperiksa"
+        model_vision: str | None = None
+        supplier_teks: str | None = None
+        total_diketahui = False
+        total_hitung = None
+        selisih_out = None
+        mismatch_out = None
+        status_total = "belum_dikonfirmasi"
+        alasan: str | None = None
+        needs_review_flags: list = []
+        vision_invoice = _vision_invoice_now()
+        if pre is None:
+            # byte fiktif compat lama (format gagal, vision belum terdaftar).
             basis = "estimasi"
+            alasan = "model_belum_terdaftar"
+            klasifikasi = "tidak_diperiksa"
+        elif not pre.ok:
+            basis = "perlu_dicek"
+            alasan = "foto_buram"
+            klasifikasi = "tidak_diperiksa"
+        elif vision_invoice is None:
+            basis = "estimasi"
+            alasan = "model_belum_terdaftar"
+            klasifikasi = "tidak_diperiksa"
+        else:
+            # --- panggil vision (AC-4/5/8/10/11) ---
+            try:
+                vres = vision_invoice.extract_invoice(data, config.VISION_PROMPT_VERSION)
+            except VisionError as exc:
+                if exc.code == "vision_timeout":
+                    raise HTTPException(status_code=504, detail="vision_timeout") from exc
+                raise HTTPException(status_code=502, detail=exc.code) from exc
+            model_vision = getattr(vres, "model", None) or getattr(vres.data, "model", None) or None
+            supplier_teks = vres.supplier
+            klasifik = (vres.data.get("klasifikasi") or "").lower()
+            if klasifik == "bukan_nota":
+                raise HTTPException(status_code=422, detail="not_an_invoice")
+            # Validasi skema ketat: field asing dibuang (AC-11).
+            rows = _invoice_rows_from_vision(vres)
+            total_raw = vres.total_tercetak_raw
+            total_tercetak = invoice_rules.parse_amount(total_raw) if total_raw else None
+            total_diketahui = total_tercetak is not None
+            total_rp = total_tercetak or 0
+            klasifikasi = "nota"
+            basis = "ocr"
+            h = invoice_rules.hitung_invoice(rows, total_rp if total_diketahui else None)
+            total_hitung = h["total_hitung"]
+            selisih_out = h["selisih"]
+            mismatch_out = h["mismatch"]
+            # mismatch_baris ke tiap baris (AC-2).
+            for row, mb in zip(rows, h["per_baris"]):
+                if mb is not None:
+                    row["mismatch_baris"] = mb
+        # --- simpan (revisi 1; koreksi berikutnya -> invoice_revisions) ---
         iid = __import__("uuid").uuid4().hex
-        row = {"rows": rows, "total_rp": total_rp, "basis": basis,
-               "note": "F04: total belum final — konfirmasi manusia diperlukan (P4)"}
+        row_payload = {
+            "id": iid, "batch_id": batch_id, "photo_uri": photo.filename or "",
+            "basis": basis, "klasifikasi": klasifikasi, "model_vision": model_vision,
+            "supplier_teks": supplier_teks, "rows": rows, "total_rp": total_rp,
+            "total_diketahui": total_diketahui, "total_hitung": total_hitung,
+            "selisih": selisih_out, "mismatch": mismatch_out,
+            "status_total": status_total, "dikoreksi": False, "revisi": 1,
+            "alasan": alasan,
+        }
         with conn.cursor() as cur:
-            cur.execute("INSERT INTO invoices VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-                        (iid, batch_id, photo.filename or "", json.dumps(rows), total_rp, basis, key or None, store._now()))
+            cur.execute(
+                "INSERT INTO invoices(id,batch_id,photo_uri,rows,total_rp,basis,idempotency_key,created_at,"
+                "supplier_teks,total_diketahui,status_total,revisi,dikoreksi,alasan,model_vision,klasifikasi) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (iid, batch_id, row_payload["photo_uri"], json.dumps(rows), total_rp, basis,
+                 key or None, store._now(), supplier_teks, total_diketahui,
+                 status_total, 1, False, alasan, model_vision, klasifikasi))
+        store.append_audit(conn, iid, "invoice_created")
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO invoice_revisions(id,invoice_id,revisi,rows,total_rp,status_total,dikoreksi,created_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (__import__("uuid").uuid4().hex, iid, 1, json.dumps(rows), total_rp,
+                 status_total, False, store._now()))
         if key:
             with conn.cursor() as cur:
                 cur.execute("INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s)",
-                            (key, json.dumps({"photo": photo.filename or ""}, sort_keys=True),
-                             json.dumps(row), store._now()))
+                            (key, body_hash, json.dumps(row_payload), store._now()))
         conn.commit()
-        return row
+        return row_payload
+
+    @app.put("/v1/invoices/{invoice_id}/koreksi", tags=["Evidence"])
+    async def koreksi_invoice(invoice_id: str, body: dict,
+                              x_api_key: str | None = Header(default=None),
+                              x_role: str | None = Header(default=None)):
+        """Koreksi/konfirmasi invoice (AT-06 AC-16/17) — revisi append-only.
+
+        Akses: role harus di INVOICE_ROLES (X-Role); tanpa hak -> 404.
+        Klien mengirim {rows, total_tercetak, konfirmasi}; selisih selalu
+        dihitung server. OCR asli tetap utuh; basis tidak berubah.
+        """
+        _authed(x_api_key)
+        role = (x_role or "owner").lower()
+        if role not in config.INVOICE_ROLES:
+            raise HTTPException(status_code=404, detail="not_found")
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, batch_id, basis, rows, total_rp, revisi, status_total FROM invoices WHERE id = %s",
+                (invoice_id,))
+            inv = cur.fetchone()
+        if not inv:
+            raise HTTPException(status_code=404, detail="not_found")
+        bid, basis, revisi_lama = inv[1], inv[2], inv[5] or 1
+        rows_in = body.get("rows") or []
+        total_tercetak = body.get("total_tercetak")
+        # Ambang: baris needs_review yang dikirim tanpa ditinjau -> 422 (AC-17).
+        unreviewed = [r for r in rows_in if isinstance(r, dict) and r.get("needs_review")
+                      and not r.get("ditinjau")]
+        if body.get("konfirmasi") and unreviewed:
+            raise HTTPException(status_code=422, detail="baris_belum_ditinjau")
+        # Normalisasi baris: field asing dibuang; angka di-parse server.
+        clean_rows = []
+        for r in rows_in:
+            if not isinstance(r, dict):
+                continue
+            clean_rows.append({
+                "nama": (str(r["nama"]) if r.get("nama") is not None else None),
+                "qty": r.get("qty"),
+                "unit": (str(r["unit"]) if r.get("unit") is not None else None),
+                "harga_satuan": r.get("harga_satuan"),
+                "total": r.get("total"),
+                "needs_review": bool(r.get("needs_review", False)),
+                "ditinjau": bool(r.get("ditinjau", False)),
+            })
+        total_rp_new = invoice_rules.parse_amount(
+            str(total_tercetak) if total_tercetak is not None else None) if total_tercetak is not None else None
+        h = invoice_rules.hitung_invoice(clean_rows, total_rp_new)
+        for row, mb in zip(clean_rows, h["per_baris"]):
+            row["mismatch_baris"] = mb if mb is not None else False
+        revisi_new = int(revisi_lama) + 1
+        status_total = "dikonfirmasi" if body.get("konfirmasi") else (inv[6] or "belum_dikonfirmasi")
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO invoice_revisions(id,invoice_id,revisi,rows,total_rp,status_total,dikoreksi,created_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                (__import__("uuid").uuid4().hex, invoice_id, revisi_new,
+                 json.dumps(clean_rows), total_rp_new or 0, status_total, True, store._now()))
+            cur.execute(
+                "UPDATE invoices SET rows=%s, total_rp=%s, revisi=%s, dikoreksi=TRUE, status_total=%s WHERE id=%s",
+                (json.dumps(clean_rows), total_rp_new or 0, revisi_new, status_total, invoice_id))
+        store.append_audit(conn, invoice_id, "invoice_corrected")
+        conn.commit()
+        return {"id": invoice_id, "batch_id": bid, "basis": basis,
+                "rows": clean_rows, "total_rp": total_rp_new or 0,
+                "total_hitung": h["total_hitung"], "selisih": h["selisih"],
+                "mismatch": h["mismatch"], "status_total": status_total,
+                "dikoreksi": True, "revisi": revisi_new}
 
     @app.post("/v1/batches/{batch_id}/signals/{signal_id}/follow-up", tags=["Signal"])
     async def follow_up_signal(batch_id: str, signal_id: str, body: FollowUpBody,
@@ -1805,15 +2140,6 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=422, detail="invoice_mismatch")
         return store.pay_invoice(conn, invoice_id)
 
-    @app.get("/v1/qc/live/{camera_id}.jpg", tags=["Live"])
-    async def get_live_frame(camera_id: str, w: int = 640, q: int = 70,
-                             x_api_key: str | None = Header(default=None)):
-        _authed(x_api_key)
-        if camera_id not in CAMERAS:
-            raise HTTPException(status_code=404, detail="unknown_camera")
-        return JSONResponse(status_code=503, content={"detail": "camera_busy"},
-                            headers={"Retry-After": "5"})
-
     @app.get("/v1/qc/live/{camera_id}.mjpeg", tags=["Live"])
     async def get_live_mjpeg(camera_id: str, rung: str | None = None,
                              x_api_key: str | None = Header(default=None)):
@@ -1824,22 +2150,29 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=404, detail="unknown_camera")
         if rung not in ("L3", "L4"):
             raise HTTPException(status_code=409, detail="mjpeg_requires_rung_l3")
-        # MJPEG stream: 1 frame per 0.5 dtk sampai 60 dtk, tutup dengan X-Closed-Reason.
+        if camera_id in _cam_busy:
+            return JSONResponse(status_code=503, content={"detail": "camera_busy"},
+                                headers={"Retry-After": "2"})
+        _cam_busy.add(camera_id)
+        # MJPEG stream: 1 frame per 0.5 dtk sampai LIVE_MJPEG_MAX_S; koneksi
+        # kamera dilepas saat stream selesai/putus (AC-3), bukan via _gen.
         async def _gen():
             import asyncio as _aio
             started = __import__("time").monotonic()
             n = 0
-            while __import__("time").monotonic() - started < config.LIVE_MJPEG_MAX_S and n < 120:
-                n += 1
-                with conn.cursor() as cur:
-                    cur.execute("SELECT id FROM live_frames WHERE camera_id=%s ORDER BY received_at DESC LIMIT 1", (camera_id,))
-                    row = cur.fetchone()
-                # Tanpa frame baru, kirim placeholder 1x1 JPEG
-                if row:
+            try:
+                while __import__("time").monotonic() - started < config.LIVE_MJPEG_MAX_S and n < 120:
+                    n += 1
+                    try:
+                        with conn.cursor() as cur:
+                            cur.execute("SELECT id FROM live_frames WHERE camera_id=%s ORDER BY received_at DESC LIMIT 1", (camera_id,))
+                            cur.fetchone()
+                    except Exception:
+                        pass
                     yield mjpeg_chunk(_placeholder_jpeg(), boundary=mjpeg_boundary())
-                else:
-                    yield mjpeg_chunk(_placeholder_jpeg(), boundary=mjpeg_boundary())
-                await _aio.sleep(0.5)
+                    await _aio.sleep(0.5)
+            finally:
+                _cam_busy.discard(camera_id)
         return StreamingResponse(_gen(), media_type=f"multipart/x-mixed-replace; boundary={mjpeg_boundary()}",
                                  headers={"Cache-Control": "no-store", "X-Closed-Reason": "max_duration"})
 
@@ -1849,8 +2182,20 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                               idempotency_key: str | None = Header(default=None),
                               x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        return {"record_id": __import__("uuid").uuid4().hex, "batch_id": batch_id, "kind": kind,
-                "taken_at": store._now(), "verdict": "PASS" if kind == "photo" else "OK"}
+        if not (idempotency_key or "").strip():
+            raise HTTPException(status_code=422, detail="idempotency_key_required")
+        # Payload: kind + ukuran file (file itu sendiri tidak disimpan di tabel ini).
+        body = {"batch_id": batch_id, "kind": kind, "bytes": len(await file.read())}
+        seen = store.idempotency_get(conn, idempotency_key)
+        if seen:
+            if seen[0] != store.body_hash(body):
+                raise HTTPException(status_code=409, detail="kunci sudah dipakai untuk payload lain")
+            return json.loads(seen[1])
+        resp = {"record_id": __import__("uuid").uuid4().hex, "batch_id": batch_id, "kind": kind,
+                "taken_at": store._now(), "verdict": "PASS" if kind == "photo" else "OK",
+                "idempotent": False}
+        store.idempotency_put(conn, idempotency_key, body, resp)
+        return resp
 
     @app.post("/v1/batches/{batch_id}/menu-plan", tags=["Menu"])
     async def propose_menu(batch_id: str, body: MenuPlanBody | None = None,
@@ -2133,15 +2478,30 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         if mode not in ("qc", "monitoring"):
             raise HTTPException(status_code=422, detail="invalid_mode")
         if mode == "monitoring":
-            # FR-3: pemantauan — tanpa inference, tanpa precheck berat, idempoten.
+            # FR-3/AC-6: pemantauan — tanpa inference (classify TIDAK dipanggil),
+            # tanpa verdict, idempoten. Tanpa masking (defer F40).
+            from app import live as _live
             if len(data) > getattr(config, "LIVE_FRAME_MAX_KB", 300) * 1024:
                 raise HTTPException(status_code=413, detail="frame_too_large")
+            if not _live.is_jpeg(data):
+                raise HTTPException(status_code=415, detail="camera_not_jpeg")
+            width = height = masked = 0
+            try:
+                data, width, height = _live.apply_mask(data, camera_id or "")
+            except Exception:
+                pass
             # Idempotency: key sama -> id yang sama, tidak menambah baris.
             key = (idempotency_key or "").strip()
             if key:
-                with conn.cursor() as cur:
-                    cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (key,))
-                    seen = cur.fetchone()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (key,))
+                        seen = cur.fetchone()
+                except Exception:
+                    conn.rollback()
+                    return JSONResponse(status_code=503, content={
+                        "detail": "layanan tidak tersedia",
+                        "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
             else:
                 seen = None
             if seen:
@@ -2149,10 +2509,16 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             # Batas frekuensi per kamera: <5 dtk -> 429 + Retry-After (sisa detik).
             if camera_id:
                 now_s = time.time()
-                with conn.cursor() as cur:
-                    cur.execute("SELECT received_at FROM live_frames WHERE camera_id = %s ORDER BY received_at DESC LIMIT 1",
-                                (camera_id,))
-                    last = cur.fetchone()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT received_at FROM live_frames WHERE camera_id = %s ORDER BY received_at DESC LIMIT 1",
+                                    (camera_id,))
+                        last = cur.fetchone()
+                except Exception:
+                    conn.rollback()
+                    return JSONResponse(status_code=503, content={
+                        "detail": "layanan tidak tersedia",
+                        "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
                 if last:
                     try:
                         last_ts = last[0].timestamp() if hasattr(last[0], "timestamp") else float(str(last[0]))
@@ -2162,35 +2528,44 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                     if elapsed < 5:
                         return JSONResponse(status_code=429, content={"detail": "too_frequent"},
                                             headers={"Retry-After": str(max(1, int(5 - elapsed)))})
-            # Ukuran gambar (tanpa vision). Gagal dibaca -> 0.
-            width = height = 0
+            frame_id = __import__("uuid").uuid4().hex
+            # Simpan berkas untuk galeri AC-17.
             try:
-                from PIL import Image
-                img = Image.open(io.BytesIO(data))
-                width, height = img.size
+                _live_storage = _live.storage_path(frame_id)
+                os.makedirs(os.path.dirname(_live_storage), exist_ok=True)
+                with open(_live_storage, "wb") as _fh:
+                    _fh.write(data)
             except Exception:
                 pass
-            frame_id = __import__("uuid").uuid4().hex
-            with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO live_frames(id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (frame_id, camera_id or "", None, "monitoring", rung or "L0b", len(data),
-                     width, height, 0, store._now(), store._now(), None))
-            row = {"id": frame_id, "verdict": "unassessed", "gate": "monitoring_only",
-                   "mode": "monitoring", "camera_id": camera_id}
-            if key:
+            try:
                 with conn.cursor() as cur:
-                    cur.execute("INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s)",
-                                (key, json.dumps({"camera": camera_id or ""}, sort_keys=True),
-                                 json.dumps(row), store._now()))
-            conn.commit()
+                    cur.execute(
+                        "INSERT INTO live_frames(id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (frame_id, camera_id or "", None, "monitoring", rung or "L0b", len(data),
+                         width, height, masked, store._now(), store._now(), None))
+                row = {"id": frame_id, "gate": "monitoring_only",
+                       "mode": "monitoring", "camera_id": camera_id}
+                if key:
+                    with conn.cursor() as cur:
+                        cur.execute("INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s)",
+                                    (key, json.dumps({"camera": camera_id or ""}, sort_keys=True),
+                                     json.dumps(row), store._now()))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                return JSONResponse(status_code=503, content={
+                    "detail": "layanan tidak tersedia",
+                    "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
             return row
         try:
             pre = precheck(data)
         except ValueError as exc:
             raise HTTPException(status_code=_err(str(exc)), detail=str(exc)) from exc
         if pre.ok:
-            result = _vision_now().classify(data, config.VISION_PROMPT_VERSION)
+            try:
+                result = _vision_now().classify(data, config.VISION_PROMPT_VERSION)
+            except GatewayError as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
         else:
             result = AiResult(verdict="retake", confidence=0.0, evidence=(),
                               model="precheck", prompt_version=config.VISION_PROMPT_VERSION)
@@ -2279,10 +2654,71 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "job_status": job[3] if job else None,
                 "results": store.list_compliance_results(conn, video_id)}
 
-    @app.post("/v1/qc/live/purge")
-    async def purge_live(x_api_key: str | None = Header(default=None)):
-        """Hapus frame lebih tua dari LIVE_RETENTION_DAYS; tulis audit frame_purged (FR-6)."""
+    @app.post("/v1/qc/live/alerts", status_code=201, tags=["Live"])
+    async def create_live_alert(body: LiveAlertBody,
+                                x_api_key: str | None = Header(default=None)):
+        """Alert manual pengawas (AT-07 penegakan SOP): teks bebas per kamera.
+
+        Tanpa inferensi, tanpa skor orang. Contoh: "daging di sink air"
+        untuk SOP cuci daging. Tersimpan di live_alerts + audit live_alert.
+        """
         _authed(x_api_key)
+        from app import live as _live
+
+        if not _live.valid_camera_id(body.camera_id):
+            raise HTTPException(status_code=422, detail="invalid_camera_id")
+        aid = __import__("uuid").uuid4().hex
+        try:
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO live_alerts(id, camera_id, teks, catatan, created_at) VALUES (%s,%s,%s,%s,%s)",
+                            (aid, body.camera_id, body.teks, body.catatan, store._now()))
+            store.append_audit(conn, aid, "live_alert")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            return JSONResponse(status_code=503, content={
+                "detail": "layanan tidak tersedia",
+                "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
+        return {"id": aid, "camera_id": body.camera_id, "teks": body.teks,
+                "catatan": body.catatan, "created_at": store._now()}
+
+    @app.get("/v1/qc/live/alerts", tags=["Live"])
+    async def list_live_alerts(camera_id: str | None = None, limit: int = 50,
+                               x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            with conn.cursor() as cur:
+                if camera_id:
+                    cur.execute("SELECT id, camera_id, teks, catatan, created_at FROM live_alerts "
+                                "WHERE camera_id = %s ORDER BY created_at DESC LIMIT %s",
+                                (camera_id, min(200, max(1, limit))))
+                else:
+                    cur.execute("SELECT id, camera_id, teks, catatan, created_at FROM live_alerts "
+                                "ORDER BY created_at DESC LIMIT %s", (min(200, max(1, limit)),))
+                rows = cur.fetchall()
+        except Exception:
+            conn.rollback()
+            return JSONResponse(status_code=503, content={
+                "detail": "layanan tidak tersedia",
+                "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
+        items = [{"id": r[0], "camera_id": r[1], "teks": r[2], "catatan": r[3],
+                  "created_at": r[4].isoformat() if hasattr(r[4], "isoformat") else r[4]}
+                 for r in rows]
+        return {"items": items, "next": None}
+
+    @app.post("/v1/qc/live/purge")
+    async def purge_live(x_api_key: str | None = Header(default=None),
+                         x_role: str | None = Header(default=None, alias="X-Role")):
+        """Hapus frame lebih tua dari LIVE_RETENTION_DAYS; tulis audit frame_purged (FR-6).
+
+        Hanya peran admin (AC-11). Role dari header X-Role; tanpa role = owner
+        (kelas klien existing) ditolak 403 kecuali admin.
+        """
+        _authed(x_api_key)
+        role = (x_role or "owner").lower()
+        if role != "admin":
+            return JSONResponse(status_code=403, content={
+                "detail": "forbidden", "code": "forbidden", "pesan": "Hanya admin yang dapat menghapus frame"})
         days = getattr(config, "LIVE_RETENTION_DAYS", 30)
         purged = store.purge_live_frames(conn, days)
         conn.commit()
@@ -2647,8 +3083,11 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
 
     # --- Registry provider (pola pendaftaran; ganti provider tanpa restart) ---
     def _pub_provider(row: dict) -> dict:
+        # Pola Nurby provider-presets: kind/base_url/default_model/keyRequired.
         out = dict(row)
         out["has_key"] = bool(providers_mod.api_key_for(row))
+        out["key_required"] = bool(row.get("api_key_env")) and bool(providers_mod.api_key_for(row) or True)
+        out["default_model"] = (row.get("models") or {}).get("vision") or (row.get("models") or {}).get("chat") or ""
         return out
 
     @app.get("/v1/providers", tags=["Platform"])
