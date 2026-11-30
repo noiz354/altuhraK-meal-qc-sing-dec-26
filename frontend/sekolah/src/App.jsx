@@ -43,14 +43,21 @@ export default function App() {
     if (!batchId) { setStatus('Pilih kiriman dulu.'); return }
     setSpinner(true)
     const idem = crypto.randomUUID?.() || `idem-${Date.now()}`
+    // Antrean offline (bug audit 2026-11-30): tulis antrean DULU sebelum fetch;
+    // hapus setelah sukses; 409 (penolakan permanen) tidak diantrekan (poison pill).
+    await enqueue({ type: 'transition', batchId, to, idem }).catch(() => {})
     try {
-      const { result, error } = await transition(batchId, to, jumlah ? Number(jumlah) : null, idem)
-      if (error) throw new Error(error)
-      setStatus(`Status: ${STATUS_LABEL[result.status] || result.status} ✓`)
-      await enqueue({ type: 'transition', batchId, to, idem }).catch(() => {})
+      const { result, error, status, offline } = await transition(batchId, to, jumlah ? Number(jumlah) : null, idem, 'sekolah')
+      if (offline) {
+        setStatus('Tidak tersambung. Disimpan di HP dan dikirim saat sinyal kembali.')
+      } else if (error) {
+        // 409 = status sudah berubah / custody. Tampilkan, jangan antre ulang.
+        setStatus(`Ditolak sistem (${error}). Daftar mungkin sudah berubah.`)
+      } else {
+        setStatus(`Status: ${STATUS_LABEL[result.status] || result.status} ✓`)
+      }
     } catch (e) {
       setStatus('Gagal mengirim. Disimpan di HP dan dikirim saat sinyal kembali.')
-      await enqueue({ type: 'transition', batchId, to, idem, error: e.message }).catch(() => {})
     } finally { setSpinner(false) }
   }
 
@@ -60,21 +67,26 @@ export default function App() {
     for (const [k, v] of Object.entries(waste)) if (v !== '') payload[k] = Number(v)
     if (!Object.keys(payload).length) { setStatus('Isi Q1-Q4 dulu.'); return }
     setSpinner(true)
+    await enqueue({ type: 'waste', batchId, payload }).catch(() => {})
     try {
-      const { result, error } = await putWaste(batchId, payload)
+      const { result, error, offline } = await putWaste(batchId, payload)
+      if (offline) { setStatus('Tidak tersambung. Sisa disimpan di HP dan dikirim nanti.'); return }
       if (error) throw new Error(error)
-      setStatus(`Sisa terisi ${result.kuadran_terisi}/4 kuadran ✓`)
-      await enqueue({ type: 'waste', batchId, payload }).catch(() => {})
+      const kuadran = `${result.kuadran_terisi}/4 kuadran`
+      setStatus(result.status === 'dihitung'
+        ? `Sisa terisi ${kuadran} ✓ · Status: Dihitung (siap dijemput)`
+        : `Sisa terisi ${kuadran} ✓ · Status: Diterima (isi Q1-Q4 belum lengkap)`)
     } catch { setStatus('Gagal menyimpan. Coba lagi.') }
     finally { setSpinner(false) }
   }
 
   async function doPantangan() {
     const idem = crypto.randomUUID?.() || `idem-${Date.now()}`
-    const { error } = await createPantangan(siswaRef.toUpperCase(), kategori)
+    await enqueue({ type: 'pantangan', siswaRef, kategori, idem }).catch(() => {})
+    const { error, offline } = await createPantangan(siswaRef.toUpperCase(), kategori)
+    if (offline) { setStatus('Tidak tersambung. Pantangan disimpan di HP.'); return }
     if (error) { setStatus('Gagal menyimpan pantangan. Coba lagi.'); return }
     setStatus(`Pantangan ${siswaRef} (${kategori}) tercatat.`)
-    await enqueue({ type: 'pantangan', siswaRef, kategori, idem }).catch(() => {})
   }
 
   async function doVerify() {
@@ -121,7 +133,8 @@ export default function App() {
             <p className="hint">Urutan: terima, hitung sisa, lalu kembalikan ompreng.</p>
             <label className="field"><span>Jumlah diterima</span><input type="number" value={jumlah} onChange={(e) => setJumlah(e.target.value)} /></label>
             <button className="btn primary" onClick={() => doTransition('diterima')} disabled={spinner}>Konfirmasi terima</button>
-            <p><button className="btn warn" onClick={() => doTransition('dibalikkan')} disabled={spinner}>Kembalikan ompreng</button></p>
+            <p><button className="btn warn" onClick={() => doTransition('dibalikkan')} disabled={spinner}>Kembalikan ompreng (setelah hitung sisa)</button></p>
+            <p className="hint">Ompreng kembali dibuka setelah sisa Q1-Q4 tercatat lengkap (status Dihitung). Sopir menjemput dari situ.</p>
           </>
         )}
 

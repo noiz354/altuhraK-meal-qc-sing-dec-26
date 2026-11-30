@@ -441,6 +441,7 @@ def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
         raise PermissionError("batch_not_received")
     vals = [v for v in [q1, q2, q3, q4] if v is not None]
     total = (sum(vals) / len(vals)) if vals else 0.0
+    complete = len(vals) == 4  # Q1-Q4 lengkap -> batch selesai dihitung
     with conn.cursor() as cur:
         cur.execute(
             "INSERT INTO waste VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
@@ -449,8 +450,19 @@ def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
             "q4 = COALESCE(EXCLUDED.q4, waste.q4), total_persen = EXCLUDED.total_persen, "
             "kuadran_terisi = EXCLUDED.kuadran_terisi, updated_at = EXCLUDED.updated_at",
             (batch_id, q1, q2, q3, q4, total, len(vals), _now()))
+    if complete:
+        # Tutup deadlock sopir-jemput: sisa lengkap => transisi diterima->dihitung eksplisit.
+        # Tidak mengubah status selain diterima; failure tidak boleh menggagalkan sisa.
+        with conn.cursor() as cur:
+            cur.execute("SELECT status FROM batches WHERE batch_id = %s", (batch_id,))
+            now_st = cur.fetchone()
+        if now_st and now_st[0] == "diterima":
+            append_audit(conn, batch_id, "batch_transition:dihitung")
+            with conn.cursor() as cur:
+                cur.execute("UPDATE batches SET status='dihitung', updated_at=%s WHERE batch_id=%s", (_now(), batch_id))
     conn.commit()
-    return {"batch_id": batch_id, "total_persen": total, "kuadran_terisi": len(vals)}
+    return {"batch_id": batch_id, "total_persen": total, "kuadran_terisi": len(vals),
+            "status": "dihitung" if complete else st[0]}
 
 # --- SPPG / Schools ---
 def create_sppg(conn, nama, alamat, kapasitas_per_hari):

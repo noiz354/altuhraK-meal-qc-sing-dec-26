@@ -34,6 +34,41 @@ def test_invalid_transition_409():
                json={"to": "dibalikkan", "idempotency_key": "idem-0002"})
     assert r.status_code == 409 and r.json()["detail"] == "invalid_transition"
 
+def test_custody_sopir_cannot_self_receive():
+    """Sopir dilarang to=diterima (403); sekolah boleh; sopir boleh jemput."""
+    c = TestClient(create_app())
+    bid = _batch(c)
+    # Sopir menekan "diterima" -> 403 custody_denied
+    r = c.post(f"/v1/batches/{bid}/transitions",
+               headers={**_c(c), "Idempotency-Key": "cus-00000001"},
+               json={"to": "diterima", "idempotency_key": "cus-00000001", "actor": "sopir"})
+    assert r.status_code == 403 and r.json()["detail"] == "custody_denied", r.text
+    # Sekolah mengonfirmasi -> 200
+    r = c.post(f"/v1/batches/{bid}/transitions",
+               headers={**_c(c), "Idempotency-Key": "cus-00000002"},
+               json={"to": "diterima", "idempotency_key": "cus-00000002", "actor": "sekolah"})
+    assert r.status_code == 200 and r.json()["status"] == "diterima", r.text
+    # Sopir jemput: diterima->dibalikkan tetap ditolak (harus lewat dihitung)
+    r = c.post(f"/v1/batches/{bid}/transitions",
+               headers={**_c(c), "Idempotency-Key": "cus-00000003"},
+               json={"to": "dibalikkan", "idempotency_key": "cus-00000003", "actor": "sopir"})
+    assert r.status_code == 409 and r.json()["detail"] == "invalid_transition"
+
+def test_custody_missing_actor_in_production():
+    """Tanpa actor untuk to=diterima -> 400 di production (fail-closed custody)."""
+    import app.config as cfg
+    c = TestClient(create_app())
+    bid = _batch(c)
+    old = cfg._is_prod
+    cfg._is_prod = True
+    try:
+        r = c.post(f"/v1/batches/{bid}/transitions",
+                   headers={**_c(c), "Idempotency-Key": "cus-00000004"},
+                   json={"to": "diterima", "idempotency_key": "cus-00000004"})
+        assert r.status_code == 400 and r.json()["detail"] == "actor_required", r.text
+    finally:
+        cfg._is_prod = old
+
 def test_05_waste_requires_received():
     c = TestClient(create_app())
     bid = _batch(c)
@@ -43,6 +78,26 @@ def test_05_waste_requires_received():
            json={"to": "diterima", "idempotency_key": "k1-00000001"})
     r = c.put(f"/v1/batches/{bid}/waste", headers=_c(c), json={"Q1": 25, "Q2": 10})
     assert r.status_code == 200 and r.json()["kuadran_terisi"] == 2 and r.json()["total_persen"] == 17.5
+    # Sisa parsial (2 kuadran) tidak boleh mengubah status: tetap diterima.
+    assert c.get(f"/v1/batches/{bid}", headers=_c(c)).json()["status"] == "diterima"
+
+def test_05b_waste_complete_moves_to_dihitung():
+    """Deadlock sopir: sisa Q1-Q4 lengkap => status diterima -> dihitung (eksplisit)."""
+    c = TestClient(create_app())
+    bid = _batch(c)
+    c.post(f"/v1/batches/{bid}/transitions", headers={**_c(c), "Idempotency-Key": "w1-00000001"},
+           json={"to": "diterima", "idempotency_key": "w1-00000001"})
+    r = c.put(f"/v1/batches/{bid}/waste", headers=_c(c),
+              json={"Q1": 25, "Q2": 10, "Q3": 30, "Q4": 40})
+    assert r.status_code == 200 and r.json()["status"] == "dihitung", r.text
+    assert c.get(f"/v1/batches/{bid}", headers=_c(c)).json()["status"] == "dihitung"
+    # Sopir kini bisa jemput: dihitung -> dibalikkan sah.
+    r = c.post(f"/v1/batches/{bid}/transitions", headers={**_c(c), "Idempotency-Key": "w1-00000002"},
+               json={"to": "dibalikkan", "idempotency_key": "w1-00000002"})
+    assert r.status_code == 200 and r.json()["status"] == "dibalikkan", r.text
+    # Audit mencatat transisi otomatis.
+    a = c.get(f"/v1/batches/{bid}/audit", headers=_c(c)).json()
+    assert any(row["event"] == "batch_transition:dihitung" for row in a["rows"])
 
 def test_13_audit_chain_ok():
     c = TestClient(create_app())

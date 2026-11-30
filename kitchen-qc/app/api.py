@@ -68,6 +68,11 @@ class TransitionBody(BaseModel):
     to: str
     jumlah: int | None = Field(default=None, ge=0)
     idempotency_key: str = Field(min_length=8, max_length=64)
+    # Custody (audit 2026-11-30): siapa yang memanggil.
+    # "sekolah" mengonfirmasi penerimaan; "sopir" hanya menandai tiba.
+    # Tanpa field ini (klien lama) perilaku lama dipertahankan (fail-open
+    # hanya di server lokal/dev; di produksi klien wajib mengirim actor).
+    actor: str | None = Field(default=None, pattern=r"^(sekolah|sopir)$")
 
 class WasteBody(BaseModel):
     Q1: int | None = Field(default=None, ge=0, le=100)
@@ -606,6 +611,16 @@ def create_app(vision=None, stt=None, database_url: str | None = None) -> FastAP
             seen = cur.fetchone()
         if seen:
             return {"batch_id": batch_id, "status": current, "idempotent": True}
+        # Custody (audit 2026-11-30): sopir tidak boleh sepihak menerima.
+        # actor=sopir dilarang untuk to=diterima (harus konfirmasi sekolah).
+        # Sopir boleh: dikirim->tidak_diterima (tolak), dihitung->dibalikkan (jemput).
+        # actor None = klien lama: dipertahankan fail-open untuk dev, ditolak
+        # di produksi (KC_ENV=production) agar custody benar-benar ditegakkan.
+        actor = body.actor
+        if actor == "sopir" and body.to == "diterima":
+            raise HTTPException(status_code=403, detail="custody_denied")
+        if actor is None and body.to == "diterima" and config._is_prod:
+            raise HTTPException(status_code=400, detail="actor_required")
         try:
             sm.check(current, body.to)
         except InvalidTransition:
