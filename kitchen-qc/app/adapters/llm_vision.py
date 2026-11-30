@@ -1,6 +1,7 @@
 """Client vision kompatibel-OpenAI — foto ompreng → AiResult (F01).
 
-Retry 2x lalu fail-open ke manusia (needs_review). Model lokal hanya bila owner menyetujui (P1).
+Retry 2x lalu naikkan GatewayError (pemanggil membalas 502 detail, AC-5).
+Model lokal hanya bila owner menyetujui (P1).
 Test memakai httpx.MockTransport; tidak menyentuh jaringan.
 """
 from __future__ import annotations
@@ -13,6 +14,10 @@ import httpx
 
 from app import providers
 from app.ai_contract import AiResult
+
+class GatewayError(RuntimeError):
+    """Gateway vision tidak tersedia — pemanggil: 502 detail, bukan verdict dummy."""
+
 
 SYSTEM = (
     "Kamu inspektur keamanan pangan. Jawab HANYA JSON: "
@@ -77,6 +82,4 @@ class GatewayVision:
             except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
                 last_error = type(exc).__name__
                 break
-        return AiResult(verdict="needs_review", confidence=0.0, evidence=(),
-                        model=self.model, prompt_version=prompt_version,
-                        latency_ms=int((time.monotonic() - started) * 1000))
+        raise GatewayError(f"vision_gagal:{last_error or 'unknown'}")
