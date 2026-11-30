@@ -286,7 +286,14 @@ try:
 except Exception:
     QC_CAMERAS = {}
 LIVE_ENABLED = os.environ.get("LIVE_ENABLED", "false").lower() in ("1", "true", "yes")
+LIVE_MONITOR_ENABLED = os.environ.get("LIVE_MONITOR_ENABLED", "false").lower() in ("1", "true", "yes")
 LIVE_CAMERA_TIMEOUT_S = int(os.environ.get("LIVE_CAMERA_TIMEOUT_S", "3"))
 LIVE_MJPEG_MAX_S = int(os.environ.get("LIVE_MJPEG_MAX_S", "60"))
 LIVE_FRAME_MAX_KB = int(os.environ.get("LIVE_FRAME_MAX_KB", "300"))
 LIVE_RETENTION_DAYS = int(os.environ.get("LIVE_RETENTION_DAYS", "30"))
+# AT-07 tile/galeri (usulan tiket; Q-F11-1: default rung final menunggu uplink SPPG).
+LIVE_TILE_REFRESH_S = int(os.environ.get("LIVE_TILE_REFRESH_S", "10"))
+LIVE_STALE_AFTER_S = int(os.environ.get("LIVE_STALE_AFTER_S", "30"))
+LIVE_OFFLINE_AFTER_FAILS = int(os.environ.get("LIVE_OFFLINE_AFTER_FAILS", "3"))
+LIVE_DEFAULT_RUNG = os.environ.get("LIVE_DEFAULT_RUNG", "L4")
+LIVE_STORE_INTERVAL_S = int(os.environ.get("LIVE_STORE_INTERVAL_S", "0"))

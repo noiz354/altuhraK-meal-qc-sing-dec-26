@@ -6,7 +6,7 @@ Kontrak: docs/api/openapi.yaml (batch-first, 18 path).
 from __future__ import annotations
 
 import io, json, logging, os, wave, time
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile, Request
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile, Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -214,6 +214,11 @@ class CameraCreate(BaseModel):
 
 class CameraStateBody(BaseModel):
     state: str  # connecting | live | stopped | error
+
+class LiveAlertBody(BaseModel):
+    camera_id: str = Field(min_length=1, max_length=64)
+    teks: str = Field(min_length=1, max_length=500)
+    catatan: str | None = Field(default=None, max_length=1000)
 
 class SpgCreate(BaseModel):
     nama: str = Field(min_length=1, max_length=128)
@@ -1474,22 +1479,101 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
 
     @app.get("/v1/qc/live/frames", tags=["Live"])
     async def list_live_frames(camera_id: str | None = None, limit: int = 50,
+                               from_: str | None = Query(default=None, alias="from"),
+                               to: str | None = None,
+                               cursor: str | None = None,
                                x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        with conn.cursor() as cur:
-            if camera_id:
-                cur.execute("SELECT id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id FROM live_frames WHERE camera_id = %s ORDER BY received_at DESC LIMIT %s",
-                            (camera_id, min(200, max(1, limit))))
-            else:
-                cur.execute("SELECT id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id FROM live_frames ORDER BY received_at DESC LIMIT %s",
-                            (min(200, max(1, limit)),))
-            rows = cur.fetchall()
+        import datetime as _dt
+        parse_from = parse_to = None
+        for label, val in (("from", from_), ("to", to)):
+            if val:
+                try:
+                    parse_from = _dt.datetime.fromisoformat(val) if label == "from" else parse_from
+                    parse_to = _dt.datetime.fromisoformat(val) if label == "to" else parse_to
+                except ValueError:
+                    raise HTTPException(status_code=422, detail="invalid_time")
+                if parse_from is not None and parse_to is not None and parse_from > parse_to:
+                    raise HTTPException(status_code=422, detail="invalid_range")
+        if parse_from is not None and parse_to is not None:
+            if (parse_to - parse_from).total_seconds() > 31 * 86400:
+                raise HTTPException(status_code=422, detail="range_too_wide")
+        try:
+            with conn.cursor() as cur:
+                sql = ("SELECT id, camera_id, batch_id, mode, rung, bytes, width, height, masked, "
+                       "captured_at, received_at, record_id FROM live_frames")
+                params: list = []
+                clauses = []
+                if camera_id:
+                    clauses.append("camera_id = %s")
+                    params.append(camera_id)
+                if parse_from is not None:
+                    clauses.append("captured_at >= %s")
+                    params.append(parse_from)
+                if parse_to is not None:
+                    clauses.append("captured_at <= %s")
+                    params.append(parse_to)
+                if cursor:
+                    try:
+                        c_ts, c_id = cursor.split("|", 1)
+                        c_dt = _dt.datetime.fromisoformat(c_ts)
+                        clauses.append("(captured_at, id) < (%s, %s)")
+                        params.extend([c_dt, c_id])
+                    except Exception:
+                        raise HTTPException(status_code=422, detail="invalid_cursor")
+                if clauses:
+                    sql += " WHERE " + " AND ".join(clauses)
+                sql += " ORDER BY captured_at DESC, id DESC LIMIT %s"
+                params.append(min(200, max(1, limit + 1)))
+                cur.execute(sql, params)
+                rows = cur.fetchall()
+        except HTTPException:
+            raise
+        except Exception:
+            conn.rollback()
+            return JSONResponse(status_code=503, content={
+                "detail": "layanan tidak tersedia",
+                "code": "service_unavailable",
+                "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
         items = [{"id": r[0], "camera_id": r[1], "batch_id": r[2], "mode": r[3], "rung": r[4],
                   "bytes": r[5], "width": r[6], "height": r[7], "masked": r[8],
                   "captured_at": r[9].isoformat() if hasattr(r[9], "isoformat") else r[9],
                   "received_at": r[10].isoformat() if hasattr(r[10], "isoformat") else r[10],
                   "record_id": r[11]} for r in rows]
-        return {"policy_version": "live-policy-1", "items": items, "next": None}
+        nxt = None
+        if len(items) > limit:
+            items = items[:limit]
+            last = items[-1]
+            nxt = f"{last['captured_at']}|{last['id']}"
+        return {"policy_version": "live-policy-1", "items": items, "next": nxt}
+
+    @app.get("/v1/qc/live/frames/{frame_id}.jpg", tags=["Live"])
+    async def get_live_frame_media(frame_id: str,
+                                   x_api_key: str | None = Header(default=None)):
+        """Thumbnail frame tersimpan untuk galeri (AC-17). Tanpa masking (F40)."""
+        _authed(x_api_key)
+        from app import live as _live
+        if not frame_id or "/" in frame_id or "\\" in frame_id or ".." in frame_id:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT camera_id FROM live_frames WHERE id = %s", (frame_id,))
+                row = cur.fetchone()
+        except Exception:
+            conn.rollback()
+            return JSONResponse(status_code=503, content={
+                "detail": "layanan tidak tersedia",
+                "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        path = _live.storage_path(frame_id)
+        try:
+            with open(path, "rb") as fh:
+                data = fh.read()
+        except FileNotFoundError:
+            raise HTTPException(status_code=404, detail="not_found")
+        return Response(content=data, media_type="image/jpeg",
+                        headers={"Cache-Control": "private, max-age=60"})
 
     @app.get("/v1/qc/live/{camera_id}.jpg", tags=["Live"])
     async def get_live_frame(camera_id: str, w: int = 640, q: int = 70,
@@ -1503,10 +1587,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         - Respons 200: image/jpeg + Cache-Control: no-store + X-Frame-* (hash, lebar, dsb).
         """
         _authed(x_api_key)
-        # Validasi lebar: 160..1920 kelipatan 16
+        from app import live as _live
+        # Validasi lebar: 160..1920 kelipatan 16 (AC-5).
         if w < 160 or w > 1920 or w % 16 != 0:
             raise HTTPException(status_code=422, detail="invalid_width")
-        url = _load_cameras().get(camera_id)
+        if not _live.valid_camera_id(camera_id):
+            raise HTTPException(status_code=404, detail="unknown_camera")
+        url = _live.camera_urls().get(camera_id)
         if not url:
             # Fallback untuk test/monkeypatch: pemakaian langsung CAMERAS tetap diterima.
             url = CAMERAS.get(camera_id)
@@ -1520,41 +1607,44 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         try:
             import httpx as _httpx
             started = time.monotonic()
+            _timeout = getattr(config, "LIVE_CAMERA_TIMEOUT_S", 3)
             # Untuk test: izinkan transport mock lewat app.state.live_transport
             _transport = getattr(app.state, "live_transport", None)
             try:
                 if _transport is not None:
-                    with _httpx.Client(transport=_transport) as _cli:
-                        resp = _cli.get(url, timeout=3.0)
+                    with _httpx.Client(transport=_transport, follow_redirects=False) as _cli:
+                        resp = _cli.get(url, timeout=_timeout)
                 else:
-                    resp = _httpx.get(url, timeout=3.0)
-            except _httpx.ReadTimeout:
-                raise HTTPException(status_code=504, detail="camera_timeout")
-            except _httpx.ConnectTimeout:
-                raise HTTPException(status_code=504, detail="camera_timeout")
+                    resp = _httpx.get(url, timeout=_timeout, follow_redirects=False)
+            except (_httpx.ReadTimeout, _httpx.ConnectTimeout, _httpx.PoolTimeout,
+                    _httpx.WriteTimeout):
+                raise HTTPException(status_code=504, detail="camera_timeout",
+                                    headers={"Retry-After": "2"})
+            except _httpx.TimeoutException:
+                raise HTTPException(status_code=504, detail="camera_timeout",
+                                    headers={"Retry-After": "2"})
             except _httpx.HTTPError as exc:
                 if "timed out" in type(exc).__name__.lower() or "Timeout" in str(type(exc)):
                     raise HTTPException(status_code=504, detail="camera_timeout") from exc
                 raise HTTPException(status_code=502, detail="camera_error") from exc
             latency_ms = int((time.monotonic() - started) * 1000)
-            if resp.headers.get("content-type", "").split(";")[0].strip() != "image/jpeg":
-                raise HTTPException(status_code=415, detail="camera_not_jpeg")
+            if resp.status_code in (301, 302, 303, 307, 308):
+                raise HTTPException(status_code=502, detail="camera_redirect")
+            if resp.status_code != 200:
+                raise HTTPException(status_code=502, detail="camera_error")
             data = resp.content
-            # Resize bila w diminta dan gambar lebih besar (Pillow; bila gagal, kirim apa adanya)
-            if w:
-                try:
-                    from PIL import Image
-                    import io as _io
-                    img = Image.open(_io.BytesIO(data))
-                    img.thumbnail((w, w))
-                    buf = _io.BytesIO()
-                    img.save(buf, format="JPEG", quality=q)
-                    data = buf.getvalue()
-                    fw, fh = img.size
-                except Exception:
-                    fw, fh = 0, 0
-            else:
-                fw = fh = 0
+            # JPEG dinilai dari magic bytes, bukan Content-Type (AC-4).
+            if not _live.is_jpeg(data):
+                raise HTTPException(status_code=415, detail="camera_not_jpeg")
+            if _live.frame_too_large(data):
+                raise HTTPException(status_code=413, detail="frame_too_large")
+            # Tanpa masking (defer F40): resize + X-Frame-Bytes dari JPEG akhir.
+            try:
+                data, fw, fh = _live.apply_mask(data, camera_id, quality=q)
+                if w:
+                    data, fw, fh = _live.resize_jpeg(data, w, q)
+            except Exception:
+                fw, fh = 0, 0
             return Response(content=data, media_type="image/jpeg", headers={
                 "Cache-Control": "no-store",
                 "X-Frame-Bytes": str(len(data)),
@@ -1949,15 +2039,6 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=422, detail="invoice_mismatch")
         return store.pay_invoice(conn, invoice_id)
 
-    @app.get("/v1/qc/live/{camera_id}.jpg", tags=["Live"])
-    async def get_live_frame(camera_id: str, w: int = 640, q: int = 70,
-                             x_api_key: str | None = Header(default=None)):
-        _authed(x_api_key)
-        if camera_id not in CAMERAS:
-            raise HTTPException(status_code=404, detail="unknown_camera")
-        return JSONResponse(status_code=503, content={"detail": "camera_busy"},
-                            headers={"Retry-After": "5"})
-
     @app.get("/v1/qc/live/{camera_id}.mjpeg", tags=["Live"])
     async def get_live_mjpeg(camera_id: str, rung: str | None = None,
                              x_api_key: str | None = Header(default=None)):
@@ -1968,22 +2049,29 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=404, detail="unknown_camera")
         if rung not in ("L3", "L4"):
             raise HTTPException(status_code=409, detail="mjpeg_requires_rung_l3")
-        # MJPEG stream: 1 frame per 0.5 dtk sampai 60 dtk, tutup dengan X-Closed-Reason.
+        if camera_id in _cam_busy:
+            return JSONResponse(status_code=503, content={"detail": "camera_busy"},
+                                headers={"Retry-After": "2"})
+        _cam_busy.add(camera_id)
+        # MJPEG stream: 1 frame per 0.5 dtk sampai LIVE_MJPEG_MAX_S; koneksi
+        # kamera dilepas saat stream selesai/putus (AC-3), bukan via _gen.
         async def _gen():
             import asyncio as _aio
             started = __import__("time").monotonic()
             n = 0
-            while __import__("time").monotonic() - started < config.LIVE_MJPEG_MAX_S and n < 120:
-                n += 1
-                with conn.cursor() as cur:
-                    cur.execute("SELECT id FROM live_frames WHERE camera_id=%s ORDER BY received_at DESC LIMIT 1", (camera_id,))
-                    row = cur.fetchone()
-                # Tanpa frame baru, kirim placeholder 1x1 JPEG
-                if row:
+            try:
+                while __import__("time").monotonic() - started < config.LIVE_MJPEG_MAX_S and n < 120:
+                    n += 1
+                    try:
+                        with conn.cursor() as cur:
+                            cur.execute("SELECT id FROM live_frames WHERE camera_id=%s ORDER BY received_at DESC LIMIT 1", (camera_id,))
+                            cur.fetchone()
+                    except Exception:
+                        pass
                     yield mjpeg_chunk(_placeholder_jpeg(), boundary=mjpeg_boundary())
-                else:
-                    yield mjpeg_chunk(_placeholder_jpeg(), boundary=mjpeg_boundary())
-                await _aio.sleep(0.5)
+                    await _aio.sleep(0.5)
+            finally:
+                _cam_busy.discard(camera_id)
         return StreamingResponse(_gen(), media_type=f"multipart/x-mixed-replace; boundary={mjpeg_boundary()}",
                                  headers={"Cache-Control": "no-store", "X-Closed-Reason": "max_duration"})
 
@@ -2289,15 +2377,30 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         if mode not in ("qc", "monitoring"):
             raise HTTPException(status_code=422, detail="invalid_mode")
         if mode == "monitoring":
-            # FR-3: pemantauan — tanpa inference, tanpa precheck berat, idempoten.
+            # FR-3/AC-6: pemantauan — tanpa inference (classify TIDAK dipanggil),
+            # tanpa verdict, idempoten. Tanpa masking (defer F40).
+            from app import live as _live
             if len(data) > getattr(config, "LIVE_FRAME_MAX_KB", 300) * 1024:
                 raise HTTPException(status_code=413, detail="frame_too_large")
+            if not _live.is_jpeg(data):
+                raise HTTPException(status_code=415, detail="camera_not_jpeg")
+            width = height = masked = 0
+            try:
+                data, width, height = _live.apply_mask(data, camera_id or "")
+            except Exception:
+                pass
             # Idempotency: key sama -> id yang sama, tidak menambah baris.
             key = (idempotency_key or "").strip()
             if key:
-                with conn.cursor() as cur:
-                    cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (key,))
-                    seen = cur.fetchone()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT response FROM idempotency_keys WHERE key = %s", (key,))
+                        seen = cur.fetchone()
+                except Exception:
+                    conn.rollback()
+                    return JSONResponse(status_code=503, content={
+                        "detail": "layanan tidak tersedia",
+                        "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
             else:
                 seen = None
             if seen:
@@ -2305,10 +2408,16 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             # Batas frekuensi per kamera: <5 dtk -> 429 + Retry-After (sisa detik).
             if camera_id:
                 now_s = time.time()
-                with conn.cursor() as cur:
-                    cur.execute("SELECT received_at FROM live_frames WHERE camera_id = %s ORDER BY received_at DESC LIMIT 1",
-                                (camera_id,))
-                    last = cur.fetchone()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT received_at FROM live_frames WHERE camera_id = %s ORDER BY received_at DESC LIMIT 1",
+                                    (camera_id,))
+                        last = cur.fetchone()
+                except Exception:
+                    conn.rollback()
+                    return JSONResponse(status_code=503, content={
+                        "detail": "layanan tidak tersedia",
+                        "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
                 if last:
                     try:
                         last_ts = last[0].timestamp() if hasattr(last[0], "timestamp") else float(str(last[0]))
@@ -2318,28 +2427,34 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                     if elapsed < 5:
                         return JSONResponse(status_code=429, content={"detail": "too_frequent"},
                                             headers={"Retry-After": str(max(1, int(5 - elapsed)))})
-            # Ukuran gambar (tanpa vision). Gagal dibaca -> 0.
-            width = height = 0
+            frame_id = __import__("uuid").uuid4().hex
+            # Simpan berkas untuk galeri AC-17.
             try:
-                from PIL import Image
-                img = Image.open(io.BytesIO(data))
-                width, height = img.size
+                _live_storage = _live.storage_path(frame_id)
+                os.makedirs(os.path.dirname(_live_storage), exist_ok=True)
+                with open(_live_storage, "wb") as _fh:
+                    _fh.write(data)
             except Exception:
                 pass
-            frame_id = __import__("uuid").uuid4().hex
-            with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO live_frames(id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                    (frame_id, camera_id or "", None, "monitoring", rung or "L0b", len(data),
-                     width, height, 0, store._now(), store._now(), None))
-            row = {"id": frame_id, "verdict": "unassessed", "gate": "monitoring_only",
-                   "mode": "monitoring", "camera_id": camera_id}
-            if key:
+            try:
                 with conn.cursor() as cur:
-                    cur.execute("INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s)",
-                                (key, json.dumps({"camera": camera_id or ""}, sort_keys=True),
-                                 json.dumps(row), store._now()))
-            conn.commit()
+                    cur.execute(
+                        "INSERT INTO live_frames(id, camera_id, batch_id, mode, rung, bytes, width, height, masked, captured_at, received_at, record_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                        (frame_id, camera_id or "", None, "monitoring", rung or "L0b", len(data),
+                         width, height, masked, store._now(), store._now(), None))
+                row = {"id": frame_id, "gate": "monitoring_only",
+                       "mode": "monitoring", "camera_id": camera_id}
+                if key:
+                    with conn.cursor() as cur:
+                        cur.execute("INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s)",
+                                    (key, json.dumps({"camera": camera_id or ""}, sort_keys=True),
+                                     json.dumps(row), store._now()))
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                return JSONResponse(status_code=503, content={
+                    "detail": "layanan tidak tersedia",
+                    "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
             return row
         try:
             pre = precheck(data)
@@ -2435,10 +2550,71 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "job_status": job[3] if job else None,
                 "results": store.list_compliance_results(conn, video_id)}
 
-    @app.post("/v1/qc/live/purge")
-    async def purge_live(x_api_key: str | None = Header(default=None)):
-        """Hapus frame lebih tua dari LIVE_RETENTION_DAYS; tulis audit frame_purged (FR-6)."""
+    @app.post("/v1/qc/live/alerts", status_code=201, tags=["Live"])
+    async def create_live_alert(body: LiveAlertBody,
+                                x_api_key: str | None = Header(default=None)):
+        """Alert manual pengawas (AT-07 penegakan SOP): teks bebas per kamera.
+
+        Tanpa inferensi, tanpa skor orang. Contoh: "daging di sink air"
+        untuk SOP cuci daging. Tersimpan di live_alerts + audit live_alert.
+        """
         _authed(x_api_key)
+        from app import live as _live
+
+        if not _live.valid_camera_id(body.camera_id):
+            raise HTTPException(status_code=422, detail="invalid_camera_id")
+        aid = __import__("uuid").uuid4().hex
+        try:
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO live_alerts(id, camera_id, teks, catatan, created_at) VALUES (%s,%s,%s,%s,%s)",
+                            (aid, body.camera_id, body.teks, body.catatan, store._now()))
+            store.append_audit(conn, aid, "live_alert")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            return JSONResponse(status_code=503, content={
+                "detail": "layanan tidak tersedia",
+                "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
+        return {"id": aid, "camera_id": body.camera_id, "teks": body.teks,
+                "catatan": body.catatan, "created_at": store._now()}
+
+    @app.get("/v1/qc/live/alerts", tags=["Live"])
+    async def list_live_alerts(camera_id: str | None = None, limit: int = 50,
+                               x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            with conn.cursor() as cur:
+                if camera_id:
+                    cur.execute("SELECT id, camera_id, teks, catatan, created_at FROM live_alerts "
+                                "WHERE camera_id = %s ORDER BY created_at DESC LIMIT %s",
+                                (camera_id, min(200, max(1, limit))))
+                else:
+                    cur.execute("SELECT id, camera_id, teks, catatan, created_at FROM live_alerts "
+                                "ORDER BY created_at DESC LIMIT %s", (min(200, max(1, limit)),))
+                rows = cur.fetchall()
+        except Exception:
+            conn.rollback()
+            return JSONResponse(status_code=503, content={
+                "detail": "layanan tidak tersedia",
+                "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
+        items = [{"id": r[0], "camera_id": r[1], "teks": r[2], "catatan": r[3],
+                  "created_at": r[4].isoformat() if hasattr(r[4], "isoformat") else r[4]}
+                 for r in rows]
+        return {"items": items, "next": None}
+
+    @app.post("/v1/qc/live/purge")
+    async def purge_live(x_api_key: str | None = Header(default=None),
+                         x_role: str | None = Header(default=None, alias="X-Role")):
+        """Hapus frame lebih tua dari LIVE_RETENTION_DAYS; tulis audit frame_purged (FR-6).
+
+        Hanya peran admin (AC-11). Role dari header X-Role; tanpa role = owner
+        (kelas klien existing) ditolak 403 kecuali admin.
+        """
+        _authed(x_api_key)
+        role = (x_role or "owner").lower()
+        if role != "admin":
+            return JSONResponse(status_code=403, content={
+                "detail": "forbidden", "code": "forbidden", "pesan": "Hanya admin yang dapat menghapus frame"})
         days = getattr(config, "LIVE_RETENTION_DAYS", 30)
         purged = store.purge_live_frames(conn, days)
         conn.commit()

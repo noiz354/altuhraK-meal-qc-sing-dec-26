@@ -37,6 +37,7 @@ export default defineConfig({
     port: 5174,
     proxy: {
       '/v1': process.env.VITE_API_TARGET || 'http://localhost:8000',
+      '/hls': process.env.VITE_HLS_TARGET || 'http://localhost:8888',
     },
   },
 })
