@@ -9,6 +9,7 @@ export type QueueEntry = {
   verdict?: string;
   kuartal?: string;
   note?: string;
+  suhu?: string;
   basis?: string;
   payload?: Record<string, number>;
   siswaRef?: string;

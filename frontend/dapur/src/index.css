@@ -51,8 +51,8 @@ body {
 .phone-body { padding: 16px; }
 h1 { font-size: 24px; margin: 8px 0; }
 .chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--muted); color: var(--muted-fg); }
-.btn { border: 0; border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 64px; font-size: 16px; }
-.btn.primary { background: var(--primary); color: var(--on-primary); width: 100%; }
+.btn { border: 1px solid var(--border); background: var(--muted); color: var(--fg); border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 64px; font-size: 16px; }
+.btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); width: 100%; }
 .btn.accent { background: var(--accent); color: var(--on-accent); }
 .shot {
   display: block;
@@ -71,8 +71,8 @@ h1 { font-size: 24px; margin: 8px 0; }
 .quarters input { display: none; }
 .quarters span { display: block; text-align: center; padding: 12px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; min-height: 48px; }
 .quarters input:checked + span { background: var(--primary); color: var(--on-primary); }
-.voice { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; padding: 12px; cursor: pointer; font-family: inherit; }
-textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: inherit; min-height: 48px; }
+.voice { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; padding: 12px; cursor: pointer; font-family: inherit; color: var(--fg); font-size: 16px; font-weight: 600; }
+textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: inherit; min-height: 48px; background: var(--card); color: var(--fg); }
 .verdict { border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
 .verdict.PASS { background: var(--pass-bg); color: var(--pass-fg); }
 .verdict.WARN { background: var(--warn-bg); color: var(--warn-fg); }
@@ -102,3 +102,22 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--primary);
 .pin-row .btn { min-height: 56px; background: var(--muted); color: var(--fg); }
 /* tab Unggah/APD/Nota/Pantau berbagi lebar rata, tidak meluber di HP kecil */
 .phone > nav .btn { flex: 1 1 0; min-width: 0; padding: 10px 6px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* flow PDF 03: ringkasan kirim, label hasil AI, galat dekat sumber */
+.tag { display: inline-block; font-weight: 700; font-size: 13px; padding: 2px 8px; border-radius: 999px; margin-right: 6px; }
+.tag.ok { background: var(--pass-bg); color: var(--pass-fg); }
+.tag.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.tag.alert { background: var(--fail-bg); color: var(--fail-fg); }
+.msg { font-size: 14px; margin: 6px 0 0; }
+.msg.fail { color: var(--fail-fg); font-weight: 600; }
+.sheet-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .5); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--card); color: var(--fg); border-radius: 16px 16px 0 0; padding: 20px; width: min(480px, 100%); max-height: 85vh; overflow: auto; }
+.sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+.sheet-actions .btn { min-height: 64px; }
+.facts { display: grid; gap: 8px; margin: 12px 0; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.facts dt { color: var(--muted-fg); }
+.facts dd { margin: 0; font-weight: 600; text-align: right; }
+.phone-body input[inputmode="decimal"] { width: 100%; min-height: 48px; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; }
+.nota-rows { margin: 8px 0; padding-left: 18px; }
+.app-head .btn { min-height: 40px; padding: 6px 12px; }
