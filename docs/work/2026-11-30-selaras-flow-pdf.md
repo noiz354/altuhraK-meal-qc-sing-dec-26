@@ -36,6 +36,7 @@ yang sukses (HTTP 200) tampil "gagal" dan masuk antrean ganda.
 | d33aa24 | dapur (PDF 03) + shared | skema verdict; ringkasan "Kirim bukti ke owner?"; suhu; galat foto di tombol; foto ulang + alasan; "Perlu verifikasi"; label saran AI + model/versi; kunci layar; hapus baterai palsu |
 | 53a8bbd | sekolah (PDF 02) + dapur | terima + jumlah (kurang jadi sinyal); tidak diterima + alasan; ringkasan simpan sisa; antrean PR #11 + kirim ulang; sinyal tanpa `prompt()`; pantangan kode siswa; tanpa tombol Balikin (milik sopir); dapur offline PR #11 |
 | 00dc16e | public (PDF 01 7.10, 7.13) | kode QR (juga `?kode=`), saring sekolah+tanggal, nomor laporan pendek; proxy `VITE_API_TARGET` |
+| 034ecde | owner (merge main) | konflik dengan `f902789` (Norman: menu-plan/sinyal/pengalihan/insiden nyata). Versi Norman jadi dasar; kartu keputusan simulasi, KPI, panel sinyal dan status sopir dari 1341827 dibuang. Diterapkan ulang: logo, label pengaturan, status/sumber/urgensi dalam kata-kata, tanpa em dash/istilah teknis, sheet gelap, EN |
 
 ## 4. Bukti
 
@@ -47,10 +48,15 @@ Hasil: `72 passed`. `frontend/sopir`: `node --test src/flow.test.js` → pass 11
 
 Uji browser end-to-end (backend :8022, data dev SPPG-CIBUBUR-01 2026-12-01):
 1. Sopir :5177 → SDN Cibubur 03 → "Tiba di sekolah", suhu 48 → ringkasan → kirim. Backend: sinyal `sopir` "Tiba di sekolah · suhu makanan 48 °C (dicatat)"; status tetap `dikirim`; kartu "Menunggu konfirmasi sekolah", tahap 2 "Tiba".
-2. Owner :5173 → baris SDN Cibubur 03 "Sopir: tiba di sekolah"; Tinjau → pilih opsi → "Tercatat"; sinyal → dua tap → "Ditindaklanjuti" (audit +1).
+2. Owner :5173 (sebelum merge main) → baris SDN Cibubur 03 "Sopir: tiba di sekolah"; Tinjau → "Tercatat"; sinyal → dua tap → "Ditindaklanjuti" (audit +1). Setelah merge 034ecde, Owner memakai versi Norman; dicek ulang di paragraf berikut.
 3. Sekolah :5175 → "Sopir sudah tiba" → terima 118/120 → "Kekurangan 2 dilaporkan ke owner"; hitung Q1-Q4 10/15/30/45 → ringkasan → "Status: Dihitung, siap dijemput sopir".
 4. Dapur :5174 → PIN → kirim tanpa foto → galat di tombol; dengan foto → ringkasan → "Bukti terkirim ke owner" + "Perlu verifikasi" (model belum dikonfigurasi).
 5. Public :5176 `/?kode=6ad84` → sekolah SMPN 147 Jakarta + tanggal terisi → kirim → "Nomor laporan: 4F2DB2D9".
+
+Setelah merge main (034ecde), backend dimulai ulang dari kode merge. Owner :5173 → kiriman SDN Cibubur 03 2026-12-01
+menampilkan chip "Sisa Q4 45%" (dari hitungan sekolah langkah 3), usulan menu AI keyakinan 0.45 "Perlu ditinjau", dan
+keputusan "Tindak lanjut: Ompreng diterima kurang 2 dari kiriman (118/120)" (sinyal sekolah langkah 3). Aduan orang tua
+dari Public (langkah 5) tampil sebagai keputusan di kiriman SMPN 147 Jakarta.
 
 ## 5. Peta flow PDF → aplikasi
 
@@ -59,7 +65,7 @@ Uji browser end-to-end (backend :8022, data dev SPPG-CIBUBUR-01 2026-12-01):
 | 01-siswa | 52 | sekolah (guru), public (orang tua) | pantangan kode siswa, aduan orang tua + QR |
 | 02-sekolah | 66 | sekolah | 1.1-1.6, 2.1-2.5, 3.1-3.3, 4.1-4.6 (sebagian), 6.1, 8.6, 11.2, 11.6 |
 | 03-dapur | 53 | dapur | 1.2, 1.4, 2.3-2.6, 4.1-4.4, 7.1, 9.3, 9.4, 11.4 |
-| 04-owner | 68 | owner | 1.3, 1.5, 1.6, 2.4-2.8, 4.1-4.4, 7.x (label), 8.4 |
+| 04-owner | 68 | owner | versi Norman (f902789) + label ramah: 2.1-2.8, 3.1, 5.1-5.4, 6.1, 7.x (label), 8.1-8.7 |
 | 05-sopir | 43 | sopir | 1.1-1.5, 2.1-2.5, 3.1-3.4, 4.1-4.7, 5.1-5.3, 6.1-6.3, 8.4, 8.5, 9.2, 9.5, 10.1 |
 | 06-medis | 41 | medis | belum |
 | 07-admin | 50 | admin | belum |
@@ -71,7 +77,8 @@ Uji browser end-to-end (backend :8022, data dev SPPG-CIBUBUR-01 2026-12-01):
 - "Tiba" di sopir dibuat sebagai sinyal, bukan status, karena custody PR #11 melarang sopir menandai `diterima`.
   Sekolah yang mengonfirmasi jumlah. Tombol "Balikin" di sekolah dihapus: jemput ompreng (`dibalikkan`) milik sopir;
   `test_sekolah_returns_trays_with_backend_status` diperbarui ke aturan ini.
-- Keputusan owner (Tinjau) masih data simulasi berlabel, karena belum ada endpoint keputusan.
+- Owner: saat merge, versi Norman (data nyata) dipilih di atas versi branch ini (data simulasi). Status sopir per kiriman
+  (Sopir 5.3) ikut hilang; dicatat di §8.
 
 ## 7. Open question
 
@@ -83,6 +90,7 @@ Uji browser end-to-end (backend :8022, data dev SPPG-CIBUBUR-01 2026-12-01):
 ## 8. Yang dilewati
 
 - Medis (PDF 06, 41 flow) dan Admin (PDF 07, 50 flow) belum dicocokkan.
+- Owner: status sopir per kiriman (Sopir 5.3) dan panel sinyal semua kiriman hilang saat merge dengan versi Norman; sinyal kini per kiriman terpilih.
 - Sopir: peta offline (9.1), batas wilayah (9.4). Owner: grafik tren 7 hari (1.4), status Kritis/Pantau/Aman (9.3), laporan harian/pembayaran (10.x).
   Dapur: chef menyetujui hasil (10.1), auto-stop rekaman 9 detik (3.2). Sekolah: koreksi/hapus pantangan di server (belum ada endpoint).
 - Uji foto dapur memakai gambar logo (bukan foto ompreng nyata) dan model belum dikonfigurasi, jadi hasil "Perlu verifikasi".
