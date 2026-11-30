@@ -76,9 +76,9 @@ sequenceDiagram
     B->>AI: pilih kombinasi bahan (chat)
     AI-->>B: 10 menu day 1..10
     B->>B: hitung gizi deterministik
-    alt DB bahan kosong (D4)
-        B-->>F: basis estimasi + label OPEN-QUESTION
-    else DB terisi
+    alt DB bahan tidak ada padanan TKPI
+        B-->>F: basis estimasi + label "tidak lengkap"
+    else DB terisi (D4 RESOLVED)
         B-->>F: basis hitung
     end
     B->>DB: simpan menu_plan

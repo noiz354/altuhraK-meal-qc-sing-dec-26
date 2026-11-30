@@ -117,9 +117,9 @@ Given confidence < ambang, Then chip `Perlu verifikasi` tampil dan tombol aksi *
 |---|---|
 | Aktor | Kitchen Owner |
 | Tujuan | Membandingkan usulan menu dengan sisa tercatat dan opsi pengalihan |
-| Komponen | Tabel perbandingan, bar chart (perbandingan kategori, §10 skill), kartu usulan, chip `OPEN-QUESTION (D4)` untuk AKG |
+| Komponen | Tabel perbandingan, bar chart (perbandingan kategori, §10 skill), kartu usulan, chip capaian AKG dari CSV resmi |
 | Aksi | `Tetapkan Rencana Berikutnya` |
-| Keadaan | Data AKG belum ada → tampil label `OPEN-QUESTION (D4)`, **bukan** angka |
+| Keadaan | D4/D11 RESOLVED 2026-11-30 — capaian dari `akg.csv`+`tkpi.csv`; status kepatuhan menunggu ambang per porsi |
 
 **AC:** Given dua usulan menu, When dibandingkan, Then tabel menampilkan sisa rata-rata 7 hari terakhir per menu dan chart batang terurut menurun, dengan label nilai langsung di batang (bukan hanya warna).
 
@@ -331,6 +331,6 @@ Given satu baris diubah manual, Then chip `Rantai terputus di baris <id>` dan ba
 | Kontrol dapur | D03 | MISSING | Bergantung P1 |
 | Live pantau | D05 | MISSING | Spec F11; T1 snapshot, bukan WebRTC (ADR-0005) |
 | Triase sinyal | O02 | PARTIAL | `m3_triage.py` ada, endpoint belum |
-| Keputusan menu | O03 | PARTIAL | AKG masih asumsi (D4) |
+| Keputusan menu | O03 | PARTIAL | AKG dari CSV resmi (D4 RESOLVED) |
 | Sidak auditor | A01 | MISSING | Stratifikasi belum ada |
 | Dapur 3D (Labs) | — | LAB | `kitchen3d`; three.js, geometri fiktif, status hanya zona Pengiriman |

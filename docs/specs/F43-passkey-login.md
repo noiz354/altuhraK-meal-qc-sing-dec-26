@@ -29,7 +29,7 @@ Inferensi hanya provider gateway; bila fitur ini butuh embedding/rerank/TTS/rout
 - Klaim tanpa bukti; PII siswa (P4); vonis AI (P4); donasi otomatis (I5); uang nyata (Labs).
 
 ## 8. Open question
-- Lihat `05-TRACEABILITY.md` §9 + `02-DOMAIN-SPEC.md` §6 (D4/D12/Q-UX1/D6 bila relevan).
+- Lihat `05-TRACEABILITY.md` §9 + `02-DOMAIN-SPEC.md` §6 (D11/D12/Q-UX1/D6 bila relevan; D4/D11 RESOLVED 2026-11-30).
 
 ## 9. Verifikasi
 - Golden set belum; test: `test_passkey_lock_contract`; bukti demo: `docs/work/evidence/mockup-*.png`.

@@ -144,7 +144,7 @@ Status kode diverifikasi di `kitchen-qc/app/`. "Dok" = ada dokumen yang membahas
 
 | # | Node mindmap | Dokumen | Kode | Status |
 |---|---|---|---|---|
-| 1 | analisa → nutrisi | `F05` (AKG), `m4_menu.py` | parsial | **PARTIAL** — AKG masih asumsi (D4) |
+| 1 | analisa → nutrisi | `F05` (AKG), `m4_menu.py` | parsial | **PARTIAL** — AKG dari CSV resmi (D4 RESOLVED); status kepatuhan menunggu ambang |
 | 2 | analisa → kitchen (clearance/cleanliness) | `F01` | `m1_vision_qc.py` higiene | **BUILD** |
 | 3 | analisa → kitchen operational analysis (penutup kepala/mask, icompor harus melekat, **video timelapse**) | tidak ada | tidak ada | **MISSING** — `timelapse` 0 hit di `docs/` |
 | 4 | analisa → sampling verification (supplier adding/removing) | `F01` sampling disebut | tidak ada | **PARTIAL** |

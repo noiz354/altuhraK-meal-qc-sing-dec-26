@@ -1,10 +1,11 @@
 # F20 — Nota tercatat (input supplier)
 
-> **Feature ID** F20 · **Spec** v0.1 · **Spec status** Draft · **Impl** PARTIAL
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-24 · Supplier
+> **Feature ID** F20 · **Spec** v0.2 · **Spec status** Draft · **Impl** PARTIAL
+> **Owner** TBD · **Diperbarui** 2026-11-30 (sinkron AT-06) · **Layar** #screen-24 · Supplier
 > **Endpoint** `POST /v1/invoices` (dipakai ulang dari F04) · **Modul** `app/api.py` + `app/store.py` (invoices)
 > **Test** `test_11_invoice_stub` · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+> Ticket: `30-11-26-adopt-tickets/AT-06.md` (OCR per baris bersama F04/F26; basis `estimasi` sekarang)
 
 ## 1. Masalah & sasaran
 Supplier menginput nota (foto→baris); versi Dapur/SPPG melihatnya di layar 11.
@@ -29,7 +30,7 @@ Inferensi hanya provider gateway; bila fitur ini butuh embedding/rerank/TTS/rout
 - Klaim tanpa bukti; PII siswa (P4); vonis AI (P4); donasi otomatis (I5); uang nyata (Labs).
 
 ## 8. Open question
-- Lihat `05-TRACEABILITY.md` §9 + `02-DOMAIN-SPEC.md` §6 (D4/D12/Q-UX1/D6 bila relevan).
+- Lihat `05-TRACEABILITY.md` §9 + `02-DOMAIN-SPEC.md` §6 (D11/D12/Q-UX1/D6 bila relevan; D4/D11 RESOLVED 2026-11-30).
 
 ## 9. Verifikasi
 - Golden set belum; test: `test_11_invoice_stub`; bukti demo: `docs/work/evidence/mockup-*.png`.

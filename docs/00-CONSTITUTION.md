@@ -19,6 +19,7 @@ Prinsip di bawah mengikat semua spec F01–F11. Perubahan prinsip = amandemen di
 | 2026-11-27 | **P1** | Penyedia inferensi diganti ke satu vendor yang dikunci | Keputusan lama dicabut oleh amandemen 2026-11-28; lihat ADR-0010. |
 | 2026-11-27 | **P2** | Penyedia Postgres/Object Storage tidak lagi disebut sebagai layanan terkelola vendor tertentu | Ikut penghapusan lock-in; penyedia terkelola belum ditetapkan |
 | 2026-11-28 | **P1** | Provider didaftarkan lewat registry; gateway kompatibel-OpenAI/Google; tanpa vendor lock-in | Pemilik produk meminta pola pendaftaran provider + pilihan model per kemampuan. ADR-0010. |
+| 2026-11-30 | **P4** | Larangan CCTV pada F11/F37/F40 dicabut (person/skor kru/kehadiran, RTSP/HLS/MediaMTX, menilai higiene dari frame, kamera di area siswa) | Permintaan owner untuk AT-07 (`30-11-26-adopt-tickets/AT-07.md`). P4 biometrik siswa dan face recognition server tidak berubah. |
 
 Konsekuensi amandemen P1 yang **wajib diingat**: tidak ada daftar model/vendor
 yang dianggap permanen. Kemampuan tiap fitur ditentukan oleh provider/model yang
@@ -35,12 +36,14 @@ sedang terdaftar dan hasil `GET /models` provider itu.
 - Signature tidak valid / basi → HTTP **401** dengan body `{"error":"<invalid_signature|replay>"}`.
 
 ## P4. Privasi & Keamanan Pangan
-- Foto QC: minimalkan wajah siswa (frame talam/dapur); retensi foto default **30 hari** lalu auto-purge.
+- Foto QC: retensi foto default **30 hari** lalu auto-purge.
 - PII terbatas: nama sekolah + kode SPPG; TIDAK menyimpan nama siswa.
 - Output AI bersifat **advisory** — keputusan akhir keamanan pangan tetap petugas HACCP / dinas.
 - **Biometrik:** wajah/biometrik siswa dilarang. Login staf memakai PIN + **passkey perangkat**
   (WebAuthn; template tidak keluar perangkat). Face recognition di server dilarang
   (amandemen 2026-11-27, `adr/0007-staff-auth-passkey.md`).
+
+**Catatan amandemen 2026-11-30 (AT-07/08):** larangan terkait CCTV pada F11/F37/F40 (person/skor kru/kehadiran, RTSP/HLS/MediaMTX, menilai higiene dari frame monitoring, kamera di area siswa) **dihapus dari tiket AT-07/08 dan spec F11/F37/F40**. P4 di atas tetap berlaku untuk **biometrik siswa dan login staf** (wajah/biometrik siswa tetap dilarang; face recognition di server tetap dilarang).
 
 ## P5. Acceptance Criteria
 - Format Given/When/Then dengan **nilai eksak** (angka, kode status, durasi, ukuran, field persis).
@@ -58,7 +61,7 @@ sedang terdaftar dan hasil `GET /models` provider itu.
 | D1 | Daftar model persis ditentukan dari provider yang terdaftar di registry dan `GET /models` saat konfigurasi; tidak ada katalog vendor yang dikunci | Semua fitur — nama model & batas kemampuan |
 | D2 | Ambang skor QC (porsi/higiene/kesegaran) per jenis menu — kalibrasi ahli gizi SPPG | F01 |
 | D3 | Korpus dokumen resmi: SOP SPPG/BGN, HACCP, halal MUI, aturan label BPOM — versi & hak pakai | F02 |
-| D4 | Tabel AKG Kemenkes per kelompok usia + komposisi gizi bahan lokal per 100 g | F05, F04 |
+| D4 | **RESOLVED (2026-11-30)** — Tabel AKG Kemenkes per kelompok usia + komposisi gizi bahan lokal per 100 g: sumber resmi = `akg.csv` (Permenkes 28/2019) + `sumber/tkpi.csv` (TKPI 2017, terverifikasi 1.146/1.146 kode vs PDF resmi) di `adopt/Daily-Nutritions-Calculator/data/`. Status kepatuhan per porsi tetap `null` sampai ambang diputuskan (AT-01) | F05, F04 |
 | D5 | Batas durasi/ukuran & harga job text-to-image / text-to-video pada provider terdaftar | F09 |
 | D6 | Kanal & format integrasi resmi BGN / dinas pendidikan (asumsi sementara: webhook + JSON/CSV) | F06, F07, F08 |
 

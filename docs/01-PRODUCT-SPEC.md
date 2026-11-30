@@ -59,7 +59,7 @@ Semua transisi menulis satu event audit (lihat `02-DOMAIN-SPEC.md` §5).
 | F02 | SOP & Halal Copilot (RAG bersitasi) | `specs/F02-sop-halal-compliance-copilot.md` | **PARTIAL** — `m2_rag`, korpus D3 belum ada |
 | F03 | Voice kitchen log & triage | `specs/F03-voice-kitchen-log-triage.md` | **PARTIAL** — skill STT siap, modul/endpoint belum |
 | F04 | Invoice & gizi OCR → ERP | `specs/F04-invoice-ocr-to-erp.md` | **SPEC_ONLY** |
-| F05 | Menu 2-mingguan (alergen & budget) | `specs/F05-menu-2mingguan-planner.md` | **PARTIAL** — `m4_menu`, AKG asumsi D4 |
+| F05 | Menu 2-mingguan (alergen & budget) | `specs/F05-menu-2mingguan-planner.md` | **PARTIAL** — `m4_menu`, AKG dari CSV resmi (D4/D11 RESOLVED 2026-11-30; status kepatuhan menunggu ambang) |
 | F06 | Rantai dingin & distribusi (HMAC) | `specs/F06-rantai-coldchain-distribution.md` | **PARTIAL** — `m7_coldchain` + library HMAC |
 | F07 | NL-to-SQL analyst | `specs/F07-nl-to-sql-analyst.md` | **SPEC_ONLY** |
 | F08 | Aduan ortu/sekolah triage | `specs/F08-complaint-triage.md` | **PARTIAL** — `m3_triage`, endpoint belum |

@@ -8,8 +8,8 @@
 | AC-2 | User memilih Menu A | klik checklist | radio terpilih; sheet konfirmasi tampil 'Tetapkan rencana?' dengan hint advisory |
 | AC-3 | Sheet konfirmasi terbuka | klik 'Ya, tetapkan' | `S.menuRencana` tersimpan; chip muncul; audit +1 'Keputusan menu ditetapkan: ...' |
 | AC-4 | Backend kembalikan 10 menu (day 1-10) | validasi | setiap `gizi.kalori_kkal` 550-650; protein >= 20 g; biaya <= Rp 15000; nol bahan 'kacang' (case-insensitive substring) |
-| AC-5 | DB bahan D4 kosong | POST /v1/menu-plans | respons 200; setiap menu `basis:'estimasi'`; tampil label OPEN-QUESTION (D4); tidak ada angka gizi final |
-| N-AC1 | Angka gizi detail | menu dikonfirmasi | tidak boleh tampil sebagai pasti — harus berlabel estimasi sampai D4 selesai |
+| AC-5 | (Riwayat: DB bahan D4 kosong → `basis:'estimasi'` + label `OPEN-QUESTION (D4)`; sejak RESOLVED 2026-11-30 berlaku basis hitung dari CSV resmi — celah hanya bila item tidak punya padanan TKPI, tampil "tidak lengkap") |
+| N-AC1 | Angka gizi detail | menu dikonfirmasi | tampil sebagai hitung dari CSV resmi (D4 RESOLVED); tetap tidak boleh diklaim pasti di luar rentang validasi |
 
 ## Verifikasi hari ini (mockup) vs final
 

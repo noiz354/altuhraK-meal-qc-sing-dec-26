@@ -49,7 +49,7 @@ flowchart LR
 | `app/ml/m1_vision_qc.py` | precheck blur/gelap, dHash, prompt vision | BUILD |
 | `app/ml/m2_rag.py` | chunk + retrieve + jawab bersitasi / `NOT_FOUND` | PARTIAL (tanpa endpoint, D3) |
 | `app/ml/m3_triage.py` | klaster keluhan + urgensi | PARTIAL (tanpa endpoint) |
-| `app/ml/m4_menu.py` | menu + gizi estimasi | PARTIAL (AKG D4) |
+| `app/ml/m4_menu.py` | menu + gizi dari `akg.csv`/`tkpi.csv` (AT-01) | PARTIAL (status kepatuhan menunggu ambang) |
 | `app/ml/m5_forecast.py` | forecast sisa | PARTIAL (D37/D38) |
 | `app/ml/m6_risk.py` | skor risiko | PARTIAL (bobot asumsi) |
 | `app/ml/m7_coldchain.py` | cek suhu/rantai dingin | PARTIAL (D12) |

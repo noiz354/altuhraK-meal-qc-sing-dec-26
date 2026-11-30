@@ -52,7 +52,7 @@ erDiagram
 | `DECISION` | `decision_id`, `type`, `chosen`, `actor`, `evidence`, `created_at` | `type`: `menu | redistribute | incident`. |
 | `INCIDENT` | `incident_id`, `batch_id`, `symptoms`, `reported_by`, `status` | Tanpa diagnosis medis. |
 | `AUDIT_EVENT` | `seq`, `record_id`, `event`, `prev_hash`, `row_hash`, `created_at` | Append-only + trigger tolak update/delete. |
-| `MENU_PLAN` | `plan_id`, `sppg_id`, `period`, `entries`, `constraints` | Gizi = estimasi bila D4 kosong. |
+| `MENU_PLAN` | `plan_id`, `sppg_id`, `period`, `entries`, `constraints` | Gizi dihitung per 100 g dari `akg.csv`+`tkpi.csv` (D4 RESOLVED 2026-11-30); status kepatuhan `null` sampai ambang diputuskan. |
 
 **Status implementasi:** `qc_records` + `audit_logs` (hash chain, trigger immutability) ada di
 `kitchen-qc/app/store.py`. Entitas `SIGNAL`, `DECISION`, `INCIDENT` belum ada di kode —
@@ -127,14 +127,14 @@ Insiden: `Reported → Triaged → Escalated → Closed`. **Dilarang** transisi 
 |---|---|---|---|
 | D2 | Ambang skor/confidence per jenis menu | F01 | OPEN |
 | D3 | Korpus SOP/HACCP/halal resmi + hak pakai | F02 | OPEN |
-| D4 | AKG per usia + komposisi bahan lokal | F04, F05 | OPEN |
+| D4 | AKG per usia + komposisi bahan lokal | F04, F05 | **RESOLVED (2026-11-30)** — sumber resmi: `akg.csv` Permenkes 28/2019 + `sumber/tkpi.csv` TKPI 2017 (1.146/1.146 kode vs PDF resmi; 83,6% sel cocok, selisih terdokumentasi) |
 | D5 | Batas durasi/ukuran/harga job video & image | F09 | OPEN |
 | D6 | Kanal/format integrasi BGN/dinas | F06, F07, F08 | OPEN |
 | D7 | Jumlah foto ahli untuk kalibrasi awal | F01 | OPEN |
 | D8 | Kebijakan versi dokumen di indeks RAG | F02 | OPEN |
 | D9 | Target WER STT di dapur bising (asumsi ≤15%) | F03 | OPEN |
 | D10 | Daftar supplier + harga kontrak | F04 | OPEN |
-| D11 | Pembagian usia penerima per SPPG (target AKG) | F05 | OPEN |
+| D11 | Pembagian usia penerima per SPPG (target AKG) | F05 | **RESOLVED (2026-11-30)** — golongan ditentukan eksplisit per menu (kolom `jk, usia_min, usia_max` di `akg.csv`); golongan tidak ada → "data tidak tersedia", bukan asumsi campuran. Ambang per porsi (status kepatuhan) tetap OPEN — lihat AT-01 |
 | D12 | Ambang suhu per jenis muatan (asumsi 8/60 °C) | F06 | OPEN |
 | D13 | Definisi resmi “porsi turun” | F07 | OPEN |
 | D14 | Definisi “gejala sama” untuk klaster aduan | F08 | OPEN |
