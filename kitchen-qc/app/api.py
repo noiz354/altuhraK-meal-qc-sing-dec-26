@@ -198,6 +198,19 @@ class WasteBody(BaseModel):
     # AT-11 Slice 2: asal-usul rekaman (nyata|sintetis|tidak_diketahui).
     sumber_data: str | None = None
 
+# --- AT-13: Panel evidence O01 + prediktor waste (pola ditulis ulang) ---
+class PanelEvidenceBody(BaseModel):
+    model_config = {"extra": "forbid"}  # AT-13 AC-1: schema tertutup
+    Q1: int | None = Field(default=None, ge=0, le=100)
+    Q2: int | None = Field(default=None, ge=0, le=100)
+    Q3: int | None = Field(default=None, ge=0, le=100)
+    Q4: int | None = Field(default=None, ge=0, le=100)
+    foto_uri: str | None = None
+
+class WastePredictBody(BaseModel):
+    model_config = {"extra": "forbid"}
+    history: list = Field(default_factory=list)
+
 class NlAsk(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     batch_id: str | None = Field(default=None, max_length=64)
@@ -353,6 +366,13 @@ class RedistributeBody(BaseModel):
     jumlah_porsi: int = Field(ge=1, le=5000)
     penerima: str = Field(pattern=r"^(yayasan_al_hikmah|sekolah_lain)$")
     verifikasi_suhu: bool = False
+
+# --- AT-13 revisi: schema panel & keputusan ---
+class WasteDecisionBody(BaseModel):
+    model_config = {"extra": "forbid"}
+    jenis: str = Field(pattern=r"^(revisi_menu|pertahankan_menu|perlu_data_tambahan)$")
+    evidence_ref: list[str] = Field(default_factory=list)
+    dicatat_oleh: str = Field(min_length=1, max_length=128)
 
 class FollowUpBody(BaseModel):
     oleh: str = Field(max_length=100)
@@ -3275,6 +3295,225 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         """
         _authed(x_api_key)
         return store.zone_status(conn, batch_id=batch_id)
+
+    def _waste_panel_card(kuadran: str, val, waktu: str, bukti_foto: bool):
+        if val is None:
+            return {"kuadran": kuadran, "sisa_pct": None, "status": "belum_dicatat",
+                    "label": "belum dicatat", "bukti": [], "confidence": None,
+                    "alasan_confidence_null": "input_manual", "needs_review": False,
+                    "alasan_review": None, "verifikasi": "belum_diverifikasi"}
+        sinyal = val >= config.WASTE_SIGNAL_PCT
+        return {"kuadran": kuadran, "sisa_pct": float(val),
+                "status": "sinyal" if sinyal else "tercatat",
+                "label": "Sinyal, bukan bukti selera" if sinyal else "sinyal",
+                "bukti": [f"waste:{kuadran}={int(val)}", waktu],
+                "confidence": None, "alasan_confidence_null": "input_manual",
+                "needs_review": not bukti_foto,
+                "alasan_review": None if bukti_foto else "bukti_foto_tidak_ada",
+                "verifikasi": "belum_diverifikasi"}
+
+    @app.get("/v1/batches/{batch_id}/waste-panel", tags=["Waste"])
+    async def waste_panel(batch_id: str, x_api_key: str | None = Header(default=None),
+                          x_role: str | None = Header(default=None)):
+        """AT-13 S1: panel O01 baca-saja (kuadran Q1-Q4, bukan kuartil)."""
+        _authed(x_api_key)
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except Exception:
+            raise HTTPException(status_code=503, detail="data_not_available")
+        if not store.get_batch(conn, batch_id):
+            raise HTTPException(status_code=404, detail="not_found")
+        with conn.cursor() as cur:
+            cur.execute("SELECT q1,q2,q3,q4,updated_at FROM waste WHERE batch_id = %s", (batch_id,))
+            row = cur.fetchone()
+        if row is None:
+            cards = [_waste_panel_card(f"Q{i}", None, "", False) for i in range(1, 5)]
+            return {"batch_id": batch_id, "cards": cards, "status": "belum_dicatat",
+                    "sumber_data": "nyata", "sumber_input": "manual"}
+        waktu = row[4].isoformat() if row[4] and hasattr(row[4], "isoformat") else str(row[4])
+        bukti_foto = False
+        cards = [_waste_panel_card(f"Q{i}", row[i-1], waktu, bukti_foto) for i in range(1, 5)]
+        return {"batch_id": batch_id, "cards": cards,
+                "status": "needs_review" if not bukti_foto else "tercatat",
+                "sumber_data": "nyata", "sumber_input": "manual"}
+
+    @app.get("/v1/panels/o01", tags=["Waste"])
+    async def panel_o01_alias(batch_id: str | None = None, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        from fastapi.responses import RedirectResponse
+        from urllib.parse import quote
+        if batch_id:
+            return RedirectResponse(url=f"/v1/batches/{quote(batch_id)}/waste-panel", status_code=307)
+        raise HTTPException(status_code=422, detail="batch_id_required")
+
+    @app.get("/v1/stats/waste-trend", tags=["Platform"])
+    async def waste_trend(window: int = 7, school_id: str | None = None, sppg_id: str | None = None,
+                          x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if window not in config.O01_CHART_WINDOWS:
+            raise HTTPException(status_code=422, detail="window_not_supported")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except Exception:
+            raise HTTPException(status_code=503, detail="data_not_available")
+        where = ["b.tanggal::date >= CURRENT_DATE - (%s::int)"]
+        params: list = [window]
+        if school_id:
+            where.append("b.school_id = %s"); params.append(school_id)
+        if sppg_id:
+            where.append("b.sppg_id = %s"); params.append(sppg_id)
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT b.tanggal, AVG(w.q1), AVG(w.q2), AVG(w.q3), AVG(w.q4), COUNT(*) "
+                "FROM batches b JOIN waste w ON w.batch_id = b.batch_id "
+                f"WHERE {' AND '.join(where)} GROUP BY b.tanggal ORDER BY b.tanggal",
+                params)
+            rows = cur.fetchall()
+        points = [{"tanggal": str(r[0]), "q1": float(r[1]) if r[1] is not None else None,
+                   "q2": float(r[2]) if r[2] is not None else None,
+                   "q3": float(r[3]) if r[3] is not None else None,
+                   "q4": float(r[4]) if r[4] is not None else None,
+                   "n": r[5], "sumber_data": "nyata"} for r in rows]
+        return {"window": window, "points": points, "sumber_data": "nyata"}
+
+    @app.get("/v1/stats/waste-aggregation/chart", tags=["Platform"])
+    async def waste_aggregation_chart(window: int = 7, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if window not in config.O01_CHART_WINDOWS:
+            raise HTTPException(status_code=422, detail="window_not_supported")
+        return await waste_trend(window=window, x_api_key=x_api_key)
+
+    @app.get("/v1/batches/{batch_id}/waste-prediction", tags=["Waste"])
+    async def waste_prediction(batch_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if not config.F22_WASTE_PREDICTOR_ENABLED and not getattr(app.state, "waste_predictor_enabled", None):
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                cur.execute("SELECT COUNT(DISTINCT b.tanggal) FROM batches b JOIN waste w ON w.batch_id=b.batch_id "
+                            "WHERE w.q1 IS NOT NULL OR w.q2 IS NOT NULL OR w.q3 IS NOT NULL OR w.q4 IS NOT NULL")
+                days = cur.fetchone()[0] or 0
+        except Exception:
+            raise HTTPException(status_code=503, detail="data_not_available")
+        if not store.get_batch(conn, batch_id):
+            raise HTTPException(status_code=404, detail="not_found")
+        if not config.WASTE_PREDICTOR_ID and not getattr(app.state, "waste_predictor", None):
+            return {"batch_id": batch_id, "prediksi": None,
+                    "alasan_prediksi_null": "prediktor_belum_terdaftar", "sumber_data": "nyata"}
+        if days < config.WASTE_MIN_HISTORY_DAYS:
+            return {"batch_id": batch_id, "prediksi": None,
+                    "alasan_prediksi_null": "riwayat_kurang", "history_days": days, "sumber_data": "nyata"}
+        predictor = getattr(app.state, "waste_predictor", None)
+        if predictor is None:
+            return {"batch_id": batch_id, "prediksi": None,
+                    "alasan_prediksi_null": "prediktor_belum_terdaftar", "sumber_data": "nyata"}
+        try:
+            raw = predictor.predict(days)
+        except TimeoutError:
+            raise HTTPException(status_code=504, detail="predictor_timeout")
+        except Exception:
+            raise HTTPException(status_code=502, detail="predictor_unavailable")
+        from app.ml.m11_waste_predictor import validate_prediction
+        try:
+            validate_prediction(raw)
+        except ValueError:
+            raise HTTPException(status_code=502, detail="predictor_output_invalid")
+        return {"batch_id": batch_id,
+                "prediksi": {k: {"p10": v[0], "p50": v[1], "p90": v[2]} for k, v in raw.items()},
+                "model_id": config.WASTE_PREDICTOR_ID, "metode": "stub",
+                "label": "Prediksi saran, bukan fakta", "sumber_data": "nyata"}
+
+    @app.post("/v1/predictors/waste", tags=["Waste"])
+    async def predict_waste_ep(body: WastePredictBody, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if not config.F22_WASTE_PREDICTOR_ENABLED and not getattr(app.state, "waste_predictor_enabled", None):
+            raise HTTPException(status_code=404, detail="not_found")
+        if not config.WASTE_PREDICTOR_ID and not getattr(app.state, "waste_predictor", None):
+            return {"prediksi": None, "alasan_prediksi_null": "prediktor_belum_terdaftar",
+                    "confidence": None, "sumber_data": "nyata",
+                    "inference_source": "real", "provenance": "real"}
+        from app.ml.m11_waste_predictor import BaselineMedianPredictor, recommend_servings
+        vals = [float(v) for _, v in body.history]
+        pred = BaselineMedianPredictor().predict(len(vals), vals)
+        return {"predicted_porsi": pred, **recommend_servings(pred),
+                "confidence": 0.5, "sumber_data": "nyata",
+                "inference_source": "real", "provenance": "real", "prediksi": None}
+
+    @app.post("/v1/batches/{batch_id}/waste-decisions", status_code=201, tags=["Waste"])
+    async def create_waste_decision(batch_id: str, body: WasteDecisionBody,
+                                    x_api_key: str | None = Header(default=None),
+                                    x_role: str | None = Header(default=None)):
+        _authed(x_api_key)
+        role = (x_role or "owner").lower()
+        if role not in config.WASTE_DECISION_ROLES:
+            raise HTTPException(status_code=403, detail="forbidden_role")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except Exception:
+            raise HTTPException(status_code=503, detail="data_not_available")
+        if not store.get_batch(conn, batch_id):
+            raise HTTPException(status_code=404, detail="not_found")
+        with conn.cursor() as cur:
+            cur.execute("SELECT q1,q2,q3,q4 FROM waste WHERE batch_id = %s", (batch_id,))
+            w = cur.fetchone()
+        if w is None or all(v is None for v in w):
+            raise HTTPException(status_code=422, detail="waste_belum_dicatat")
+        for ref in body.evidence_ref:
+            if ref.startswith("waste:"):
+                continue
+            if ref != batch_id:
+                raise HTTPException(status_code=422, detail="evidence_tidak_milik_batch")
+        snapshot = {"Q1": w[0], "Q2": w[1], "Q3": w[2], "Q4": w[3],
+                    "sumber_input": "manual", "sumber_data": "nyata", "foto_uri": None}
+        kid = __import__("uuid").uuid4().hex
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO waste_decisions VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    (kid, batch_id, body.jenis, json.dumps(body.evidence_ref),
+                     json.dumps(snapshot), body.dicatat_oleh, store._now()))
+        except Exception as e:
+            conn.rollback()
+            if "unique" in str(e).lower():
+                raise HTTPException(status_code=409, detail="keputusan_sudah_ada")
+            raise HTTPException(status_code=503, detail="data_not_available")
+        store.append_audit(conn, batch_id, "waste_decision_recorded")
+        conn.commit()
+        return {"keputusan_id": kid, "batch_id": batch_id, "jenis": body.jenis,
+                "evidence_ref": body.evidence_ref, "snapshot": snapshot,
+                "dicatat_oleh": body.dicatat_oleh, "waktu": store._now()}
+
+    @app.get("/v1/batches/{batch_id}/waste-decisions", tags=["Waste"])
+    async def list_waste_decisions(batch_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+        except Exception:
+            raise HTTPException(status_code=503, detail="data_not_available")
+        if not store.get_batch(conn, batch_id):
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT keputusan_id, jenis, evidence_ref, snapshot, dicatat_oleh, waktu "
+                            "FROM waste_decisions WHERE batch_id = %s ORDER BY waktu ASC", (batch_id,))
+                rows = cur.fetchall()
+        except Exception:
+            raise HTTPException(status_code=503, detail="data_not_available")
+        return {"items": [{"keputusan_id": r[0], "jenis": r[1],
+                           "evidence_ref": r[2] if isinstance(r[2], list) else json.loads(r[2]),
+                           "snapshot": r[3] if isinstance(r[3], dict) else json.loads(r[3]),
+                           "dicatat_oleh": r[4],
+                           "waktu": r[5].isoformat() if r[5] and hasattr(r[5], "isoformat") else str(r[5])} for r in rows]}
+
+    @app.put("/v1/batches/{batch_id}/waste-decisions", tags=["Waste"])
+    async def put_waste_decision_not_allowed(x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        raise HTTPException(status_code=405, detail="method_not_allowed")
 
     @app.get("/v1/platform/metrics", tags=["Platform"])
     async def platform_metrics(x_api_key: str | None = Header(default=None)):

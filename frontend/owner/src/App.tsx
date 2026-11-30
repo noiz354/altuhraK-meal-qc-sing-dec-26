@@ -8,6 +8,8 @@ import {
 import { EmptyState, SuccessState, PartialState } from "@shared/states/index";
 import { CctvPage } from "./CctvPage";
 import { SupplierDashboard } from "./SupplierDashboard";
+import { WastePanel, WastePredictionCard, WasteTrendChart } from "./wastePanel.tsx";
+import { useWastePanel, useWastePrediction, useWasteTrend } from "./wastePanelApi.ts";
 import { guardedSubmit, stableIdem, resetIdem } from "@shared/flowGuard";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
 
@@ -387,6 +389,12 @@ export default function App() {
   const firstBatchId = selected || items[0]?.batch_id || null;
   const wasteState = useWaste(firstBatchId) as { waste: { Q1?: number; Q2?: number; Q3?: number; Q4?: number; total_persen?: number } | null; loading: boolean; error: string | null };
   const waste = wasteState.waste;
+  const panelState = useWastePanel(firstBatchId) as { panel: { cards: never[]; status: string } | null; loading: boolean; error: string | null };
+  const predState = useWastePrediction(firstBatchId) as {
+    pred: { prediksi: Record<string, { p10: number; p50: number; p90: number }> | null; alasan_prediksi_null?: string; model_id?: string; label?: string; sumber_data: string } | null;
+    loading: boolean; error: string | null; disabled: boolean;
+  };
+  const trendState = useWasteTrend(7) as { points: Array<{ tanggal: string; q1: number | null; q2: number | null; q3: number | null; q4: number | null; n: number; sumber_data: string }>; loading: boolean; error: string | null };
   const signalsState = useSignals(firstBatchId) as { items: Signal[]; loading: boolean; error: string | null };
   const menuState = useMenuPlan(firstBatchId) as { data: MenuPlan | null; loading: boolean; error: string | null };
 
@@ -631,6 +639,22 @@ export default function App() {
                         )}
                       </>
                     )}
+
+                    <section className="card" aria-label="Panel evidence O01">
+                      <h2>Panel evidence O01</h2>
+                      <p className="hint">Empat kartu bukti Q1-Q4 (kuadran, bukan kuartil). Sinyal bukan bukti selera.</p>
+                      <WastePanel batchId={firstBatchId} panel={panelState.panel as { cards: never[]; status: string } | null} loading={panelState.loading} error={panelState.error} />
+                    </section>
+
+                    <section className="card" aria-label="Prediksi sisa">
+                      <h2>Prediksi sisa</h2>
+                      <WastePredictionCard pred={predState.pred} loading={predState.loading} error={predState.error} disabled={predState.disabled} />
+                    </section>
+
+                    <section className="card" aria-label="Tren sisa 7 hari">
+                      <h2>Tren sisa 7 hari</h2>
+                      {trendState.loading ? <p className="hint">Memuat tren…</p> : trendState.error ? <p className="hint">Gagal memuat tren.</p> : <WasteTrendChart points={trendState.points} />}
+                    </section>
                   </section>
                 </div>
 
