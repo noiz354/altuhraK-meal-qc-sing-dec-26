@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { LangSwitch, t } from "./i18n.js";
+import { AppFooter, Clock } from "./shell.js";
 import { useBatchList, useWaste, useSettings } from "./api.js";
 import { BatchListSchema, WasteSchema, type Batch, type Waste } from "@shared/schemas";
 import { SettingValueSchema } from "@shared/forms";
@@ -143,8 +145,10 @@ export default function App() {
           <span className="chip">1.240 ompreng</span>
           <span className="chip">Sinkron 12.41</span>
           <button className="btn" onClick={() => setPage("keputusan")}>Keputusan</button>
-          <button className="btn" onClick={() => setPage("settings")}>Settings</button>
+          <button className="btn" onClick={() => setPage("settings")}>Pengaturan</button>
           <button className="btn" onClick={() => setPage("cctv")}>Live CCTV</button>
+          <Clock />
+          <LangSwitch />
         </nav>
       </header>
       <main>
@@ -155,7 +159,7 @@ export default function App() {
           </>
         ) : page === "settings" ? (
           <>
-            <h1>Settings — batas yang bisa diubah</h1>
+            <h1>Pengaturan — batas yang bisa diubah</h1>
             <p>Threshold disimpan di Postgres (<code>app_settings</code>) dan dipakai backend. Role: owner.</p>
             <SettingsPage />
           </>
@@ -197,6 +201,7 @@ export default function App() {
           </>
         )}
       </main>
+      <AppFooter />
       {review && (
         <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.4)", display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
           <div style={{ background: "var(--card)", color: "var(--fg)", borderRadius: 12, padding: 16, width: "min(560px, 100%)", maxHeight: "80vh", overflow: "auto" }}>

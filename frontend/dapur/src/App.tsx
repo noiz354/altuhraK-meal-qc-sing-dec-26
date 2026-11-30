@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { LangSwitch, t } from "./i18n.js";
+import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending } from "./db.js";
 import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice } from "./api.js";
 import { VerdictSchema, type Batch, type Verdict } from "@shared/schemas";
@@ -203,7 +205,7 @@ export default function App() {
   if (locked) {
     return (
       <div className="phone">
-        <div className="statusbar"><span>9:41</span><span>82</span></div>
+        <div className="statusbar"><Clock compact /><span>82</span></div>
         <ConnectivityBanner online={online} />
         <div style={{ padding: 24, textAlign: "center" }}>
           <strong>D2</strong>
@@ -224,7 +226,7 @@ export default function App() {
 
   return (
     <div className="phone">
-      <div className="statusbar"><span>9:41</span><span>82</span></div>
+      <div className="statusbar"><Clock compact /><span>82</span></div>
       <ConnectivityBanner online={online} />
       <div className="app-head">
         <div><strong>Dapur 02</strong><br /><span className="hint">PIN dapur · sesi aktif</span></div>
@@ -234,7 +236,7 @@ export default function App() {
         {([["unggah", "Unggah"], ["apd", "APD"], ["nota", "Nota"], ["live", "Live"]] as [Tab, string][]).map(([id, label]) => (
           <button key={id} className="btn" style={{ minHeight: 44, background: tab === id ? "var(--primary)" : "var(--card)", color: tab === id ? "var(--on-primary)" : "var(--fg)" }} onClick={() => setTab(id)}>{label}</button>
         ))}
-      </nav>
+      <Clock compact /><LangSwitch /></nav>
       <div className="phone-body">
         {tab === "unggah" && (
           <>
@@ -342,6 +344,7 @@ export default function App() {
           </>
         )}
       </div>
+      <AppFooter />
     </div>
   );
 }

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { LangSwitch, t } from "./i18n.js";
+import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending } from "./db.js";
 import { listBatches, transition } from "./api.js";
 import { BatchListSchema, type Batch } from "@shared/schemas";
@@ -69,6 +71,7 @@ export default function App() {
   return (
     <div className="page">
       <ConnectivityBanner online={online} />
+      <div className="statusbar"><Clock compact /><span><LangSwitch /></span></div>
       <h1>Tugas pengantar</h1>
       <p className="hint">S05 antar makanan · S06 jemput ompreng. Antrean offline {queue.length}.</p>
 
@@ -83,6 +86,7 @@ export default function App() {
       ))}
       {!tasks.length && <EmptyState title="Belum ada tugas" body="Tugas pengantar dari dapur akan muncul di sini." />}
       {status && <p className="hint" role="status">{status}</p>}
+      <AppFooter />
     </div>
   );
 }

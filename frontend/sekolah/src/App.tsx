@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { LangSwitch, t } from "./i18n.js";
+import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending } from "./db.js";
 import {
   transition, putWaste, listBatches,
@@ -104,7 +106,7 @@ export default function App() {
 
   async function doPantangan() {
     const refParsed = BatchIdSchema.safeParse(siswaRef.toUpperCase());
-    if (!refParsed.success) { setStatus("Siswa ref minimal 4 karakter (P4: pseudonim saja)."); return; }
+    if (!refParsed.success) { setStatus("ID siswa minimal 4 karakter (pseudonim saja)."); return; }
     const katParsed = KategoriPantanganSchema.safeParse(kategori);
     if (!katParsed.success) { setStatus("Kategori tidak valid."); return; }
     const idem = crypto.randomUUID?.() || `idem-${Date.now()}`;
@@ -134,17 +136,17 @@ export default function App() {
 
   return (
     <div className="phone">
-      <div className="statusbar"><span>9:41</span><span>79</span></div>
+      <div className="statusbar"><Clock compact /><span>79</span></div>
       <ConnectivityBanner online={online} />
       <div className="app-head">
         <div><strong>Link Sekolah</strong><br /><span className="hint">SDN 05 · tanpa install</span></div>
         <span className="chip">Antrean {queue.length}</span>
       </div>
       <nav style={{ display: "flex", gap: 4, padding: "8px 16px", borderBottom: "1px solid var(--border)", flexWrap: "wrap" }}>
-        {([["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["onboard", "Onboard"]] as [Tab, string][]).map(([id, label]) => (
+        {([["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["onboard", "Daftar"]] as [Tab, string][]).map(([id, label]) => (
           <button key={id} className="btn" style={{ minHeight: 40, background: tab === id ? "var(--primary)" : "var(--card)", color: tab === id ? "var(--on-primary)" : "var(--fg)" }} onClick={() => setTab(id)}>{label}</button>
         ))}
-      </nav>
+      <Clock compact /><LangSwitch /></nav>
       <div className="phone-body">
         <label className="field">
           <span>Batch</span>
@@ -162,7 +164,7 @@ export default function App() {
             <p className="hint">SC01: terima → hitung → balikin.</p>
             <label className="field"><span>Jumlah diterima</span><input type="number" value={jumlah} onChange={(e) => setJumlah(e.target.value)} /></label>
             <button className="btn primary" onClick={() => void doTransition("diterima")} disabled={spinner}>Terima (diterima)</button>
-            <p><button className="btn warn" onClick={() => void doTransition("dibalikin")} disabled={spinner}>Balikin</button></p>
+            <p><button className="btn warn" onClick={() => void doTransition("dibalikkan")} disabled={spinner}>Balikin</button></p>
           </>
         )}
 
@@ -201,7 +203,7 @@ export default function App() {
           <>
             <h1>Pantangan siswa (SC05)</h1>
             <p className="hint">Pseudonim siswa (A–Z0–9, 4–6) + kategori. Tanpa nama asli (P4).</p>
-            <label className="field"><span>Siswa ref</span><input type="text" placeholder="AB12" value={siswaRef} onChange={(e) => setSiswaRef(e.target.value)} /></label>
+            <label className="field"><span>Siswa</span><input type="text" placeholder="AB12" value={siswaRef} onChange={(e) => setSiswaRef(e.target.value)} /></label>
             <label className="field"><span>Kategori</span>
               <select value={kategori} onChange={(e) => setKategori(e.target.value)}>
                 <option>non-halal</option><option>halal + vegan</option><option>alergi</option>
@@ -213,8 +215,8 @@ export default function App() {
 
         {tab === "onboard" && (
           <>
-            <h1>Onboarding sekolah (SC06)</h1>
-            <label className="field"><span>School ID</span><input type="text" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} /></label>
+            <h1>Daftar sekolah (SC06)</h1>
+            <label className="field"><span>ID sekolah</span><input type="text" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} /></label>
             {["Bangunan", "Depan sekolah", "Kantin", "Operator MBG"].map((l, i) => (
               <label key={l} className="field"><input type="checkbox" checked={slots[i]} onChange={() => setSlots(slots.map((s, j) => (j === i ? !s : s)))} /> {l}</label>
             ))}
@@ -226,6 +228,7 @@ export default function App() {
         {status && <p className="hint" role="status">{status}</p>}
         <p className="hint">Bukti masuk antrean; aman saat sinyal buruk.</p>
       </div>
+      <AppFooter />
     </div>
   );
 }
