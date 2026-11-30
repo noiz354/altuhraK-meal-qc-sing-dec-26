@@ -72,8 +72,10 @@ adopt/shared-frontend-repos/14-*/
 adopt/shared-frontend-repos/15-*/
 # Track F–N (2026-11-30): clone referensi audio/video/camera/networking/sandbox.
 # Yang di-commit hanya REPOS-FN.md + setup-FN.sh di folder itu + hasil ekstraksi GREEN.
-adopt/shared-frontend-repos/F*/	adopt/shared-frontend-repos/G*/
-adopt/shared-frontend-repos/H*/	adopt/shared-frontend-repos/I*/
+adopt/shared-frontend-repos/F*/
+adopt/shared-frontend-repos/G*/
+adopt/shared-frontend-repos/H*/
+adopt/shared-frontend-repos/I*/
 adopt/shared-frontend-repos/J*/
 combinedDump.dmp
 *.zip
