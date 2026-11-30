@@ -87,3 +87,19 @@ Flag **tidak boleh** mengaktifkan:
 - Toggle ON/OFF tidak menghasilkan request jaringan (prototipe statis).
 - Reset demo → semua OFF.
 - Label “Eksperimen · data simulasi” terlihat pada setiap kartu ON.
+
+## 7. AT-05 bukan flag (2026-11-30)
+
+Control-room cold-chain F06/F29 (AT-05) tidak mendapat baris di registry ini
+karena bukan eksperimen Lab: ia adalah fitur MVP di balik status konfigurasi,
+bukan feature flag. Kontrolnya lewat environment 3-status di `config.py`:
+
+| Kunci env | Nilai | Efek |
+|---|---|---|
+| `COLDCHAIN_AMBANG_STATUS` | `belum_diputuskan` / `sementara` / `diputuskan` | `belum_diputuskan` → panel `pemantauan_nonaktif`, bukan "Semua normal" |
+| `COLDCHAIN_ESKALASI_STATUS` | sama | `belum_diputuskan` → timer eskalasi tidak berjalan, panel "eskalasi otomatis belum aktif" |
+| `COLDCHAIN_ACK_ROLES` | daftar peran `X-Role` | di luar daftar → ack 403 |
+
+Panel owner (`frontend/owner` Control-room) selalu dirender; yang berubah
+hanya isi/ringkasan dari server. Tidak ada `three.js`/worker yang dimuat
+sebelumnya — tidak ada mekanisme OFF = 0 byte di sini karena bukan flag.
