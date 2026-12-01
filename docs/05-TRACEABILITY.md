@@ -15,7 +15,7 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | **PARTIAL** | Ada logika/perpustakaan, belum ada endpoint/UI/korpus |
 | **SPEC_ONLY** | Hanya spec + AC; belum ada kode |
 | **CUT** | Dihapus dari lingkup (lihat `specs/SEQUENCES.md`) |
-| **FLAG** | Eksperimen di balik feature flag (`FEATURE-FLAGS.md`) |
+| **FLAG** | Eksperimen lab di prototipe (feature flag dihapus 2026-12-01 — selalu tampil, modul berat lazy-load) |
 
 ## 2. Matriks fitur
 
@@ -179,10 +179,13 @@ Sumber: `docs/api/openapi.yaml` (OpenAPI 3.1.0). Alat: `scripts/check_api_contra
 Kontrak **tidak menaikkan status fitur**. Endpoint `planned` tetap SPEC_ONLY sampai ada
 kode + test. Yang berubah hanya: bentuk wire sudah disepakati dan bisa diuji lebih dulu.
 
-## 6. Feature flag
+## 6. Labs (tanpa feature flag sejak 2026-12-01)
 
-Registry: `FEATURE-FLAGS.md`. Ringkas: 13 flag lab (default OFF; `live_monitor` tanpa kamera nyata, perekam voice/klip lazy-load) + `face_login_server` **LOCKED** (P4, ADR-0007) + `alt_provider` **RETIRED** (2026-11-28: ganti vendor = konfigurasi gateway env) + `F07_NL_SQL_ENABLED` (AT-02; OFF, Lab).
-Flag tidak menaikkan status fitur; eksperimen tetap FLAG sampai punya AC + golden set.
+Feature flag dihapus — tidak ada registry, semua fitur lab selalu tampil; modul berat
+(live_monitor, perekam voice/klip, kitchen-3d) lazy-load saat dibuka. `face_login_server`
+diperbolehkan (DPIA/consent wajib, P4, ADR-0007 direvisi). Eksperimen tetap FLAG sampai punya
+AC + golden set; status tidak naik tanpa bukti. Server env `F07_NL_SQL_ENABLED` (AT-02) adalah
+konfigurasi server, bukan flag frontend, dan tetap berlaku.
 
 ## 7. Log verifikasi 2026-11-27
 

@@ -172,7 +172,7 @@ dengan token §2: Fira Sans/Code dimuat lokal, `--primary #2563EB`, `--accent #E
 `inspiration/` **belum** dimigrasi (masih palet lama).
 
 - Screenshot bukti: `inspiration/screenshots/` (owner, dapur, lapangan, Labs, state).
-- Setiap flag eksperimen mengikuti `FEATURE-FLAGS.md`; label “Eksperimen · data simulasi” wajib.
+− Fitur lab selalu tampil (feature flag dihapus 2026-12-01); data simulasi wajib dilabeli sebagai simulasi di UI.
 
 ## 10. Open questions UX
 

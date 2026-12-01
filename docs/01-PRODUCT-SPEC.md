@@ -105,36 +105,37 @@ MVP dianggap selesai bila seluruh poin ini benar:
 
 Angka target tidak dikarang: yang belum diputuskan tetap OPEN.
 
-## 7. Feature flags (mode lomba)
+## 7. Labs (mode lomba, tanpa feature flag)
 
-Fitur di luar MVP **tetap dibangun sebagai eksperimen di balik feature flag**, default **OFF**,
-data simulasi, dan tidak masuk jalur demo utama. Registry lengkap: `FEATURE-FLAGS.md`.
+**Feature flag dihapus 2026-12-01 (keputusan owner):** tidak ada registry flag, tidak ada
+`data-flag-toggle`, tidak ada label "Eksperimen · data simulasi". Fitur lab selalu tampil di
+prototipe; modul berat tetap lazy-load (lihat AGENTS.md §3A). `face_login_server` yang dulu
+LOCKED kini **diperbolehkan** — wajib DPIA, consent, liveness, enkripsi template, retensi
+terbatas, dan hak hapus sebelum data wajah nyata diproses (lihat ADR-0007 yang direvisi).
 
-| Flag | Fitur | Default | Demo di prototipe |
-|---|---|---|---|
-| `kitchen_cup` | Kitchen Cup / gamifikasi | OFF | papan skor 3 sekolah (mock) |
-| `opt_out_realokasi` | Opt-out + realokasi porsi | OFF | saklar + hitungan porsi |
-| `supplier_payout` | Pencairan saldo supplier | OFF | saldo + tombol simulasi |
-| `quota_plans` | Kuota Free/Pro/Max | OFF | 3 paket + meter pemakaian |
-| `fraud_detection` | Fraud price-to-portion | OFF | kartu alert variance |
-| `medical_portal` | Portal medis + alert RS | OFF | 3 kasus seed (tanpa data nyata) |
-| `cctv_analytics` | CCTV analytics + skor kru | OFF | 4 tile kamera (placeholder) |
-| `native_apps` | Aplikasi native per aktor | OFF | status “link/QR” |
-| `passkey_login` | Login staf Face ID/fingerprint (passkey) | OFF | layar kunci Dapur (simulasi) |
-| `face_login_server` | Face recognition di server | **LOCKED** | ditolak P4/DPIA — ADR-0007 |
-| `alt_provider` | Ganti vendor gateway (OpenAI-compatible/Google, via registry) | **RETIRED** | bukan fitur — konfigurasi provider sejak 2026-11-28 |
+| Fitur | Demo di prototipe |
+|---|---|
+| Kitchen Cup / gamifikasi | papan skor 3 sekolah (mock) |
+| Opt-out + realokasi porsi | hitungan porsi dialihkan |
+| Pencairan saldo supplier | saldo + tombol simulasi |
+| Kuota Free/Pro/Max | 3 paket + meter pemakaian |
+| Fraud price-to-portion | kartu alert variance |
+| Portal medis + alert RS | 3 kasus seed (tanpa data nyata) |
+| CCTV analytics + skor kru | 4 tile kamera (placeholder) |
+| Aplikasi native per aktor | status “link/QR” |
+| Login staf Face ID/fingerprint (passkey) | layar kunci Dapur (simulasi 0,9 dtk) |
+| Face recognition di server | diperbolehkan sejak 2026-12-01; DPIA/consent wajib (P4, ADR-0007) |
+| Ganti vendor gateway | bukan fitur — konfigurasi provider sejak 2026-11-28 |
 
-Aturan flag:
+Aturan:
 
-1. OFF = fitur tidak dirender, tidak memanggil API, tidak menulis data.
-2. ON = tampil dengan label **Eksperimen · data simulasi** dan tidak boleh mengklaim hasil nyata.
-3. Flag tidak boleh melemahkan invarian §5 (`02-DOMAIN-SPEC.md`), P1–P6, atau gate advisory.
-4. `alt_provider` permanen terkunci: mengaktifkannya = pelanggaran konstitusi, bukan sekadar flag.
-5. Flag disimpan di `localStorage` prototipe; produksi memakai konfigurasi server + audit.
+1. Modul berat (three.js, media-capture, live-monitor) hanya lewat `import()` dinamis saat dibuka.
+2. Data simulasi harus dilabeli sebagai simulasi di UI dan tidak boleh diklaim hasil nyata.
+3. Semua fitur tetap tunduk invarian §5 (`02-DOMAIN-SPEC.md`), P1–P6, dan gate advisory.
 
-**Non-goals keras (tidak bisa di-flag):** model lokal tanpa persetujuan owner / provider lain di luar adapter registry (P1), PII/wajah siswa (P4),
-face recognition di server (P4), AI sebagai vonis (P4), donasi otomatis dari sisa piring (I5),
-perpindahan uang nyata.
+**Batas keras (bukan flag):** model lokal tanpa persetujuan owner / provider lain di luar adapter
+registry (P1), PII/wajah siswa tanpa consent/DPIA (P4), AI sebagai vonis (P4), donasi otomatis
+dari sisa piring (I5), perpindahan uang nyata.
 
 ## 8. Batasan mengikat
 

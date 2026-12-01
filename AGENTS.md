@@ -41,7 +41,7 @@ docker compose up -d valkey postgres
 # render semua blok mermaid di docs/*.md → docs/diagrams/ (exit non-zero bila gagal)
 ./render-diagrams.sh
 
-# verifikasi penuh: dokumen + link + spec + work log + traceability + flag + ikon + JS
+# verifikasi penuh: dokumen + link + spec + work log + traceability + sisa-toggle + ikon + JS
 # + pytest + render mermaid
 python3 scripts/verify_docs.py
 # cepat (lewati pytest/mermaid)
@@ -60,46 +60,53 @@ Tidak ada linter/typecheck/CI. Jangan menambah `ruff`/`alembic`/`pytest-cov` tan
 - **P3 — webhook wajib HMAC + anti-replay** (`security.verify()`, toleransi 300 dtk). Jangan bikin jalur webhook tanpa `verify()`.
 - **P4/A1–A5 — output AI advisory.** Setiap hasil memakai `AiResult` (confidence + evidence + model + prompt_version); tanpa `evidence` → `needs_review`.
 - **Observasi ≠ kesimpulan.** Sisa Q4 bukan bukti selera; foto bukan bukti gizi/keracunan/fraud; sisa piring bukan otomatis layak donasi.
-- **Jangan menambah framework/stack baru** (ERPNext, framework frontend kedua, queue kedua, dsb.) kecuali diminta eksplisit — test yang ada bergantung pada FastAPI + gateway OpenAI-compatible + ARQ yang sudah terpasang.
+- **Framework/stack frontend dan library UI bebas dipilih** (2026-12-01, keputusan owner): **CSS tidak wajib vanilla** — Tailwind CSS, shadcn/ui, dan library komponen sejenis **boleh masuk** (Vite + React 19 tetap; `design-tokens.css`/token di `docs/design-system/` tetap sumber kebenaran nilai token, Tailwind `@theme` memetakan token tersebut — lihat `docs/design-system/DESIGN.md`). Library UI/form/push/QR/PDF (mis. `lucide-react`, `react-hook-form`+`zodResolver`, `html5-qrcode`, `pdfjs-dist`/`mammoth`, Web Push) boleh ditambahkan per kebutuhan dengan catatan di work log; tetap dilarang tanpa diminta eksplisit hanya untuk **backend**: framework backend kedua, queue/DB kedua, vendor AI di luar adapter registry (P1), atau pindah ke Next.js/Supabase (tetap Vite/nginx per `frontend/Dockerfile.frontend`).
 - **Aset 753 MB** (`assets/`) jangan di-`git add`; cukup sampel kecil.
 
-## 3A. Fitur media & spasial — wajib flag, wajib bukti
+## 3A. Fitur media & spasial — lazy-load wajib, wajib bukti
 
 Empat kategori: **visual** (foto/verdict, CCTV, live monitor), **audio** (voice note, TTS),
 **video** (klip insiden), **spasial** (denah 3D/SVG). Aturan ini berlaku mulai kode pertama,
 bukan setelah fitur jadi.
 
-| Kategori | Permukaan | Kode | Flag | Default | Status sebenarnya |
-|---|---|---|---|---|---|
-| Visual | Foto ompreng → verdict (F01) | `app/api.py` | — (jalur utama, tidak di-flag) | ON | **BUILD**, `test_api_f01` + `test_golden_f01` |
-| Visual | Tile CCTV + skor kru | mock di `docs/inspiration/` | `cctv_analytics` | OFF | Lab, placeholder; test: `test_prototype_contracts` |
-| Visual | Live pantau dapur (F11) | belum ada | `live_monitor` | OFF | **SPEC_ONLY** (ADR-0005: snapshot, bukan WebRTC); test: `test_prototype_contracts` |
-| Spasial | Dapur 3D 6 zona | `docs/inspiration/kitchen-3d.js` | `kitchen3d` | OFF | **BUILD di prototipe**, Labs; test: `test_3d_module_contract`, `test_feature_modules_are_lazy_loaded` |
-| Audio | Voice note → log (F03 FR-1) | `app/api.py` + `adapters/` (STT via gateway) + `docs/inspiration/media-capture.js` | `voice_note` | OFF | **BUILD** rekam+validasi+STT+ekstraksi; TTS/triase/webhook belum; test: `test_api_f03_voice`, `test_adapter_stt`, `test_wav_encoder_writes_valid_riff_header` |
-| Audio | TTS konfirmasi 2 kalimat (F03 FR-2) | adaptor TTS gateway (`adapters/openai_tts.py`) | `voice_note` (sama) | OFF | **PARTIAL** — adaptor+endpoint ada; butuh model TTS pada konfigurasi aktif (P1) |
-| Video | Klip insiden 10–30 dtk | `docs/inspiration/media-capture.js` (MediaRecorder) | `incident_clip` | OFF | **BUILD di prototipe**: rekam+simpan antrean lokal, tanpa endpoint/analisis; test: `test_media_module_contract` |
+**Feature flag dihapus 2026-12-01** (keputusan owner): tidak ada `FEATURE-FLAGS.md`, tidak ada
+`data-flag-toggle`, tidak ada label "Eksperimen · data simulasi". Fitur lab selalu tampil —
+yang membedakan hanyalah **lazy-load**: modul berat tidak boleh termuat sebelum pengguna membuka
+layar/komponennya. `face_login_server` yang dulu LOCKED kini **diperbolehkan** (ADR-0007 direvisi;
+tetap tunduk P4, DPIA/consent tetap wajib sebelum data wajah nyata diproses).
+
+| Kategori | Permukaan | Kode | Status sebenarnya |
+|---|---|---|---|
+| Visual | Foto ompreng → verdict (F01) | `app/api.py` | **BUILD**, `test_api_f01` + `test_golden_f01` |
+| Visual | Tile CCTV + skor kru | mock di `docs/inspiration/` | placeholder; test: `test_prototype_contracts` |
+| Visual | Live pantau dapur (F11) | belum ada | **SPEC_ONLY** (ADR-0005: snapshot, bukan WebRTC); test: `test_prototype_contracts` |
+| Spasial | Dapur 3D 6 zona | `docs/inspiration/kitchen-3d.js` | **BUILD di prototipe**; test: `test_3d_module_contract`, `test_heavy_modules_are_lazy_loaded` |
+| Audio | Voice note → log (F03 FR-1) | `app/api.py` + `adapters/` (STT via gateway) + `docs/inspiration/media-capture.js` | **BUILD** rekam+validasi+STT+ekstraksi; TTS/triase/webhook belum; test: `test_api_f03_voice`, `test_adapter_stt`, `test_wav_encoder_writes_valid_riff_header` |
+| Audio | TTS konfirmasi 2 kalimat (F03 FR-2) | adaptor TTS gateway (`adapters/openai_tts.py`) | **PARTIAL** — adaptor+endpoint ada; butuh model TTS pada konfigurasi aktif (P1) |
+| Video | Klip insiden 10–30 dtk | `docs/inspiration/media-capture.js` (MediaRecorder) | **BUILD di prototipe**: rekam+simpan antrean lokal, tanpa endpoint/analisis; test: `test_media_module_contract` |
 
 Aturan:
 
-1. **Registry dulu, kode kemudian.** Setiap permukaan di atas butuh baris di
-   `FEATURE-FLAGS.md` dan `data-flag-toggle` di prototipe. `verify_docs.py` gagal bila tidak.
-2. **Default OFF**, kecuali jalur demo utama (foto F01). Flag ON wajib berlabel
-   “Eksperimen · data simulasi”.
-3. **OFF = 0 byte.** Tidak ada `three.js`, muxer, ONNX, atau worker yang dimuat sebelum flag
-   dinyalakan. Bukti: daftar request `script` di Chrome DevTools.
-4. **P1 berlaku untuk semua kategori.** VAD lokal, Whisper lokal, pose/face lokal, ffmpeg.wasm
+1. **Lazy-load wajib.** Modul berat (`three.js`, muxer, ONNX, `media-capture.js`, `live-monitor.js`,
+   `kitchen-3d.js`) hanya boleh masuk lewat `import()` dinamis di dalam handler klik — tidak ada
+   `<script>` top-level. Bukti: test `test_heavy_modules_are_lazy_loaded` + daftar request `script`
+   di Chrome DevTools (0 byte sebelum dibuka).
+2. **Tidak ada klaim "sudah dibangun".** Status hanya naik lewat `05-TRACEABILITY.md` dengan
+   bukti: test lulus, atau tangkapan layar + perintah yang bisa diulang. Data simulasi harus
+   dilabeli sebagai simulasi di UI (budaya P4 tetap: observasi ≠ kesimpulan).
+3. **P1 berlaku untuk semua kategori.** VAD lokal, Whisper lokal, pose/face lokal, ffmpeg.wasm
    dengan model lokal **boleh bila owner menyetujui** (dicatat di work log + ADR). Inferensi
    tetap lewat adapter registry (`app/adapters/`); audio/video diproses di klien hanya untuk
    format/ukuran, inferensi berat di server/adapter bila memungkinkan.
-5. **Tidak ada klaim “sudah dibangun”.** Status hanya naik lewat `05-TRACEABILITY.md` dengan
+4. **Tidak ada klaim “sudah dibangun”.** Status hanya naik lewat `05-TRACEABILITY.md` dengan
    bukti: test lulus, atau tangkapan layar + perintah yang bisa diulang. AGENTS.md mencatat
    kebijakan, bukan menyelesaikan pekerjaan.
-6. **Setiap fitur punya test yang bisa disebut namanya.** Fitur baru tanpa baris test
+5. **Setiap fitur punya test yang bisa disebut namanya.** Fitur baru tanpa baris test
    eksak (`file::test`) di work log §8 tidak boleh ditandai selesai. Untuk kode JS statis,
    test-nya di `kitchen-qc/tests/test_prototype_contracts.py` (kontrak file, bukan klik manual).
-7. **Setiap tugas menyebut dampaknya.** Work log §8 wajib berisi tabel
+6. **Setiap tugas menyebut dampaknya.** Work log §8 wajib berisi tabel
    `Fitur | Test | Dampak bila rusak`; `verify_docs.py` gagal bila bagian `Dampak` hilang.
-8. **Jangan menambah mesin render kedua.** Spasial: `three.js` 0.187.0 yang sudah di-vendor;
+7. **Jangan menambah mesin render kedua.** Spasial: `three.js` 0.187.0 yang sudah di-vendor;
    alternatif SVG (`panzoom`, MIT) hanya bila WebGL gagal di tablet target. Audio: Web Audio +
    encoder WAV; Video: WebCodecs + `mediabunny` (MPL-2.0) bila klip diminta.
 
@@ -135,7 +142,7 @@ Dua lokasi, keduanya sudah ada di folder ini:
 | Observability | `phoenix-tracing` | trace panggilan model saat debug | hanya jika Phoenix tersedia |
 | Lapangan | `web-pwa-offline-first` + `web-pwa-service-workers` | upload foto dari sekolah sinyal buruk | pilih satu sesuai kebutuhan antrean |
 | Integrasi | `whatsapp-webhooks` | laporan masuk via WhatsApp | opsional, di luar hero flow |
-| UI | `shadcn` / `vercel-react-best-practices` | **hanya** jika memilih React | default: HTML + HTMX tanpa build |
+| UI | `shadcn` / `vercel-react-best-practices` | komponen UI/form, styling Tailwind | frontend React 19 + Vite (Tailwind/shadcn diperbolehkan sejak 2026-12-01); token tetap dari `docs/design-system/` |
 | Laporan | `pdf`, `xlsx` | ekspor laporan owner | jangan taruh di jalur demo utama |
 | Publikasi | `engineering-blog-post` | menulis/editing Medium (technical blog, "how we built it", postmortem, benchmark) untuk developer sceptical | pilih ini **atau** `blog-writing-guide`, jangan dua-duanya; cocok untuk draft Top 50 Stories |
 | Publikasi | `blog-writing-guide` | review/improve blog teknis gaya Sentry | alternatif `engineering-blog-post` |
@@ -156,7 +163,7 @@ kitchen-qc/app/store.py          PostgreSQL (psycopg) + audit hash-chain + tabel
 kitchen-qc/app/adapters/         gateway OpenAI-compatible: vision, STT, chat, embedding, TTS (semua via env)
 kitchen-qc/app/ml/m1..m9         precheck, RAG, triage, menu, forecast, risk, coldchain, eval, live ladder
 kitchen-qc/tests/                191 test lulus; pola test baru ikuti test_api_f01.py / test_api_f03_voice.py
-kitchen-qc/tests/test_prototype_contracts.py  kontrak JS prototipe: flag↔toggle, lazy-load, encoder WAV, cleanup
+kitchen-qc/tests/test_prototype_contracts.py  kontrak JS prototipe: tanpa-toggle-flag (dihapus), lazy-load modul berat, encoder WAV, cleanup
 kitchen-qc/tests/fixtures/       foto nyata + HEIC + blur-calibration.json
 docs/                            00–06 SDD, specs/, adr/, design-system/, research/, archive/, inspiration/
 docs/04-UX-SPEC.md              kontrak UX (layar, token, state, A1–A5)

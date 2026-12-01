@@ -1,8 +1,9 @@
 """Kontrak prototipe statis — fitur Labs yang tidak punya test JS sendiri.
 
-Tujuannya menangkap regresi yang lolos `node --check`: flag tanpa toggle, modul
-yang dimuat di top-level (melanggar "OFF = 0 byte"), encoder WAV yang berubah
-header, dan pola `async` pada fungsi pabrik yang membuat cleanup() gagal.
+Tujuannya menangkap regresi yang lolos `node --check`: modul berat (three.js,
+media-capture) yang dimuat di top-level (0 byte di luar handler — lazy-load),
+sisa toggle flag (dihapus 2026-12-01), encoder WAV yang berubah header, dan
+pola `async` pada fungsi pabrik yang membuat cleanup() gagal.
 """
 from __future__ import annotations
 
@@ -18,47 +19,27 @@ ROOT = Path(__file__).resolve().parents[2]
 INSP = ROOT / "docs" / "inspiration"
 HTML = (INSP / "index.html").read_text()
 APP = (INSP / "app.js").read_text()
-REGISTRY = (ROOT / "docs" / "FEATURE-FLAGS.md").read_text()
 
 
-def _registry_flags() -> set[str]:
-    """Flag yang wajib punya toggle: baris registry tanpa '—'/'belum' di kolom demo."""
-    keys = set()
-    for line in REGISTRY.splitlines():
-        m = re.match(r"\| `([a-z_]+)` \|", line)
-        if not m:
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        demo = cells[4] if len(cells) > 4 else ""
-        if "LOCKED" in line or demo.startswith("—") or "belum" in demo.lower():
-            continue
-        keys.add(m.group(1))
-    return keys
+def test_no_flag_toggles_remain():
+    """Feature flag dihapus 2026-12-01: tidak ada data-flag-toggle / FLAG_DEFAULTS /
+    mealqc.flags.v1 — satu-satunya pengecualian tombol reset yang menghapus kunci lama."""
+    assert 'data-flag-toggle="' not in HTML
+    assert "FLAG_DEFAULTS" not in APP
+    assert 'mealqc.flags.v1' not in APP.replace('localStorage.removeItem("mealqc.flags.v1")', '')
 
 
-def _toggles() -> set[str]:
-    return set(re.findall(r'data-flag-toggle="([a-z_]+)"', HTML))
-
-
-def test_every_lab_flag_has_a_toggle():
-    assert sorted(_registry_flags() - _toggles()) == []
-
-
-def test_every_toggle_is_registered_and_in_defaults():
-    assert sorted(_toggles() - _registry_flags()) == []
-    block = re.search(r"const FLAG_DEFAULTS = \{(.*?)\};", APP, re.S).group(1)
-    defaults = set(re.findall(r"([a-z_]+):\s*(?:true|false)", block))
-    assert sorted(_toggles() - defaults) == []
-
-
-@pytest.mark.parametrize("flag", ["kitchen3d", "voice_note", "incident_clip"])
-def test_feature_modules_are_lazy_loaded(flag):
-    # OFF = 0 byte: modul hanya boleh masuk lewat import() di dalam handler.
-    assert f'<script src="kitchen-3d.js">' not in HTML
-    assert f'<script src="media-capture.js">' not in HTML
-    assert 'import("./kitchen-3d.js")' in APP
-    assert 'import("./media-capture.js")' in APP
-    assert re.search(rf'data-flag-toggle="{flag}"', HTML)
+@pytest.mark.parametrize("path", [
+    ('<script src="kitchen-3d.js">', 'kitchen-3d.js'),
+    ('<script src="media-capture.js">', 'media-capture.js'),
+    ('<script src="live-monitor.js">', 'live-monitor.js'),
+])
+def test_heavy_modules_are_lazy_loaded(path):
+    """Lazy-load dipertahankan (flag dihapus): modul berat 0 byte di luar handler,
+    hanya lewat import() dinamis saat tombol diklik."""
+    tag, name = path
+    assert tag not in HTML, f"{name} tidak boleh dimuat di top-level (lazy-load)"
+    assert f'import("./{name}")' in APP, f"{name} harus dimuat via import() dinamis"
 
 
 def test_3d_module_contract():
@@ -178,22 +159,8 @@ def test_passkey_lock_contract():
     """P5 di yang-dilewati.md: regresi 'kunci tidak muncul / tidak bisa dibuka'."""
     assert 'id="dapur-lock"' in HTML
     assert 'id="biometric-btn"' in HTML and 'id="pin-unlock"' in HTML
-    assert 'lock.hidden = !(flags.passkey_login && !passkeyUnlocked)' in APP
-    assert 'passkey_login: false' in APP
     assert '$("#biometric-btn").addEventListener' in APP
-
-
-def test_every_registry_row_names_its_test():
-    """Aturan AGENTS.md §3A.6: fitur Lab tanpa nama test = klaim tanpa bukti."""
-    missing = []
-    for line in REGISTRY.splitlines():
-        m = re.match(r"\| `([a-z_]+)` \|", line)
-        if not m or "LOCKED" in line:
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 7 or not cells[6] or cells[6].startswith("—"):
-            missing.append(m.group(1))
-    assert missing == []
+    assert 'lock.hidden = !passkeyUnlocked' in APP
 
 
 def test_wireframe_covers_every_screen_with_ac():

@@ -1,6 +1,8 @@
 # ADR-0007 — Login staf: PIN + passkey perangkat (bukan face recognition server)
 
-Status: **Accepted** · Tanggal 2026-11-27 · P4 · Terkait F11/privasi
+Status: **Partially superseded 2026-12-01** · Tanggal 2026-11-27 · P4 · Terkait F11/privasi
+> §2 (larangan server) diganti oleh ADR-0008: face recognition server diperbolehkan dengan
+> DPIA/consent/liveness/enkripsi wajib. §1 (passkey utama) tetap berlaku.
 
 ## Konteks
 
@@ -14,10 +16,11 @@ anti-spoof, dan model — yang berisiko melanggar P4 dan P1 (model lokal).
 1. Login staf memakai **PIN perangkat** (fallback) + **passkey WebAuthn** yang memanfaatkan
    biometrik platform (Face ID/fingerprint). Template biometrik **tidak pernah** dikirim ke
    server; server hanya menyimpan public key credential.
-2. **Face recognition di server dilarang** untuk produk ini: tidak ada foto wajah, tidak ada
-   embedding, tidak ada pencocokan wajah di backend.
-3. Passkey adalah fitur lab (`passkey_login`, default OFF) sampai ada perangkat uji + audit.
-4. `face_login_server` dicatat sebagai flag **LOCKED** (ditolak P4), bukan fitur yang dibangun.
+2. Face recognition di server **diperbolehkan** sejak 2026-12-01 (ADR-0008), dengan syarat
+   DPIA/consent/liveness/enkripsi/retensi/hak hapus wajib terpenuhi. Larangan absolut ini
+   sudah dicabut oleh owner; §3–§4 di bawah tetap sebagai latar penolakan historis.
+3. Passkey adalah jalur utama; face recognition server adalah opsi tambahan bila DPIA lulus.
+4. `face_login_server` bukan lagi flag LOCKED — tidak ada fitur flag di produk ini sejak 2026-12-01.
 
 ## Konsekuensi
 

@@ -126,9 +126,14 @@ def test_14_coldchain_hmac():
     assert r3.status_code == 401
 
 def test_26_rag_empty_is_found_false():
+    # AC-4 (F02 + openapi.yaml implemented): korpus kosong -> 503 corpus_unavailable,
+    # bukan 200. Field found/gate tetap di body agar FE bisa bedakan "tidak ada korpus"
+    # dari "ada jawaban bersitasi" tanpa parsing detail saja.
     c = TestClient(create_app())
     r = c.post("/v1/rag/ask", headers=_c(c), json={"question": "apakah ayam harus halal?"})
-    assert r.status_code == 200 and r.json()["found"] is False
+    assert r.status_code == 503
+    assert r.json()["detail"] == "corpus_unavailable"
+    assert r.json()["found"] is False
     assert r.json()["gate"] == "needs_review"
 
 def test_16_17_sppg_school():

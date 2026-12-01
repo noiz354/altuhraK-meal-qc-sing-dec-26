@@ -211,6 +211,15 @@ export interface SyncHandlerResult {
   body?: unknown;
 }
 
+/**
+ * Klasifikasi permanen-vs-retryable (adaptasi pola BARANGAY document-outbox).
+ * Permanen → langsung DLQ, bukan retry. Retryable (5xx/408/429) → backoff.
+ */
+export function classifySyncError(status: number): "permanent" | "retryable" {
+  if (status >= 400 && status < 500 && status !== 408 && status !== 429) return "permanent";
+  return "retryable";
+}
+
 export class SyncEngine {
   constructor(
     private storage: StorageAdapter,
@@ -219,25 +228,29 @@ export class SyncEngine {
     private onQuota?: (err: unknown) => void,
   ) {}
 
-  async sync(): Promise<{ pushed: number; failed: number; deadLettered: number }> {
+  async sync(): Promise<{ pushed: number; failed: number; deadLettered: number; needsAttention: number }> {
     const pending = await this.storage.getPending();
     let pushed = 0;
     let failed = 0;
     let deadLettered = 0;
+    let needsAttention = 0;
     for (const item of pending) {
       try {
         const res = await this.handler(item);
         if (res.ok) {
           if (item.id) await this.storage.remove(item.id);
           pushed++;
-        } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
-          await this.storage.moveToDLQ(item, `HTTP ${res.status}`);
+        } else if (classifySyncError(res.status) === "permanent") {
+          // Permanen: label "perlu ditinjau" (needs_attention) — jangan retry buta.
+          await this.storage.moveToDLQ(item, `HTTP ${res.status} — perlu ditinjau (needs_attention)`);
           deadLettered++;
+          needsAttention++;
         } else {
           const next = item.attempt + 1;
           if (next >= this.maxRetries) {
-            await this.storage.moveToDLQ(item, `HTTP ${res.status} setelah ${next} upaya`);
+            await this.storage.moveToDLQ(item, `HTTP ${res.status} setelah ${next} upaya — perlu ditinjau (needs_attention)`);
             deadLettered++;
+            needsAttention++;
           } else {
             await this.storage.updateRetry(item.id!, `HTTP ${res.status}`, Date.now() + calculateBackoff(next), next);
             failed++;
@@ -256,15 +269,16 @@ export class SyncEngine {
         }
         const next = item.attempt + 1;
         if (next >= this.maxRetries) {
-          await this.storage.moveToDLQ(item, err.message || String(e));
+          await this.storage.moveToDLQ(item, (err.message || String(e)) + " — perlu ditinjau (needs_attention)");
           deadLettered++;
+          needsAttention++;
         } else {
           await this.storage.updateRetry(item.id!, err.message || String(e), Date.now() + calculateBackoff(next), next);
           failed++;
         }
       }
     }
-    return { pushed, failed, deadLettered };
+    return { pushed, failed, deadLettered, needsAttention };
   }
 }
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Verifikasi dokumentasi Meal QC (stdlib saja).
 
-Cek: link lokal, metadata spec, work log, traceability F01..Fnn, flag registry vs
-prototipe, ikon, alt gambar, sintaks JS, lalu pytest + render mermaid.
+Cek: link lokal, metadata spec, work log, traceability F01..Fnn, sisa toggle flag,
+ikon, alt gambar, sintaks JS, lalu pytest + render mermaid.
 Exit 1 bila ada yang gagal.
 
 Pakai:
@@ -35,7 +35,7 @@ def check_required() -> None:
     required = [
         "00-CONSTITUTION.md", "01-PRODUCT-SPEC.md", "02-DOMAIN-SPEC.md",
         "03-ARCHITECTURE-SPEC.md", "04-UX-SPEC.md", "05-TRACEABILITY.md",
-        "06-SDD-PROCESS.md", "FEATURE-FLAGS.md",
+        "06-SDD-PROCESS.md",
         "specs/_TEMPLATE.md", "work/_TEMPLATE.md",
     ]
     for name in required:
@@ -118,24 +118,12 @@ def check_traceability() -> None:
 
 
 def check_flags() -> None:
-    reg = (DOCS / "FEATURE-FLAGS.md").read_text(errors="ignore")
-    expected = set()
-    for line in reg.splitlines():
-        m = re.match(r"\| `([a-z_]+)` \|", line)
-        if not m:
-            continue
-        key = m.group(1)
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        demo = cells[4] if len(cells) > 4 else ""
-        if "LOCKED" in line or demo.startswith("—") or "belum" in demo.lower():
-            continue
-        expected.add(key)
+    # Feature flag & registry dihapus 2026-12-01 (keputusan owner) — demo selalu tampil.
+    # Check dipertahankan hanya untuk memastikan tidak ada sisa toggle.
     html = (DOCS / "inspiration" / "index.html").read_text(errors="ignore")
-    toggles = set(re.findall(r'data-flag-toggle="([a-z_]+)"', html))
-    for k in sorted(expected - toggles):
-        fail(f"flag {k} ada di registry tapi tidak punya toggle di prototipe")
-    for k in sorted(toggles - expected):
-        fail(f"toggle {k} tidak terdaftar di FEATURE-FLAGS.md")
+    toggles = set(re.findall(r'data-flag-toggle="([^"]+)"', html))
+    for k in sorted(toggles):
+        fail(f"sisa toggle flag di prototipe (sudah dihapus 2026-12-01): {k}")
 
 
 def check_icons_and_alt() -> None:
@@ -221,7 +209,7 @@ def main() -> int:
         for f in FAIL:
             print(f" - {f}")
         return 1
-    scope = "dokumen, link, spec, work log, traceability, flag, ikon, JS"
+    scope = "dokumen, link, spec, work log, traceability, sisa-toggle, ikon, JS"
     if not args.fast:
         scope += ", pytest, mermaid"
     print(f"PASS: {scope}")

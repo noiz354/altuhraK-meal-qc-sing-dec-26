@@ -1,5 +1,23 @@
 import { useEffect, useState } from "react";
 
+export interface ColdchainPanel {
+  diperbarui_pada?: string;
+  ambang_status?: string;
+  eskalasi_status?: string;
+  ringkasan?: string;
+  normal: Array<{ unit: { nama?: string; sensor_id: string }; pembacaan_terakhir?: string }>;
+  perlu_respons: Array<{
+    incident_id: string; severity?: string; alasan_prioritas?: string;
+    penerima_saat_ini?: string; eskalasi_label?: string; pengakuan?: string;
+    unit: { nama?: string; sensor_id: string };
+  }>;
+  tanpa_data: Array<{ unit: { nama?: string; sensor_id: string }; senyap_menit?: number }>;
+  sedang_ditangani: unknown[];
+  incidents?: Array<{ incident_id: string; severity?: string; status?: string; suhu?: number; lokasi?: string }>;
+  suhu?: number | null;
+  sumber?: string;
+}
+
 const API_KEY = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_KEY || "dev-admin-token";
 const headers = () => ({ "X-Api-Key": API_KEY });
 
@@ -189,4 +207,42 @@ export async function fetchSupplierObservation(
   const r = await fetch(`/v1/suppliers/${supplierId}/evals?${qs.toString()}`, { headers: headers() });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json() as Promise<{ observasi: SupplierObservation; items: unknown[] }>;
+}
+
+export function useColdchainPanel(): {
+  data: ColdchainPanel | null; loading: boolean; error: string | null; refresh: () => void;
+} {
+  const [data, setData] = useState<ColdchainPanel | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = () => {
+    setLoading(true);
+    setError(null);
+    fetch("/v1/coldchain/panel", { headers: headers() })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json() as Promise<ColdchainPanel>;
+      })
+      .then((j) => { setData(j); setLoading(false); })
+      .catch((e: Error) => { setData(null); setError(e.message); setLoading(false); });
+  };
+  useEffect(() => {
+    refresh();
+    const id = setInterval(refresh, 15000);
+    return () => clearInterval(id);
+  }, []);
+  return { data, loading, error, refresh };
+}
+
+export async function ackColdchainIncident(
+  incidentId: string,
+  opts: { acked_by?: string } = {},
+): Promise<unknown> {
+  const r = await fetch(`/v1/incidents/${incidentId}/ack`, {
+    method: "POST",
+    headers: { ...headers(), "Content-Type": "application/json" },
+    body: JSON.stringify({ acked_by: opts.acked_by ?? "owner" }),
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
 }

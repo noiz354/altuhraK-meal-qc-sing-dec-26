@@ -11,6 +11,7 @@ import { useConnectivity } from "@shared/networking/useConnectivity";
 import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
 import { EmptyState, ErrorState, SuccessState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, SESSION_TTL_MS, SESSION_KEY, isSessionExpired, touchSession } from "@shared/flowGuard";
+import { assessCapture, inspectImage } from "@shared/vision/captureQuality.ts";
 import { DapurLiveCctv } from "./DapurLiveCctv";
 
 type Tab = "unggah" | "apd" | "nota" | "live";
@@ -71,6 +72,7 @@ export default function App() {
   const [suhu, setSuhu] = useState("");
   const [reviewOpen, setReviewOpen] = useState(false);
   const [photoErr, setPhotoErr] = useState("");
+  const [photoWarn, setPhotoWarn] = useState<string[]>([]);
 
   const [apd, setApd] = useState({ kepala: false, mask: false, ceram: false });
   const [timelapse, setTimelapse] = useState<{ count: number; at: string } | null>(null);
@@ -172,6 +174,32 @@ export default function App() {
     setPreview(URL.createObjectURL(f));
     setVerdict(null);
     setPhotoErr("");
+    setPhotoWarn([]);
+    // Validasi klien (advisory): backend m1.precheck tetap otoritas ambang (AGENTS.md §3A).
+    const buf = f.arrayBuffer().then((b) => new Uint8Array(b)).catch(() => null);
+    void buf.then((bytes) => {
+      if (!bytes) return;
+      try { inspectImage(bytes, f.type); } catch (err) { setPhotoErr((err as Error).message); return; }
+      const url = URL.createObjectURL(f);
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 480 / img.width);
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const ctx = c.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+        try {
+          const q = assessCapture(w, h, data as Uint8ClampedArray);
+          setPhotoWarn(q.warnings);
+        } catch { /* abaikan — backend yang memutuskan */ }
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    });
   }
 
   function onNota(e: React.ChangeEvent<HTMLInputElement>) {
@@ -325,6 +353,7 @@ export default function App() {
             </button>
             <input id="photo-file" type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
             {photoErr && <p className="msg fail" role="alert">{photoErr}</p>}
+            {photoWarn.length > 0 && <p className="msg" role="status">Foto bisa diperbaiki: {photoWarn.join(" ")}</p>}
             <fieldset className="quarters">
               <legend>Kuartal dengan sisa terbanyak</legend>
               {["Q1", "Q2", "Q3", "Q4"].map((q) => (

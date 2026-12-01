@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from app import config, store
 import psycopg
+from psycopg.rows import dict_row
 from psycopg.errors import OperationalError, InterfaceError, InternalError
 from app import providers as providers_mod
 from app.ai_contract import AiResult
@@ -2570,6 +2571,59 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         return {"incident_id": incident_id, "status": "diakui", "pengakuan": "sudah",
                 "diakui_oleh": got["diakui_oleh"], "diakui_pada": got["diakui_pada"]}
 
+    # --- Notifikasi in-app + push (2026-12-01, Q-adopt-01) ---
+    # GET /v1/notifications: polling KVP utama. POST /v1/push/subscribe: simpan subscription.
+    # GET /v1/notifications/{id}/read: tandai baca. Tidak ada kirim push otomatis di sprint ini
+    # (pengirim server perlu VAPID + web-push; frontend sudah siap).
+    @app.get("/v1/notifications", tags=["Notification"])
+    async def list_notifications(x_api_key: str | None = Header(default=None),
+                                 x_user: str | None = Header(default=None),
+                                 limit: int = 20):
+        _authed(x_api_key)
+        user_id = (x_user or "semua").strip() or "semua"
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                "SELECT id, title, body, url, read, created_at FROM notifications "
+                "WHERE user_id = %s ORDER BY created_at DESC LIMIT %s",
+                (user_id, min(max(limit, 1), 50)),
+            )
+            rows = cur.fetchall()
+        return {"items": [
+            {**r, "created_at": r["created_at"].isoformat() if r["created_at"] else None} for r in rows
+        ]}
+
+    @app.post("/v1/notifications/{notification_id}/read", tags=["Notification"])
+    async def mark_notification_read(notification_id: str,
+                                     x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("UPDATE notifications SET read = TRUE WHERE id = %s", (notification_id,))
+            if cur.rowcount == 0:
+                raise HTTPException(status_code=404, detail="not_found")
+        conn.commit()
+        return {"id": notification_id, "read": True}
+
+    @app.post("/v1/push/subscribe", tags=["Notification"])
+    async def push_subscribe(body: dict, x_api_key: str | None = Header(default=None),
+                             x_user: str | None = Header(default=None)):
+        _authed(x_api_key)
+        user_id = (x_user or "semua").strip() or "semua"
+        # Purge subs expired (365 hari) — join rows expired; kolom created_at ikut.
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM push_subscriptions WHERE created_at < now() - INTERVAL '365 days'")
+        endpoint = body.get("endpoint") if isinstance(body, dict) else None
+        if not endpoint or not str(endpoint).startswith("https://") or len(str(endpoint)) > 500:
+            raise HTTPException(status_code=422, detail="endpoint tidak valid (harus https)")
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO push_subscriptions (endpoint, user_id, subscription, created_at) "
+                "VALUES (%s, %s, %s, %s) ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, "
+                "subscription = EXCLUDED.subscription",
+                (str(endpoint), user_id, json.dumps(body), store._now()),
+            )
+        conn.commit()
+        return {"ok": True}
+
     @app.get("/v1/coldchain/panel", tags=["Incident"])
     async def coldchain_panel(x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
@@ -2704,6 +2758,76 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "gate": gate, "evidence": list(result.evidence), "model": result.model,
                 "prompt_version": result.prompt_version, "reasons": list(pre.reasons),
                 "dhash": str(pre.dhash)}
+
+    @app.post("/v1/photos/upload", status_code=201, tags=["D01"])
+    async def photo_upload(file: UploadFile = File(...),
+                           batch_id: str | None = Form(default=None),
+                           quarter_id: str | None = Form(default=None),
+                           client_id: str = Form(default=None),
+                           x_api_key: str | None = Header(default=None)):
+        """Simpan foto sisa Q1–Q4 tanpa inferensi (D01). Verdict diambil lewat
+        GET /v1/vision/verdict/{record_id} setelah foto dinilai di /v1/qc/photos.
+        Idempoten lewat client_id (UNIQUE) — retry outbox aman."""
+        _authed(x_api_key)
+        if not (client_id or "").strip():
+            raise HTTPException(status_code=422, detail="client_id_required")
+        if quarter_id is not None and quarter_id not in ("Q1", "Q2", "Q3", "Q4"):
+            raise HTTPException(status_code=422, detail="quarter_invalid")
+        data = await file.read()
+        if len(data) > config.MAX_UPLOAD_MB * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="file_too_large")
+        try:
+            pre = precheck(data)
+        except ValueError as exc:
+            raise HTTPException(status_code=_err(str(exc)), detail=str(exc)) from exc
+        photo_id = __import__("uuid").uuid4().hex
+        try:
+            saved = store.save_photo_upload(
+                conn, photo_id=photo_id, batch_id=batch_id, quarter=quarter_id,
+                client_id=client_id.strip(), filename=file.filename or "",
+                nbytes=len(data), dhash=str(pre.dhash))
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        return {"id": saved, "client_id": client_id.strip(), "batch_id": batch_id,
+                "quarter": quarter_id, "bytes": len(data), "dhash": str(pre.dhash),
+                "reasons": list(pre.reasons)}
+
+    @app.get("/v1/vision/verdict/{record_id}", tags=["D01"])
+    async def vision_verdict(record_id: str, x_api_key: str | None = Header(default=None)):
+        """Ambil hasil nilai dari sebuah qc_records (verdict advisory P4)."""
+        _authed(x_api_key)
+        try:
+            row = store.get_qc_verdict(conn, record_id)
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.post("/v1/inspections/{inspection_id}/estimate", status_code=201, tags=["D01"])
+    async def inspection_estimate(inspection_id: str, body: dict,
+                                  x_api_key: str | None = Header(default=None)):
+        """Estimasi sisa manusia (dapur) sebelum/dokumen ground-truth. Advisory saja."""
+        _authed(x_api_key)
+        band = body.get("human_band") if isinstance(body, dict) else None
+        batch_id = body.get("batch_id", "") if isinstance(body, dict) else ""
+        quarter = body.get("quarter_id") or body.get("quarter") or ""
+        note = body.get("human_note") or body.get("note") or ""
+        if band not in ("sedikit", "sedang", "banyak"):
+            raise HTTPException(status_code=422, detail="human_band_invalid")
+        if quarter and quarter not in ("Q1", "Q2", "Q3", "Q4"):
+            raise HTTPException(status_code=422, detail="quarter_invalid")
+        try:
+            store.save_inspection_estimate(
+                conn, inspection_id=inspection_id, batch_id=str(batch_id),
+                quarter=str(quarter), human_band=band, human_note=str(note))
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        return {"id": inspection_id, "batch_id": batch_id, "quarter": quarter,
+                "human_band": band, "human_note": note}
 
     @app.post("/v1/qc/videos", status_code=202, tags=["Compliance"])
     async def upload_video(video: UploadFile = File(...), sppg_id: str = Form(...),

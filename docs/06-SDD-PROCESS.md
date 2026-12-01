@@ -86,7 +86,7 @@ disembunyikan. Status tetap `Verified` hanya untuk yang benar-benar diuji.
 3. **Arsitektur**: buat ADR baru (`adr/NNNN-*.md`) sebelum mengubah kontrak.
 4. **UX/token**: perubahan di `design-system/` + catat dampak di `04-UX-SPEC.md`.
 5. **Traceability**: setiap perubahan status/endpoint/test wajib memperbarui `05-TRACEABILITY.md`.
-6. **Flag baru**: daftarkan di `FEATURE-FLAGS.md` (key, default, pemilik, exit criteria).
+6. **Fitur lab baru**: tidak ada flag — catat status di `05-TRACEABILITY.md` dan pastikan modul berat lewat `import()` lazy (lihat AGENTS.md §3A).
 7. **Work log**: setiap tugas menulis `docs/work/YYYY-MM-DD-<slug>.md` (template tersedia);
    jawaban chat bukan dokumentasi.
 
@@ -123,7 +123,7 @@ docs/
   04-UX-SPEC.md              UX yang mengikat
   05-TRACEABILITY.md         status + bukti + drift
   06-SDD-PROCESS.md          file ini
-  FEATURE-FLAGS.md           registry eksperimen
+  (feature flag dihapus 2026-12-01 — registry tidak ada)
   work/                      work log per tugas (YYYY-MM-DD-slug)
   specs/                     F01–F11 + SEQUENCES + template
   adr/                       keputusan arsitektur

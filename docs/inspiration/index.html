@@ -653,92 +653,87 @@
         </div>
       </section>
 
-      <!-- ================= LABS / FEATURE FLAGS ================= -->
+      <!-- ================= LABS ================= -->
       <section class="view" id="view-labs" hidden aria-labelledby="labs-title">
         <div class="page-head">
           <div>
-            <p class="eyebrow">Mode lomba · eksperimen · default OFF</p>
-            <h1 id="labs-title">Labs &amp; feature flag</h1>
-            <p class="lede">Fitur di luar MVP tetap bisa didemokan tanpa mengganggu jalur utama.
-              Semua kartu memakai data simulasi; flag tidak boleh melanggar P1 (provider gateway terdaftar; model lokal hanya bila owner menyetujui (P1)) dan P4 (privasi/advisory).</p>
+            <p class="eyebrow">Mode lomba · tanpa feature flag</p>
+            <h1 id="labs-title">Labs</h1>
+            <p class="lede">Fitur di luar MVP selalu tampil; modul berat dimuat lazy saat dibuka.
+              Semua kartu memakai data simulasi; tidak boleh melanggar P1 (provider gateway
+              terdaftar; model lokal hanya bila owner menyetujui (P1)) dan P4 (privasi/advisory).</p>
             <div class="head-meta">
               <span class="chip warn"><svg class="ic"><use href="#info"/></svg>Data simulasi</span>
-              <span class="chip muted">13 flag lab · 2 terkunci</span>
             </div>
           </div>
           <div class="head-actions">
-            <button class="btn ghost" id="labs-reset">Reset flag</button>
+            <button class="btn ghost" id="labs-reset">Kunci lagi</button>
           </div>
         </div>
 
         <div class="labs-note">
           <svg class="ic"><use href="#info"/></svg>
-          <span>Flag ON tidak mengubah data batch, tidak memanggil API, dan tidak boleh diklaim sebagai hasil nyata.
-            Registry: <a href="../FEATURE-FLAGS.md">FEATURE-FLAGS.md</a>.</span>
+          <span>Kartu di bawah tidak mengubah data batch; kartu yang memanggil API menandainya
+            sendiri. Data simulasi tidak boleh diklaim sebagai hasil nyata.</span>
         </div>
 
         <div class="labs-grid">
-          <article class="card lab" data-flag-card="kitchen_cup">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#trophy"/></svg></span>
               <div><h2>Kitchen Cup</h2><p class="hint">Gamifikasi sekolah dari data sisa Q1–Q4.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="kitchen_cup" aria-label="Aktifkan Kitchen Cup"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="kitchen_cup" hidden>
+            <div class="lab-demo">
               <div class="mock-row"><strong>SDN 01</strong><span class="mock-bar"><i style="width:92%"></i></span><span class="mono">980</span></div>
               <div class="mock-row"><strong>SMPN 41</strong><span class="mock-bar"><i style="width:86%"></i></span><span class="mono">940</span></div>
               <div class="mock-row"><strong>SDN 05</strong><span class="mock-bar"><i style="width:74%"></i></span><span class="mono">870</span></div>
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="opt_out_realokasi">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#gauge"/></svg></span>
               <div><h2>Opt-out &amp; realokasi</h2><p class="hint">Porsi tidak diambil dialihkan ke sekolah lain.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="opt_out_realokasi" aria-label="Aktifkan opt-out realokasi"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="opt_out_realokasi" hidden>
+            <div class="lab-demo">
               <div class="mock-kpi"><strong>12 porsi</strong><span>dialihkan hari ini · simulasi</span></div>
               <p class="hint">Butuh keputusan dinas (D6) sebelum dipakai nyata.</p>
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="supplier_payout">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#coins"/></svg></span>
               <div><h2>Pencairan supplier</h2><p class="hint">Saldo dan pencairan UMKM.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="supplier_payout" aria-label="Aktifkan pencairan supplier"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="supplier_payout" hidden>
+            <div class="lab-demo">
               <div class="mock-kpi"><strong>Rp 2.450.000</strong><span>saldo simulasi · belum pernah cair</span></div>
               <button class="btn small" data-demo-action="Pencairan simulasi · tidak ada uang berpindah">Cairkan (simulasi)</button>
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="quota_plans">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#gauge"/></svg></span>
               <div><h2>Kuota Free / Pro / Max</h2><p class="hint">Paket dan meter pemakaian analisis.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="quota_plans" aria-label="Aktifkan paket kuota"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="quota_plans" hidden>
+            <div class="lab-demo">
               <div class="plans"><span>Free</span><span class="on">Pro</span><span>Max</span></div>
               <div class="meter-bar"><span style="width:62%"></span></div>
               <p class="hint">62% dari kuota Pro · angka simulasi.</p>
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="fraud_detection">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon warn"><svg class="ic"><use href="#shield-alert"/></svg></span>
               <div><h2>Fraud price-to-portion</h2><p class="hint">Selisih harga kontrak vs porsi terukur.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="fraud_detection" aria-label="Aktifkan fraud detection"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="fraud_detection" hidden>
+            <div class="lab-demo">
               <div class="mini-alert"><strong>Variance 18%</strong><span>Supplier B · harga kontrak vs porsi 7 hari</span></div>
-              <p class="hint">Indikasi untuk audit — bukan tuduhan · Eksperimen · data simulasi.</p>
+              <p class="hint">Indikasi untuk audit — bukan tuduhan · Data simulasi.</p>
               <section class="card" aria-label="Skor supplier (observasi)">
-                <h2>Skor supplier — observasi (Eksperimen · data simulasi)</h2>
+                <h2>Skor supplier — observasi (Data simulasi)</h2>
                 <p class="hint">Skor observasi, bukan vonis. Data kurang → insufficient_data.
                 Variance ekstrem → indikasi, perlu verifikasi (bukan fraud).</p>
                 <form data-supplier-form>
@@ -752,26 +747,24 @@
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="medical_portal">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#smartphone"/></svg></span>
               <div><h2>Portal medis</h2><p class="hint">Tampilan kasus seed untuk RS/puskesmas.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="medical_portal" aria-label="Aktifkan portal medis"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="medical_portal" hidden>
+            <div class="lab-demo">
               <div class="mock-row"><strong>M-01</strong><span>mual · 3 siswa</span><span class="badge warn">Pantau</span></div>
               <div class="mock-row"><strong>M-02</strong><span>pusing · 1 siswa</span><span class="badge info">Seed</span></div>
               <div class="mock-row"><strong>M-03</strong><span>tanpa gejala</span><span class="badge ok">Tutup</span></div>
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="cctv_analytics">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#camera"/></svg></span>
               <div><h2>CCTV analytics</h2><p class="hint">Tile kamera dan skor kru (placeholder).</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="cctv_analytics" aria-label="Aktifkan CCTV analytics"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="cctv_analytics" hidden>
+            <div class="lab-demo">
               <div class="cctv-grid">
                 <span>Dapur 01<svg class="ic"><use href="#camera"/></svg></span>
                 <span>Dapur 02<svg class="ic"><use href="#camera"/></svg></span>
@@ -782,13 +775,12 @@
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="live_monitor">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#camera"/></svg></span>
               <div><h2>Live pantau dapur</h2><p class="hint">Snapshot adaptif (F11), bukan WebRTC.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="live_monitor" aria-label="Aktifkan live pantau dapur"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="live_monitor" hidden>
+            <div class="lab-demo">
               <div class="mock-row"><strong>L2</strong><span>640×480 · tiap 20 dtk · 72 KB</span><span class="badge info">Simulasi</span></div>
               <div class="mock-row"><strong>L1</strong><span>480×360 · tiap 20 dtk · 34 KB</span><span class="badge info">Simulasi</span></div>
               <p class="hint">Tanpa kamera nyata. Frame hanya pemantauan — bukan bukti QC (I11).</p>
@@ -796,84 +788,74 @@
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="native_apps">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#smartphone"/></svg></span>
               <div><h2>Aplikasi native</h2><p class="hint">Distribusi app per aktor.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="native_apps" aria-label="Aktifkan aplikasi native"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="native_apps" hidden>
+            <div class="lab-demo">
               <div class="mock-row"><strong>Owner</strong><span>Web</span><span class="badge ok">Ada</span></div>
               <div class="mock-row"><strong>Dapur</strong><span>PWA</span><span class="badge warn">Rencana</span></div>
               <div class="mock-row"><strong>Sekolah</strong><span>Link/QR</span><span class="badge info">Sekarang</span></div>
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="kitchen3d">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#layout-dashboard"/></svg></span>
               <div><h2>Dapur 3D</h2><p class="hint">Denah skematik 6 zona (three.js).</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="kitchen3d" aria-label="Aktifkan dapur 3D"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="kitchen3d" hidden>
+            <div class="lab-demo">
               <button class="btn small" id="k3d-open">Buka dapur 3D</button>
               <p class="hint">Geometri simulasi. Hanya zona Pengiriman punya data; sisanya belum ada sensor.</p>
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="voice_note">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#mic"/></svg></span>
               <div><h2>Voice note → log</h2><p class="hint">Rekam laporan lisan, WAV 16 kHz (F03).</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="voice_note" aria-label="Aktifkan voice note"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="voice_note" hidden>
+            <div class="lab-demo">
               <button class="btn small" id="voice-rec-open">Buka perekam suara</button>
               <p class="hint">Mikrofon perangkat, maks 120 dtk. Tersimpan di antrean lokal; belum dikirim ke server.</p>
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="incident_clip">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#camera"/></svg></span>
               <div><h2>Klip insiden</h2><p class="hint">Klip bukti maks 30 dtk, tanpa analisis AI.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="incident_clip" aria-label="Aktifkan klip insiden"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="incident_clip" hidden>
+            <div class="lab-demo">
               <button class="btn small" id="clip-rec-open">Buka perekam klip</button>
               <p class="hint">Video bukan bukti keracunan/gizi (P4). Disimpan sebagai bukti mentah untuk ditinjau manusia.</p>
             </div>
           </article>
 
-          <article class="card lab" data-flag-card="passkey_login">
+          <article class="card lab">
             <div class="lab-head">
               <span class="lab-icon"><svg class="ic"><use href="#fingerprint"/></svg></span>
               <div><h2>Login passkey</h2><p class="hint">Face ID/fingerprint perangkat; template tidak ke server.</p></div>
-              <label class="switch"><input type="checkbox" data-flag-toggle="passkey_login" aria-label="Aktifkan login passkey"><span class="track"><span class="thumb"></span></span></label>
             </div>
-            <div class="lab-demo" data-flag-demo="passkey_login" hidden>
+            <div class="lab-demo">
               <div class="mock-row"><strong>Dapur</strong><span>wajah/jari perangkat</span><span class="badge ok">Siap</span></div>
               <p class="hint">Buka layar Dapur untuk mencoba layar kunci (simulasi 0,9 dtk).</p>
               <button class="btn small" data-view-jump="dapur">Coba di Dapur</button>
             </div>
           </article>
 
-          <article class="card lab locked" data-flag-card="face_login_server">
+          <article class="card lab">
             <div class="lab-head">
-              <span class="lab-icon danger"><svg class="ic"><use href="#scan-face"/></svg></span>
+              <span class="lab-icon warn"><svg class="ic"><use href="#scan-face"/></svg></span>
               <div><h2>Face recognition server</h2><p class="hint">Wajah dicocokkan di backend.</p></div>
-              <span class="chip danger">LOCKED · P4</span>
+              <span class="chip warn">Diperbolehkan · DPIA wajib (P4/ADR-0007)</span>
             </div>
-            <p class="hint">Ditolak: butuh DPIA/consent, liveness, dan template biometrik. Pakai passkey perangkat (ADR-0007).</p>
-          </article>
-
-          <article class="card lab locked" data-flag-card="alt_provider">
-            <div class="lab-head">
-              <span class="lab-icon danger"><svg class="ic"><use href="#lock"/></svg></span>
-              <div><h2>Provider alternatif</h2><p class="hint">Ganti provider kini lewat registry Admin.</p></div>
-              <span class="chip neutral">RETIRED · P1</span>
+            <div class="lab-demo">
+              <p class="hint">Diperbolehkan sejak 2026-12-01 (keputusan owner). Sebelum data wajah nyata:
+              DPIA, consent tertulis, liveness, enkripsi template, retensi terbatas, hak hapus.
+              Tidak ada foto/template di server sampai syarat itu terpenuhi.</p>
             </div>
-            <p class="hint">Tidak lagi berupa flag. Provider kompatibel-OpenAI / Google didaftarkan lewat Admin → Provider; model lokal tetap dilarang.</p>
           </article>
         </div>
       </section>
@@ -882,10 +864,10 @@
   </div>
 </div>
 
-<!-- dapur 3D (flag kitchen3d) -->
+<!-- dapur 3D (lazy-load) -->
 <div class="k3d" id="k3d" role="dialog" aria-modal="true" aria-label="Dapur 3D · simulasi" hidden></div>
 
-<!-- perekam audio/video (flag voice_note / incident_clip) -->
+<!-- perekam audio/video (lazy-load) -->
 <div class="media" id="media" role="dialog" aria-modal="true" aria-label="Perekam · simulasi" hidden></div>
 <div class="live-monitor" id="live-monitor" role="dialog" aria-modal="true" aria-label="Tile CCTV dapur · simulasi" hidden></div>
 

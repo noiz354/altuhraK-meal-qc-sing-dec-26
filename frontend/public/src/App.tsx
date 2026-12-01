@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { listBatches, createSignal } from "./api.js";
 import { BatchListSchema } from "@shared/schemas";
+import { PageHeader } from "@shared/ui/PageHeader";
 import { guardedSubmit, checkRateLimit, markRateLimit, saveDraft, loadDraft, clearDraft } from "@shared/flowGuard";
 
 const DRAFT = "mealqc.public.draft";
@@ -68,8 +69,7 @@ export default function App() {
 
   return (
     <div className="page">
-      <h1>Kanal aduan orang tua</h1>
-      <p className="hint">Tanpa akun dan tanpa nama anak. Laporan Anda diteruskan ke petugas SPPG untuk ditindaklanjuti.</p>
+      <PageHeader title="Kanal aduan orang tua" subtitle="Tanpa akun dan tanpa nama anak. Laporan Anda diteruskan ke petugas SPPG untuk ditindaklanjuti." />
 
       {done ? (
         <div className="card" role="status">

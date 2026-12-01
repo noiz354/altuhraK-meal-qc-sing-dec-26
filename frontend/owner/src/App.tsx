@@ -4,7 +4,9 @@ import { AppFooter, Clock } from "./shell.js";
 import {
   useBatchList, useWaste, useSettings, useSignals, useMenuPlan,
   followUpSignal, redistribute, createIncident, askNl,
+  useColdchainPanel, ackColdchainIncident,
 } from "./api.js";
+import type { ColdchainPanel } from "./api.js";
 import { EmptyState, SuccessState, PartialState } from "@shared/states/index";
 import { CctvPage } from "./CctvPage";
 import { SupplierDashboard } from "./SupplierDashboard";
@@ -296,7 +298,7 @@ function SignalList({ signals, onFollowUp, sendingId }: { signals: Signal[]; onF
 
 function ControlRoomPanel() {
   const { data, loading, error, refresh } = useColdchainPanel() as {
-    data: import("./api.js").ColdchainPanel | null; loading: boolean; error: string | null; refresh: () => void;
+    data: ColdchainPanel | null; loading: boolean; error: string | null; refresh: () => void;
   };
   const [ackMsg, setAckMsg] = useState<string | null>(null);
   const [acking, setAcking] = useState<string | null>(null);

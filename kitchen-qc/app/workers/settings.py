@@ -19,6 +19,7 @@ class WorkerSettings:
         tasks.ocr_job,
         tasks.menu_plan_job,
         tasks.triage_job,
+        tasks.push_send_job,
     ]
     funcs = functions
     cron_jobs: list = []

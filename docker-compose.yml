@@ -77,6 +77,11 @@ services:
       OTEL_SERVICE_NAME: meal-qc-api
       PHOENIX_COLLECTOR_ENDPOINT: https://v73169.tail3689cd.ts.net/phoenix
       PHOENIX_PROJECT_NAME: meal-qc
+      # Web Push (Q-adopt-01): VAPID hanya dari env; kosong = push server nonaktif.
+      # Generate: openssl ecparam -genkey -name prime256v1 -noout -out vapid-priv.pem
+      VAPID_PUBLIC_KEY: "${VAPID_PUBLIC_KEY:-}"
+      VAPID_PRIVATE_KEY: "${VAPID_PRIVATE_KEY:-}"
+      VAPID_SUBJECT: "${VAPID_SUBJECT:-mailto:ops@mealqc.local}"
     ports: ["${DOCKER_API_HOSTPORT:-8023:8000}"]
     depends_on:
       postgres:
@@ -103,7 +108,7 @@ services:
     ports: ["8554:8554", "8888:8888", "8889:8889", "9997:9997"]
     restart: unless-stopped
 
-  # Worker ARQ — proses job (vision/stt/webhook/ocr/menu/triage)
+  # Worker ARQ — proses job (vision/stt/webhook/ocr/menu/triage/push)
   worker:
     image: meal-qc:local
     container_name: mealqc-worker
@@ -114,6 +119,9 @@ services:
       VALKEY_HOST: valkey
       VALKEY_PORT: "6379"
       VALKEY_DB: "0"
+      VAPID_PUBLIC_KEY: "${VAPID_PUBLIC_KEY:-}"
+      VAPID_PRIVATE_KEY: "${VAPID_PRIVATE_KEY:-}"
+      VAPID_SUBJECT: "${VAPID_SUBJECT:-mailto:ops@mealqc.local}"
     depends_on:
       postgres:
         condition: service_healthy

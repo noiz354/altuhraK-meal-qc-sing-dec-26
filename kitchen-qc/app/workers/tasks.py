@@ -161,3 +161,10 @@ async def triage_job(ctx, text: str, prompt_version: str = "m3-v0", job_id: str 
         if job_id:
             store.update_job(conn, job_id, status="failed", error=str(exc)[:500])
         raise
+
+
+async def push_send_job(ctx, user_id: str, title: str, body: str, url: str = "/"):
+    """Q-adopt-01: kirim Web Push ke user. No-op bila VAPID belum dikonfigurasi."""
+    from app import push_sender
+
+    return push_sender.send_push(user_id, title, body, url)

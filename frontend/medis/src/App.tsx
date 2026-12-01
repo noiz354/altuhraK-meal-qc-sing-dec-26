@@ -4,6 +4,9 @@ import { BatchListSchema, type Batch, type Signal } from "@shared/schemas";
 import { BatchIdSchema, SeveritySchema } from "@shared/forms";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
 import { TextField, Checkbox } from "@shared/ui/index";
+import { AdminTable } from "@shared/ui/AdminTable";
+import { PageHeader } from "@shared/ui/PageHeader";
+import { NotificationPanel } from "@shared/ui/NotificationPanel";
 import { AppLayout, PageLayout } from "@shared/layout/index";
 import { EmptyState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft } from "@shared/flowGuard";
@@ -71,7 +74,8 @@ export default function App() {
   return (
     <AppLayout header={<><strong>Meal QC — Medis</strong><span className="hint">Portal medis · seed (tanpa data pasien nyata)</span></>}>
       <PageLayout>
-        <h1>Daftar insiden</h1>
+        <PageHeader title="Daftar insiden" subtitle="Portal medis · data simulasi, tanpa PII siswa (P4)." />
+        <NotificationPanel />
 
         <section className="card">
           <h2>Sinyal batch terpilih</h2>
@@ -81,14 +85,14 @@ export default function App() {
               {batches.map((b) => <option key={b.batch_id} value={b.batch_id}>{b.batch_id} · {b.school_id}</option>)}
             </select>
           </label>
-          <table>
+          <AdminTable>
             <thead><tr><th>Sumber</th><th>Teks</th><th>Urgensi</th><th>Waktu</th></tr></thead>
             <tbody>
               {signals.map((s, i) => (
                 <tr key={s.signal_id ?? i}><td>{s.source}</td><td><SafeHtmlRenderer html={String(s.text ?? "")} /></td><td>{s.urgency}</td><td>{s.created_at}</td></tr>
               ))}
             </tbody>
-          </table>
+          </AdminTable>
           {!signals.length && <EmptyState title="Belum ada sinyal" body="Pengaduan masuk lewat sekolah (penuh) atau publik (form); cluster ≥3 gejala sama dalam 24 jam otomatis dipantau dinas (F08)." />}
         </section>
 
