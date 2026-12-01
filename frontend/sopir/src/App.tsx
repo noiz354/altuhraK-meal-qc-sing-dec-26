@@ -636,10 +636,10 @@ export default function App() {
       <main className="page">
         {tab === 'tugas' && !opened && (
           <>
-            <div className="summary" aria-label="Ringkasan hari ini">
-              <div><b>{groups[0].items.length}</b><span>antar</span></div>
-              <div><b>{groups[1].items.length}</b><span>jemput</span></div>
-              <div><b>{doneToday}</b><span>selesai</span></div>
+            <div className="summary kpi-strip" aria-label="Ringkasan hari ini">
+              <div className="card"><b className="kpi-num tnum">{groups[0].items.length}</b><span>antar</span></div>
+              <div className="card"><b className="kpi-num tnum">{groups[1].items.length}</b><span>jemput</span></div>
+              <div className="card"><b className="kpi-num tnum">{doneToday}</b><span>selesai</span></div>
             </div>
             {loadError && <p className="banner warn" role="status">{loadError}</p>}
             {storageWarn && <p className="banner warn" role="status">{storageWarn}</p>}

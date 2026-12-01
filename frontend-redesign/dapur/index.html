@@ -1,0 +1,23 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dapur — Meal QC Redesign</title>
+<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#0A221D;color:#E8F0EC}header{background:#12312A;padding:14px 20px;display:flex;gap:16px;align-items:center}header b{font-size:18px}.shell{display:flex;gap:0}aside{width:230px;background:#0D2A23;min-height:100vh;padding:14px}aside a{display:block;color:#A9C7BC;padding:10px 12px;border-radius:10px;text-decoration:none}aside a.on{background:#65E8A8;color:#04211A;font-weight:800}main{flex:1;padding:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.card{background:#12312A;border:1px solid #1F463C;border-radius:14px;padding:16px}h2{font-size:15px;margin:0 0 8px}.muted{color:#9ABFAE;font-size:13px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:9px;border-bottom:1px solid #1F463C;text-align:left}.btn{display:inline-block;background:#65E8A8;color:#04211A;border:0;padding:11px 18px;border-radius:999px;font-weight:800;min-height:44px}.btn2{background:transparent;color:#65E8A8;border:1px solid #65E8A8;padding:10px 16px;border-radius:999px}input,select,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid #2A5A4C;background:#0D2A23;color:#E8F0EC;margin:5px 0 10px}label{font-size:13px;color:#A9C7BC}.err{background:#3D1F1F;border:1px solid #7A2424;padding:10px;border-radius:10px}.vid{height:160px;background:#000;border-radius:12px;display:grid;place-items:center;color:#9ABFAE}</style></head><body>
+<header><b>Meal QC · Dapur 02</b><span class="muted">Unggah bukti · APD · Nota · Pantau Quran</span><span style="margin-left:auto">00:05 WIB · ID</span></header>
+<div class="shell"><aside>
+<a href="#unggah" class="on">Unggah bukti</a><a href="#apd">APD</a><a href="#nota">Nota</a><a href="#pantau">Pantau dapur</a><a href="#labs">Labs</a>
+<p class="muted">Referensi: Civic-Connect ReportPage (foto+voice+GPS) + Barangay requests/new (checklist server) + dokudata Review.</p></aside>
+<main><section id="unggah"><h2>Unggah bukti Q1–Q4</h2>
+<p class="muted">Besarkan tombol. Hasil AI hanya saran; tanpa bukti = perlu verifikasi.</p>
+<div class="grid"><div class="card"><h2>Q1 tidak disentuh</h2><div class="vid">Kamera — ambil foto</div><button class="btn">Ambil foto</button></div>
+<div class="card"><h2>Q2 sebagian</h2><div class="vid">Kamera — ambil foto</div><button class="btn2">Ambil foto</button></div></div>
+<label>Kuartal sisa terbanyak<select><option>Q4</option><option>Q3</option><option>Q2</option><option>Q1</option></select></label>
+<label>Catatan<textarea rows="2" placeholder="lauk terasa asin, nasi sisa banyak"></textarea></label>
+<label>Suhu makanan °C<input placeholder="48"></label>
+<div class="card"><h2>Saran AI (advisory)</h2><p class="muted">Kategori Q4 · keyakinan 0,82 · bukti: foto piring. Bisa ditolak.</p></div>
+<button class="btn">Kirim bukti (verifikasi checklist dulu)</button>
+<div class="err">Foto kabur: ambil ulang lebih dekat — contoh benar di panduan.</div>
+<table><tr><th>Foto</th><th>Kuartal</th><th>Status</th></tr><tr><td>q4-001.jpg</td><td>Q4</td><td>synced</td></tr><tr><td>q3-002.jpg</td><td>Q3</td><td>pending</td></tr></table></section>
+<section id="apd"><h2>APD checklist</h2><label><input type="checkbox"> Penutup kepala</label><label><input type="checkbox"> Masker</label><label><input type="checkbox"> Cuci tangan</label><button class="btn">Ambil 5 foto berkala</button></section>
+<section id="nota"><h2>Nota supplier (D04)</h2><input type="file"><p class="muted">Total belum final sampai dicek petugas. Rows/total_rp dari OCR.</p><button class="btn">Kirim nota</button></section>
+<section id="pantau"><h2>Pantau dapur (F11 live)</h2><div class="vid">MJPEG tile dari /v1/qc/live/frames — bukan bukti QC</div><p class="muted">Frame nyata (bukan placeholder). Klik untuk galeri frame.</p></section>
+<section id="labs"><h2>Labs (simulasi berlabel)</h2><p class="muted">F31 Kitchen Cup (badge + leaderboard), F39 dapur 3D (6 zona lazy), F42 klip insiden (rekam → upload VLM).</p><button class="btn2">Buka dapur 3D</button> <button class="btn2">Rekam klip 3 dtk</button></section>
+</main></div></body></html>

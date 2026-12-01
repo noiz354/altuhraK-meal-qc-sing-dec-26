@@ -3,7 +3,7 @@ import { listBatches, listSignals, createIncident, ackIncident, listIncidents, a
 import { BatchListSchema, type Batch, type Signal } from "@shared/schemas";
 import { BatchIdSchema, SeveritySchema } from "@shared/forms";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
-import { TextField, Checkbox } from "@shared/ui/index";
+import { TextField, Checkbox, Field, ToastViewport, toast, Skeleton } from "@shared/ui/index";
 import { AdminTable } from "@shared/ui/AdminTable";
 import { PageHeader } from "@shared/ui/PageHeader";
 import { NotificationPanel } from "@shared/ui/NotificationPanel";
@@ -53,10 +53,11 @@ export default function App() {
     const idem = stableIdem(idemRef);
     return guardedSubmit(spinner, setSpinner, async () => {
       const { result, error } = await createIncident(batchParsed.data, reportedBy, symptoms.split(",").map((s) => s.trim()), severityParsed.data);
-      if (error) { setStatus(`Gagal: ${error}`); return; }
+      if (error) { setStatus(`Gagal: ${error}`); toast("alert", `Gagal: ${error}`); return; }
       const r = result as { incident_id?: string; id?: string };
       setIncident(r);
       setStatus(`Insiden dibuka: ${r.incident_id || r.id}`);
+      toast("ok", "Insiden dibuka.");
       clearDraft("mealqc.medis.draft");
       resetIdem(idemRef);
     }, () => setStatus("Sedang mengirim… ditunggu dulu."));
@@ -124,19 +125,22 @@ export default function App() {
   }
 
   return (
-    <AppLayout header={<><strong>Meal QC — Medis</strong><span className="hint">Portal medis · seed (tanpa data pasien nyata)</span></>}>
+    <AppLayout header={<><strong>Meal QC — Medis</strong><span className="hint">Portal medis · data simulasi, tanpa PII siswa (P4)</span></>}>
       <PageLayout>
+        <ToastViewport />
         <PageHeader title="Daftar insiden" subtitle="Portal medis · data simulasi, tanpa PII siswa (P4)." />
         <NotificationPanel />
 
         <section className="card">
           <h2>Sinyal batch terpilih</h2>
-          <label className="field"><span>Batch</span>
-            <select value={batchId} onChange={(e) => setBatchId(e.target.value)}>
-              <option value="">— pilih —</option>
-              {batches.map((b) => <option key={b.batch_id} value={b.batch_id}>{b.batch_id} · {b.school_id}</option>)}
-            </select>
-          </label>
+          <div className="field-stack">
+            <Field label="Batch" htmlFor="medis-batch">
+              <select id="medis-batch" value={batchId} onChange={(e) => setBatchId(e.target.value)} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+                <option value="">— pilih —</option>
+                {batches.map((b) => <option key={b.batch_id} value={b.batch_id}>{b.batch_id} · {b.school_id}</option>)}
+              </select>
+            </Field>
+          </div>
           <AdminTable>
             <thead><tr><th>Sumber</th><th>Teks</th><th>Urgensi</th><th>Waktu</th></tr></thead>
             <tbody>
@@ -150,13 +154,15 @@ export default function App() {
 
         <section className="card">
           <h2>Detail insiden + ACK</h2>
-          <label className="field"><span>Pelapor</span><input type="text" value={reportedBy} onChange={(e) => setReportedBy(e.target.value)} placeholder="RSUD ..." /></label>
-          <label className="field"><span>Gejala (koma)</span><input type="text" value={symptoms} onChange={(e) => setSymptoms(e.target.value)} placeholder="mual, diare" /></label>
-          <label className="field"><span>Severity</span>
-            <select value={severity} onChange={(e) => setSeverity(e.target.value)}>
-              <option>CRITICAL</option><option>WARN</option><option>INFO</option>
-            </select>
-          </label>
+          <div className="field-stack">
+            <TextField id="medis-pelapor" label="Pelapor" value={reportedBy} onChange={(e) => setReportedBy(e.target.value)} placeholder="RSUD / Puskesmas" hint="Nama fasilitas, bukan nama orang." />
+            <TextField id="medis-gejala" label="Gejala (koma)" value={symptoms} onChange={(e) => setSymptoms(e.target.value)} placeholder="mual, diare" hint="Pisahkan dengan koma, contoh: mual, diare" />
+            <Field label="Severity" htmlFor="medis-severity" hint="Low, Medium, High, atau Critical.">
+              <select id="medis-severity" value={severity} onChange={(e) => setSeverity(e.target.value)} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+                <option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option>
+              </select>
+            </Field>
+          </div>
           <button className="btn primary" onClick={() => void openIncident()} disabled={spinner}>Buka insiden</button>
           {incident && <button className="btn" onClick={() => void ack()}>ACK tindak lanjut</button>}
         </section>

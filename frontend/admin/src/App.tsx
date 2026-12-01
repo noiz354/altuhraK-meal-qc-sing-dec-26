@@ -4,7 +4,7 @@ import Providers from "./Providers.tsx";
 import { BatchListSchema, type Batch, type Audit } from "@shared/schemas";
 import { BatchIdSchema, InspectFormSchema } from "@shared/forms";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
-import { AdminTable, PageHeader, NotificationPanel } from "@shared/ui/index";
+import { AdminTable, PageHeader, NotificationPanel, Field, TextField, ToastViewport, toast } from "@shared/ui/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft } from "@shared/flowGuard";
 
 export default function App() {
@@ -158,9 +158,10 @@ export default function App() {
     const idem = stableIdem(idemRef);
     return guardedSubmit(spinner, setSpinner, async () => {
       const { result, error } = await createInspection(formParsed.data.school_id, formParsed.data.strata, formParsed.data.checklist);
-      if (error) { setStatus(`Gagal: ${error}`); return; }
+      if (error) { setStatus(`Gagal: ${error}`); toast("alert", `Gagal: ${error}`); return; }
       const r = result as { inspection_id?: string; id?: string };
       setStatus(`Inspeksi tercatat: ${r.inspection_id || r.id || "ok"}`);
+      toast("ok", "Sidak tercatat.");
       clearDraft("mealqc.admin.draft");
       resetIdem(idemRef);
     }, () => setStatus("Sedang mengirim… ditunggu dulu."));
@@ -191,29 +192,38 @@ export default function App() {
     <>
       <header><strong>Meal QC — Admin</strong><span className="hint">A01 Sidak · A02 Jejak audit</span></header>
       <main>
+        <ToastViewport />
         <PageHeader title="Verifikasi & sidak" subtitle="A01 Sidak · A02 Jejak audit hash-chain" />
         <NotificationPanel />
 
         <section className="card">
           <h2>A01 — Sidak</h2>
-          <label className="field"><span>School ID</span><input type="text" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} placeholder="SDN-05" /></label>
-          <label className="field"><span>Strata</span>
-            <select value={strata} onChange={(e) => setStrata(e.target.value)}>
-              <option>terlalu_bagus</option><option>menengah</option><option>terlalu_jelek</option>
-            </select>
-          </label>
-          <label className="field"><span>Checklist (koma, maks 8)</span><input type="text" value={checklist} onChange={(e) => setChecklist(e.target.value)} /></label>
+          <div className="field-stack">
+            <TextField id="adm-school" label="School ID" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} placeholder="SDN-05" hint="Kode sekolah, contoh: SDN-05" />
+            <Field label="Strata" htmlFor="adm-strata" hint="Dasar, menengah, atau atas.">
+              <select id="adm-strata" value={strata} onChange={(e) => setStrata(e.target.value)} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+                <option>dasar</option><option>menengah</option><option>atas</option>
+              </select>
+            </Field>
+            <TextField id="adm-checklist" label="Checklist (koma, maks 8)" value={checklist} onChange={(e) => setChecklist(e.target.value)} placeholder="cuci tangan, suhu, …" />
+          </div>
+          {checklist.trim() && (() => {
+            const tags = checklist.split(",").map((s) => s.trim()).filter(Boolean);
+            return <p className="hint">{tags.length}/{Math.max(0, 8)} item — {tags.join(", ")}</p>;
+          })()}
           <button className="btn primary" onClick={() => void doInspection()} disabled={spinner}>Catat sidak</button>
         </section>
 
         <section className="card">
           <h2>A02 — Jejak audit hash-chain</h2>
-          <label className="field"><span>Batch</span>
-            <select value={batchId} onChange={(e) => setBatchId(e.target.value)}>
-              <option value="">— pilih —</option>
-              {batches.map((b) => <option key={b.batch_id} value={b.batch_id}>{b.batch_id} · {b.school_id}</option>)}
-            </select>
-          </label>
+          <div className="field-stack">
+            <Field label="Batch" htmlFor="adm-batch">
+              <select id="adm-batch" value={batchId} onChange={(e) => setBatchId(e.target.value)} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+                <option value="">— pilih —</option>
+                {batches.map((b) => <option key={b.batch_id} value={b.batch_id}>{b.batch_id} · {b.school_id}</option>)}
+              </select>
+            </Field>
+          </div>
           <button className="btn primary" onClick={() => void doAudit()}>Verifikasi rantai</button>
           {audit && (
             <>

@@ -285,7 +285,7 @@ export default function App() {
         <div><strong>Link Sekolah</strong><br /><span className="hint">Tanpa pasang aplikasi</span></div>
         <button className="chip" onClick={() => setTab("antrean")}>{`Antrean ${queue.length}`}</button>
       </div>
-      <nav className="tabs-row" aria-label="Menu sekolah">
+      <nav className="tabs-row tab-bar-scroll" aria-label="Menu sekolah">
         {TABS.map(([id, label]) => (
           <button key={id} className={`btn${tab === id ? " on" : ""}`} aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); setMsg(null); }}>{label}</button>
         ))}

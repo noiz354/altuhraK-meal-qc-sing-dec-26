@@ -447,19 +447,19 @@ export default function App() {
 
   if (locked) {
     return (
-      <div className="phone">
-        <div className="statusbar"><Clock compact /><LangSwitch /></div>
-        <ConnectivityBanner online={online} />
-        <div style={{ padding: 24, textAlign: "center" }}>
-          <strong>D2</strong>
-          <h2>Dapur 02</h2>
-          <p className="hint">Sesi terkunci</p>
-          <button className="btn primary" onClick={() => void tryPasskey()} disabled={passkeyState === "busy"}>
-            {passkeyState === "busy" ? "Menunggu kunci perangkat…" : "Buka dengan wajah/sidik jari"}
+      <div className="phone hud-overlay" style={{ minHeight: "100dvh", display: "grid", placeItems: "center" }}>
+        <div className="card" style={{ maxWidth: 420, width: "100%", padding: 28, textAlign: "center", borderRadius: 20 }}>
+          <div className="statusbar"><Clock compact /><LangSwitch /></div>
+          <ConnectivityBanner online={online} />
+          <strong style={{ fontSize: 28 }}>D2</strong>
+          <h2 style={{ fontSize: 22 }}>Dapur 02</h2>
+          <p className="hint">Sesi terkunci · jam WIB · <span className="tnum">{new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span></p>
+          <button className="btn primary" style={{ width: "100%" }} onClick={() => void tryPasskey()} disabled={passkeyState === "busy"}>
+            {passkeyState === "busy" ? "Menunggu kunci perangkat…" : "Buka dengan wajah / sidik jari"}
           </button>
-          <div style={{ marginTop: 12 }}>
-            <input type="password" inputMode="numeric" placeholder="PIN dapur" value={pin} onChange={(e) => setPin(e.target.value)} />
-            <button className="btn" onClick={tryPin}>Pakai PIN dapur</button>
+          <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+            <input type="password" inputMode="numeric" placeholder="PIN dapur" value={pin} onChange={(e) => setPin(e.target.value)} style={{ flex: 1, minHeight: 48, borderRadius: 8 }} />
+            <button className="btn" onClick={tryPin}>Pakai PIN</button>
           </div>
           <p className="hint">Wajah/sidik jari diproses di perangkat ini saja. Tidak ada foto wajah yang dikirim ke server.</p>
           {apiStatus && <p className="hint" role="status">{apiStatus}</p>}

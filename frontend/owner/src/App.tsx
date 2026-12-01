@@ -699,11 +699,11 @@ export default function App() {
         <strong className="brand-name"><img src="/logo-mark.png" alt="" width="24" height="24" style={{ borderRadius: "50%", verticalAlign: "-6px", marginRight: 8 }} />Meal QC · Owner</strong>
         <nav>
           <span className="owner-chips">
-            <span className="chip">{`${items.length} kiriman`}</span>
-            <span className="chip">{`Sisa Q4 ${kpiQ4}`}</span>
-            <span className="chip">{`Keputusan menunggu ${Math.max(0, decisions.length - confirmCount)}`}</span>
-            <span className="chip">{`Sinyal ${signalsTotal}`}</span>
-            <span className="chip">{`Diterima ${diterima}`}</span>
+            <span className="chip tnum">{`${items.length} kiriman`}</span>
+            <span className="chip tnum">{`Sisa Q4 ${kpiQ4}`}</span>
+            <span className="chip tnum">{`Keputusan menunggu ${Math.max(0, decisions.length - confirmCount)}`}</span>
+            <span className="chip tnum">{`Sinyal ${signalsTotal}`}</span>
+            <span className="chip tnum">{`Diterima ${diterima}`}</span>
           </span>
           <button className={`btn${page === "keputusan" ? " primary" : ""}`} onClick={() => setPage("keputusan")}>Keputusan</button>
           <button className={`btn${page === "kelola" ? " primary" : ""}`} onClick={() => setPage("kelola")}>Kelola</button>
@@ -872,9 +872,10 @@ export default function App() {
                   </div>
                 )}
 
-                <div className="owner-grid">
+                <div className="owner-grid bento-grid">
                   <section className="card">
                     <h2>{`Keputusan menunggu (${Math.max(0, decisions.length - confirmCount)})`}</h2>
+                    <p className="hint" role="note"><strong>AI hanya saran.</strong> Petugas yang memutuskan. Sian bisa keputusan sampai data sisa Q4 ada.</p>
                     {decisions.length === 0 ? (
                       <EmptyState title="Belum ada keputusan" body="Usulan menu dan sinyal muncul setelah kiriman dan hitungan sisa tercatat." />
                     ) : (
