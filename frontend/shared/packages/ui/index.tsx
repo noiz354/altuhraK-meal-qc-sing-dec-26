@@ -8,6 +8,11 @@ import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes } from "r
 export { AdminTable } from "./AdminTable";
 export { PageHeader } from "./PageHeader";
 export { NotificationPanel } from "./NotificationPanel";
+export { BatchTimeline } from "./BatchTimeline";
+export { BatchConfirm } from "./BatchConfirm";
+export { TriageBulk, useBulkAction } from "./TriageBulk";
+export { BroadcastCompose, useBroadcast, useBroadcastStream } from "./BroadcastCompose";
+export { AiTriageCard } from "./AiTriageCard";
 export { downloadBlob, parseCsv, validateImportRows, csvTemplate } from "./residentCsv";
 export type { CsvRow, ImportValidation } from "./residentCsv";
 export { buildReferenceGuidePdf, downloadPdf } from "./referencePdf";

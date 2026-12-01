@@ -242,6 +242,106 @@ paths:
                   version: { type: string }
                   db: { type: string, enum: [ok, degraded] }
 
+  /v1/broadcasts:
+    post:
+      tags: [Siswa]
+      operationId: createBroadcast
+      summary: Broadcast massal ke semua sekolah (reuse siswa_alerts per sekolah)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, pesan]
+              properties:
+                title: { type: string, maxLength: 120 }
+                pesan: { type: string, maxLength: 1000 }
+                school_ids: { type: array, items: { type: string }, maxItems: 50 }
+      responses:
+        "200":
+          description: Terkirim per sekolah
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  broadcast_id: { type: [string, "null"] }
+                  count: { type: integer }
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        school_id: { type: string }
+                        status: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/batches/bulk-action:
+    post:
+      tags: [Batch]
+      operationId: batchesBulkAction
+      summary: Aksi massal per batch (revisi/alihkan/tutup)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batch_ids, action]
+              properties:
+                batch_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 50 }
+                action: { type: string, enum: [revisi, alihkan, tutup] }
+      responses:
+        "200":
+          description: Hasil per batch
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        batch_id: { type: string }
+                        status: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/triage/{batch_id}:
+    parameters:
+      - { $ref: "#/components/parameters/BatchId" }
+    get:
+      tags: [Batch]
+      operationId: getBatchTriage
+      summary: Baca advisory AI terakhir (tanpa evidence -> needs_review)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      responses:
+        "200":
+          description: Advisory
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch_id: { type: string }
+                  category: { type: [string, "null"] }
+                  confidence: { type: [number, "null"] }
+                  evidence:
+                    type: array
+                    items: { type: string }
+                  gate: { type: string, enum: [auto, needs_review] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/batches:
     post:
       tags: [Batch]

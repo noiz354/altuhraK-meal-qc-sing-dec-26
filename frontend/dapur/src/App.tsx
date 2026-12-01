@@ -13,6 +13,66 @@ import { EmptyState, ErrorState, SuccessState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, SESSION_TTL_MS, SESSION_KEY, isSessionExpired, touchSession } from "@shared/flowGuard";
 import { assessCapture, inspectImage } from "@shared/vision/captureQuality.ts";
 import { DapurLiveCctv } from "./DapurLiveCctv";
+import { QuarterStepper, type Quarter } from "./components/QuarterStepper";
+import { VerdictCard as D01VerdictCard } from "./components/VerdictCard";
+import { PhotoReviewGrid } from "./components/PhotoReviewGrid";
+import { HumanEstimateInput } from "./components/HumanEstimateInput";
+import { OfflinePill } from "./components/OfflinePill";
+import { CameraCapture } from "./components/CameraCapture";
+import { usePhotoOutbox } from "./hooks/usePhotoOutbox";
+import { useVisionVerdict } from "./hooks/useVisionVerdict";
+
+function D01OutcomeSection({ recordId }: { recordId: string | null }) {
+  const { loading, verdict, error, refresh } = useVisionVerdict(recordId);
+  if (!recordId) return null;
+  if (loading) return <p className="mt-2 text-sm text-on-surface-variant">Menilai foto…</p>;
+  if (error) return <p className="mt-2 text-sm text-status-error" role="alert">Gagal mengambil verdict. <button type="button" className="underline" onClick={() => refresh()}>Coba lagi</button></p>;
+  if (!verdict) return null;
+  return <D01VerdictCard verdict={verdict} onAgree={() => {}} onCorrect={() => {}} onRetake={() => document.getElementById("photo-file")?.click()} />;
+}
+
+function D01OutboxSection({ quarter, file, recordId, onRecordId }: { quarter: Quarter; file: File | null; recordId: string | null; onRecordId: (id: string | null) => void }) {
+  const outbox = usePhotoOutbox();
+  const [lastVerdict, setLastVerdict] = useState<Verdict | null>(null);
+
+  useEffect(() => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    void outbox.enqueue({
+      clientId: (crypto.randomUUID?.() || `d01-${Date.now()}`),
+      quarter,
+      blob: file,
+      thumbnail: url,
+    });
+  }, [file]); // eslint-disable-line react-hooks/exhaustive-deps — enqueue stabil per render
+
+  const last = outbox.photos[outbox.photos.length - 1];
+  const status = last?.status;
+  return (
+    <section aria-label="Hasil foto" className="mt-3">
+      <PhotoReviewGrid photos={outbox.photos} />
+      <D01OutcomeSection recordId={recordId} />
+      {lastVerdict && (
+        <D01VerdictCard
+          verdict={lastVerdict}
+          onAgree={() => setLastVerdict(null)}
+          onCorrect={() => setLastVerdict(null)}
+          onRetake={() => document.getElementById("photo-file")?.click()}
+        />
+      )}
+      {!lastVerdict && status === "synced" && (
+        <p className="mt-2 text-sm text-on-surface-variant">✓ Foto tersinkron. Dapatkan verdict via GET /v1/vision/verdict/&#123;record_id&#125;.</p>
+      )}
+      {status === "pending" && <p className="mt-2 text-sm text-on-surface-variant">● Foto menunggu</p>}
+      {status === "uploading" && <p className="mt-2 text-sm text-on-surface-variant">↑ Mengunggah…</p>}
+      {status === "failed" && (
+        <div className="mt-2 text-sm text-status-error">
+          ✗ Gagal unggah — <button type="button" className="underline" onClick={() => void outbox.flush()}>Coba lagi</button>
+        </div>
+      )}
+    </section>
+  );
+}
 
 type Tab = "unggah" | "apd" | "nota" | "live";
 
@@ -26,7 +86,7 @@ const REASON_LABEL: Record<string, string> = {
 };
 const reasonText = (r: string) => REASON_LABEL[r] || r.replace(/_/g, " ");
 
-function VerdictCard({ verdict, onPhotoAgain }: { verdict: Verdict & { gate?: string; reasons?: string[] }; onPhotoAgain: () => void }) {
+function LegacyVerdictCard({ verdict, onPhotoAgain }: { verdict: Verdict & { gate?: string; reasons?: string[] }; onPhotoAgain: () => void }) {
   const key = String(verdict.verdict || "").toUpperCase();
   if (key === "RETAKE") {
     return (
@@ -62,6 +122,7 @@ export default function App() {
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
   const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [recordId, setRecordId] = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [queueCount, setQueueCount] = useState(0);
   const [apiStatus, setApiStatus] = useState("");
@@ -229,6 +290,7 @@ export default function App() {
         const verdictParsed = VerdictSchema.safeParse(result);
         if (!verdictParsed.success) throw new Error("hasil penilaian tidak terbaca");
         setVerdict(verdictParsed.data);
+        if ((result as { id?: string })?.id) setRecordId((result as { id: string }).id);
         setApiStatus("Bukti terkirim ke owner.");
         await enqueue({ type: "photo", idem, verdict: verdictParsed.data.verdict, kuartal, note, suhu }).catch(() => {});
         setQueueCount((c) => c + 1);
@@ -342,6 +404,18 @@ export default function App() {
             <p className="hint"><span className="chip">Data simulasi</span> MBG-2026-11-27-A · SDN 05</p>
             <h1>Unggah bukti</h1>
             <p>Tangan basah? Tombol besar, tanpa mengetik.</p>
+            <QuarterStepper
+              statuses={Object.fromEntries(["Q1","Q2","Q3","Q4"].map((q) => [q, q === kuartal ? "active" : verdict && q === kuartal ? "done" : "pending"] as const)) as Record<Quarter, "done"|"active"|"pending">}
+              selected={kuartal as Quarter}
+              onSelect={(q) => setKuartal(q)}
+            />
+            <CameraCapture quarter={kuartal as Quarter} templateSrc="/ghost-wadah.webp" onBlob={(blob) => {
+              const file = new File([blob], `d01-${kuartal}.jpg`, { type: blob.type || "image/jpeg" });
+              setFile(file);
+              setPreview(URL.createObjectURL(file));
+              setVerdict(null);
+            }} />
+            <HumanEstimateInput inspectionId={`d01-${kuartal}`} quarter={kuartal} />
             <button
               className="shot"
               onClick={() => {
@@ -387,10 +461,12 @@ export default function App() {
               <span className="hint">Suhu makanan °C (opsional, dicatat, tidak menyimpulkan)</span>
               <input inputMode="decimal" value={suhu} onChange={(e) => setSuhu(e.target.value.replace(/[^0-9.,-]/g, ""))} placeholder="48" />
             </label>
-            {verdict && <VerdictCard verdict={verdict} onPhotoAgain={() => document.getElementById("photo-file")?.click()} />}
+            {verdict && <LegacyVerdictCard verdict={verdict} onPhotoAgain={() => document.getElementById("photo-file")?.click()} />}
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
             <button className="btn primary" onClick={() => { if (!file) { setPhotoErr("Foto ompreng belum ada. Ambil foto dulu, ini bukti utama."); return; } setReviewOpen(true); }} disabled={sending}>{sending ? "Mengirim…" : "Kirim bukti"}</button>
             <p className="hint">Bukti masuk antrean dulu, aman saat sinyal buruk. Foto bukan bukti gizi, keracunan, atau kecurangan.</p>
+            <D01OutboxSection quarter={kuartal as Quarter} file={file} recordId={recordId} onRecordId={setRecordId} />
+            <OfflinePill pendingCount={queueCount} />
             {reviewOpen && (
               <div className="sheet-backdrop" role="presentation" onClick={() => setReviewOpen(false)}>
                 <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="kirim-title" onClick={(e) => e.stopPropagation()}>

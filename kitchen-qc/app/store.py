@@ -872,6 +872,11 @@ def create_school(conn, nama, sppg_id, kuota_porsi_per_hari):
     conn.commit()
     return sid
 
+def list_school_ids(conn) -> list[str]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT school_id FROM schools")
+        return [r[0] for r in cur.fetchall()]
+
 # --- F14/F15/F19/F21: rute, jadwal, evaluasi supplier, pembayaran ---
 def upsert_route(conn, sppg_id, supplier, sekolah_ids, suppliers=None):
     with conn.cursor() as cur:

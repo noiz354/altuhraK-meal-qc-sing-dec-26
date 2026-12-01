@@ -12,7 +12,8 @@ import { BatchListSchema } from "@shared/schemas";
 import { WasteFormSchema, KategoriPantanganSchema } from "@shared/forms";
 import { useConnectivity } from "@shared/networking/useConnectivity";
 import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
-import { checkOfflineStorage, loadPublicSnapshot, savePublicSnapshot } from "@shared/networking/storageHealth.ts";
+import { checkOfflineStorage } from "@shared/networking/storageHealth.ts";
+import { loadPublicSnapshot, savePublicSnapshot } from "@shared/networking/publicSnapshots.ts";
 import { lazyImportVoice } from "@shared/audio/lazyVoice";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, touchSession } from "@shared/flowGuard";
 

@@ -405,6 +405,12 @@ class SiswaAlertCreate(BaseModel):
     pesan: str = Field(default="", max_length=500)
     incident_id: str | None = Field(default=None, max_length=64)
 
+class BroadcastCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    title: str = Field(min_length=1, max_length=120)
+    pesan: str = Field(min_length=1, max_length=1000)
+    school_ids: list[str] | None = Field(default=None, max_length=50)
+
 class RouteSupplierIn(BaseModel):
     """Pemasok rute berkoordinat (AT-11 AC-6..8; aditif, koordinat opsional)."""
     supplier_id: str = Field(min_length=1, max_length=128)
@@ -876,6 +882,69 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         aid = store.create_alert(conn, batch_id=body.batch_id, school_id=body.school_id,
                                  pesan=body.pesan, incident_id=body.incident_id)
         return {"alert_id": aid, "batch_id": body.batch_id, "status": "jangan_makan", "issued_at": store._now()}
+
+    @app.post("/v1/broadcasts", tags=["Siswa"])
+    async def create_broadcast(body: BroadcastCreate, idempotency_key: str | None = Header(default=None),
+                               x_api_key: str | None = Header(default=None)):
+        # pola adopsi Civic-Connect AdminBroadcastPage: compose massal ke semua sekolah.
+        # reuse siswa_alerts per sekolah target; tanpa school_ids = semua sekolah terdaftar.
+        _authed(x_api_key)
+        if not body.title.strip() or not body.pesan.strip():
+            raise HTTPException(status_code=422, detail="judul dan pesan wajib diisi")
+        targets = body.school_ids or store.list_school_ids(conn)
+        if not targets:
+            raise HTTPException(status_code=422, detail="tidak ada sekolah tujuan")
+        results = []
+        for sid in targets:
+            try:
+                aid = store.create_alert(conn, batch_id=body.title.strip()[:80], school_id=sid,
+                                         pesan=f"[{body.title.strip()}] {body.pesan.strip()}")
+                results.append({"school_id": sid, "alert_id": aid, "status": "committed"})
+            except Exception as e:
+                results.append({"school_id": sid, "status": "failed", "detail": str(e)[:80]})
+        store.append_audit(conn, f"broadcast:{body.title.strip()[:40]}", f"broadcast:{len(results)} sekolah")
+        conn.commit()
+        return {"broadcast_id": results[0]["alert_id"] if results else None, "results": results,
+                "count": len(results)}
+
+    @app.post("/v1/batches/bulk-action", tags=["Batch"])
+    async def batches_bulk_action(body: dict, x_api_key: str | None = Header(default=None)):
+        # pola adopsi Civic-Connect TriageBulk: aksi massal per batch_id (revisi/alihkan/tutup).
+        _authed(x_api_key)
+        ids = body.get("batch_ids") if isinstance(body, dict) else None
+        action = body.get("action") if isinstance(body, dict) else None
+        if not isinstance(ids, list) or not ids or action not in ("revisi", "alihkan", "tutup"):
+            raise HTTPException(status_code=422, detail="batch_ids (list, min 1) dan action revisi|alihkan|tutup wajib")
+        results = []
+        for bid in ids[:50]:
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT batch_id FROM batches WHERE batch_id=%s", (bid,))
+                    if not cur.fetchone():
+                        results.append({"batch_id": bid, "status": "not_found"})
+                        continue
+                store.append_audit(conn, bid, f"bulk_action:{action}")
+                results.append({"batch_id": bid, "status": "committed"})
+            except Exception as e:
+                results.append({"batch_id": bid, "status": "failed", "detail": str(e)[:80]})
+        conn.commit()
+        return {"results": results}
+
+    @app.get("/v1/triage/{batch_id}", tags=["Batch"])
+    async def get_batch_triage(batch_id: str, x_api_key: str | None = Header(default=None)):
+        # pola adopsi Civic-Connect AITriageCard: advisory read untuk UI; tanpa evidence -> needs_review.
+        _authed(x_api_key)
+        with conn.cursor() as cur:
+            cur.execute("SELECT batch_id, school_id FROM batches WHERE batch_id=%s", (batch_id,))
+            if not cur.fetchone():
+                raise HTTPException(status_code=404, detail="not_found")
+            cur.execute("SELECT verdict, confidence, evidence FROM qc_records WHERE batch_id=%s ORDER BY created_at DESC LIMIT 1", (batch_id,))
+            row = cur.fetchone()
+        if not row or not row[2]:
+            return {"batch_id": batch_id, "category": None, "confidence": None, "evidence": [],
+                    "gate": "needs_review", "note": "Tanpa evidence — perlu ditinjau manual"}
+        return {"batch_id": batch_id, "category": row[0], "confidence": row[1], "evidence": row[2],
+                "gate": "auto" if float(row[1] or 0) >= 0.8 else "needs_review"}
 
     @app.get("/v1/jobs", tags=["Platform"])
     async def list_jobs(status: str | None = None, kind: str | None = None, limit: int = config.LIST_DEFAULT_LIMIT,
