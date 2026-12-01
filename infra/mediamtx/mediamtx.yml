@@ -1,7 +1,9 @@
 # MediaMTX — proxy RTSP → HLS / WHEP + segmen rekaman (AT-07 #2/#5)
-# Referensi: adopt/yolo/VisionTrack/mediamtx/mediamtx.yml (bluenviron/mediamtx)
+# Referensi: adopt/yolo/VisionTrack/mediamtx/mediamtx.yml (bluenviron/mediamtx v1.21)
 # Jalur streaming Meal QC: kamera → RTSP → MediaMTX → (HLS ke tile / segmen ke recorder).
 # Port host: RTSP 8554, HLS 8888, WHEP 8889, API 9997.
+# Catatan versi: mediamtx v1.21 tidak mengenal recordMaxPartSize di root;
+# recording per path lewat pathDefaults (bukan record* global), supaya tetap valid.
 logLevel: info
 logDestinations: [stdout]
 
@@ -14,37 +16,63 @@ rtspAddress: :8554
 
 hls: true
 hlsAddress: :8888
+hlsEncryption: false
+hlsAllowOrigins: ["*"]
+hlsVariant: mpegts
 hlsSegmentCount: 7
 hlsSegmentDuration: 2s
 hlsPartDuration: 1s
-hlsVariant: mpegts
+hlsSegmentMaxSize: 50M
 
 webrtc: true
+webrtcEncryption: false
 webrtcAddress: :8889
+webrtcAllowOrigins: ["*"]
 
+# API aktif untuk terminal (curl path list / status).
 api: true
 apiAddress: :9997
+apiEncryption: false
+apiAllowOrigins: ["*"]
+apiTrustedProxies: []
+
+authMethod: internal
+authInternalUsers:
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: publish
+        path:
+      - action: read
+        path:
+      - action: playback
+        path:
+  - user: any
+    pass:
+    ips: []
+    permissions:
+      - action: api
+        path:
+      - action: metrics
+        path:
+      - action: pprof
+        path:
 
 rtmp: false
 srt: false
 
 # Recording / segmen (adopt VisionTrack: recordPath %path/%Y-%m-%d...):
-# aktif per path; gagal rekam tidak menggagalkan HLS.
-record: true
-recordPath: ./recordings/%path/%Y-%m-%d_%H-%M-%S-%f_%z
-recordFormat: fmp4
-recordPartDuration: 1s
-recordMaxPartSize: 50M
-recordSegmentDuration: 1h
-recordDeleteAfter: 0s  # retensi 30 hari ditegakkan di BE (purge), bukan MediaMTX
+# aktif per path; retensi 30 hari ditegakkan di BE (purge_live_frames), bukan MediaMTX.
+pathDefaults:
+  record: true
+  recordPath: ./recordings/%path/%Y-%m-%d_%H-%M-%S-%f_%z
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 1h
+  recordDeleteAfter: 0s
 
 paths:
-  # Path uji tanpa kamera nyata: publish test stream ke rtsp://.../test-publish
   test:
     source: rtsp://127.0.0.1:8554/test-publish
-    record: true
-  # Satu path per kamera = publish-only bawaan:
-  # kamera nyata publish ke rtsp://mediamtx:8554/<kamera-id>, viewer
-  # ambil HLS/WHEP dari path itu. Tanpa source = tidak crash (fail-open).
-  all_others:
-    record: true
+  all_others: {}
