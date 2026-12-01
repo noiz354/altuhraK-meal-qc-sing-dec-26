@@ -2563,6 +2563,12 @@ components:
 
   parameters:
 
+    ApiKey:
+      name: X-Api-Key
+      in: header
+      required: true
+      schema: { type: string, description: API key; diwarisi lewat security scheme ApiKeyAuth }
+
     RequestId:
       name: X-Request-Id
       in: header
