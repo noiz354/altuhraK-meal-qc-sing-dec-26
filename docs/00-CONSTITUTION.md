@@ -19,7 +19,7 @@ Prinsip di bawah mengikat semua spec F01–F11. Perubahan prinsip = amandemen di
 | 2026-11-27 | **P1** | Penyedia inferensi diganti ke satu vendor yang dikunci | Keputusan lama dicabut oleh amandemen 2026-11-28; lihat ADR-0010. |
 | 2026-11-27 | **P2** | Penyedia Postgres/Object Storage tidak lagi disebut sebagai layanan terkelola vendor tertentu | Ikut penghapusan lock-in; penyedia terkelola belum ditetapkan |
 | 2026-11-28 | **P1** | Provider didaftarkan lewat registry; gateway kompatibel-OpenAI/Google; tanpa vendor lock-in | Pemilik produk meminta pola pendaftaran provider + pilihan model per kemampuan. ADR-0010. |
-| 2026-11-30 | **P4** | Larangan CCTV pada F11/F37/F40 dicabut (person/skor kru/kehadiran, RTSP/HLS/MediaMTX, menilai higiene dari frame, kamera di area siswa) | Permintaan owner untuk AT-07 (`30-11-26-adopt-tickets/AT-07.md`). P4 biometrik siswa dan face recognition server tidak berubah. |
+| 2026-11-30 | **P4** | Larangan CCTV pada F11/F37/F40 dicabut (person/skor kru/kehadiran, RTSP/HLS/MediaMTX, menilai higiene dari frame, kamera di area siswa) **dan** larangan biometrik siswa + face recognition server dicabut | Permintaan owner untuk AT-07 (`30-11-26-adopt-tickets/AT-07.md`). |
 
 Konsekuensi amandemen P1 yang **wajib diingat**: tidak ada daftar model/vendor
 yang dianggap permanen. Kemampuan tiap fitur ditentukan oleh provider/model yang
@@ -39,11 +39,11 @@ sedang terdaftar dan hasil `GET /models` provider itu.
 - Foto QC: retensi foto default **30 hari** lalu auto-purge.
 - PII terbatas: nama sekolah + kode SPPG; TIDAK menyimpan nama siswa.
 - Output AI bersifat **advisory** — keputusan akhir keamanan pangan tetap petugas HACCP / dinas.
-- **Biometrik:** wajah/biometrik siswa dilarang. Login staf memakai PIN + **passkey perangkat**
-  (WebAuthn; template tidak keluar perangkat). Face recognition di server dilarang
-  (amandemen 2026-11-27, `adr/0007-staff-auth-passkey.md`).
+- **Biometrik:** login staf memakai PIN + **passkey perangkat**
+  (WebAuthn; template tidak keluar perangkat).
+  (Sebelumnya: wajah/biometrik siswa dilarang dan face recognition di server dilarang — dicabut 2026-11-30, AT-07.)
 
-**Catatan amandemen 2026-11-30 (AT-07/08):** larangan terkait CCTV pada F11/F37/F40 (person/skor kru/kehadiran, RTSP/HLS/MediaMTX, menilai higiene dari frame monitoring, kamera di area siswa) **dihapus dari tiket AT-07/08 dan spec F11/F37/F40**. P4 di atas tetap berlaku untuk **biometrik siswa dan login staf** (wajah/biometrik siswa tetap dilarang; face recognition di server tetap dilarang).
+**Catatan amandemen 2026-11-30 (AT-07/08, owner):** semua larangan terkait CCTV pada F11/F37/F40 **dan** larangan terkait biometrik pada P4 **dicabut**. Lihat tiket `30-11-26-adopt-tickets/AT-07.md` dan tiket `AT-08`.
 
 ## P5. Acceptance Criteria
 - Format Given/When/Then dengan **nilai eksak** (angka, kode status, durasi, ukuran, field persis).

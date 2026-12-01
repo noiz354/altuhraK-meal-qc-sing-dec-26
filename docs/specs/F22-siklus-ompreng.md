@@ -1,10 +1,11 @@
 # F22 — Siklus ompreng SC01–SC03
 
-> **Feature ID** F22 · **Spec** v0.1 · **Spec status** Draft · **Impl** BUILD
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** Layar 04–06 · Sekolah
+> **Feature ID** F22 · **Spec** v0.2 · **Spec status** Draft · **Impl** BUILD
+> **Owner** TBD · **Diperbarui** 2026-12-01 (sinkron AT-13) · **Layar** Layar 04–06 · Sekolah
 > **Endpoint** `POST /v1/batches/{batch_id}/transitions` · **Modul** `app/api.py` + `app/api_layar/`
 > **Test** `test_05` (BUILD baris Batch) · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+> Ticket: `30-11-26-adopt-tickets/AT-13.md` (prediksi sisa Q1–Q4 + kuartil dari p50; agregasi terpisah per sumber). Status tidak berubah.
 
 ## 1. Masalah & sasaran
 Terima→Hitung→Balikin satu batch; selisih = temuan (bukan error); offline → antrean.

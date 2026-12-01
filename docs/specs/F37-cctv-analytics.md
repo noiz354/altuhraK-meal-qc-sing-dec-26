@@ -1,11 +1,11 @@
 # F37 — CCTV analytics placeholder
 
 > **Feature ID** F37 · **Spec** v0.2 · **Spec status** Draft · **Impl** FLAG
-> **Owner** TBD · **Diperbarui** 2026-11-30 (sinkron AT-07) · **Layar** #screen-37 · Labs
+> **Owner** TBD · **Diperbarui** 2026-11-30 (sinkron AT-07 + AT-09) · **Layar** #screen-37 · Labs
 > **Endpoint** — (flag `cctv_analytics`; tanpa penilaian orang) · **Modul** —
 > **Test** `test_prototype_contracts.py` (toggle) · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
-> Ticket: `30-11-26-adopt-tickets/AT-07.md` (AT-07 tidak mengubah F37; `cctv_analytics` hanya diuji tidak mengubah output tile)
+> Ticket: `30-11-26-adopt-tickets/AT-07.md` (AT-09 tidak mengubah F37; `cctv_analytics` hanya diuji tidak mengubah output tile)
 
 ## 1. Masalah & sasaran
 4 tile kamera placeholder; tidak menilai orang; pendukung, bukan bukti sah.

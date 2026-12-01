@@ -1,10 +1,11 @@
 # F28 — Verifikasi rantai audit
 
-> **Feature ID** F28 · **Spec** v0.1 · **Spec status** Draft · **Impl** BUILD
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-13 · Auditor
-> **Endpoint** `GET /v1/batches/{batch_id}/audit` · **Modul** `app/store.py` (hash chain + trigger)
+> **Feature ID** F28 · **Spec** v0.2 · **Spec status** Draft · **Impl** BUILD
+> **Owner** TBD · **Diperbarui** 2026-12-01 (sinkron AT-11) · **Layar** #screen-13 · Auditor
+> **Endpoint** `GET /v1/batches/{batch_id}/audit` · `POST /v1/nutrition/estimate-photo` (AT-11, di belakang `F28_PHOTO_NUTRITION_ENABLED`, OFF default) · **Modul** `app/store.py` (hash chain + trigger)
 > **Test** `test_13` + `test_store.py` · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+> Ticket: `30-11-26-adopt-tickets/AT-11.md` (estimasi gizi foto berlabel `estimasi_visual`, bukan TKPI/AKG; kartu bukti `bukti`). Status tidak berubah.
 
 ## 1. Masalah & sasaran
 Buktikan tak ada baris diubah: utuh→PASS + jumlah baris; putus→baris id ditandai; mendeteksi, bukan tamper-proof (I8).

@@ -1,10 +1,11 @@
 # F35 — Fraud price-to-portion
 
-> **Feature ID** F35 · **Spec** v0.1 · **Spec status** Draft · **Impl** FLAG
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-35 · Labs
+> **Feature ID** F35 · **Spec** v0.2 · **Spec status** Draft · **Impl** FLAG
+> **Owner** TBD · **Diperbarui** 2026-12-01 (sinkron AT-12) · **Layar** #screen-35 · Labs
 > **Endpoint** — (flag `fraud_detection`; tanpa putusan) · **Modul** —
 > **Test** `test_prototype_contracts.py` (toggle) · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+> Ticket: `30-11-26-adopt-tickets/AT-12.md` (alert variance harga/porsi berlabel "indikasi, perlu verifikasi", bukan "fraud"). Status tidak berubah.
 
 ## 1. Masalah & sasaran
 Variance harga kontrak vs porsi; indikasi audit, bukan tuduhan (I1).
