@@ -4,7 +4,7 @@
 // audit. DATA TETAP DARI BACKEND (null tetap null, P4); mockup hanya pola visual.
 import { Suspense, lazy, useState } from "react";
 import {
-  Utensils, Package, Clock, ShieldCheck, TrendingDown, TriangleAlert, Sparkles, Info,
+  Utensils, Package, Clock, ShieldCheck, TrendingDown, TriangleAlert, Sparkles, Info, Thermometer,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, Badge } from "@shared/ui/shadcn/card";
 import { Alert, AlertTitle, AlertDescription } from "@shared/ui/shadcn/feedback";
@@ -56,6 +56,7 @@ function gateBadge(gate: string) {
 export function OwnerDashboard(props: {
   loading: boolean;
   q4: number | null;
+  q4Delta: number | null;
   kpi: { kiriman: number; menunggu: number; sinyal: number; diterima: number };
   trend: { points: WasteTrendPoint[]; loading: boolean; error: string | null };
   decisions: DashboardDecision[];
@@ -64,7 +65,9 @@ export function OwnerDashboard(props: {
   signalsState: { items: DashboardSignal[]; loading: boolean; error: string | null };
   onFollowUp: (s: DashboardSignal) => void;
   sendingId: string | null;
+  cold: { suhu: number | null; dicatatPada: string | null; ambang: string; loading: boolean; error: string | null };
   audit: { rows: AuditRow[]; chainOk: boolean | null; loading: boolean; error: string | null };
+  onVerifyAudit: () => void;
   review: DashboardDecision | null;
   reviewChoice: string;
   setReviewChoice: (v: string) => void;
@@ -75,8 +78,8 @@ export function OwnerDashboard(props: {
   deferred: Record<string, string>;
 }) {
   const {
-    loading, q4, kpi, trend, decisions, onReview, agg,
-    signalsState, onFollowUp, sendingId, audit,
+    loading, q4, q4Delta, kpi, trend, decisions, onReview, agg,
+    signalsState, onFollowUp, sendingId, cold, audit, onVerifyAudit,
     review, reviewChoice, setReviewChoice, reviewMsg, onConfirmReview, onCloseReview, sending, deferred,
   } = props;
   const [showTrend, setShowTrend] = useState(false);
@@ -123,7 +126,14 @@ export function OwnerDashboard(props: {
           </CardHeader>
           <CardContent>
             <strong className="kpi-value kpi-num">{q4 === null || q4 === undefined ? "–" : `${q4}%`}</strong>
-            <span className="hint">Sisa kuadran 4 · kiriman terpilih</span>
+            {q4Delta !== null && q4Delta !== undefined ? (
+              <span className={`delta ${q4Delta <= 0 ? "down" : "up"}`}>
+                <TrendingDown size={14} aria-hidden="true" />
+                {`${q4Delta > 0 ? "+" : ""}${q4Delta} poin vs kemarin`}
+              </span>
+            ) : (
+              <span className="hint">Sisa kuadran 4 · kiriman terpilih</span>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -208,6 +218,7 @@ export function OwnerDashboard(props: {
                       {(d.evidenceUi && d.evidenceUi.length > 0
                         ? d.evidenceUi.map((e, i) => <Badge key={i} variant="outline">{e.label}</Badge>)
                         : d.evidence.map((e, i) => <Badge key={i} variant="outline">{e}</Badge>))}
+                      <Badge variant="secondary"><Sparkles size={12} aria-hidden="true" /> AI</Badge>
                     </div>
                     {deferred[d.id] && <p className="hint">{deferred[d.id]}</p>}
                   </div>
@@ -244,6 +255,7 @@ export function OwnerDashboard(props: {
                   <TableHead>Q3</TableHead>
                   <TableHead>Q4</TableHead>
                   <TableHead>Status</TableHead>
+                  <TableHead><span className="sr-only">Aksi</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -257,6 +269,18 @@ export function OwnerDashboard(props: {
                       <TableCell><span className={`qbar ${qbarClass(r.avg_q3)}`}><i style={{ width: `${r.avg_q3 ?? 0}%` }} /></span>{v(r.avg_q3)}</TableCell>
                       <TableCell><span className={`qbar ${qbarClass(r.avg_q4)}`}><i style={{ width: `${r.avg_q4 ?? 0}%` }} /></span>{v(r.avg_q4)}</TableCell>
                       <TableCell>{statusPill(r.avg_q4)}</TableCell>
+                      <TableCell>
+                        <button
+                          type="button"
+                          className="link"
+                          onClick={() => {
+                            const d = decisions.find((x) => x.meta.includes(r.school_id));
+                            if (d) onReview(d);
+                          }}
+                        >
+                          Tinjau
+                        </button>
+                      </TableCell>
                     </TableRow>
                   );
                 })}
@@ -266,7 +290,7 @@ export function OwnerDashboard(props: {
         </CardContent>
       </Card>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-[1.45fr_1fr]">
         <Card>
           <CardHeader>
             <div>
@@ -303,6 +327,37 @@ export function OwnerDashboard(props: {
         <Card>
           <CardHeader>
             <div>
+              <CardTitle>Rantai dingin</CardTitle>
+              <CardDescription>Dicatat, tidak menyimpulkan.</CardDescription>
+            </div>
+            {cold.loading ? null : <Badge>{cold.ambang}</Badge>}
+          </CardHeader>
+          <CardContent>
+            {cold.loading ? (
+              <Skeleton className="h-16 w-full" />
+            ) : cold.error ? (
+              <p className="hint" role="alert">Gagal memuat suhu.</p>
+            ) : cold.suhu === null || cold.suhu === undefined ? (
+              <p className="hint">Belum ada pembacaan suhu. Ambang final belum diputuskan.</p>
+            ) : (
+              <>
+                <div className="reading">
+                  <span className="kpi-icon warn" aria-hidden="true"><Thermometer size={16} /></span>
+                  <div>
+                    <strong>{`${cold.suhu} °C`}</strong>
+                    <span className="hint">{cold.dicatatPada ? ` dicatat ${cold.dicatatPada}` : ""}</span>
+                  </div>
+                </div>
+                <p className="hint">Ambang final belum diputuskan. Aplikasi mencatat, tidak menyimpulkan.</p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+        <Card>
+          <CardHeader>
+            <div>
               <CardTitle>Jejak audit</CardTitle>
               <CardDescription>
                 {audit.chainOk === null ? "Rantai hash kiriman terpilih." : audit.chainOk ? "Rantai utuh." : "Rantai terputus — perlu pemeriksaan."}
@@ -317,18 +372,24 @@ export function OwnerDashboard(props: {
             ) : audit.rows.length === 0 ? (
               <p className="hint">Belum ada catatan untuk kiriman ini.</p>
             ) : (
-              <ol className="audit">
-                {audit.rows.slice(0, 8).map((r) => (
-                  <li key={r.seq}>
-                    <time className="tnum">{r.created_at ? String(r.created_at).slice(11, 16) : `#${r.seq}`}</time>
-                    <span>{r.event}</span>
-                  </li>
-                ))}
-              </ol>
+              <>
+                <ol className="audit">
+                  {audit.rows.slice(0, 8).map((r) => (
+                    <li key={r.seq}>
+                      <time className="tnum">{r.created_at ? String(r.created_at).slice(11, 16) : `#${r.seq}`}</time>
+                      <span>{r.event}</span>
+                      <code className="hint tnum" title={`hash ${r.row_hash}`}>{String(r.row_hash || "").slice(0, 12)}</code>
+                    </li>
+                  ))}
+                </ol>
+                <p className="hint">
+                  {audit.chainOk === null ? "Rantai hash kiriman terpilih." : audit.chainOk ? "Rantai utuh." : "Rantai terputus, perlu pemeriksaan."}{" "}
+                  <button type="button" className="link" onClick={onVerifyAudit}>Verifikasi ulang</button>
+                </p>
+              </>
             )}
           </CardContent>
         </Card>
-      </div>
 
       <Sheet open={!!review} onClose={onCloseReview} label={review?.title || "Tinjau keputusan"}>
         {review && (
@@ -380,6 +441,7 @@ export const dashboardCss = `
 .feed li{display:flex;gap:9px;align-items:flex-start}
 .dot{width:8px;height:8px;border-radius:999px;margin-top:6px;flex-shrink:0;background:var(--muted-fg)}
 .dot.danger{background:var(--fail-fg)}.dot.warn{background:var(--warn-fg)}.dot.ok{background:var(--pass-fg)}
+.link{color:var(--primary);text-decoration:underline;background:none;border:0;cursor:pointer;font:inherit;min-height:44px;padding:6px 4px}
 .audit{list-style:none;padding:0;display:grid;gap:8px;margin:0}
 .audit li{display:flex;gap:12px;font-size:12px;align-items:flex-start}
 .audit time{font-size:11px;color:var(--muted-fg);min-width:44px}

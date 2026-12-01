@@ -563,6 +563,9 @@ export default function App() {
   const aggState = useWasteAggregation();
   // Audit hash-chain per batch terpilih (jadwal audit backend + chain_ok).
   const auditState = useBatchAudit(firstBatchId);
+  // Cold chain panel global; ringkasan suhu terbaru diambil dari unit normal
+  // (kontrak backend: panel.ringkasan/semua_normal; pembacaan dari normal[0]).
+  const coldState = useColdchainPanel() as { data: ColdchainPanel | null; loading: boolean; error: string | null; refresh: () => void };
   const signalsState = useSignals(firstBatchId) as { items: Signal[]; loading: boolean; error: string | null };
   const menuState = useMenuPlan(firstBatchId) as { data: MenuPlan | null; loading: boolean; error: string | null };
 
@@ -573,6 +576,16 @@ export default function App() {
 
   const batch = items.find((b) => b.batch_id === firstBatchId);
   const q4 = waste?.Q4 ?? null;
+  // Delta Q4 vs kemarin: dari tren 7 hari (2 titik terakhir yang non-null).
+  // Tanpa angka kemarin = null (P4: jangan mengarang delta).
+  const q4Series = trendState.points.map((p) => p.q4).filter((v): v is number => v !== null && v !== undefined);
+  const q4Delta = q4Series.length >= 2 ? Math.round(q4Series[q4Series.length - 1] - q4Series[q4Series.length - 2]) : null;
+  // Kartu rantai dingin: suhu terakhir dari unit normal pertama (format backend:
+  // "48 °C · SDN 05" atau ISO). Tanpa data = null, bukan 0.
+  const coldReading = coldState.data?.normal?.[0]?.pembacaan_terakhir ?? null;
+  const coldMatch = coldReading ? String(coldReading).match(/([\d.,]+)\s*°?C/) : null;
+  const coldSuhu = coldMatch ? Number(coldMatch[1].replace(",", ".")) : null;
+  const coldDicatat = coldReading ? String(coldReading).replace(/^[^\d]*/, "").slice(0, 40) : null;
 
   // KPI: kiriman dhitung dari status nyata (dihitung = sudah dicatat sekolah);
   // "diterima" saja terlalu sempit — batch seed berstatus "dihitung" sehingga
@@ -871,6 +884,7 @@ export default function App() {
               <OwnerDashboard
                 loading={loading}
                 q4={null}
+                q4Delta={null}
                 kpi={{ kiriman: 0, menunggu: 0, sinyal: 0, diterima: 0 }}
                 trend={{ points: [], loading: false, error: "Gagal memuat kiriman." }}
                 decisions={[]}
@@ -879,7 +893,9 @@ export default function App() {
                 signalsState={{ items: [], loading: false, error: null }}
                 onFollowUp={() => {}}
                 sendingId={null}
+                cold={{ suhu: null, dicatatPada: null, ambang: "belum diputuskan", loading: false, error: null }}
                 audit={{ rows: [], chainOk: null, loading: false, error: null }}
+                onVerifyAudit={() => {}}
                 review={null}
                 reviewChoice={reviewChoice}
                 setReviewChoice={setReviewChoice}
@@ -895,6 +911,7 @@ export default function App() {
                 <OwnerDashboard
                   loading={false}
                   q4={q4}
+                  q4Delta={q4Delta}
                   kpi={{
                     kiriman: items.length,
                     menunggu: Math.max(0, decisions.length - confirmCount),
@@ -921,7 +938,15 @@ export default function App() {
                     if (s) void onFollowUp(s);
                   }}
                   sendingId={sendingId}
+                  cold={{
+                    suhu: coldSuhu,
+                    dicatatPada: coldDicatat,
+                    ambang: coldState.data?.ambang_status || "belum diputuskan",
+                    loading: coldState.loading,
+                    error: coldState.error,
+                  }}
                   audit={auditState}
+                  onVerifyAudit={() => { setSelected(null); setTimeout(() => setSelected(firstBatchId), 0); }}
                   review={review}
                   reviewChoice={reviewChoice}
                   setReviewChoice={setReviewChoice}
