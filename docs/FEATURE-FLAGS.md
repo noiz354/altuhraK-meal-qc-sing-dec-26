@@ -36,6 +36,7 @@ Catatan paket bersama (2026-11-30): `packages/audio` memakai `voice_note`, `pack
 bukan fitur lab (banner connectivity + XSS sanitizer) sehingga tidak menambah registry — lihat `03-ARCHITECTURE-SPEC.md` §11.
 | `passkey_login` | Login staf via passkey perangkat (Face ID/fingerprint) | OFF | Lab | Layar kunci Dapur: tombol wajah/jari + PIN fallback (simulasi) | HTTPS/WebAuthn, ADR-0007 | `test_passkey_lock_contract` (kontrak; alur klik belum otomatis — P5) |
 | `face_login_server` | Face recognition di server untuk login | **LOCKED** | Ditolak | Kartu terkunci, alasan P4/DPIA | ADR-0007 | — (LOCKED, tidak boleh aktif) |
+| `nota_d04` | Nota supplier D04 (AT-06: foto → baris → koreksi; total tidak final sampai dikonfirmasi) | OFF | Lab | Isi di layar Dapur (`#d04`, tanpa flag baru — kontrak lewat lazy `import("./d04-nota.js")`) | `POST /v1/invoices`, `PUT /v1/invoices/{id}/koreksi` | `test_invoice_d04_embedded`, `test_invoice_d04_shows_basis_and_mismatch` |
 | `alt_provider` | Ganti vendor gateway (OpenAI-compatible, via env) | OFF | **Usang** | — (bukan fitur lab; kartu lama terkunci) | konfigurasi env `*_BASE_URL`/`*_MODEL` | — (usang 2026-11-28; tidak lagi LOCKED) |
 
 Setiap baris wajib menyebut test eksak. Flag tanpa test hanya boleh berstatus

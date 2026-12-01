@@ -16,22 +16,25 @@ from app import config
 
 _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg", "schools",
            "signals", "pantangan", "coldchain_readings", "idempotency_keys",
-           "jobs", "outbox", "invoices", "live_frames", "incidents", "redistributions",
-           "sync_queue", "siswa_alerts", "locations", "route_plans"]
+           "jobs", "outbox", "invoices", "live_frames", "live_alerts", "incidents", "redistributions",
+           "sync_queue", "siswa_alerts", "locations", "route_plans",
+           "sop_chunks", "sop_documents", "providers", "semantic_cache",
+           "supplier_evals", "schedules", "invoice_payments", "alerts", "cameras",
+           "waste_decisions", "coldchain_units", "coldchain_incidents"]
 
 # Baris providers yang dimiliki test — hanya baris-baris ini yang boleh dibersihkan
 # oleh fixture. Baris registry terdaftar di luar prefix ini tidak disentuh.
 _TEST_PROVIDER_PREFIXES = ("test-", "p1", "a-first", "b-default", "down", "g", "v-test", "x")
 
 def _reap_orphan_conns() -> None:
-    # create_app() membuka app.state.conn per test tanpa pernah menutupnya
-    # (legacy). 220+ test × koneksi -> max_connections=100 habis + 'tuple
+    # Hanya tutup koneksi yatim milik test sebelumnya:
+    # (legacy) 220+ test × koneksi -> max_connections=100 habis + 'tuple
     # concurrently updated' saat 30 tabel CREATE IF NOT EXISTS bersamaan.
-    #
     # Dulu: membunuh semua backend idle di DB ini — itu membunuh proses pytest
     # paralel/other-tool yang sedang idle (→ AdminShutdown + golden 502).
-    # Sekarang: hanya menutup koneksi yatim MILIK proses ini (current backend
-    # tidak boleh di-kill; yang lain tidak boleh disentuh).
+    # Sekarang: gabungan dua pelajaran — idle DALAM transaction (belum commit,
+    # yang menahan lock) DAN application_name='mealqc-tests' (milik test) +
+    # idle >2 menit. Simbol mereka yang lain (koneksi commit) tidak disentuh.
     # Sembuh permanen: naikkan max_connections PG (migrate/INSTALL-HOST.md).
     try:
         me = psycopg.connect(config.DATABASE_URL, connect_timeout=5)
@@ -40,7 +43,9 @@ def _reap_orphan_conns() -> None:
             cur.execute(
                 "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
                 "WHERE datname = current_database() AND pid <> pg_backend_pid() "
-                "AND state = 'idle' AND application_name = 'mealqc-tests' "
+                "AND backend_type = 'client backend' "
+                "AND state = 'idle in transaction' "
+                "AND application_name = 'mealqc-tests' "
                 "AND backend_start < now() - interval '2 minutes'"
             )
             cur.fetchall()
@@ -56,7 +61,11 @@ def _truncate_tables():
     # fixture tidak perlu lock, dan koneksi app tidak menahan apa pun.
     # Trigger immutable di audit_logs menahan DELETE — cabut dulu.
     # Juga flush Valkey rate-limit/cache antar test (agar test tidak kena 429 bersama).
-    _reap_orphan_conns()
+    # AT-12: _reap_orphan_conns() dipanggil SEBELUM yield — versi main sudah
+    # scoped application_name='mealqc-tests'; AT-11 tidak mengubah ini.
+    # (Reap after-yield di AT-12 branch digabung: tetap before untuk
+    # kompatibilitas dgn AT-08/AT-11; koneksi yatim milik test ini ditutup
+    # oleh lifespan create_app + reap sebelum test berikutnya.)
     conn = psycopg.connect(config.DATABASE_URL, connect_timeout=5, autocommit=True)
     try:
         with conn.cursor() as cur:

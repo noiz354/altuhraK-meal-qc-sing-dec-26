@@ -24,6 +24,23 @@ from app import config
 CAPABILITIES = ("chat", "vision", "stt", "embed", "tts", "rerank", "router")
 KINDS = ("openai_compatible", "google")
 GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+
+# Model gratis OpenRouter yang boleh dipilih di UI admin (AT-02).
+# Daftar ini adalah pilihan model chat/router — bukan model vision.
+OPENROUTER_FREE_MODELS = [
+    "meta-llama/llama-4-scout:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "deepseek/deepseek-chat-v3-0324:free",
+    "google/gemini-2.0-flash-001:free",
+    "google/gemma-3-27b-it:free",
+    "qwen/qwen3-coder:free",
+    "qwen/qwen-2.5-72b-instruct:free",
+    "mistralai/mistral-small-3.1-24b-instruct:free",
+    "microsoft/mai-ds-r1:free",
+    "z-ai/glm-4.5-air:free",
+]
+OPENROUTER_NL_MODEL = "mistralai/mistral-nemo"
 
 # Preset model awal Google (Gemini) — ditimpa hasil /models live dari UI.
 GOOGLE_PRESET_MODELS = {
@@ -31,6 +48,19 @@ GOOGLE_PRESET_MODELS = {
     "vision": "gemini-2.5-flash",
     "embed": "gemini-embedding-001",
 }
+
+# AT-10: preset OpenRouter (router/rerank + embed Perplexity).
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_FREE_MODELS = [
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "google/gemma-4-31b-it:free",
+    "google/gemma-4-26b-a4b-it:free",
+    "upstage/solar-mini-4-5",
+    "inclusionai/ling-3.0-flash",
+    "mistralai/mistral-nemo",
+]
+OPENROUTER_NL_MODEL = "upstage/solar-mini-4-5"
 
 # Default bila admin belum mendaftarkan provider apa pun (fallback env generik).
 # Kosong = tidak ada provider; pemanggil wajib fail-open / 503 jujur.

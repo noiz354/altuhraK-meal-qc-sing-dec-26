@@ -43,7 +43,8 @@ flowchart LR
 |---|---|---|
 | `app/api.py` | validasi upload, auth, panggil precheck+vision, gate, simpan | BUILD |
 | `app/ai_contract.py` | `AiResult` + gate `auto/needs_review` | BUILD |
-| `app/providers.py` + `app/adapters/llm_*.py` | registry provider + gateway kompatibel-OpenAI/Google, retry 2×, fail-open | BUILD |
+| `app/providers.py` + `app/adapters/llm_*.py` | registry provider + gateway kompatibel-OpenAI/Google, retry 2×, `502` jujur bila gateway mati | BUILD |
+| `app/adapters/llm_vision.py` | VLM advisory F01 (`GatewayVision.classify` → `AiResult`; `GatewayError` → 502) | BUILD |
 | `app/security.py` | HMAC sign/verify, anti-replay 300 dtk, send webhook | BUILD (library) |
 | `app/store.py` | `qc_records`, `audit_logs` hash chain + trigger immutability | BUILD |
 | `app/ml/m1_vision_qc.py` | precheck blur/gelap, dHash, prompt vision | BUILD |
@@ -105,6 +106,39 @@ insiden, dan audit bersarang di `/v1/batches/{batch_id}/...`. Tidak ada endpoint
 | `POST /v1/webhooks/coldchain` | F06 | **implemented** |
 | `GET /v1/qc/live/policy` · `.../{camera_id}.jpg` · `.mjpeg` · `/frames` | F11 | planned |
 | `GET /v1/health` | Platform | planned |
+
+### 4.2b VLM advisory F01 (AT-08)
+
+**Sumber pola:** `adopt/yolo-cctv-vlm/nurby` (AGPL-3.0-or-later) — **hanya pola registry**.
+`frontend/src/lib/provider-presets.ts` (`kind`/`url`/`model`/`needsKey` → `kind`/`base_url`/`default_model`/`keyRequired`,
+satu sumber kebenaran antara Settings dan Onboarding) — **tanpa menyalin kode AGPL, tanpa runtime AGPL**.
+Padanan di Meal QC: `GET /v1/providers` + `app/providers.py` (`resolve(conn, "vision")` membaca DB per request).
+Provider yang didaftarkan untuk AT-08 (2026-11-30): `name=openrouter-vision-AT08`,
+`kind=openai_compatible`, `base_url=https://openrouter.ai/api/v1`,
+`api_key_env=OPENROUTER_KEY` (key di `~/.bashrc`, hanya nama env masuk DB),
+`models={"vision": "deepseek/deepseek-v4-flash-vision-exp"}` (vision-exp; **bukan**
+`deepseek/deepseek-v4-flash` yang non-vision → 404 image-unsupported), `is_default=true`.
+Perintah daftar: `tools/register_openrouter_vision.py` (produces 201, ping 200 `pong`).
+Golden nyata lewat endpoint: `tools/golden_openrouter_vision.py`
+(`real_kitchen.jpg` → `FAIL 0.9 auto`; kafe `036` → `PASS 0.55 needs_review`; blur-bokeh → retake precheck).
+Catatan DB: fixture `conftest._TABLES` mencakup `providers` — test lain menghapus baris
+provider bersamaan; pendaftaran wajib dijalankan ulang sebelum golden.
+
+| Kontrak F01 | Nilai |
+|---|---|
+| Alur | `POST /v1/qc/photos` → `m1.precheck()` (blur/gelap) → lolos: `GatewayVision.classify` → `AiResult.gate()` → simpan |
+| Precheck gagal | `verdict=retake`, `model=precheck`, `gate=needs_review`, **vision tidak dipanggil** |
+| Respons sukses | `verdict`, `confidence`, `gate`, `evidence`, `model`, `prompt_version`, `reasons`, `dhash` |
+| Tanpa evidence | `gate=needs_review` (P4) |
+| Gateway vision mati | `502 {"detail": "vision_gagal:…"}` (AC-5) — bukan verdict dummy, bukan 500 |
+| Registry tanpa secret | hanya `api_key_env` (nama) + `has_key: bool`; nilai secret tak pernah keluar |
+| `default_model` | model vision bila ada, jatuh ke chat (pola Nurby `default_model`) |
+| Flag | `cctv_analytics` OFF tidak mengikat F01 foto ompreng (jalur demo utama) |
+
+**Provider vision sudah terdaftar** (AT-08, 2026-11-30): `openrouter-vision-AT08`
+(`deepseek/deepseek-v4-flash-vision-exp`). Tanpa provider ini `_vision_now()` jatuh ke
+adapter `unconfigured`, `classify` gagal → 502 jujur. Status F01 tetap PARTIAL sampai
+kontrak A1 diputuskan.
 
 Aturan kontrak (dijaga `scripts/check_api_contract.py`):
 

@@ -34,16 +34,16 @@ def test_copilot_ask_no_evidence_when_tidak_ada_kutipan():
     from app.api import create_app
 
     app = create_app(vision=None, stt=None)
-    # Tabel sop_chunks kosong (conftest invalidate) -> no_evidence persis F02 FR-2.
+    # AT-10: korpus kosong (conftest invalidate) -> 503 korpus_belum_tersedia
+    # (dulu: 200 no_evidence). Keduanya sama-sama "tidak menjawab halu";
+    # 503 adalah bentuk jujur per AC-4.
     resp = _request(app, "POST", "/v1/copilot/ask",
                     json={"question": "siapa presiden Indonesia?"},
                     headers=AUTH)
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 503, resp.text
     body = resp.json()
-    assert body["status"] == "no_evidence"
-    assert body["answer"] == "Tidak ditemukan di dokumen yang tersedia."
-    assert body["citations"] == []
-    assert body["gate"] == "needs_review"
+    assert body["detail"] == "corpus_unavailable"
+    assert body["basis"] == "korpus_belum_tersedia"
 
 
 def test_platform_eval_local_with_phoenix_evaluators():
