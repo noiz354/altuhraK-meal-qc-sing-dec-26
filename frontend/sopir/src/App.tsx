@@ -400,6 +400,14 @@ function ShiftSheet({ summary, onCancel, onConfirm }) {
 
 export default function App() {
   const online = useOnline()
+  const [storageWarn, setStorageWarn] = useState(null)
+  // Storage health (adaptasi BARANGAY storage-health.ts): peringatan kuota >90%.
+  useEffect(() => {
+    void import('@shared/networking/storageHealth.ts')
+      .then((m) => m.checkOfflineStorage())
+      .then((h) => { if (!h.available || h.quotaExceeded) setStorageWarn('Penyimpanan HP hampir penuh. Data tetap diantre.') })
+      .catch(() => {})
+  }, [])
   const [batches, setBatches] = useState(readCache)
   const [plans, setPlans] = useState([])
   const [loading, setLoading] = useState(true)
@@ -425,6 +433,11 @@ export default function App() {
     const r = await listBatches()
     if (r.result?.items) {
       setBatches(r.result.items); writeCache(r.result.items); setLoadError('')
+      // Simpan snapshot publik untuk fallback offline (publicSnapshots, di-shared 2026-12-01).
+      try {
+        const { savePublicSnapshot } = await import('@shared/networking/publicSnapshots.ts')
+        void savePublicSnapshot('status-batch', r.result.items, 6 * 3600_000).catch(() => {})
+      } catch { /* abaikan */ }
       // Rute usulan sistem (antar & jemput). 404 = dispatcher belum menghitung.
       // Satu rencana per SPPG + tanggal; ambil untuk setiap pasangan di tugas aktif (maks. 5).
       const pairs = [...new Set(r.result.items.filter((b) => !isDone(b) && b.sppg_id && b.tanggal)
@@ -590,6 +603,7 @@ export default function App() {
               <div><b>{doneToday}</b><span>selesai</span></div>
             </div>
             {loadError && <p className="banner warn" role="status">{loadError}</p>}
+            {storageWarn && <p className="banner warn" role="status">{storageWarn}</p>}
             {active.length > 0 && (
               <p className="banner info route-note">
                 {routeIdx.size

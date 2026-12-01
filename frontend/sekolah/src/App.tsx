@@ -12,6 +12,7 @@ import { BatchListSchema } from "@shared/schemas";
 import { WasteFormSchema, KategoriPantanganSchema } from "@shared/forms";
 import { useConnectivity } from "@shared/networking/useConnectivity";
 import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
+import { checkOfflineStorage, loadPublicSnapshot, savePublicSnapshot } from "@shared/networking/storageHealth.ts";
 import { lazyImportVoice } from "@shared/audio/lazyVoice";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, touchSession } from "@shared/flowGuard";
 
@@ -64,8 +65,18 @@ export default function App() {
   const refreshQueue = useCallback(() => listPending().then(setQueue).catch(() => {}), []);
   const loadBatches = useCallback(() => listBatches().then(({ result }) => {
     const parsed = BatchListSchema.safeParse(result ?? {});
-    if (parsed.success) setBatches(parsed.data.items);
-  }).catch(() => {}), []);
+    if (parsed.success) {
+      setBatches(parsed.data.items);
+      void savePublicSnapshot("status-batch", parsed.data.items, 6 * 3600_000).catch(() => {});
+    }
+  }).catch(async () => {
+    // Offline: fallback snapshot publik terakhir (label stale = data mungkin usang).
+    const snap = await loadPublicSnapshot("status-batch").catch(() => null);
+    if (snap && Array.isArray(snap.data) && snap.data.length) {
+      setBatches(snap.data);
+      say("warn", snap.stale ? "Offline — menampilkan daftar terakhir (mungkin usang)." : "Offline — menampilkan daftar terakhir.");
+    }
+  }), []);
   const loadSignals = useCallback((id) => {
     if (!id) { setSignals([]); return; }
     listSignals(id).then(({ result }) => setSignals(Array.isArray(result?.items) ? result.items : [])).catch(() => {});
@@ -81,6 +92,12 @@ export default function App() {
     touchSession();
   }, [loadBatches, refreshQueue]);
 
+  // Storage health: peringatan "antrian penuh, data diantre" bila kuota >90% (AC-6).
+  useEffect(() => {
+    void checkOfflineStorage().then((h) => {
+      if (!h.available || h.quotaExceeded) say("warn", "Penyimpanan HP hampir penuh. Data tetap diantre, kurangi foto lama.");
+    }).catch(() => {});
+  }, []);
   useEffect(() => { saveDraft("mealqc.sekolah.draft", { waste, jumlah, batchId }); }, [waste, jumlah, batchId]);
   useEffect(() => { loadSignals(batchId); }, [batchId, loadSignals]);
 

@@ -4,6 +4,7 @@ import Providers from "./Providers.tsx";
 import { BatchListSchema, type Batch, type Audit } from "@shared/schemas";
 import { BatchIdSchema, InspectFormSchema } from "@shared/forms";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
+import { AdminTable, PageHeader, NotificationPanel } from "@shared/ui/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft } from "@shared/flowGuard";
 
 export default function App() {
@@ -72,7 +73,8 @@ export default function App() {
     <>
       <header><strong>Meal QC — Admin</strong><span className="hint">A01 Sidak · A02 Jejak audit</span></header>
       <main>
-        <h1>Verifikasi & sidak</h1>
+        <PageHeader title="Verifikasi & sidak" subtitle="A01 Sidak · A02 Jejak audit hash-chain" />
+        <NotificationPanel />
 
         <section className="card">
           <h2>A01 — Sidak</h2>
@@ -99,14 +101,14 @@ export default function App() {
             <>
               <p>Chain: <strong>{audit.chain_ok ? "✓ utuh" : "✗ rusak"}</strong> · {audit.rows?.length || 0} baris</p>
               <SafeHtmlRenderer html={`<table><thead><tr><th>Seq</th></tr></thead></table>`} />
-              <table>
+              <AdminTable>
                 <thead><tr><th>Seq</th><th>Record</th><th>Event</th><th>Row hash</th><th>Waktu</th></tr></thead>
                 <tbody>
                   {audit.rows?.slice(0, 20).map((r, i) => (
                     <tr key={i}><td>{(r as { seq?: number }).seq ?? i + 1}</td><td>{String((r as { record_id?: string }).record_id ?? "").slice(0, 8)}</td><td>{(r as { event?: string }).event}</td><td>{String((r as { row_hash?: string }).row_hash ?? "").slice(0, 12)}…</td><td>{(r as { created_at?: string }).created_at}</td></tr>
                   ))}
                 </tbody>
-              </table>
+              </AdminTable>
             </>
           )}
         </section>

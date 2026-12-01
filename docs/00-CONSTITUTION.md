@@ -72,7 +72,7 @@ sedang terdaftar dan hasil `GET /models` provider itu.
   `05-TRACEABILITY.md` · `06-SDD-PROCESS.md`.
 - `specs/F01..F10-*.md` (1 file per fitur) + `specs/SEQUENCES.md`.
 - `adr/` untuk keputusan arsitektur; `design-system/` untuk token & layar.
-- `FEATURE-FLAGS.md` untuk eksperimen di luar MVP.
+− **Feature flag dihapus 2026-12-01**: eksperimen lab langsung tampil (lazy-load); `face_login_server` diperbolehkan (ADR-0008).
 - `research/` (bukti) dan `archive/` (read-only).
 
 Tiap spec: Metadata → Masalah → Cerita Pengguna → Fungsional + AC → Data Model → Antarmuka →

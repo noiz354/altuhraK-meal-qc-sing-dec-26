@@ -270,5 +270,5 @@ ditolak karena itu (`docs/research/LIVE-STREAMING.md` §3.3).
 - [ ] Endpoint `policy`, `frames`, `jpg`, `mjpeg` (FR-1, FR-4, FR-5, FR-8)
 - [ ] Job retensi + `frame_purged` audit (FR-6)
 - [ ] Layar D05 dengan 7 state + tombol burst 60 dtk (FR-7, `04-UX-SPEC.md` D05)
-- [ ] Flag `live_monitor` di `FEATURE-FLAGS.md` (default OFF)
+- [ ] (feature flag dihapus 2026-12-01 — tidak ada flag; modul live lazy-load)
 - [ ] Ukur uplink + ukuran frame nyata → jawab `Q-F11-1`, `Q-F11-2`

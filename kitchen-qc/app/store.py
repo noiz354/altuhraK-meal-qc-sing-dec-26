@@ -26,6 +26,30 @@ CREATE TABLE IF NOT EXISTS qc_records (
   prompt_version TEXT NOT NULL,
   gate TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS photo_uploads (
+  id TEXT PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL,
+  batch_id TEXT,
+  quarter TEXT,
+  client_id TEXT NOT NULL,
+  filename TEXT NOT NULL DEFAULT '',
+  bytes INTEGER NOT NULL DEFAULT 0,
+  dhash TEXT NOT NULL DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_photo_uploads_client_id ON photo_uploads(client_id);
+CREATE TABLE IF NOT EXISTS inspections (
+  id TEXT PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL,
+  batch_id TEXT NOT NULL DEFAULT '',
+  quarter TEXT NOT NULL DEFAULT '',
+  human_band TEXT NOT NULL DEFAULT '',
+  human_note TEXT NOT NULL DEFAULT '',
+  verdict TEXT NOT NULL DEFAULT 'needs_review',
+  confidence DOUBLE PRECISION NOT NULL DEFAULT 0,
+  evidence JSONB NOT NULL DEFAULT '[]',
+  model TEXT NOT NULL DEFAULT '',
+  prompt_version TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS kitchen_logs (
   id TEXT PRIMARY KEY,
   sppg_id TEXT NOT NULL,
@@ -248,6 +272,20 @@ CREATE TABLE IF NOT EXISTS siswa_alerts (
 );
 CREATE INDEX IF NOT EXISTS idx_siswa_alerts_batch ON siswa_alerts(batch_id, issued_at);
 CREATE INDEX IF NOT EXISTS idx_siswa_alerts_school ON siswa_alerts(school_id, issued_at);
+-- Notifikasi in-app + push (2026-12-01, Q-adopt-01): tabel dibuat lewat
+-- kitchen-qc/migrations/0001-bootstrap-notifications.sql (ADR-0016: migrasi terpisah).
+-- Bila folder migrations belum ada (bootstrap pertama), blok ini juga dieksekusi
+-- untuk menjaga idempotensi `CREATE IF NOT EXISTS` di SCHEMA.
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+  url TEXT, read BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, subscription JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id);
 -- F02 pgvector (ADR-0009): embedding korpus SOP/halal; pgvector/pgvector:pg17 terpasang.
 -- AT-10: dimensi 1024 (model pplx-embed-v1-0.6b) — migrasi dari 1536.
 -- tenant_id/sppg_id untuk isolasi multi-tenant (AT-10 edge).
@@ -412,6 +450,34 @@ def _normalize_ts(ts) -> str:
 def _pool() -> psycopg.Connection | None:
     return getattr(config, "_pool", None)
 
+
+def _run_migrations(cur) -> None:
+    """ADR-0016: jalankan kitchen-qc/migrations/*.sql yang belum tercatat
+    di schema_migrations. Setiap file idempoten (CREATE IF NOT EXISTS)."""
+    import os
+    from pathlib import Path
+
+    mig_dir = Path(os.environ.get("MIGRATIONS_DIR", "kitchen-qc/migrations"))
+    if not mig_dir.is_dir():
+        return
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations ("
+        "  version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL"
+        ")"
+    )
+    cur.execute("SELECT version FROM schema_migrations")
+    applied = {r[0] for r in cur.fetchall()}
+    for path in sorted(mig_dir.glob("*.sql")):
+        version = path.stem
+        if version in applied:
+            continue
+        cur.execute(path.read_text(encoding="utf-8"))
+        cur.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (%s, %s)",
+            (version, _now()),
+        )
+
+
 def connect(dsn: str | None = None) -> psycopg.Connection:
     url = dsn or config.DATABASE_URL
     # Bila POOL_AVAILABLE, ambil dari pool (psycopg_pool.ConnectionPool);
@@ -502,6 +568,9 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS alasan TEXT")
             cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS model_vision TEXT")
             cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS klasifikasi TEXT")
+            # ADR-0016: migrasi terpisah di kitchen-qc/migrations/*.sql, dilacak via
+            # schema_migrations. File baru dibuat di folder itu, bukan di SCHEMA inline.
+            _run_migrations(cur)
         conn.commit()
     finally:
         conn.autocommit = True
@@ -583,6 +652,47 @@ def save_result(conn, *, verdict, confidence, evidence, model, prompt_version, g
     append_audit(conn, record_id, "qc_result_created")
     conn.commit()
     return record_id
+
+def save_photo_upload(conn, *, photo_id, batch_id, quarter, client_id, filename, nbytes, dhash):
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM photo_uploads WHERE client_id=%s", (client_id,))
+        seen = cur.fetchone()
+        if seen:
+            return seen[0]
+        cur.execute(
+            "INSERT INTO photo_uploads(id,created_at,batch_id,quarter,client_id,filename,bytes,dhash) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(client_id) DO NOTHING",
+            (photo_id, _now(), batch_id, quarter, client_id, filename, nbytes, dhash))
+        cur.execute("SELECT id FROM photo_uploads WHERE client_id=%s", (client_id,))
+        got = cur.fetchone()
+        if got and got[0] != photo_id:
+            conn.rollback()
+            return got[0]
+    append_audit(conn, photo_id, "photo_uploaded")
+    conn.commit()
+    return photo_id
+
+def get_qc_verdict(conn, record_id):
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT id, verdict, confidence, evidence, model, prompt_version, gate, created_at "
+            "FROM qc_records WHERE id=%s", (record_id,))
+        r = cur.fetchone()
+    if not r:
+        return None
+    return {"id": r[0], "verdict": r[1], "confidence": r[2], "evidence": list(r[3]) if r[3] else [],
+            "model": r[4], "prompt_version": r[5], "gate": r[6], "created_at": str(r[7])}
+
+def save_inspection_estimate(conn, *, inspection_id, batch_id, quarter, human_band, human_note):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO inspections(id,created_at,batch_id,quarter,human_band,human_note) "
+            "VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(id) DO UPDATE "
+            "SET human_band=EXCLUDED.human_band, human_note=EXCLUDED.human_note",
+            (inspection_id, _now(), batch_id, quarter, human_band, human_note))
+    append_audit(conn, inspection_id, "inspection_estimate")
+    conn.commit()
+    return inspection_id
 
 def save_kitchen_log(conn, *, sppg_id, audio_ext, audio_bytes, transcript, fields, model,
                      prompt_version, gate, stt_ms=None, idempotency_key=None):

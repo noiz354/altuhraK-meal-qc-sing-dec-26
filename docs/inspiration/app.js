@@ -555,52 +555,32 @@
     location.reload();
   });
 
-  /* ---------------- feature flags (labs) ---------------- */
-  const FLAG_KEY = "mealqc.flags.v1";
-  const FLAG_DEFAULTS = {
-    kitchen_cup: false, opt_out_realokasi: false, supplier_payout: false,
-    quota_plans: false, fraud_detection: false, medical_portal: false,
-    cctv_analytics: false, native_apps: false, kitchen3d: false,
-    live_monitor: false, passkey_login: false, voice_note: false, incident_clip: false
-  };
-  let flags = Object.assign({}, FLAG_DEFAULTS);
+  /* ---------------- labs (flag dihapus 2026-12-01) ---------------- */
   let passkeyUnlocked = false;
-  try { flags = Object.assign(flags, JSON.parse(localStorage.getItem(FLAG_KEY) || "{}")); } catch {}
-  const saveFlags = () => { try { localStorage.setItem(FLAG_KEY, JSON.stringify(flags)); } catch {} };
-  function renderFlags() {
-    $$("[data-flag-toggle]").forEach(i => { i.checked = !!flags[i.dataset.flagToggle]; });
-    $$("[data-flag-demo]").forEach(d => { d.hidden = !flags[d.dataset.flagDemo]; });
+  function renderLock() {
     const lock = $("#dapur-lock");
-    if (lock) lock.hidden = !(flags.passkey_login && !passkeyUnlocked);
+    if (lock) lock.hidden = !passkeyUnlocked;
   }
-  $$("[data-flag-toggle]").forEach(i => i.addEventListener("change", () => {
-    flags[i.dataset.flagToggle] = i.checked;
-    if (i.dataset.flagToggle === "passkey_login" && !i.checked) passkeyUnlocked = false;
-    saveFlags();
-    renderFlags();
-    if (i.checked) toast("Eksperimen aktif · data simulasi");
-  }));
   $("#biometric-btn").addEventListener("click", () => {
     const b = $("#biometric-btn"), html = b.innerHTML;
     b.disabled = true; b.textContent = "Memindai…";
     setTimeout(() => {
       passkeyUnlocked = true;
       b.disabled = false; b.innerHTML = html;
-      renderFlags();
+      renderLock();
       toast("Sesi dibuka · passkey perangkat (simulasi)");
     }, 900);
   });
   $("#pin-unlock").addEventListener("click", () => {
     passkeyUnlocked = true;
-    renderFlags();
+    renderLock();
     toast("PIN dapur diterima (simulasi)");
   });
   $$("[data-demo-action]").forEach(b => b.addEventListener("click", () => toast(b.dataset.demoAction)));
   $("#labs-reset").addEventListener("click", () => {
-    flags = Object.assign({}, FLAG_DEFAULTS);
-    saveFlags();
-    renderFlags();
-    toast("Semua flag lab OFF");
+    passkeyUnlocked = false;
+    renderLock();
+    toast("Layar kunci dikunci lagi");
   });
 
   /* ---------------- dapur 3D (labs) ---------------- */
@@ -758,12 +738,11 @@
     });
   }
 
-  /* AT-12 Slice 3: form skor supplier (flag fraud_detection; OFF = tidak fetch) */
+  /* AT-12 Slice 3: form skor supplier (flag dihapus; selalu fetch saat submit) */
   const supplierForm = $("[data-supplier-form]");
   if (supplierForm) {
     supplierForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!flags.fraud_detection) return;
       const data = new FormData(supplierForm);
       const id = String(data.get("supplier_id") || "").trim();
       if (!id) return;

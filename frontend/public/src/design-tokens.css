@@ -1,7 +1,23 @@
-/* Meal QC DESIGN.md v1.0.0 §2 — token semantik (OKLCH).
-   Sumber tunggal; disalin ke frontend/*/src/design-tokens.css oleh scripts/sync_pwa_shared.py.
-   Tailwind v4 @theme tidak dipakai: PWA ini CSS polos tanpa build Tailwind.
-   Token lama (--primary, --pass-bg, ...) tetap didefinisikan di index.css tiap app. */
+/* Meal QC DESIGN.md v1.0.0 §2 — token semantik (OKLCH) + Tailwind v4 @theme.
+   Sumber tunggal nilai warna; @theme di bawah memetakan token ini ke utilitas
+   Tailwind (bg-surface, text-status-ok, bg-status-warn/10, ...). */
+@import "tailwindcss";
+
+@theme inline {
+  --color-surface: var(--bg-surface);
+  --color-surface-elevated: var(--bg-elevated);
+  --color-canvas: var(--bg-canvas);
+  --color-on-surface: var(--text-primary);
+  --color-on-surface-variant: var(--text-secondary);
+  --color-outline-variant: var(--border-subtle);
+  --color-status-ok: var(--status-ok);
+  --color-status-warn: var(--status-warn);
+  --color-status-error: var(--status-alert);
+  --color-status-info: var(--status-scanning);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+}
+
 :root {
   /* Fonts §3.1 */
   --font-sans: "Plus Jakarta Sans", "Fira Sans", Inter, system-ui, -apple-system, sans-serif;

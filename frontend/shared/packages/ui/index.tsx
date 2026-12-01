@@ -5,6 +5,14 @@
 // Flag: tidak ada (UI inti 7 SPA, selalu ON).
 import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes } from "react";
 
+export { AdminTable } from "./AdminTable";
+export { PageHeader } from "./PageHeader";
+export { NotificationPanel } from "./NotificationPanel";
+export { downloadBlob, parseCsv, validateImportRows, csvTemplate } from "./residentCsv";
+export type { CsvRow, ImportValidation } from "./residentCsv";
+export { buildReferenceGuidePdf, downloadPdf } from "./referencePdf";
+export type { PdfSection } from "./referencePdf";
+
 export const Button = (props: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) => {
   const { primary, style, ...rest } = props;
   const base: CSSProperties = {

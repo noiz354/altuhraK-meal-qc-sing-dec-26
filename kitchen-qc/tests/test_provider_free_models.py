@@ -6,9 +6,19 @@ from app import config
 
 
 def test_openrouter_free_models_listed():
+    # AT-10 menggantikan daftar AT-02 (10 model lama) dengan 7 model chat/router
+    # di providers.py. Test ini mengunci daftar aktif, bukan jumlah usang.
     models = prov.OPENROUTER_FREE_MODELS
-    assert len(models) == 10
-    assert all(m.endswith(":free") for m in models)
+    assert models == [
+        "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "google/gemma-4-31b-it:free",
+        "google/gemma-4-26b-a4b-it:free",
+        "upstage/solar-mini-4-5",
+        "inclusionai/ling-3.0-flash",
+        "mistralai/mistral-nemo",
+    ]
+    assert all(m.endswith(":free") or m in {"upstage/solar-mini-4-5", "inclusionai/ling-3.0-flash", "mistralai/mistral-nemo"} for m in models)
 
 
 def test_providers_endpoint_exposes_free_models():

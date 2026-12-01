@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 
+/** @typedef {Object} ColdchainPanel */
+
 const API_KEY = import.meta.env.VITE_API_KEY || 'dev-admin-token'
 const headers = () => ({ 'X-Api-Key': API_KEY })
 
@@ -182,6 +184,44 @@ export async function askNl(question, batchId) {
     method: 'POST',
     headers: { ...headers(), 'Content-Type': 'application/json' },
     body: JSON.stringify({ question, batch_id: batchId }),
+  })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+
+// AT-05 control-room cold-chain: hook panel + ack (kontrak test_controlroom_fe.py).
+// Urutan baca = urutan server apa adanya (tanpa .sort lokal);
+// polling refresh 15 detik adalah satu-satunya cara urutan berubah.
+export function useColdchainPanel() {
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  const refresh = () => {
+    setLoading(true); setError(null)
+    fetch('/v1/coldchain/panel', { headers: headers() })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json()
+      })
+      .then((j) => { setData(j); setLoading(false) })
+      .catch((e) => { setData(null); setError(e.message); setLoading(false) })
+  }
+
+  useEffect(() => {
+    refresh()
+    const id = setInterval(refresh, 15000)
+    return () => clearInterval(id)
+  }, [])
+
+  return { data, loading, error, refresh }
+}
+
+export async function ackColdchainIncident(incidentId, { acked_by = 'owner' } = {}) {
+  const r = await fetch(`/v1/incidents/${incidentId}/ack`, {
+    method: 'POST',
+    headers: { ...headers(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ acked_by }),
   })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.json()

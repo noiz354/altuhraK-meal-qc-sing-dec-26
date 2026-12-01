@@ -5,6 +5,7 @@
 //   packages/react/src/connectivity.tsx (<Connectivity> declarative).
 // Adaptasi Meal QC: banner offline untuk sekolah/sopir/dapur; gracePeriodMs 2000 cegah flicker;
 // mutasi retry hanya dengan Idempotency-Key (F23); token --warn/--fail (00-MASTER.md).
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -126,9 +127,11 @@ export function ConnectivityBanner({ online, delayMs = 2000, children }: { onlin
     return () => clearTimeout(t);
   }, [online, delayMs]);
   if (!show) return null;
+  // Adaptasi BARANGAY ConnectionBanner: teks eksplisit agar pengguna tahu pengiriman
+  // hanya dihitung terkirim setelah konfirmasi server, bukan saat taps.
   return (
-    <div style={{ background: "var(--warn-bg, #FEF3C7)", color: "var(--warn-fg, #B45309)", padding: 8 }}>
-      {children ?? "Menunggu sinkron"}
+    <div style={{ background: "var(--warn-bg, #FEF3C7)", color: "var(--warn-fg, #B45309)", padding: 8 }} role="status">
+      {children ?? "Anda offline. Anda bisa melihat data tersimpan, tetapi pengiriman baru dihitung terkirim setelah server mengonfirmasi."}
     </div>
   );
 }

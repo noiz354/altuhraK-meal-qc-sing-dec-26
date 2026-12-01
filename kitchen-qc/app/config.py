@@ -114,6 +114,11 @@ if _is_prod or ENV == "CLOUD":
         raise RuntimeError(f"missing/weak secrets: {', '.join(_missing)}")
 
 MEDIA_DIR = os.environ.get("MEDIA_DIR", os.path.join(os.path.dirname(__file__), "..", "media"))
+# Push (Q-adopt-01): VAPID secret hanya dari env (P2). Kosong = push server nonaktif;
+# frontend tetap polling /v1/notifications. Fail-closed di production seperti secret lain.
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:ops@mealqc.local")
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "8"))
 ALLOWED_UPLOAD_EXTS = {e.strip() for e in os.environ.get("ALLOWED_UPLOAD_EXTS", "jpg,jpeg,png,heic").split(",") if e.strip()}
 ALLOWED_AUDIO_EXTS = {e.strip() for e in os.environ.get("ALLOWED_AUDIO_EXTS", "ogg,wav,m4a").split(",") if e.strip()}
