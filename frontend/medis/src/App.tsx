@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listBatches, listSignals, createIncident, ackIncident } from "./api.js";
+import { listBatches, listSignals, createIncident, ackIncident, listIncidents, ackIncidentGlobal, listSiswaAlerts, broadcastSiswaAlert, syncSiswa, getSiswaSyncStatus, estimateNutritionPhoto, listAkg } from "./api.js";
 import { BatchListSchema, type Batch, type Signal } from "@shared/schemas";
 import { BatchIdSchema, SeveritySchema } from "@shared/forms";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
@@ -71,6 +71,58 @@ export default function App() {
     setStatus("ACK tercatat.");
   }
 
+  const [incidents, setIncidents] = useState<Array<Record<string, unknown>>>([]);
+  async function doListIncidents() {
+    const { result, error } = await listIncidents();
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setIncidents((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
+  }
+  async function doAckGlobal(id: string) {
+    const { error } = await ackIncidentGlobal(id, reportedBy || "medis");
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setStatus("ACK global tercatat."); void doListIncidents();
+  }
+  const [siswaId, setSiswaId] = useState("");
+  const [siswaAlerts, setSiswaAlerts] = useState<Array<Record<string, unknown>>>([]);
+  async function doSiswaAlerts() {
+    const { result, error } = await listSiswaAlerts(siswaId);
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setSiswaAlerts((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
+  }
+  const [bcForm, setBcForm] = useState({ batch_id: "", school_id: "", pesan: "" });
+  async function doBroadcast() {
+    const { error } = await broadcastSiswaAlert(bcForm);
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setStatus("Broadcast alert terkirim.");
+  }
+  const [syncItems, setSyncItems] = useState("");
+  const [syncOut, setSyncOut] = useState("");
+  async function doSync() {
+    const items = syncItems ? JSON.parse(syncItems) : [];
+    const { result, error } = await syncSiswa({ siswa_id: siswaId || "siswa-01", items: Array.isArray(items) ? items : [] });
+    if (error) { setSyncOut(`Gagal: ${error}`); return; }
+    setSyncOut(JSON.stringify(result).slice(0, 300));
+  }
+  async function doSyncStatus() {
+    const { result, error } = await getSiswaSyncStatus(syncOut ? "x" : "x");
+    if (error) { setSyncOut(`Gagal: ${error}`); return; }
+    setSyncOut(JSON.stringify(result).slice(0, 300));
+  }
+  const [nutriFile, setNutriFile] = useState<File | null>(null);
+  const [nutriOut, setNutriOut] = useState("");
+  async function doNutri() {
+    if (!nutriFile) { setNutriOut("Pilih foto dulu."); return; }
+    const { result, error } = await estimateNutritionPhoto(nutriFile);
+    if (error) { setNutriOut(`Gagal: ${error}`); return; }
+    setNutriOut(JSON.stringify(result).slice(0, 500));
+  }
+  const [akgOut, setAkgOut] = useState("");
+  async function doAkg() {
+    const { result, error } = await listAkg();
+    if (error) { setAkgOut(`Gagal: ${error}`); return; }
+    setAkgOut(JSON.stringify(result).slice(0, 500));
+  }
+
   return (
     <AppLayout header={<><strong>Meal QC — Medis</strong><span className="hint">Portal medis · seed (tanpa data pasien nyata)</span></>}>
       <PageLayout>
@@ -107,6 +159,46 @@ export default function App() {
           </label>
           <button className="btn primary" onClick={() => void openIncident()} disabled={spinner}>Buka insiden</button>
           {incident && <button className="btn" onClick={() => void ack()}>ACK tindak lanjut</button>}
+        </section>
+
+        <section className="card">
+          <h2>Daftar insiden global</h2>
+          <button className="btn" onClick={() => void doListIncidents()}>Muat insiden</button>
+          <AdminTable>
+            <thead><tr><th>ID</th><th>Batch</th><th>Status</th><th></th></tr></thead>
+            <tbody>{incidents.map((inc, i) => (
+              <tr key={i}><td>{String(inc.incident_id ?? inc.id ?? "")}</td><td>{String(inc.batch_id ?? "")}</td><td>{String(inc.status ?? "")}</td>
+                <td><button className="btn" onClick={() => void doAckGlobal(String(inc.incident_id ?? inc.id ?? ""))}>ACK</button></td></tr>
+            ))}</tbody>
+          </AdminTable>
+        </section>
+
+        <section className="card">
+          <h2>Alert siswa</h2>
+          <label className="field"><span>Siswa ID</span><input type="text" value={siswaId} onChange={(e) => setSiswaId(e.target.value)} placeholder="kode siswa" /></label>
+          <button className="btn" onClick={() => void doSiswaAlerts()}>Muat alert siswa</button>
+          {siswaAlerts.map((a, i) => <p key={i} className="hint">{String(a.batch_id ?? "")} · {String(a.pesan ?? a.text ?? "")}</p>)}
+          <label className="field"><span>Batch (broadcast)</span><input type="text" value={bcForm.batch_id} onChange={(e) => setBcForm({ ...bcForm, batch_id: e.target.value })} /></label>
+          <label className="field"><span>Sekolah (broadcast)</span><input type="text" value={bcForm.school_id} onChange={(e) => setBcForm({ ...bcForm, school_id: e.target.value })} /></label>
+          <label className="field"><span>Pesan</span><input type="text" value={bcForm.pesan} onChange={(e) => setBcForm({ ...bcForm, pesan: e.target.value })} /></label>
+          <button className="btn primary" onClick={() => void doBroadcast()}>Broadcast alert</button>
+        </section>
+
+        <section className="card">
+          <h2>Sinkron siswa</h2>
+          <label className="field"><span>Items (JSON array)</span><input type="text" value={syncItems} onChange={(e) => setSyncItems(e.target.value)} placeholder='[{"key":"...","value":"..."}]' /></label>
+          <button className="btn" onClick={() => void doSync()}>Sync</button>{" "}
+          <button className="btn" onClick={() => void doSyncStatus()}>Status sync</button>
+          {syncOut && <p className="mono">{syncOut}</p>}
+        </section>
+
+        <section className="card">
+          <h2>Estimasi gizi foto</h2>
+          <label className="field"><span>Foto makanan</span><input type="file" accept="image/*" onChange={(e) => setNutriFile(e.target.files?.[0] ?? null)} /></label>
+          <button className="btn" onClick={() => void doNutri()}>Estimasi</button>
+          {nutriOut && <p className="mono">{nutriOut}</p>}
+          <button className="btn" onClick={() => void doAkg()}>Lihat AKG</button>
+          {akgOut && <p className="mono">{akgOut}</p>}
         </section>
 
         {status && <p className="hint" role="status">{status}</p>}
