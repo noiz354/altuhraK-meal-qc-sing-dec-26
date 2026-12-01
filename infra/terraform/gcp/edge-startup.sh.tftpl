@@ -1,0 +1,63 @@
+#!/bin/bash
+# Startup VM edge Meal QC (dirender Terraform). Idempoten: aman dijalankan ulang tiap boot.
+set -euo pipefail
+
+if ! command -v docker >/dev/null; then
+  apt-get update
+  apt-get install -y --no-install-recommends docker.io
+  systemctl enable --now docker
+fi
+
+gcloud auth configure-docker ${registry_host} --quiet
+
+secret() { gcloud secrets versions access latest --secret="${secret_prefix}-$1"; }
+
+install -d -m 0750 /etc/mealqc /var/lib/mealqc/recordings
+umask 077
+cat > /etc/mealqc/worker.env <<EOF
+ENV=CLOUD
+KC_ENV=production
+DATABASE_URL=$(secret database-url)
+LLM_API_KEY=$(secret llm-api-key)
+ADMIN_TOKEN=$(secret admin-token)
+QC_API_KEY=$(secret qc-api-key)
+WEBHOOK_SECRET=$(secret webhook-secret)
+VALKEY_HOST=${valkey_host}
+VALKEY_PORT=${valkey_port}
+VALKEY_DB=0
+LLM_BASE_URL=${llm_base_url}
+%{ for k, v in models ~}
+${k}=${v}
+%{ endfor ~}
+EOF
+
+curl -fsS -H "Metadata-Flavor: Google" \
+  "http://metadata.google.internal/computeMetadata/v1/instance/attributes/mediamtx-config" \
+  > /etc/mealqc/mediamtx.yml
+
+run() { # run <nama> <argumen docker run...>
+  docker rm -f "$1" >/dev/null 2>&1 || true
+  docker run -d --name "$1" --restart unless-stopped "$@"
+}
+
+%{ if run_valkey ~}
+# Profil hemat: Valkey di VM (port 6379 hanya terbuka untuk subnet VPC lewat firewall).
+run valkey -p 6379:6379 valkey/valkey:8-alpine valkey-server --save "" --appendonly no
+%{ endif ~}
+
+run mediamtx --network host \
+  -v /etc/mealqc/mediamtx.yml:/mediamtx.yml:ro \
+  -v /var/lib/mealqc/recordings:/recordings \
+  -w / bluenviron/mediamtx:1 /mediamtx.yml
+
+run arq-worker --network host --env-file /etc/mealqc/worker.env \
+  ${api_image} python -m arq app.workers.settings.WorkerSettings
+
+run cctv-worker --network host --env-file /etc/mealqc/worker.env \
+  ${cctv_image} --source rtsp://127.0.0.1:8554/test --camera-id test --max-frames 1000000000 \
+  || echo "cctv-worker belum di-build; lewati (fail-open)"
+
+# Rekaman MediaMTX -> bucket media/recordings tiap 10 menit (lifecycle bucket menghapus lama).
+cat > /etc/cron.d/mealqc-recordings <<EOF
+*/10 * * * * root gcloud storage rsync -r /var/lib/mealqc/recordings gs://${media_bucket}/recordings >/dev/null 2>&1
+EOF

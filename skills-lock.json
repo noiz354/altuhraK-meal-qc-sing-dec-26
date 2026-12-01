@@ -15,6 +15,13 @@
       "skillPath": "skills/building-pydantic-ai-agents/SKILL.md",
       "computedHash": "433337a7d3227af428621c007a01bceca0caf621ab1a770adc39754ad6cba06e"
     },
+    "cloud-run-basics": {
+      "source": "google/skills",
+      "commit": "e25d04c5deb596324d90bfcb544201e161b74ce2",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/cloud-run-basics/SKILL.md",
+      "computedHash": "83f13114e493276c91dae5462494c1334f0a2456a049aebd0c5ff0be93898fac"
+    },
     "customer-journey-map": {
       "source": "deanpeters/Product-Manager-Skills",
       "commit": "476ae12917b8e77609eb956bcc2203a4e4ec857d",
@@ -385,6 +392,83 @@
       "sourceType": "github",
       "skillPath": "skills/foundation-stakeholder-update/SKILL.md",
       "computedHash": "b93f8a3610d5c81f8138625acb621533fd285ba313f67d48143bd896589d1d7f"
+    },
+    "gemini-agents-api": {
+      "source": "google/skills",
+      "commit": "e25d04c5deb596324d90bfcb544201e161b74ce2",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/gemini-agents-api/SKILL.md",
+      "computedHash": "e21f71db5075aa32cf53e06dbb846d2cbd3a398d49b6ad60714b8dfbd1261ade"
+    },
+    "gemini-api-dev": {
+      "source": "google-gemini/gemini-skills",
+      "commit": "c4d0c62c1240e08a90546186bf320600ab6a039a",
+      "sourceType": "github",
+      "skillPath": "skills/gemini-api-dev/SKILL.md",
+      "computedHash": "b3823bd7210e46d4528ca85ebc03326842a6df47ced9a856a1729639f9756c12"
+    },
+    "google-agents-cli-adk-code": {
+      "source": "google/agents-cli",
+      "commit": "ea7a3c9003d11514c5ba5a46a7ceaffb333e5b76",
+      "sourceType": "github",
+      "skillPath": "skills/google-agents-cli-adk-code/SKILL.md",
+      "computedHash": "2290d3021efb0053caf45ee2f2a908ca106e7b65869370ca4018579c1e3a9401"
+    },
+    "google-agents-cli-deploy": {
+      "source": "google/agents-cli",
+      "commit": "ea7a3c9003d11514c5ba5a46a7ceaffb333e5b76",
+      "sourceType": "github",
+      "skillPath": "skills/google-agents-cli-deploy/SKILL.md",
+      "computedHash": "c053855f149cfdae75ac3ca8fe88f9dbb14b35eed640bd7e793d652163d55346"
+    },
+    "google-agents-cli-eval": {
+      "source": "google/agents-cli",
+      "commit": "ea7a3c9003d11514c5ba5a46a7ceaffb333e5b76",
+      "sourceType": "github",
+      "skillPath": "skills/google-agents-cli-eval/SKILL.md",
+      "computedHash": "72dd276ef5acd395fb795bcfd3b7678dd53a6295b1a41f90fbae95998405a489"
+    },
+    "google-agents-cli-observability": {
+      "source": "google/agents-cli",
+      "commit": "ea7a3c9003d11514c5ba5a46a7ceaffb333e5b76",
+      "sourceType": "github",
+      "skillPath": "skills/google-agents-cli-observability/SKILL.md",
+      "computedHash": "e78f85a65a7bed78113782e3c35366a5a1373bdcb248cc886688ac5efc92a521"
+    },
+    "google-cloud-networking-observability": {
+      "source": "google/skills",
+      "commit": "e25d04c5deb596324d90bfcb544201e161b74ce2",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/google-cloud-networking-observability/SKILL.md",
+      "computedHash": "0739a3a9579d5c8bece3447a970a7cc5951f8efebc5c35b214f2ae543205ec7e"
+    },
+    "google-cloud-recipe-auth": {
+      "source": "google/skills",
+      "commit": "e25d04c5deb596324d90bfcb544201e161b74ce2",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/google-cloud-recipe-auth/SKILL.md",
+      "computedHash": "94acd63daaf5c8de5304b1b7425bef82f9dab536798e28faf038e298b031a0d0"
+    },
+    "google-cloud-storage-basics": {
+      "source": "google/skills",
+      "commit": "e25d04c5deb596324d90bfcb544201e161b74ce2",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/google-cloud-storage-basics/SKILL.md",
+      "computedHash": "39237e81a513efaa3427eac2a20de9a1e9da43861aa8f460d0207eb915e77478"
+    },
+    "google-cloud-waf-cost-optimization": {
+      "source": "google/skills",
+      "commit": "e25d04c5deb596324d90bfcb544201e161b74ce2",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/google-cloud-waf-cost-optimization/SKILL.md",
+      "computedHash": "af4730b265ebab4d705b4e2f26cd265add93397a826f6c88cdb053dae9c73715"
+    },
+    "google-cloud-waf-security": {
+      "source": "google/skills",
+      "commit": "e25d04c5deb596324d90bfcb544201e161b74ce2",
+      "sourceType": "github",
+      "skillPath": "skills/cloud/google-cloud-waf-security/SKILL.md",
+      "computedHash": "eb715b41f9141a080d5240a17a60000899cab4052bc59c6a07b2995264b4d046"
     },
     "image-processing": {
       "source": "jezweb/claude-skills",

@@ -1,0 +1,11 @@
+# Salin ke terraform.tfvars (JANGAN di-commit; sudah di .gitignore) lalu isi.
+project_id = "meal-qc-demo"
+profile    = "hemat" # atau "produksi"
+llm_api_key = "ISI-KUNCI-GEMINI" # dari Google AI Studio; masuk Secret Manager
+
+# Opsional
+# billing_account_id = "000000-000000-000000"
+# monthly_budget_usd = 150
+# alert_email = "tim@example.com"
+# camera_source_cidrs = ["203.0.113.10/32"] # IP publik NVR dapur
+# cors_origins = ["https://owner.mealqc.id"]
