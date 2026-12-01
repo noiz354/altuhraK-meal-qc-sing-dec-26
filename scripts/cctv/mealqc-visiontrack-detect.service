@@ -1,0 +1,18 @@
+[Unit]
+Description=Meal QC VisionTrack detect_live (headless, Postgres + snapshots)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash /home/norman2/ai-builder-cup-26-hackathon/scripts/cctv/run-detect-live.sh
+Restart=always
+RestartSec=5
+Environment=DB_HOST=127.0.0.1
+Environment=DB_PORT=5433
+Environment=DB_NAME=mealqc
+Environment=DB_USER=mealqc
+Environment=DB_PASSWORD=mealqc-local-only
+
+[Install]
+WantedBy=default.target
