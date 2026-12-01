@@ -377,3 +377,41 @@ export async function predictWaste(history: unknown[]): Promise<unknown> {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
+// Dashboard Owner high-fidelity: audit per batch + agregat per sekolah (read-model SQL).
+export interface AuditRow { seq: number; event: string; prev_hash: string; row_hash: string; created_at: string }
+export interface AggRow {
+  school_id: string; sppg_id: string; batches: number;
+  avg_q1: number | null; avg_q2: number | null; avg_q3: number | null; avg_q4: number | null;
+  avg_total_persen: number | null; total_porsi: number;
+}
+export function useBatchAudit(batchId: string | null): { rows: AuditRow[]; chainOk: boolean | null; loading: boolean; error: string | null } {
+  const [rows, setRows] = useState<AuditRow[]>([]);
+  const [chainOk, setChainOk] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!batchId) { setRows([]); setChainOk(null); setLoading(false); setError(null); return; }
+    let alive = true;
+    setLoading(true); setError(null);
+    fetch(`/v1/batches/${batchId}/audit`, { headers: headers() })
+      .then((r) => (r.ok ? r.json() as Promise<{ rows?: AuditRow[]; chain_ok?: boolean }> : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setRows(j.rows || []); setChainOk(j.chain_ok ?? null); setLoading(false); } })
+      .catch((e: Error) => { if (alive) { setRows([]); setError(e.message); setLoading(false); } });
+    return () => { alive = false; };
+  }, [batchId]);
+  return { rows, chainOk, loading, error };
+}
+export function useWasteAggregation(): { items: AggRow[]; loading: boolean; error: string | null } {
+  const [items, setItems] = useState<AggRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/v1/stats/waste-aggregation?limit=100", { headers: headers() })
+      .then((r) => (r.ok ? r.json() as Promise<{ items?: AggRow[] }> : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setItems(j.items || []); setLoading(false); } })
+      .catch((e: Error) => { if (alive) { setItems([]); setError(e.message); setLoading(false); } });
+    return () => { alive = false; };
+  }, []);
+  return { items, loading, error };
+}

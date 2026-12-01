@@ -294,3 +294,35 @@ export const purgeLive = async () => {
 export const putLocation = (kind, refId, body) => jput(`/v1/locations/${kind}/${refId}`, body)
 export const getPanelO01 = (batchId) => jget(`/v1/panels/o01${batchId ? `?batch_id=${batchId}` : ''}`)
 export const predictWaste = (history) => jpost('/v1/predictors/waste', { history })
+// Dashboard Owner high-fidelity: audit per batch + agregat per sekolah (read-model SQL).
+export function useBatchAudit(batchId) {
+  const [rows, setRows] = useState([])
+  const [chainOk, setChainOk] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    if (!batchId) { setRows([]); setChainOk(null); setLoading(false); return }
+    let alive = true
+    setLoading(true); setError(null)
+    fetch(`/v1/batches/${batchId}/audit`, { headers: headers() })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setRows(j.rows || []); setChainOk(j.chain_ok ?? null); setLoading(false) } })
+      .catch((e) => { if (alive) { setRows([]); setError(e.message); setLoading(false) } })
+    return () => { alive = false }
+  }, [batchId])
+  return { rows, chainOk, loading, error }
+}
+export function useWasteAggregation() {
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    let alive = true
+    fetch('/v1/stats/waste-aggregation?limit=100', { headers: headers() })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => { if (alive) { setItems(j.items || []); setLoading(false) } })
+      .catch((e) => { if (alive) { setItems([]); setError(e.message); setLoading(false) } })
+    return () => { alive = false }
+  }, [])
+  return { items, loading, error }
+}

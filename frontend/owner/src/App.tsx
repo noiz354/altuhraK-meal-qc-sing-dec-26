@@ -5,20 +5,21 @@ import {
   useBatchList, useWaste, useSettings, useSignals, useMenuPlan,
   followUpSignal, redistribute, createIncident, askNl,
   useColdchainPanel, ackColdchainIncident,
+  useBatchAudit, useWasteAggregation,
   createBatch, getBatch, getTriage, createWasteDecision, listWasteDecisions,
   getWastePredictionAlias, payInvoice, correctInvoice, createMenuPlans, getMenuPlan,
   exportMenuPlan, listSppg, createSppg, getRoute, putRoute, optimizeRoute, putSchedule,
-  addSupplierEval, getWasteAggregation, getWasteAggregationChart, listIncidentsGlobal,
+  addSupplierEval, getWasteAggregationChart, listIncidentsGlobal,
   purgeLive, putLocation, getPanelO01, predictWaste,
 } from "./api.js";
 import type { ColdchainPanel } from "./api.js";
-import { EmptyState, SuccessState, PartialState } from "@shared/states/index";
+import { EmptyState } from "@shared/states/index";
 import { CctvPage } from "./CctvPage";
 import { SupplierDashboard } from "./SupplierDashboard";
+import { OwnerDashboard, dashboardCss } from "./OwnerDashboard";
 import { WastePanel, WastePredictionCard, WasteTrendChart } from "./wastePanel.tsx";
 import { useWastePanel, useWastePrediction, useWasteTrend } from "./wastePanelApi.ts";
 import { guardedSubmit, stableIdem, resetIdem } from "@shared/flowGuard";
-import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
 
 // AC-13 temuan: Settings PUT /v1/settings/{key} hanya 401/404/422 — tidak ada
 // 403 di backend. Pesan kepemilikan hanya ditampilkan bila server benar-benar
@@ -488,7 +489,7 @@ export default function App() {
     catch { setAggOut("Gagal catat eval."); }
   }
   async function onAgg() {
-    try { setAggOut(JSON.stringify(await getWasteAggregation()).slice(0, 500)); }
+    try { setAggOut(JSON.stringify(aggItems).slice(0, 500)); }
     catch { setAggOut("Gagal."); }
   }
   async function onAggChart() {
@@ -556,6 +557,9 @@ export default function App() {
     loading: boolean; error: string | null; disabled: boolean;
   };
   const trendState = useWasteTrend(7) as { points: Array<{ tanggal: string; q1: number | null; q2: number | null; q3: number | null; q4: number | null; n: number; sumber_data: string }>; loading: boolean; error: string | null };
+  const aggState = useWasteAggregation();
+  // Audit hash-chain per batch terpilih (jadwal audit backend + chain_ok).
+  const auditState = useBatchAudit(firstBatchId);
   const signalsState = useSignals(firstBatchId) as { items: Signal[]; loading: boolean; error: string | null };
   const menuState = useMenuPlan(firstBatchId) as { data: MenuPlan | null; loading: boolean; error: string | null };
 
@@ -693,8 +697,11 @@ export default function App() {
 
   const kpiQ4 = q4 !== null && q4 !== undefined ? `${q4}%` : "-";
 
+  const aggItems = (aggState as { items: Array<{ school_id: string; sppg_id: string; batches: number; avg_q1: number | null; avg_q2: number | null; avg_q3: number | null; avg_q4: number | null; avg_total_persen: number | null; total_porsi: number }> }).items || [];
+
   return (
     <>
+      <style>{dashboardCss}</style>
       <header>
         <strong className="brand-name"><img src="/logo-mark.png" alt="" width="24" height="24" style={{ borderRadius: "50%", verticalAlign: "-6px", marginRight: 8 }} />Meal QC · Owner</strong>
         <nav>
@@ -854,90 +861,78 @@ export default function App() {
             <h1>Keputusan pagi ini</h1>
             <p>Sisa ompreng Q1-Q4 dan sinyal lapangan. Hasil AI hanya saran; petugas tetap yang memutuskan.</p>
 
-            {loading && <p className="hint">Memuat kiriman…</p>}
-            {error && <p className="hint">Gagal memuat data. Coba lagi.</p>}
-
-            {!loading && !error && (
+            {loading || error ? (
+              <OwnerDashboard
+                loading={loading}
+                q4={null}
+                kpi={{ kiriman: 0, menunggu: 0, sinyal: 0, diterima: 0 }}
+                trend={{ points: [], loading: false, error: "Gagal memuat kiriman." }}
+                decisions={[]}
+                onReview={() => {}}
+                agg={{ items: [], loading: false, error: null }}
+                signalsState={{ items: [], loading: false, error: null }}
+                onFollowUp={() => {}}
+                sendingId={null}
+                audit={{ rows: [], chainOk: null, loading: false, error: null }}
+                review={null}
+                reviewChoice={reviewChoice}
+                setReviewChoice={setReviewChoice}
+                reviewMsg={error ? "Gagal memuat data. Coba lagi." : null}
+                onConfirmReview={() => {}}
+                onCloseReview={() => {}}
+                sending={false}
+                deferred={{}}
+              />
+            ) : (
               <>
-                {q4 !== null && q4 !== undefined && q4 >= 30 && (
-                  <div className="alertbar" role="alert">
-                    <strong>{`Sisa Q4 ${q4}% pada kiriman terpilih`}</strong>
-                    <p>Sisa tinggi bukan bukti selera. Cek porsi, lauk, dan waktu makan sebelum menyimpulkan.</p>
-                  </div>
-                )}
-                {q4 === null && (
-                  <div className="alertbar" role="status">
-                    <strong>Belum ada data sisa Q4</strong>
-                    <p>Data sisa belum masuk. Jangan memutuskan tanpa bukti; tunggu hitungan sekolah.</p>
-                  </div>
-                )}
-
-                <div className="owner-grid bento-grid">
-                  <section className="card">
-                    <h2>{`Keputusan menunggu (${Math.max(0, decisions.length - confirmCount)})`}</h2>
-                    <p className="hint" role="note"><strong>AI hanya saran.</strong> Petugas yang memutuskan. Sian bisa keputusan sampai data sisa Q4 ada.</p>
-                    {decisions.length === 0 ? (
-                      <EmptyState title="Belum ada keputusan" body="Usulan menu dan sinyal muncul setelah kiriman dan hitungan sisa tercatat." />
-                    ) : (
-                      decisions.map((d) => (
-                        <div key={d.id}>
-                          <DecisionCard decision={d} onReview={(dec) => { setReview(dec); setReviewChoice("terima"); setReviewMsg(deferred[dec.id] || null); }} />
-                          {deferred[d.id] && <p className="hint">{deferred[d.id]}</p>}
-                        </div>
-                      ))
-                    )}
-                    {signalsState.loading && <p className="hint">Memuat sinyal…</p>}
-                    {signalsState.error && <p className="hint">Gagal memuat sinyal. Coba lagi.</p>}
-                    <h3>Triase sinyal lapangan</h3>
-                    {signalMsg && <p className="hint" role="status">{signalMsg}</p>}
-                    <SignalList signals={signalsState.items} onFollowUp={(s) => void onFollowUp(s)} sendingId={sendingId} />
-                  </section>
-
-                  <section className="card">
-                    <h2>Sisa per sekolah</h2>
-                    {items.map((b) => (
-                      <button key={b.batch_id} className={`btn batch-pick${b.batch_id === firstBatchId ? " primary" : ""}`} onClick={() => setSelected(b.batch_id)}>
-                        {`${b.school_id} · ${b.tanggal || ""} · ${STATUS_LABEL[b.status || ""] || b.status} · ${b.porsi ?? ""} ompreng · ${short(b.batch_id)}`}
-                      </button>
-                    ))}
-                    {firstBatchId && (
-                      <>
-                        {wasteState.loading && <p className="hint">Memuat sisa…</p>}
-                        {wasteState.error && <p className="hint">Gagal memuat sisa. Coba lagi.</p>}
-                        {waste && (
-                          <table>
-                            <thead><tr><th>Kuadran</th><th>Sisa</th><th>Total</th></tr></thead>
-                            <tbody>
-                              <tr><td>Q1</td><td><MenuBar value={waste.Q1} /> {waste.Q1 ?? "-"}%</td><td rowSpan={4}>{waste.total_persen ?? "-"}%</td></tr>
-                              <tr><td>Q2</td><td><MenuBar value={waste.Q2} /> {waste.Q2 ?? "-"}%</td></tr>
-                              <tr><td>Q3</td><td><MenuBar value={waste.Q3} /> {waste.Q3 ?? "-"}%</td></tr>
-                              <tr><td>Q4</td><td><MenuBar value={waste.Q4} /> {waste.Q4 ?? "-"}%</td></tr>
-                            </tbody>
-                          </table>
-                        )}
-                        {!waste && !wasteState.loading && !wasteState.error && (
-                          <EmptyState title="Belum ada data sisa kiriman ini" body="Sisa tercatat setelah sekolah menerima kiriman dan mengisi Q1-Q4." />
-                        )}
-                      </>
-                    )}
-
-                    <section className="card" aria-label="Panel evidence O01">
-                      <h2>Panel evidence O01</h2>
-                      <p className="hint">Empat kartu bukti Q1-Q4 (kuadran, bukan kuartil). Sinyal bukan bukti selera.</p>
-                      <WastePanel batchId={firstBatchId} panel={panelState.panel as { cards: never[]; status: string } | null} loading={panelState.loading} error={panelState.error} />
-                    </section>
-
-                    <section className="card" aria-label="Prediksi sisa">
-                      <h2>Prediksi sisa</h2>
-                      <WastePredictionCard pred={predState.pred} loading={predState.loading} error={predState.error} disabled={predState.disabled} />
-                    </section>
-
-                    <section className="card" aria-label="Tren sisa 7 hari">
-                      <h2>Tren sisa 7 hari</h2>
-                      {trendState.loading ? <p className="hint">Memuat tren…</p> : trendState.error ? <p className="hint">Gagal memuat tren.</p> : <WasteTrendChart points={trendState.points} />}
-                    </section>
-                  </section>
-                </div>
+                {signalMsg && <p className="hint" role="status">{signalMsg}</p>}
+                <OwnerDashboard
+                  loading={false}
+                  q4={q4}
+                  kpi={{
+                    kiriman: items.length,
+                    menunggu: Math.max(0, decisions.length - confirmCount),
+                    sinyal: signalsTotal,
+                    diterima,
+                  }}
+                  trend={{ points: trendState.points, loading: trendState.loading, error: trendState.error }}
+                  decisions={decisions}
+                  onReview={(dec) => { const full = decisions.find((x) => x.id === dec.id); setReview(full as Decision); setReviewChoice("terima"); setReviewMsg(deferred[dec.id] || null); }}
+                  agg={aggState}
+                  signalsState={{
+                    items: signalsState.items.map((s) => ({
+                      id: s.signal_id || s.id || "",
+                      source: SOURCE_LABEL[s.source || ""] || s.source || "-",
+                      text: s.text || "(tanpa teks)",
+                      urgency: s.urgency || "medium",
+                      created_at: s.created_at ? new Date(s.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : undefined,
+                    })),
+                    loading: signalsState.loading,
+                    error: signalsState.error,
+                  }}
+                  onFollowUp={(row) => {
+                    const s = signalsState.items.find((x) => (x.signal_id || x.id) === row.id);
+                    if (s) void onFollowUp(s);
+                  }}
+                  sendingId={sendingId}
+                  audit={auditState}
+                  review={review}
+                  reviewChoice={reviewChoice}
+                  setReviewChoice={setReviewChoice}
+                  reviewMsg={reviewMsg}
+                  onConfirmReview={() => void onConfirmReview()}
+                  onCloseReview={() => setReview(null)}
+                  sending={sending}
+                  deferred={deferred}
+                />
+                <section className="card" aria-label="Pilih kiriman">
+                  <h2>Kiriman</h2>
+                  {items.map((b) => (
+                    <button key={b.batch_id} className={`btn batch-pick${b.batch_id === firstBatchId ? " primary" : ""}`} onClick={() => setSelected(b.batch_id)}>
+                      {`${b.school_id} · ${b.tanggal || ""} · ${STATUS_LABEL[b.status || ""] || b.status} · ${b.porsi ?? ""} ompreng · ${short(b.batch_id)}`}
+                    </button>
+                  ))}
+                </section>
 
                 <section className="card">
                   <h2>Menu dua mingguan: usulan AI (saran)</h2>
@@ -991,42 +986,25 @@ export default function App() {
                 )}
 
                 {supplierEnabled && <SupplierDashboard />}
+                <section className="card" aria-label="Panel evidence O01">
+                  <h2>Panel evidence O01</h2>
+                  <p className="hint">Empat kartu bukti Q1-Q4 (kuadran, bukan kuartil). Sinyal bukan bukti selera.</p>
+                  <WastePanel batchId={firstBatchId} panel={panelState.panel as { cards: never[]; status: string } | null} loading={panelState.loading} error={panelState.error} />
+                </section>
+                <section className="card" aria-label="Prediksi sisa">
+                  <h2>Prediksi sisa</h2>
+                  <WastePredictionCard pred={predState.pred} loading={predState.loading} error={predState.error} disabled={predState.disabled} />
+                </section>
+                <section className="card" aria-label="Tren sisa 7 hari (tabel)">
+                  <h2>Tren sisa 7 hari (tabel)</h2>
+                  {trendState.loading ? <p className="hint">Memuat tren…</p> : trendState.error ? <p className="hint">Gagal memuat tren.</p> : <WasteTrendChart points={trendState.points} />}
+                </section>
               </>
             )}
           </>
         )}
       </main>
       <AppFooter />
-      {review && (
-        <div className="sheet-backdrop" role="presentation" onClick={() => setReview(null)}>
-          <div className="sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <h2>{review.title}</h2>
-            <p className="hint">{review.meta}</p>
-            <p className="hint">{`Keyakinan ${review.confidence.toFixed(2)} · ${GATE_LABEL[review.gate] || review.gate} · model ${review.model || "-"} · versi ${review.prompt_version || "-"}`}</p>
-            <SafeHtmlRenderer html={`<p>Bukti: ${review.evidence?.join(" · ") ?? "-"}</p><p>${ADVISORY_TEXT}</p>`} />
-            <fieldset className="options">
-              <legend>Pilih tindakan</legend>
-              {[
-                ["terima", "Terima saran AI"],
-                ["tolak", "Tolak saran AI"],
-                ["tunda", "Tunda, butuh bukti tambahan"],
-                ["medis", "Kirim ke petugas medis"],
-              ].map(([v, l]) => (
-                <label key={v} className={`option${reviewChoice === v ? " on" : ""}`}>
-                  <input type="radio" name="review-choice" value={v} checked={reviewChoice === v} onChange={() => setReviewChoice(v)} /> {l}
-                </label>
-              ))}
-            </fieldset>
-            {reviewMsg && <p className="hint" role="status">{reviewMsg}</p>}
-            <div className="sheet-actions">
-              <button className="btn primary" disabled={sending} onClick={() => void onConfirmReview()}>
-                {sending ? "Mencatat…" : "Konfirmasi"}
-              </button>
-              <button className="btn" onClick={() => setReview(null)}>Tutup</button>
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 }
