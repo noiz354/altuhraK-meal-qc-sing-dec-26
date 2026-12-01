@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   listProviders, createProvider, updateProvider, deleteProvider,
-  setDefaultProvider, fetchProviderModels, testProvider,
+  setDefaultProvider, fetchProviderModels, testProvider, invalidateCache,
 } from "./api.ts";
 import { ProvidersListSchema, type Provider } from "@shared/schemas";
 
@@ -63,7 +63,13 @@ export default function Providers() {
     await refresh();
   }
 
-  async function invalidate() {  async function makeDefault(id: number) {
+  async function invalidate() {
+    const { result, error } = await invalidateCache();
+    if (error) { setMsg(`Gagal invalidate: ${error}`); return; }
+    setMsg(`Cache dibersihkan: ${(result as { removed?: number })?.removed ?? 0} entri`);
+  }
+
+  async function makeDefault(id: number) {
     const { error } = await setDefaultProvider(String(id));
     if (error) { setMsg(`Gagal set default: ${error}`); return; }
     await refresh();
@@ -121,6 +127,10 @@ export default function Providers() {
         </datalist>
         <button className="btn primary" disabled={busy}>{busy ? "Menyimpan…" : "Simpan provider"}</button>
       </form>
+
+      <h3>Cache</h3>
+      <p className="hint">Hapus cache semantik kedaluwarsa (fail-open).</p>
+      <button className="btn" onClick={() => void invalidate()}>Bersihkan cache</button>
     </section>
   );
 }

@@ -23,6 +23,14 @@ export function snapshotUrlFor(cameraId: string): string {
   return `/v1/qc/live/${encodeURIComponent(cameraId)}.jpg`;
 }
 
+export function mjpegUrlFor(cameraId: string): string {
+  return `/v1/qc/live/${encodeURIComponent(cameraId)}.mjpeg`;
+}
+
+export function liveEventsUrlFor(cameraId: string): string {
+  return `/v1/qc/live/${encodeURIComponent(cameraId)}/events`;
+}
+
 export function galleryUrlFor(frameId: string): string {
   return `/v1/qc/live/frames/${encodeURIComponent(frameId)}.jpg`;
 }

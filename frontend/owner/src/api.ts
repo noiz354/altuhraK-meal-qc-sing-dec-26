@@ -246,3 +246,134 @@ export async function ackColdchainIncident(
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
+
+// Gap wiring per persona: owner = pengelola batch/menu/rute/schedule/invoice/supplier/prediksi.
+// Sekolah TIDAK mendapat invoice/menu/rute/batch-create (bukan kewenangan sekolah).
+export async function createBatch(body: { sppg_id: string; school_id: string; tanggal: string; porsi: number }): Promise<unknown> {
+  const r = await fetch("/v1/batches", { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function getBatch(batchId: string): Promise<unknown> {
+  const r = await fetch(`/v1/batches/${batchId}`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function getTriage(batchId: string): Promise<unknown> {
+  const r = await fetch(`/v1/triage/${batchId}`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function createWasteDecision(batchId: string, body: unknown): Promise<unknown> {
+  const r = await fetch(`/v1/batches/${batchId}/waste-decisions`, { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function listWasteDecisions(batchId: string): Promise<unknown> {
+  const r = await fetch(`/v1/batches/${batchId}/waste-decisions`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function getWastePredictionAlias(batchId: string): Promise<unknown> {
+  const r = await fetch(`/v1/batches/${batchId}/waste/prediction`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function payInvoice(invoiceId: string): Promise<unknown> {
+  const r = await fetch(`/v1/invoices/${invoiceId}/pay`, { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify({ invoice_id: invoiceId }) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function correctInvoice(invoiceId: string, body: unknown): Promise<unknown> {
+  const r = await fetch(`/v1/invoices/${invoiceId}/koreksi`, { method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function createMenuPlans(body: unknown): Promise<unknown> {
+  const r = await fetch("/v1/menu-plans", { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function getMenuPlan(planId: string): Promise<unknown> {
+  const r = await fetch(`/v1/menu-plans/${planId}`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function exportMenuPlan(planId: string): Promise<Blob> {
+  const r = await fetch(`/v1/menu-plans/${planId}/export.csv`, { method: "POST", headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.blob();
+}
+export async function listSppg(): Promise<unknown> {
+  const r = await fetch("/v1/sppg", { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function createSppg(body: unknown): Promise<unknown> {
+  const r = await fetch("/v1/sppg", { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function getRoute(sppgId: string): Promise<unknown> {
+  const r = await fetch(`/v1/routes/${sppgId}`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function putRoute(sppgId: string, body: unknown): Promise<unknown> {
+  const r = await fetch(`/v1/routes/${sppgId}`, { method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function optimizeRoute(sppgId: string, body: unknown): Promise<unknown> {
+  const r = await fetch(`/v1/routes/${sppgId}/optimize`, { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function putSchedule(sppgId: string, tanggal: string, body: unknown): Promise<unknown> {
+  const r = await fetch(`/v1/schedules/${sppgId}/${tanggal}`, { method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function addSupplierEval(supplierId: string, body: unknown): Promise<unknown> {
+  const r = await fetch(`/v1/suppliers/${supplierId}/evals`, { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function getWasteAggregation(params?: { school_id?: string; sppg_id?: string }): Promise<unknown> {
+  const qs = new URLSearchParams();
+  if (params?.school_id) qs.set("school_id", params.school_id);
+  if (params?.sppg_id) qs.set("sppg_id", params.sppg_id);
+  const r = await fetch(`/v1/stats/waste-aggregation${qs.toString() ? `?${qs.toString()}` : ""}`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function getWasteAggregationChart(window?: number): Promise<Blob> {
+  const r = await fetch(`/v1/stats/waste-aggregation/chart${window ? `?window=${window}` : ""}`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.blob();
+}
+export async function listIncidentsGlobal(): Promise<unknown> {
+  const r = await fetch("/v1/incidents", { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function purgeLive(): Promise<unknown> {
+  const r = await fetch("/v1/qc/live/purge", { method: "POST", headers: { ...headers(), "X-Role": "owner" } });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function putLocation(kind: string, refId: string, body: unknown): Promise<unknown> {
+  const r = await fetch(`/v1/locations/${kind}/${refId}`, { method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function getPanelO01(batchId?: string): Promise<unknown> {
+  const r = await fetch(`/v1/panels/o01${batchId ? `?batch_id=${batchId}` : ""}`, { headers: headers() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+export async function predictWaste(history: unknown[]): Promise<unknown> {
+  const r = await fetch("/v1/predictors/waste", { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify({ history }) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}

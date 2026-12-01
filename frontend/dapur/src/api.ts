@@ -67,3 +67,30 @@ export async function uploadInvoice(file: File, idempotencyKey: string) {
   if (!res.ok) return { error: body.detail || `HTTP ${res.status}` };
   return { result: body };
 }
+// Gap wiring per persona (dapur): video klip, kamera, suhu coldchain, zona, AKG baca.
+const reqJson = async (method: string, path: string, body?: unknown): Promise<{ result?: unknown; error?: string }> => {
+  const headers: Record<string, string> = { ...headersAuth() };
+  let payload: string | undefined;
+  if (body !== undefined) { headers["Content-Type"] = "application/json"; payload = JSON.stringify(body); }
+  const res = await fetch(path, { method, headers, body: payload });
+  const json = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
+  if (!res.ok) return { error: json.detail || json.error || `HTTP ${res.status}` };
+  return { result: json };
+};
+export const uploadVideo = async (file: File, sppgId: string) => {
+  const fd = new FormData(); fd.append("video", file); fd.append("sppg_id", sppgId);
+  const res = await fetch("/v1/qc/videos", { method: "POST", headers: headersAuth(), body: fd });
+  const json = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
+  if (!res.ok) return { error: json.detail || json.error || `HTTP ${res.status}` };
+  return { result: json };
+};
+export const getVideoResult = (id: string) => reqJson("GET", `/v1/qc/videos/${id}`);
+export const createCamera = (body: unknown) => reqJson("POST", "/v1/cameras", body);
+export const listCameras = () => reqJson("GET", "/v1/cameras");
+export const listCameraAlerts = (cameraId: string) => reqJson("GET", `/v1/cameras/${cameraId}/alerts`);
+export const ingestCameraAlert = (cameraId: string, body: unknown) => reqJson("POST", `/v1/cameras/${cameraId}/alert`, body);
+export const listLiveAlerts = (cameraId?: string) => reqJson("GET", `/v1/qc/live/alerts${cameraId ? `?camera_id=${cameraId}` : ""}`);
+export const sendColdchain = (body: unknown) => reqJson("POST", "/v1/webhooks/coldchain", body);
+export const listZones = (batchId?: string) => reqJson("GET", `/v1/qc/zones${batchId ? `?batch_id=${batchId}` : ""}`);
+export const listAkg = () => reqJson("GET", "/v1/nutrition/akg");
+export const listLocations = (kind: string) => reqJson("GET", `/v1/locations/${kind}`);

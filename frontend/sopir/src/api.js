@@ -46,6 +46,9 @@ export const createSignal = (batchId, text, urgency = 'medium') =>
 export const listSchedules = (sppgId, from, to) =>
   req('GET', `/v1/schedules/${encodeURIComponent(sppgId)}?date_from=${from}&date_to=${to}`)
 
+// Gap wiring per persona (sopir): titik lokasi jemput (baca).
+export const listLocations = (kind) => req('GET', `/v1/locations/${kind}`)
+
 export function uploadEvidence(batchId, kind, blob, idem) {
   const form = new FormData()
   form.append('kind', kind)

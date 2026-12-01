@@ -2,7 +2,7 @@
 // Layar Sopir lengkap (PR #1 + rute PR #10), dipulihkan setelah migrasi TSX PR #9 menimpanya dengan versi lama.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addLog, enqueue, listLog, listPending, markAttempt, markSynced, updateLogByIdem } from './db.js'
-import { createSignal, getRoutePlan, listBatches, listSchedules, transition, uploadEvidence } from './api.js'
+import { createSignal, getRoutePlan, listBatches, listLocations, listSchedules, transition, uploadEvidence } from './api.js'
 import { LangSwitch, locale } from './i18n.js'
 import { AppFooter, Clock } from './shell.js'
 import { GEOFENCE_M, TRACK, isDone, planIndex, progressOf, shortfall, sortTasks, statusInfo, stopNumbers, taskFor, validateCount } from './flow.js'
@@ -393,6 +393,29 @@ const ROUTE_START = '06:00'
 const PICKUP_START = '13:00'
 
 // Selesai shift (flow 9.5): ringkasan hari ini, peringatan bila masih ada yang tertunda.
+function Locations({ sppgId }) {
+  const [items, setItems] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setItems(null); setErr('')
+    listLocations('sekolah').then((r) => {
+      if (r.result?.items) setItems(r.result.items)
+      else setErr(r.offline ? 'Tidak tersambung. Titik belum bisa dimuat.' : 'Gagal memuat titik.')
+    })
+  }, [sppgId])
+  if (items === null) return <p className="empty">Memuat titik jemput…</p>
+  return (
+    <section className="group">
+      <h2>Titik jemput</h2>
+      {err && <p className="banner warn" role="status">{err}</p>}
+      {!err && !items.length && <p className="empty">Belum ada titik untuk zona ini.</p>}
+      <ul className="history">
+        {items.map((l, i) => <li key={l.ref_id ?? i} className="card"><strong>{l.ref_id ?? l.id ?? '-'}</strong><p className="meta">{l.lat ?? ''},{l.lon ?? ''}</p></li>)}
+      </ul>
+    </section>
+  )
+}
+
 function ShiftSheet({ summary, onCancel, onConfirm }) {
   return (
     <div className="sheet-backdrop" role="presentation" onClick={onCancel}>
@@ -647,6 +670,7 @@ export default function App() {
         )}
 
         {tab === 'jadwal' && <Schedule sppgId={(active[0] || batches[0])?.sppg_id} />}
+        {tab === 'lokasi' && <Locations sppgId={(active[0] || batches[0])?.sppg_id} />}
         {tab === 'riwayat' && <History log={log} />}
         {tab === 'suara' && <><h1>Pesan suara (voice_note)</h1><p className="banner info">Rekam laporan suara ke dapur. STT di server, di-queue bila offline.</p>{VoiceMod ? <VoiceMod.AudioRecorder /> : <button type="button" className="btn ghost wide" onClick={() => void lazyImportVoice().then(setVoiceMod)}>Buka perekam suara</button>}</>}
       </main>
@@ -668,6 +692,9 @@ export default function App() {
         </button>
         <button type="button" className={tab === 'jadwal' ? 'on' : ''} aria-current={tab === 'jadwal' ? 'page' : undefined} onClick={() => { setTab('jadwal'); setOpenId(null) }}>
           <span aria-hidden="true">📅</span>Jadwal
+        </button>
+        <button type="button" className={tab === 'lokasi' ? 'on' : ''} aria-current={tab === 'lokasi' ? 'page' : undefined} onClick={() => { setTab('lokasi'); setOpenId(null) }}>
+          <span aria-hidden="true">📍</span>Titik
         </button>
         <button type="button" className={tab === 'riwayat' ? 'on' : ''} aria-current={tab === 'riwayat' ? 'page' : undefined} onClick={() => { setTab('riwayat'); refreshLocal() }}>
           <span aria-hidden="true">🕘</span>Riwayat

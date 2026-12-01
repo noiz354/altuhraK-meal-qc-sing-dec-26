@@ -5,6 +5,11 @@ import {
   useBatchList, useWaste, useSettings, useSignals, useMenuPlan,
   followUpSignal, redistribute, createIncident, askNl,
   useColdchainPanel, ackColdchainIncident,
+  createBatch, getBatch, getTriage, createWasteDecision, listWasteDecisions,
+  getWastePredictionAlias, payInvoice, correctInvoice, createMenuPlans, getMenuPlan,
+  exportMenuPlan, listSppg, createSppg, getRoute, putRoute, optimizeRoute, putSchedule,
+  addSupplierEval, getWasteAggregation, getWasteAggregationChart, listIncidentsGlobal,
+  purgeLive, putLocation, getPanelO01, predictWaste,
 } from "./api.js";
 import type { ColdchainPanel } from "./api.js";
 import { EmptyState, SuccessState, PartialState } from "@shared/states/index";
@@ -364,6 +369,160 @@ function ControlRoomPanel() {
 }
 
 export default function App() {
+  // Gap wiring per persona (owner): batch/menu/rute/schedule/invoice/supplier/prediksi.
+  const [batchForm, setBatchForm] = useState({ sppg_id: "SPPG-01", school_id: "", tanggal: "", porsi: 100 });
+  const [batchMsg, setBatchMsg] = useState<string | null>(null);
+  const [detailOut, setDetailOut] = useState("");
+  const [triageOut, setTriageOut] = useState("");
+  const [decisionsList, setDecisionsList] = useState<string>("");
+  const [decForm, setDecForm] = useState({ jenis: "revisi_menu", dicatat_oleh: "owner", evidence_ref: "" });
+  const [predAliasOut, setPredAliasOut] = useState("");
+  const [invoiceId, setInvoiceId] = useState("");
+  const [invoiceMsg, setInvoiceMsg] = useState<string | null>(null);
+  const [menuPlanId, setMenuPlanId] = useState("");
+  const [menuPlanOut, setMenuPlanOut] = useState("");
+  const [menuPlanForm, setMenuPlanForm] = useState({ sppg_id: "SPPG-01", hari_sekolah: 10, budget_max_rp: 15000 });
+  const [sppgList, setSppgList] = useState<Array<Record<string, unknown>>>([]);
+  const [sppgForm, setSppgForm] = useState({ nama: "", alamat: "", kapasitas_per_hari: 100 });
+  const [routeForm, setRouteForm] = useState({ sppg_id: "SPPG-01", supplier: "", sekolah_ids: "" });
+  const [routeOut, setRouteOut] = useState("");
+  const [schedForm, setSchedForm] = useState({ sppg_id: "SPPG-01", tanggal: "", menu: "", porsi: 100 });
+  const [schedMsg, setSchedMsg] = useState<string | null>(null);
+  const [evalForm, setEvalForm] = useState({ supplier_id: "", hasil: "bersih", catatan: "" });
+  const [aggOut, setAggOut] = useState("");
+  const [panelO01Out, setPanelO01Out] = useState("");
+  const [predHist, setPredHist] = useState("");
+  const [predOut, setPredOut] = useState("");
+  const [incidentsOut, setIncidentsOut] = useState("");
+  const [locForm, setLocForm] = useState({ kind: "sekolah", ref_id: "", lat: "", lon: "" });
+  const [locMsg, setLocMsg] = useState<string | null>(null);
+
+  async function onCreateBatch() {
+    setBatchMsg(null);
+    try { await createBatch({ ...batchForm, porsi: Number(batchForm.porsi) }); setBatchMsg("Batch dibuat."); }
+    catch { setBatchMsg("Gagal membuat batch."); }
+  }
+  async function onDetail() {
+    try { setDetailOut(JSON.stringify(await getBatch(firstBatchId ?? "")).slice(0, 500)); }
+    catch { setDetailOut("Gagal memuat detail."); }
+  }
+  async function onTriage() {
+    try { setTriageOut(JSON.stringify(await getTriage(firstBatchId ?? "")).slice(0, 500)); }
+    catch { setTriageOut("Gagal memuat triase."); }
+  }
+  async function onListDecisions() {
+    try { setDecisionsList(JSON.stringify(await listWasteDecisions(firstBatchId ?? ""))); }
+    catch { setDecisionsList("Gagal."); }
+  }
+  async function onCreateDecision() {
+    try {
+      await createWasteDecision(firstBatchId ?? "", { jenis: decForm.jenis, dicatat_oleh: decForm.dicatat_oleh, evidence_ref: decForm.evidence_ref ? decForm.evidence_ref.split(",") : [] });
+      setDecisionsList("Keputusan tercatat."); void onListDecisions();
+    } catch { setDecisionsList("Gagal menyimpan keputusan."); }
+  }
+  async function onPredAlias() {
+    try { setPredAliasOut(JSON.stringify(await getWastePredictionAlias(firstBatchId ?? "")).slice(0, 400)); }
+    catch { setPredAliasOut("Gagal."); }
+  }
+  async function onPay() {
+    setInvoiceMsg(null);
+    try { await payInvoice(invoiceId); setInvoiceMsg("Invoice dibayar."); }
+    catch { setInvoiceMsg("Gagal bayar."); }
+  }
+  async function onCorrect() {
+    setInvoiceMsg(null);
+    try { await correctInvoice(invoiceId, { note: "koreksi dari owner" }); setInvoiceMsg("Koreksi tercatat."); }
+    catch { setInvoiceMsg("Gagal koreksi."); }
+  }
+  async function onCreateMenuPlans() {
+    try {
+      const r = await createMenuPlans({ ...menuPlanForm, hari_sekolah: Number(menuPlanForm.hari_sekolah), budget_max_rp: Number(menuPlanForm.budget_max_rp) }) as { plan_id?: string; id?: string };
+      setMenuPlanOut(`Plan: ${r.plan_id ?? r.id ?? JSON.stringify(r).slice(0, 200)}`);
+    } catch { setMenuPlanOut("Gagal membuat menu plan."); }
+  }
+  async function onGetMenuPlan() {
+    if (!menuPlanId) return;
+    try { setMenuPlanOut(JSON.stringify(await getMenuPlan(menuPlanId)).slice(0, 500)); }
+    catch { setMenuPlanOut("Gagal memuat plan."); }
+  }
+  async function onExportMenuPlan() {
+    if (!menuPlanId) return;
+    try {
+      const blob = await exportMenuPlan(menuPlanId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = "menu-plan.csv"; a.click();
+      URL.revokeObjectURL(url);
+    } catch { setMenuPlanOut("Gagal export."); }
+  }
+  async function onListSppg() {
+    try { setSppgList(((await listSppg()) as { items?: Array<Record<string, unknown>> }).items ?? []); }
+    catch { /* abaikan */ }
+  }
+  async function onCreateSppg() {
+    try { await createSppg({ ...sppgForm, kapasitas_per_hari: Number(sppgForm.kapasitas_per_hari) }); void onListSppg(); }
+    catch { /* abaikan */ }
+  }
+  async function onGetRoute() {
+    try { setRouteOut(JSON.stringify(await getRoute(routeForm.sppg_id)).slice(0, 500)); }
+    catch { setRouteOut("Gagal memuat rute."); }
+  }
+  async function onPutRoute() {
+    try {
+      await putRoute(routeForm.sppg_id, { sppg_id: routeForm.sppg_id, supplier: routeForm.supplier, sekolah_ids: routeForm.sekolah_ids ? routeForm.sekolah_ids.split(",") : [] });
+      setRouteOut("Rute tersimpan.");
+    } catch { setRouteOut("Gagal simpan rute."); }
+  }
+  async function onOptimize() {
+    try {
+      const r = await optimizeRoute(routeForm.sppg_id, { tanggal: new Date().toISOString().slice(0, 10), mode: "antar", kendaraan: 1, kapasitas: 200 }) as unknown as { routes?: unknown };
+      setRouteOut(JSON.stringify(r).slice(0, 500));
+    } catch { setRouteOut("Gagal optimize."); }
+  }
+  async function onPutSchedule() {
+    setSchedMsg(null);
+    try { await putSchedule(schedForm.sppg_id, schedForm.tanggal, { sppg_id: schedForm.sppg_id, tanggal: schedForm.tanggal, menu: schedForm.menu, porsi: Number(schedForm.porsi) }); setSchedMsg("Jadwal tersimpan."); }
+    catch { setSchedMsg("Gagal simpan jadwal."); }
+  }
+  async function onAddEval() {
+    try { await addSupplierEval(evalForm.supplier_id, evalForm); setAggOut("Eval tercatat."); }
+    catch { setAggOut("Gagal catat eval."); }
+  }
+  async function onAgg() {
+    try { setAggOut(JSON.stringify(await getWasteAggregation()).slice(0, 500)); }
+    catch { setAggOut("Gagal."); }
+  }
+  async function onAggChart() {
+    try {
+      const blob = await getWasteAggregationChart(7);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = "waste-chart"; a.click();
+      URL.revokeObjectURL(url);
+    } catch { setAggOut("Gagal chart."); }
+  }
+  async function onIncidents() {
+    try { setIncidentsOut(JSON.stringify(await listIncidentsGlobal()).slice(0, 500)); }
+    catch { setIncidentsOut("Gagal."); }
+  }
+  async function onPurge() {
+    try { await purgeLive(); setIncidentsOut("Purge selesai."); }
+    catch { setIncidentsOut("Gagal purge."); }
+  }
+  async function onPutLoc() {
+    setLocMsg(null);
+    try { await putLocation(locForm.kind, locForm.ref_id, { lat: Number(locForm.lat), lon: Number(locForm.lon) }); setLocMsg("Lokasi tersimpan."); }
+    catch { setLocMsg("Gagal simpan lokasi."); }
+  }
+  async function onPanelO01() {
+    try { setPanelO01Out(JSON.stringify(await getPanelO01(firstBatchId ?? undefined)).slice(0, 500)); }
+    catch { setPanelO01Out("Gagal."); }
+  }
+  async function onPredict() {
+    try {
+      const history = predHist ? JSON.parse(predHist) : [];
+      setPredOut(JSON.stringify(await predictWaste(Array.isArray(history) ? history : [])).slice(0, 500));
+    } catch { setPredOut("Gagal prediksi."); }
+  }
+
   const { data, loading, error } = useBatchList() as { data: { items?: Array<{ batch_id: string; school_id?: string; status?: string; porsi?: number; tanggal?: string; jumlah_diterima?: number | null }> } | null; loading: boolean; error: string | null };
   const [selected, setSelected] = useState<string | null>(null);
   const [page, setPage] = useState("keputusan"); // keputusan | controlroom | settings | cctv
@@ -547,6 +706,7 @@ export default function App() {
             <span className="chip">{`Diterima ${diterima}`}</span>
           </span>
           <button className={`btn${page === "keputusan" ? " primary" : ""}`} onClick={() => setPage("keputusan")}>Keputusan</button>
+          <button className={`btn${page === "kelola" ? " primary" : ""}`} onClick={() => setPage("kelola")}>Kelola</button>
           <button className={`btn${page === "settings" ? " primary" : ""}`} onClick={() => setPage("settings")}>Pengaturan</button>
           <button className={`btn${page === "cctv" ? " primary" : ""}`} onClick={() => setPage("cctv")}>Pantau dapur</button>
           <Clock className="owner-clock" />
@@ -564,6 +724,124 @@ export default function App() {
           <>
             <h1>Control-room cold-chain — per unit, severity, penerima</h1>
             <ControlRoomPanel />
+          </>
+        ) : page === "kelola" ? (
+          <>
+            <h1>Kelola operasional</h1>
+            <p className="hint">Batch, triase, keputusan waste, invoice, menu plan, rute, jadwal, supplier, agregasi, insiden, lokasi, panel, prediksi. Hanya owner.</p>
+            {batchMsg && <p className="hint" role="status">{batchMsg}</p>}
+
+            <section className="card">
+              <h2>Buat batch</h2>
+              <label className="field"><span>SPPG</span><input value={batchForm.sppg_id} onChange={(e) => setBatchForm({ ...batchForm, sppg_id: e.target.value })} /></label>
+              <label className="field"><span>Sekolah</span><input value={batchForm.school_id} onChange={(e) => setBatchForm({ ...batchForm, school_id: e.target.value })} /></label>
+              <label className="field"><span>Tanggal</span><input type="date" value={batchForm.tanggal} onChange={(e) => setBatchForm({ ...batchForm, tanggal: e.target.value })} /></label>
+              <label className="field"><span>Porsi</span><input type="number" value={batchForm.porsi} onChange={(e) => setBatchForm({ ...batchForm, porsi: Number(e.target.value) })} /></label>
+              <button className="btn primary" onClick={() => void onCreateBatch()}>Buat batch</button>
+              <h2>Detail & triase batch terpilih</h2>
+              <button className="btn" onClick={() => void onDetail()}>Detail batch</button>{" "}
+              <button className="btn" onClick={() => void onTriage()}>Triase AI</button>
+              {detailOut && <p className="mono">{detailOut}</p>}
+              {triageOut && <p className="mono">{triageOut}</p>}
+            </section>
+
+            <section className="card">
+              <h2>Keputusan waste</h2>
+              <label className="field"><span>Jenis</span>
+                <select value={decForm.jenis} onChange={(e) => setDecForm({ ...decForm, jenis: e.target.value })}><option>revisi_menu</option><option>pertahankan_menu</option><option>perlu_data_tambahan</option></select>
+              </label>
+              <label className="field"><span>Dicatat oleh</span><input value={decForm.dicatat_oleh} onChange={(e) => setDecForm({ ...decForm, dicatat_oleh: e.target.value })} /></label>
+              <label className="field"><span>Evidence ref (koma)</span><input value={decForm.evidence_ref} onChange={(e) => setDecForm({ ...decForm, evidence_ref: e.target.value })} /></label>
+              <button className="btn" onClick={() => void onCreateDecision()}>Catat keputusan</button>{" "}
+              <button className="btn" onClick={() => void onListDecisions()}>Muat keputusan</button>
+              {decisionsList && <p className="mono">{decisionsList}</p>}
+              <h2>Prediksi sisa (alias)</h2>
+              <button className="btn" onClick={() => void onPredAlias()}>Muat prediksi waste/prediction</button>
+              {predAliasOut && <p className="mono">{predAliasOut}</p>}
+              <h2>Prediksi pasokan (eksperimen)</h2>
+              <label className="field"><span>History (JSON)</span><input value={predHist} onChange={(e) => setPredHist(e.target.value)} placeholder='[{"q4":30}]' /></label>
+              <button className="btn" onClick={() => void onPredict()}>Prediksi</button>
+              {predOut && <p className="mono">{predOut}</p>}
+            </section>
+
+            <section className="card">
+              <h2>Invoice (owner bayar & koreksi)</h2>
+              <p className="hint">Sekolah tidak boleh membayar invoice; hanya owner.</p>
+              <label className="field"><span>Invoice ID</span><input value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)} /></label>
+              <button className="btn primary" onClick={() => void onPay()}>Bayar</button>{" "}
+              <button className="btn" onClick={() => void onCorrect()}>Koreksi</button>
+              {invoiceMsg && <p className="hint" role="status">{invoiceMsg}</p>}
+            </section>
+
+            <section className="card">
+              <h2>Menu plan (2 minggu)</h2>
+              <label className="field"><span>SPPG</span><input value={menuPlanForm.sppg_id} onChange={(e) => setMenuPlanForm({ ...menuPlanForm, sppg_id: e.target.value })} /></label>
+              <label className="field"><span>Hari sekolah</span><input type="number" value={menuPlanForm.hari_sekolah} onChange={(e) => setMenuPlanForm({ ...menuPlanForm, hari_sekolah: Number(e.target.value) })} /></label>
+              <label className="field"><span>Budget max Rp</span><input type="number" value={menuPlanForm.budget_max_rp} onChange={(e) => setMenuPlanForm({ ...menuPlanForm, budget_max_rp: Number(e.target.value) })} /></label>
+              <button className="btn primary" onClick={() => void onCreateMenuPlans()}>Buat plan</button>
+              <label className="field"><span>Plan ID</span><input value={menuPlanId} onChange={(e) => setMenuPlanId(e.target.value)} /></label>
+              <button className="btn" onClick={() => void onGetMenuPlan()}>Lihat plan</button>{" "}
+              <button className="btn" onClick={() => void onExportMenuPlan()}>Export CSV</button>
+              {menuPlanOut && <p className="mono">{menuPlanOut}</p>}
+            </section>
+
+            <section className="card">
+              <h2>SPPG</h2>
+              <button className="btn" onClick={() => void onListSppg()}>Muat SPPG</button>
+              {sppgList.map((s) => <p key={String(s.id ?? s.nama)} className="hint">{String(s.nama ?? "")}</p>)}
+              <label className="field"><span>Nama</span><input value={sppgForm.nama} onChange={(e) => setSppgForm({ ...sppgForm, nama: e.target.value })} /></label>
+              <label className="field"><span>Alamat</span><input value={sppgForm.alamat} onChange={(e) => setSppgForm({ ...sppgForm, alamat: e.target.value })} /></label>
+              <label className="field"><span>Kapasitas/hari</span><input type="number" value={sppgForm.kapasitas_per_hari} onChange={(e) => setSppgForm({ ...sppgForm, kapasitas_per_hari: Number(e.target.value) })} /></label>
+              <button className="btn primary" onClick={() => void onCreateSppg()}>Tambah SPPG</button>
+            </section>
+
+            <section className="card">
+              <h2>Rute SPPG</h2>
+              <label className="field"><span>SPPG</span><input value={routeForm.sppg_id} onChange={(e) => setRouteForm({ ...routeForm, sppg_id: e.target.value })} /></label>
+              <label className="field"><span>Supplier</span><input value={routeForm.supplier} onChange={(e) => setRouteForm({ ...routeForm, supplier: e.target.value })} /></label>
+              <label className="field"><span>Sekolah (koma)</span><input value={routeForm.sekolah_ids} onChange={(e) => setRouteForm({ ...routeForm, sekolah_ids: e.target.value })} /></label>
+              <button className="btn" onClick={() => void onGetRoute()}>Lihat rute</button>{" "}
+              <button className="btn" onClick={() => void onPutRoute()}>Simpan rute</button>{" "}
+              <button className="btn primary" onClick={() => void onOptimize()}>Optimize</button>
+              {routeOut && <p className="mono">{routeOut}</p>}
+              <h2>Jadwal SPPG</h2>
+              <label className="field"><span>Tanggal</span><input type="date" value={schedForm.tanggal} onChange={(e) => setSchedForm({ ...schedForm, tanggal: e.target.value })} /></label>
+              <label className="field"><span>Menu</span><input value={schedForm.menu} onChange={(e) => setSchedForm({ ...schedForm, menu: e.target.value })} /></label>
+              <label className="field"><span>Porsi</span><input type="number" value={schedForm.porsi} onChange={(e) => setSchedForm({ ...schedForm, porsi: Number(e.target.value) })} /></label>
+              <button className="btn primary" onClick={() => void onPutSchedule()}>Simpan jadwal</button>
+              {schedMsg && <p className="hint" role="status">{schedMsg}</p>}
+            </section>
+
+            <section className="card">
+              <h2>Eval supplier</h2>
+              <label className="field"><span>Supplier ID</span><input value={evalForm.supplier_id} onChange={(e) => setEvalForm({ ...evalForm, supplier_id: e.target.value })} /></label>
+              <select value={evalForm.hasil} onChange={(e) => setEvalForm({ ...evalForm, hasil: e.target.value })}><option>bersih</option><option>perlu_dicek</option><option>tidak_layak</option></select>
+              <label className="field"><span>Catatan</span><input value={evalForm.catatan} onChange={(e) => setEvalForm({ ...evalForm, catatan: e.target.value })} /></label>
+              <button className="btn primary" onClick={() => void onAddEval()}>Catat eval</button>
+              <h2>Agregasi waste</h2>
+              <button className="btn" onClick={() => void onAgg()}>Muat agregasi</button>{" "}
+              <button className="btn" onClick={() => void onAggChart()}>Unduh chart</button>
+              {aggOut && <p className="mono">{aggOut}</p>}
+            </section>
+
+            <section className="card">
+              <h2>Insiden global & purge live</h2>
+              <button className="btn" onClick={() => void onIncidents()}>Muat insiden</button>{" "}
+              <button className="btn" onClick={() => void onPurge()}>Purge live</button>
+              {incidentsOut && <p className="mono">{incidentsOut}</p>}
+              <h2>Lokasi titik</h2>
+              {locMsg && <p className="hint" role="status">{locMsg}</p>}
+              <label className="field"><span>Kind</span>
+                <select value={locForm.kind} onChange={(e) => setLocForm({ ...locForm, kind: e.target.value })}><option>sekolah</option><option>sppg</option><option>supplier</option></select>
+              </label>
+              <label className="field"><span>Ref ID</span><input value={locForm.ref_id} onChange={(e) => setLocForm({ ...locForm, ref_id: e.target.value })} /></label>
+              <label className="field"><span>Lat</span><input type="number" step="any" value={locForm.lat} onChange={(e) => setLocForm({ ...locForm, lat: e.target.value })} /></label>
+              <label className="field"><span>Lon</span><input type="number" step="any" value={locForm.lon} onChange={(e) => setLocForm({ ...locForm, lon: e.target.value })} /></label>
+              <button className="btn primary" onClick={() => void onPutLoc()}>Simpan lokasi</button>
+              <h2>Panel O01</h2>
+              <button className="btn" onClick={() => void onPanelO01()}>Muat panel O01</button>
+              {panelO01Out && <p className="mono">{panelO01Out}</p>}
+            </section>
           </>
         ) : page === "settings" ? (
           <>

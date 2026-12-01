@@ -39,6 +39,7 @@ export const listJobs = (status?: string) => req("GET", `/v1/jobs${status ? `?st
 export const enqueueJob = (kind: string, payload: Record<string, unknown>, idem: string) =>
   req("POST", "/v1/jobs", { kind, payload, idempotency_key: idem }, { "Idempotency-Key": idem });
 export const getJob = (id: string) => req("GET", `/v1/jobs/${id}`);
+export const jobEventsUrl = (id: string) => `/v1/jobs/${id}/events`;
 export const listOutbox = (status?: string) => req("GET", `/v1/outbox${status ? `?status=${status}` : ""}`);
 export const getPlatformMetrics = () => req("GET", "/v1/platform/metrics");
 export const invalidateCache = (feature?: string) => req("POST", "/v1/platform/cache/invalidate", { feature: feature ?? null });

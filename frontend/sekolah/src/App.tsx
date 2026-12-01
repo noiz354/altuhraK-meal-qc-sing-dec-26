@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LangSwitch } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending, markAttempt, markSynced, saveDraftDb, loadDraftDb, clearDraftDb } from "./db.js";
-import { transition, putWaste, listBatches, createPantangan, verifyOnboarding, listSignals, createSignal, askCopilot } from "./api.js";
+import { transition, putWaste, listBatches, createPantangan, verifyOnboarding, listSignals, createSignal, askCopilot, getBatch, listSiswaAlerts } from "./api.js";
 import { useBatchEvents } from "@shared/networking/useBatchEvents";
 import { BatchListSchema } from "@shared/schemas";
 import { WasteFormSchema, KategoriPantanganSchema } from "@shared/forms";
@@ -60,6 +60,10 @@ export default function App() {
   const [chatMsgs, setChatMsgs] = useState([{ from: "ai", text: "Halo! Tanya SOP dapur di sini." }]);
   const [chatText, setChatText] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
+  // Gap wiring per persona (sekolah): detail batch + alert siswa sendiri.
+  const [detailOut, setDetailOut] = useState("");
+  const [siswaId, setSiswaId] = useState("");
+  const [siswaAlerts, setSiswaAlerts] = useState([]);
   const idemRef = useRef(null);
   const wasteIdemRef = useRef(null);
   const syncing = useRef(false);
@@ -258,7 +262,20 @@ export default function App() {
     setVerifyResult(result);
   }
 
-  const TABS = [["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["daftar", "Daftar"], ["pesan-suara", "Suara"], ["tanya-sop", "Tanya SOP"]];
+  async function doDetail() {
+    if (!batchId) { say("warn", "Pilih kiriman dulu."); return; }
+    const { result, error } = await getBatch(batchId);
+    if (error) { say("fail", `Gagal memuat detail: ${error}`); return; }
+    setDetailOut(JSON.stringify(result).slice(0, 500));
+  }
+  async function doSiswaAlerts() {
+    if (!siswaId.trim()) { say("warn", "Isi kode siswa dulu."); return; }
+    const { result, error } = await listSiswaAlerts(siswaId.trim(), batch?.school_id);
+    if (error) { say("fail", `Gagal memuat alert: ${error}`); return; }
+    setSiswaAlerts(result?.items ?? []);
+  }
+
+  const TABS = [["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["detail", "Detail"], ["alert", "Alert siswa"], ["daftar", "Daftar"], ["pesan-suara", "Suara"], ["tanya-sop", "Tanya SOP"]];
 
   return (
     <div className="phone">
@@ -274,7 +291,7 @@ export default function App() {
         ))}
       </nav>
       <div className="phone-body">
-        {tab !== "pantangan" && tab !== "daftar" && (
+        {tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && (
           <label className="field">
             <span>Kiriman</span>
             <select value={batchId} onChange={(e) => { setBatchId(e.target.value); setJumlah(""); setMsg(null); }}>
@@ -286,7 +303,7 @@ export default function App() {
             {!batches.length && <span className="hint">Belum ada kiriman. Daftar muncul setelah dapur memberangkatkan makanan.</span>}
           </label>
         )}
-        {batch && tab !== "pantangan" && tab !== "daftar" && (
+        {batch && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && (
           <p className="hint">{`${batch.porsi} ompreng · `}<StatusChip status={batch.status} />{sopirArrived && batch.status === "dikirim" ? <span className="badge info">Sopir sudah tiba</span> : null}</p>
         )}
 
@@ -426,10 +443,36 @@ export default function App() {
           </>
         )}
 
+        {tab === "detail" && (
+          <>
+            <h1>Detail kiriman</h1>
+            <p className="hint">Pilih kiriman dulu, lalu muat detail. Sekolah hanya membaca kiremannya sendiri.</p>
+            <label className="field"><span>Kiriman</span>
+              <select value={batchId} onChange={(e) => setBatchId(e.target.value)}>
+                <option value="">Pilih kiriman</option>
+                {sorted.map((b) => <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""} · ${short(b.batch_id)}`}</option>)}
+              </select>
+            </label>
+            <button className="btn primary" onClick={() => void doDetail()}>Muat detail</button>
+            {detailOut && <p className="mono">{detailOut}</p>}
+          </>
+        )}
+
+        {tab === "alert" && (
+          <>
+            <h1>Alert siswa (sekolah sendiri)</h1>
+            <p className="hint">Hanya alert untuk siswa di sekolah ini. Tanpa nama asli.</p>
+            <label className="field"><span>Kode siswa</span><input type="text" value={siswaId} onChange={(e) => setSiswaId(e.target.value.toUpperCase())} /></label>
+            <label className="field"><span>Sekolah (dari kiriman terpilih)</span><input type="text" value={batch?.school_id ?? ""} readOnly /></label>
+            <button className="btn primary" onClick={() => void doSiswaAlerts()}>Muat alert</button>
+            {!siswaAlerts.length ? <p className="hint">Belum ada alert.</p> : siswaAlerts.map((a, i) => <p key={i} className="hint">{String(a.pesan ?? a.text ?? "")} · {fmt(a.created_at)}</p>)}
+          </>
+        )}
+
         {tab === "daftar" && (
           <>
             <h1>Verifikasi sekolah baru</h1>
-            <p className="hint">Empat foto wajib ada. Sekolah yang belum lengkap tidak ditebak.</p>
+            <p className="hint">Empat foto wajib ada.</p>
             <label className="field"><span>Kode sekolah</span><input type="text" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} /></label>
             {["Bangunan", "Depan sekolah", "Kantin", "Operator MBG"].map((l, i) => (
               <label key={l} className="check"><input type="checkbox" checked={slots[i]} onChange={() => setSlots(slots.map((s, j) => (j === i ? !s : s)))} /> {`Foto ${l.toLowerCase()}`}</label>

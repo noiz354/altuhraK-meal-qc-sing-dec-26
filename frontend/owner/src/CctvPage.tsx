@@ -3,7 +3,7 @@ import { EmptyState, LoadingState, ErrorState } from "@shared/states/index";
 
 // AT-07: flag live_monitor OFF = 0 byte; komponen dimuat lazy
 // (LiveTile mengimpor HlsPlayer -> hls.js hanya bila halaman dibuka).
-import { hlsUrlFor, snapshotUrlFor } from "@shared/cctv/LiveTile";
+import { hlsUrlFor, snapshotUrlFor, mjpegUrlFor, liveEventsUrlFor } from "@shared/cctv/LiveTile";
 
 const LiveTile = lazy(() => import("@shared/cctv/LiveTile").then((m) => ({ default: m.LiveTile })));
 const LiveGallery = lazy(() => import("@shared/cctv/LiveTile").then((m) => ({ default: m.LiveGallery })));
@@ -17,6 +17,20 @@ const apiKey = () =>
 export function CctvPage() {
   const [show, setShow] = useState(false);
   const [frames, setFrames] = useState<{ id: string; captured_at?: string; camera_id?: string }[]>([]);
+  // Gap wiring: penonton SSE qc/live/{cam}/events + stream mjpeg cctv1.
+  const [events, setEvents] = useState<string[]>([]);
+  const [useMjpeg, setUseMjpeg] = useState(false);
+  const [eventsLive, setEventsLive] = useState(false);
+
+  async function startEvents() {
+    setEvents(["Membuka stream …"]);
+    setEventsLive(true);
+    const tr = await fetch("/v1/sse/tickets", { method: "POST", headers: { "X-Api-Key": apiKey() } }).catch(() => null);
+    const ticket = tr?.ok ? ((await tr.json()) as { ticket?: string }).ticket : undefined;
+    const es = new EventSource(`${liveEventsUrlFor("cctv1")}${ticket ? `?ticket=${encodeURIComponent(ticket)}` : ""}`);
+    es.onmessage = (e) => setEvents((s) => [...s.slice(-20), e.data]);
+    es.onerror = () => { setEventsLive(false); setEvents((s) => [...s, "stream tertutup/gagal"]); es.close(); };
+  }
   if (!show) {
     return (
       <section className="card">
@@ -40,6 +54,13 @@ export function CctvPage() {
   return (
     <section>
       <h2>Kamera dapur</h2>
+      <div className="card">
+        <h3>Stream mjpeg & event kamera</h3>
+        <button className="btn" onClick={() => setUseMjpeg((v) => !v)}>{useMjpeg ? "Sembunyikan mjpeg" : "Tampilkan mjpeg"}</button>{" "}
+        <button className="btn" onClick={() => void startEvents()} disabled={eventsLive}>{eventsLive ? "Mendengarkan…" : "Dengarkan event kamera"}</button>
+        {useMjpeg && <img src={mjpegUrlFor("cctv1")} alt="stream dapur mjpeg" style={{ width: "100%", marginTop: 8 }} />}
+        {events.length > 0 && <ul>{events.map((e, i) => <li key={i} className="mono">{e.slice(0, 200)}</li>)}</ul>}
+      </div>
       <Suspense fallback={<LoadingState label="Memuat kamera…" />}>
         <LiveTile
           cameraId="cctv1"

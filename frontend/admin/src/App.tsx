@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listBatches, createInspection, getAudit, runEval, listJobs, enqueueJob, getJob, listOutbox, getPlatformMetrics, invalidateCache, classifyRouter, getTriage, listSppg, createSppg, listLocations, putLocation, askRag, ingestCopilot, getPanelO01, predictWaste } from "./api.js";
+import { listBatches, createInspection, getAudit, runEval, listJobs, enqueueJob, getJob, jobEventsUrl, listOutbox, getPlatformMetrics, invalidateCache, classifyRouter, getTriage, listSppg, createSppg, listLocations, putLocation, askRag, ingestCopilot, getPanelO01, predictWaste } from "./api.js";
 import Providers from "./Providers.tsx";
 import { BatchListSchema, type Batch, type Audit } from "@shared/schemas";
 import { BatchIdSchema, InspectFormSchema } from "@shared/forms";
@@ -25,6 +25,7 @@ export default function App() {
   const [metrics, setMetrics] = useState<string>("");
   const [jobKind, setJobKind] = useState("vision");
   const [jobId, setJobId] = useState("");
+  const [jobEvents, setJobEvents] = useState<string[]>([]);
   const [triageOut, setTriageOut] = useState<string>("");
   const [sppgList, setSppgList] = useState<Array<Record<string, unknown>>>([]);
   const [sppgForm, setSppgForm] = useState({ nama: "", alamat: "", kapasitas_per_hari: 100 });
@@ -56,6 +57,17 @@ export default function App() {
     const { result, error } = await getJob(jobId);
     if (error) { setStatus(`Gagal: ${error}`); return; }
     setStatus(`Job ${jobId}: ${JSON.stringify(result).slice(0, 200)}`);
+  }
+  async function doJobEvents() {
+    if (!jobId) return;
+    setJobEvents([`Membuka stream ${jobEventsUrl(jobId)} …`]);
+    const tr = await fetch("/v1/sse/tickets", { method: "POST", headers: { "X-Api-Key": (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_KEY || "dev-admin-token" } }).catch(() => null);
+    const ticket = tr?.ok ? ((await tr.json()) as { ticket?: string }).ticket : undefined;
+    const url = `${jobEventsUrl(jobId)}${ticket ? `?ticket=${encodeURIComponent(ticket)}` : ""}`;
+    const es = new EventSource(url);
+    es.onmessage = (e) => setJobEvents((s) => [...s.slice(-20), e.data]);
+    es.onerror = () => { setJobEvents((s) => [...s, "stream tertutup/gagal"]); es.close(); };
+    setTimeout(() => es.close(), 15000);
   }
   async function doListOutbox() {
     const { result, error } = await listOutbox();
@@ -235,7 +247,9 @@ export default function App() {
           <button className="btn" onClick={() => void doEnqueueJob()}>Enqueue job</button>{" "}
           <button className="btn" onClick={() => void doListJobs()}>Muat daftar</button>
           <label className="field"><span>Job ID</span><input type="text" value={jobId} onChange={(e) => setJobId(e.target.value)} placeholder="job id" /></label>
-          <button className="btn" onClick={() => void doGetJob()}>Detail job</button>
+          <button className="btn" onClick={() => void doGetJob()}>Detail job</button>{" "}
+          <button className="btn" onClick={() => void doJobEvents()}>Ikuti SSE job</button>
+          {jobEvents.length > 0 && <ul>{jobEvents.map((e, i) => <li key={i} className="mono">{e.slice(0, 200)}</li>)}</ul>}
           <AdminTable>
             <thead><tr><th>Job</th><th>Kind</th><th>Status</th></tr></thead>
             <tbody>{jobs.map((j, i) => <tr key={i}><td>{String(j.job_id ?? "")}</td><td>{String(j.kind ?? "")}</td><td>{String(j.status ?? "")}</td></tr>)}</tbody>

@@ -236,3 +236,61 @@ export async function fetchSupplierObservation(supplierId, { harga_per_porsi, ha
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.json()
 }
+// Gap wiring per persona (owner-only; sekolah TIDAK dapat invoice/menu/rute/batch-create).
+const jpost = async (path, body) => {
+  const r = await fetch(path, { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+const jget = async (path) => {
+  const r = await fetch(path, { headers: headers() })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+const jput = async (path, body) => {
+  const r = await fetch(path, { method: 'PUT', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+export const createBatch = (body) => jpost('/v1/batches', body)
+export const getBatch = (batchId) => jget(`/v1/batches/${batchId}`)
+export const getTriage = (batchId) => jget(`/v1/triage/${batchId}`)
+export const createWasteDecision = (batchId, body) => jpost(`/v1/batches/${batchId}/waste-decisions`, body)
+export const listWasteDecisions = (batchId) => jget(`/v1/batches/${batchId}/waste-decisions`)
+export const getWastePredictionAlias = (batchId) => jget(`/v1/batches/${batchId}/waste/prediction`)
+export const payInvoice = (invoiceId) => jpost(`/v1/invoices/${invoiceId}/pay`, { invoice_id: invoiceId })
+export const correctInvoice = (invoiceId, body) => jput(`/v1/invoices/${invoiceId}/koreksi`, body)
+export const createMenuPlans = (body) => jpost('/v1/menu-plans', body)
+export const getMenuPlan = (planId) => jget(`/v1/menu-plans/${planId}`)
+export const exportMenuPlan = async (planId) => {
+  const r = await fetch(`/v1/menu-plans/${planId}/export.csv`, { method: 'POST', headers: headers() })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.blob()
+}
+export const listSppg = () => jget('/v1/sppg')
+export const createSppg = (body) => jpost('/v1/sppg', body)
+export const getRoute = (sppgId) => jget(`/v1/routes/${sppgId}`)
+export const putRoute = (sppgId, body) => jput(`/v1/routes/${sppgId}`, body)
+export const optimizeRoute = (sppgId, body) => jpost(`/v1/routes/${sppgId}/optimize`, body)
+export const putSchedule = (sppgId, tanggal, body) => jput(`/v1/schedules/${sppgId}/${tanggal}`, body)
+export const addSupplierEval = (supplierId, body) => jpost(`/v1/suppliers/${supplierId}/evals`, body)
+export const getWasteAggregation = ({ school_id, sppg_id } = {}) => {
+  const qs = new URLSearchParams()
+  if (school_id) qs.set('school_id', school_id)
+  if (sppg_id) qs.set('sppg_id', sppg_id)
+  return jget(`/v1/stats/waste-aggregation${qs.toString() ? `?${qs}` : ''}`)
+}
+export const getWasteAggregationChart = async (windowDays) => {
+  const r = await fetch(`/v1/stats/waste-aggregation/chart${windowDays ? `?window=${windowDays}` : ''}`, { headers: headers() })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.blob()
+}
+export const listIncidentsGlobal = () => jget('/v1/incidents')
+export const purgeLive = async () => {
+  const r = await fetch('/v1/qc/live/purge', { method: 'POST', headers: { ...headers(), 'X-Role': 'owner' } })
+  if (!r.ok) throw new Error(`HTTP ${r.status}`)
+  return r.json()
+}
+export const putLocation = (kind, refId, body) => jput(`/v1/locations/${kind}/${refId}`, body)
+export const getPanelO01 = (batchId) => jget(`/v1/panels/o01${batchId ? `?batch_id=${batchId}` : ''}`)
+export const predictWaste = (history) => jpost('/v1/predictors/waste', { history })

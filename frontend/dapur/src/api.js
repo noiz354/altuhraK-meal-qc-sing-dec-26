@@ -58,3 +58,19 @@ export async function uploadInvoice(file, idempotencyKey) {
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   return req('POST', '/v1/invoices', { form: fd, headers })
 }
+// Gap wiring per persona (dapur): video klip, kamera, suhu coldchain, zona, AKG baca.
+const reqJson = (method, path, body) => req(method, path, { json: body })
+export const uploadVideo = async (file, sppgId) => {
+  const fd = new FormData(); fd.append('video', file); fd.append('sppg_id', sppgId)
+  return req('POST', '/v1/qc/videos', { form: fd })
+}
+export const getVideoResult = (id) => reqJson('GET', `/v1/qc/videos/${id}`)
+export const createCamera = (body) => reqJson('POST', '/v1/cameras', body)
+export const listCameras = () => reqJson('GET', '/v1/cameras')
+export const listCameraAlerts = (cameraId) => reqJson('GET', `/v1/cameras/${cameraId}/alerts`)
+export const ingestCameraAlert = (cameraId, body) => reqJson('POST', `/v1/cameras/${cameraId}/alert`, body)
+export const listLiveAlerts = (cameraId) => reqJson('GET', `/v1/qc/live/alerts${cameraId ? `?camera_id=${cameraId}` : ''}`)
+export const sendColdchain = (body) => reqJson('POST', '/v1/webhooks/coldchain', body)
+export const listZones = (batchId) => reqJson('GET', `/v1/qc/zones${batchId ? `?batch_id=${batchId}` : ''}`)
+export const listAkg = () => reqJson('GET', '/v1/nutrition/akg')
+export const listLocations = (kind) => reqJson('GET', `/v1/locations/${kind}`)

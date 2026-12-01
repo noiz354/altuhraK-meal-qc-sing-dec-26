@@ -47,3 +47,8 @@ export const createSignal = (batchId, source, text, urgency = 'medium') =>
 
 export const askCopilot = (question, sppgId) =>
   req('POST', '/v1/copilot/ask', { question, sppg_id: sppgId })
+// Gap wiring per persona (sekolah): baca saja milik sekolah. Sekolah TIDAK dapat invoice/menu/rute/batch.
+export const getBatch = (batchId) =>
+  req('GET', `/v1/batches/${batchId}`)
+export const listSiswaAlerts = (siswaId, schoolId) =>
+  req('GET', `/v1/siswa/alerts?siswa_id=${encodeURIComponent(siswaId)}${schoolId ? `&school_id=${encodeURIComponent(schoolId)}` : ''}`)

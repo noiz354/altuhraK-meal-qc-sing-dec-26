@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LangSwitch, t } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending } from "./db.js";
-import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice, type TtsConfirm } from "./api.js";
+import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice, uploadVideo, getVideoResult, createCamera, listCameras, listCameraAlerts, ingestCameraAlert, listLiveAlerts, sendColdchain, listZones, listAkg, listLocations, type TtsConfirm } from "./api.js";
 import { VerdictSchema, type Batch, type Verdict } from "@shared/schemas";
 import { PinSchema } from "@shared/forms";
 import { useReactMediaRecorder } from "@shared/audio/useAudioRecorder";
@@ -81,7 +81,7 @@ function D01OutboxSection({ quarter, file, recordId, onRecordId }: { quarter: Qu
   );
 }
 
-type Tab = "unggah" | "apd" | "nota" | "live" | "tanya" | "lacak" | "labs";
+type Tab = "unggah" | "apd" | "nota" | "kamera" | "suhu" | "video" | "zona" | "live" | "tanya" | "lacak" | "labs";
 
 // Label hasil AI untuk kru (flow 2.3-2.5). Hasil AI hanya saran; tanpa bukti = perlu verifikasi.
 const VERDICT_LABEL: Record<string, [string, string]> = {
@@ -157,6 +157,78 @@ export default function App() {
 
   const [policy, setPolicy] = useState<{ policy_version?: string; min_interval_s?: number } | null>(null);
   const [frames, setFrames] = useState<Array<{ id: string; camera_id?: string; rung?: number; bytes?: number; captured_at?: string }>>([]);
+  // Gap wiring per persona (dapur): video, kamera, coldchain, zona, akg, lokasi.
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoOut, setVideoOut] = useState("");
+  const [videoId, setVideoId] = useState("");
+  const [camList, setCamList] = useState<Array<Record<string, unknown>>>([]);
+  const [camForm, setCamForm] = useState({ id: "", zona: "" });
+  const [camAlertOut, setCamAlertOut] = useState("");
+  const [liveAlerts, setLiveAlerts] = useState<Array<Record<string, unknown>>>([]);
+  const [coldForm, setColdForm] = useState({ batch_id: "", suhu_c: "", ts: "" });
+  const [coldMsg, setColdMsg] = useState("");
+  const [zonesOut, setZonesOut] = useState("");
+  const [akgOut, setAkgOut] = useState("");
+  const [locOut, setLocOut] = useState("");
+
+  async function doVideo() {
+    if (!videoFile) { setVideoOut("Pilih klip dulu."); return; }
+    const { result, error } = await uploadVideo(videoFile, "SPPG-01");
+    if (error) { setVideoOut(`Gagal: ${error}`); return; }
+    const id = (result as { video_id?: string; id?: string })?.video_id ?? (result as { id?: string })?.id ?? "";
+    setVideoId(String(id));
+    setVideoOut(`Klip terkirim: ${id}`);
+  }
+  async function doVideoResult() {
+    const { result, error } = await getVideoResult(videoId);
+    if (error) { setVideoOut(`Gagal: ${error}`); return; }
+    setVideoOut(JSON.stringify(result).slice(0, 400));
+  }
+  async function doListCams() {
+    const { result, error } = await listCameras();
+    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
+    setCamList((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
+  }
+  async function doCreateCam() {
+    const { error } = await createCamera({ id: camForm.id, zona: camForm.zona });
+    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
+    setCamAlertOut("Kamera tercatat."); void doListCams();
+  }
+  async function doCamAlerts() {
+    const { result, error } = await listCameraAlerts(camForm.id || "cctv1");
+    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
+    setCamAlertOut(JSON.stringify(result).slice(0, 400));
+  }
+  async function doIngestAlert() {
+    const { error } = await ingestCameraAlert(camForm.id || "cctv1", { zone: camForm.zona || "zona-a", class_: "person", confidence: 0.9 });
+    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
+    setCamAlertOut("Alert kamera tercatat.");
+  }
+  async function doLiveAlerts() {
+    const { result, error } = await listLiveAlerts();
+    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
+    setLiveAlerts((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
+  }
+  async function doCold() {
+    const { error } = await sendColdchain({ batch_id: coldForm.batch_id, suhu_c: Number(coldForm.suhu_c), ts: coldForm.ts || new Date().toISOString() });
+    if (error) { setColdMsg(`Gagal: ${error}`); return; }
+    setColdMsg("Suhu terkirim.");
+  }
+  async function doZones() {
+    const { result, error } = await listZones(recordId ?? undefined);
+    if (error) { setZonesOut(`Gagal: ${error}`); return; }
+    setZonesOut(JSON.stringify(result).slice(0, 400));
+  }
+  async function doAkg() {
+    const { result, error } = await listAkg();
+    if (error) { setAkgOut(`Gagal: ${error}`); return; }
+    setAkgOut(JSON.stringify(result).slice(0, 400));
+  }
+  async function doLocs() {
+    const { result, error } = await listLocations("sekolah");
+    if (error) { setLocOut(`Gagal: ${error}`); return; }
+    setLocOut(JSON.stringify(result).slice(0, 400));
+  }
 
   const [passkeyState, setPasskeyState] = useState<PasskeyState>("idle");
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -406,7 +478,7 @@ export default function App() {
         <button className="btn" onClick={() => { setLocked(true); setPin(""); }}>Kunci layar</button>
       </div>
       <nav style={{ display: "flex", gap: 6, padding: "8px 16px", borderBottom: "1px solid var(--border)" }}>
-        {([["unggah", "Unggah"], ["apd", "APD"], ["nota", "Nota"], ["live", "Pantau"], ["tanya", "Tanya SOP"], ["lacak", "Lacak"], ["labs", "Labs"]] as [Tab, string][]).map(([id, label]) => (
+        {([["unggah", "Unggah"], ["apd", "APD"], ["nota", "Nota"], ["kamera", "Kamera"], ["suhu", "Suhu"], ["video", "Klip"], ["zona", "Zona"], ["live", "Pantau"], ["tanya", "Tanya SOP"], ["lacak", "Lacak"], ["labs", "Labs"]] as [Tab, string][]).map(([id, label]) => (
           <button key={id} className="btn" style={{ minHeight: 44, background: tab === id ? "var(--primary)" : "var(--card)", color: tab === id ? "var(--on-primary)" : "var(--fg)" }} onClick={() => setTab(id)}>{label}</button>
         ))}
       </nav>
@@ -622,6 +694,56 @@ export default function App() {
             )}
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
             <button className="btn primary" onClick={() => void submitNota()} disabled={notaSending}>{notaSending ? "Mengirim…" : "Kirim nota"}</button>
+          </>
+        )}
+        {tab === "kamera" && (
+          <>
+            <h1>Kamera dapur</h1>
+            <p className="hint">Daftar kamera, tambah kamera, catat alert, lihat alert live. Gambar hanya pemantauan.</p>
+            <button className="btn" onClick={() => void doListCams()}>Muat kamera</button>
+            {camList.map((c) => <p key={String(c.id ?? "")} className="hint">{String(c.id ?? "")} · {String(c.zona ?? "")}</p>)}
+            <label className="field"><span>ID kamera</span><input value={camForm.id} onChange={(e) => setCamForm({ ...camForm, id: e.target.value })} placeholder="cctv1" /></label>
+            <label className="field"><span>Zona</span><input value={camForm.zona} onChange={(e) => setCamForm({ ...camForm, zona: e.target.value })} placeholder="zona-a" /></label>
+            <button className="btn primary" onClick={() => void doCreateCam()}>Tambah kamera</button>
+            <button className="btn" onClick={() => void doCamAlerts()}>Alert per kamera</button>
+            <button className="btn" onClick={() => void doIngestAlert()}>Catat alert</button>
+            <h2>Alert live</h2>
+            <button className="btn" onClick={() => void doLiveAlerts()}>Muat alert live</button>
+            {liveAlerts.map((a) => <p key={String(a.id ?? a.alert_id ?? Math.random())} className="hint">{String(a.teks ?? a.text ?? "")} · {String(a.camera_id ?? "")}</p>)}
+            {camAlertOut && <p className="mono">{camAlertOut}</p>}
+          </>
+        )}
+        {tab === "suhu" && (
+          <>
+            <h1>Kirim suhu cold-chain</h1>
+            <p className="hint">Kirim pembacaan suhu sensor ke webhook coldchain. Bukan dari publik.</p>
+            {coldMsg && <p className="hint" role="status">{coldMsg}</p>}
+            <label className="field"><span>Batch ID</span><input value={coldForm.batch_id} onChange={(e) => setColdForm({ ...coldForm, batch_id: e.target.value })} /></label>
+            <label className="field"><span>Suhu °C</span><input type="number" step="any" value={coldForm.suhu_c} onChange={(e) => setColdForm({ ...coldForm, suhu_c: e.target.value })} /></label>
+            <label className="field"><span>Waktu (ISO, kosong = sekarang)</span><input value={coldForm.ts} onChange={(e) => setColdForm({ ...coldForm, ts: e.target.value })} placeholder={new Date().toISOString()} /></label>
+            <button className="btn primary" onClick={() => void doCold()}>Kirim suhu</button>
+          </>
+        )}
+        {tab === "video" && (
+          <>
+            <h1>Klip dapur (qc/videos)</h1>
+            <label className="field"><span>File klip</span><input type="file" accept="video/*" onChange={(e) => setVideoFile(e.target.files?.[0] ?? null)} /></label>
+            <button className="btn primary" onClick={() => void doVideo()}>Unggah klip</button>
+            <label className="field"><span>Video ID</span><input value={videoId} onChange={(e) => setVideoId(e.target.value)} /></label>
+            <button className="btn" onClick={() => void doVideoResult()}>Lihat hasil kepatuhan</button>
+            {videoOut && <p className="mono">{videoOut}</p>}
+          </>
+        )}
+        {tab === "zona" && (
+          <>
+            <h1>Zona dapur & AKG</h1>
+            <button className="btn" onClick={() => void doZones()}>Status zona</button>
+            {zonesOut && <p className="mono">{zonesOut}</p>}
+            <button className="btn" onClick={() => void doAkg()}>Lihat AKG</button>
+            {akgOut && <p className="mono">{akgOut}</p>}
+            <h2>Lokasi sekolah (baca)</h2>
+            <button className="btn" onClick={() => void doLocs()}>Muat lokasi sekolah</button>
+            {locOut && <p className="mono">{locOut}</p>}
           </>
         )}
         {tab === "live" && (
