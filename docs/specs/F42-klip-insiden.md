@@ -1,10 +1,11 @@
 # F42 — Klip insiden (Lab)
 
-> **Feature ID** F42 · **Spec** v0.1 · **Spec status** Draft · **Impl** FLAG
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-42 · Labs
+> **Feature ID** F42 · **Spec** v0.2 · **Spec status** Draft · **Impl** FLAG
+> **Owner** TBD · **Diperbarui** 2026-11-30 (sinkron AT-09) · **Layar** #screen-42 · Labs
 > **Endpoint** — (flag `incident_clip`; WebM ≤30 dtk, tanpa AI) · **Modul** —
 > **Test** `test_media_module_contract` · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+> Ticket: `30-11-26-adopt-tickets/AT-09.md` (F42 tidak diubah oleh AT-09; sanitizer XSS di AT-09/§3 berlaku untuk laporan)
 
 ## 1. Masalah & sasaran
 Klip bukti mentah untuk ditinjau manusia; bukan bukti keracunan/gizi.

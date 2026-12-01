@@ -1,10 +1,11 @@
 # F17 — Dasar keputusan Owner
 
-> **Feature ID** F17 · **Spec** v0.1 · **Spec status** Draft · **Impl** PARTIAL
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-21 · Owner
+> **Feature ID** F17 · **Spec** v0.2 · **Spec status** Draft · **Impl** PARTIAL
+> **Owner** TBD · **Diperbarui** 2026-12-01 (sinkron AT-13) · **Layar** #screen-21 · Owner
 > **Endpoint** `GET /v1/stats/waste-aggregation` · **Modul** `app/api.py`
 > **Test** `test_04_20` sebagian (agregat jalan) · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+> Ticket: `30-11-26-adopt-tickets/AT-13.md` (panel O01 + kartu evidence). Status tidak berubah.
 
 ## 1. Masalah & sasaran
 Panel bahan keputusan: sisa 7 hari per menu + keluhan + biaya; tanpa ini tombol Tetapkan ditekan buta.

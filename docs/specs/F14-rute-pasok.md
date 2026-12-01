@@ -1,10 +1,11 @@
 # F14 — Rute pasok SPPG→supplier→sekolah
 
-> **Feature ID** F14 · **Spec** v0.1 · **Spec status** Review · **Impl** BUILD
-> **Owner** TBD · **Diperbarui** 2026-11-30 · **Layar** #screen-18 · Admin
+> **Feature ID** F14 · **Spec** v0.2 · **Spec status** Review · **Impl** BUILD
+> **Owner** TBD · **Diperbarui** 2026-12-01 (sinkron AT-11) · **Layar** #screen-18 · Admin
 > **Endpoint** `PUT /v1/routes/{sppg_id}` + `GET /v1/routes/{sppg_id}` · **Modul** `app/store.py` (routes)
 > **Test** `test_api_f14_f15_f19_f21.py::test_f14_*` + `test_golden_f12_f30.py::test_golden_f14_*` · **Golden set** `tests/golden/f14_routes.jsonl` (5 kasus)
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+> Ticket: `30-11-26-adopt-tickets/AT-11.md` (skor pemasok aditif + guard asal-usul; metode jarak haversine default). Status tidak berubah.
 
 ## 1. Masalah & sasaran
 Admin menetapkan peta relasi SPPG→supplier→sekolah; tanpa ini jatah supply hanya janji lisan.

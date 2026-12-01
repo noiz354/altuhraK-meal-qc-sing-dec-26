@@ -20,7 +20,7 @@ _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg
            "sync_queue", "siswa_alerts", "locations", "route_plans",
            "sop_chunks", "sop_documents", "providers", "semantic_cache",
            "supplier_evals", "schedules", "invoice_payments", "alerts", "cameras",
-           "waste_decisions"]
+           "waste_decisions", "coldchain_units", "coldchain_incidents"]
 
 # Baris providers yang dimiliki test — hanya baris-baris ini yang boleh dibersihkan
 # oleh fixture. Baris registry terdaftar di luar prefix ini tidak disentuh.

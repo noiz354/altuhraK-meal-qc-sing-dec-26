@@ -1,10 +1,11 @@
 # F18 — Pengalihan porsi berlebih
 
-> **Feature ID** F18 · **Spec** v0.1 · **Spec status** Draft · **Impl** BUILD
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-22 · Owner/SPPG
-> **Endpoint** `POST /v1/batches/{batch_id}/redistribute` · **Modul** `app/api.py`
+> **Feature ID** F18 · **Spec** v0.2 · **Spec status** Draft · **Impl** BUILD
+> **Owner** TBD · **Diperbarui** 2026-12-01 (sinkron AT-11) · **Layar** #screen-22 · Owner/SPPG
+> **Endpoint** `POST /v1/batches/{batch_id}/redistribute` + `PUT /v1/batches/{id}/waste` (AT-11, `sumber_data`) + `GET /v1/stats/waste-aggregation` (aggregasi terpisah per sumber) · **Modul** `app/api.py`
 > **Test** `test_22` (BUILD baris Batch) · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+> Ticket: `30-11-26-adopt-tickets/AT-11.md` (skor kemantauan waste, kuartil Q1–Q4, pemisahan `sumber_data` nyata|sintetis). Status tidak berubah.
 
 ## 1. Masalah & sasaran
 Sisa berlebih dialihkan ke sekolah/food bank dengan verifikasi suhu+fisik (I5: bukan otomatis layak donasi).

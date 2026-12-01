@@ -50,13 +50,14 @@ erDiagram
 | `AI_RESULT` | `verdict`, `confidence`, `evidence`, `model`, `prompt_version`, `gate`, `latency_ms` | Kontrak `ai_contract.AiResult`. |
 | `SIGNAL` | `signal_id`, `source`, `urgency`, `text`, `batch_id`, `created_at` | Sumber: dapur, sekolah, orang tua, medis. |
 | `DECISION` | `decision_id`, `type`, `chosen`, `actor`, `evidence`, `created_at` | `type`: `menu | redistribute | incident`. |
-| `INCIDENT` | `incident_id`, `batch_id`, `symptoms`, `reported_by`, `status` | Tanpa diagnosis medis. |
+| `INCIDENT` | `incident_id`, `batch_id`, `symptoms`, `reported_by`, `status` | Tanpa diagnosis medis. Cold-chain (AT-05): `coldchain_incidents` (`sensor_id`, `suhu_puncak`, `snapshot_ambang`, `kondisi`, `pengakuan`, `tingkat_eskalasi`) — satu jalur masuk AT-03. |
 | `AUDIT_EVENT` | `seq`, `record_id`, `event`, `prev_hash`, `row_hash`, `created_at` | Append-only + trigger tolak update/delete. |
 | `MENU_PLAN` | `plan_id`, `sppg_id`, `period`, `entries`, `constraints` | Gizi dihitung per 100 g dari `akg.csv`+`tkpi.csv` (D4 RESOLVED 2026-11-30); status kepatuhan `null` sampai ambang diputuskan. |
 
 **Status implementasi:** `qc_records` + `audit_logs` (hash chain, trigger immutability) ada di
-`kitchen-qc/app/store.py`. Entitas `SIGNAL`, `DECISION`, `INCIDENT` belum ada di kode —
-hanya di UI prototipe (`inspiration/`) dan spec.
+`kitchen-qc/app/store.py`. `INCIDENT` cold-chain ada sebagai `coldchain_incidents` + `coldchain_units`
+(AT-05, `app/coldchain/store.py`; ia adalah implementasinya `INCIDENT` AT-03/AT-05).
+Entitas `SIGNAL`, `DECISION` belum ada sebagai tabel di kode — hanya di UI prototipe dan spec.
 
 ## 3. Siklus ompreng
 

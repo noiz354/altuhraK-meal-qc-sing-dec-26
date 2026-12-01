@@ -1,11 +1,11 @@
 # F29 — Alert + eskalasi ACK
 
-> **Feature ID** F29 · **Spec** v0.2 · **Spec status** Draft · **Impl** PARTIAL
-> **Owner** TBD · **Diperbarui** 2026-11-30 (sinkron AT-05) · **Layar** #screen-14 (X01) · Lintas
-> **Endpoint** `POST /v1/batches/{batch_id}/incidents` + `POST /v1/incidents/{id}/ack` + `GET /v1/incidents?kelompok=aktif|riwayat` (AT-05) · **Modul** `kitchen-qc/app/coldchain/` + outbox
+> **Feature ID** F29 · **Spec** v0.3 · **Spec status** Draft · **Impl** PARTIAL
+> **Owner** TBD · **Diperbarui** 2026-12-01 (sinkron AT-05 + AT-13) · **Layar** #screen-14 (X01) · Lintas
+> **Endpoint** `POST /v1/batches/{batch_id}/incidents` + `POST /v1/incidents/{id}/ack` + `GET /v1/incidents?kelompok=aktif|riwayat` (AT-05) + `PUT /v1/batches/{id}/waste` (`sumber_data`) + `GET /v1/stats/waste-aggregation` (AT-11/AT-13) · **Modul** `kitchen-qc/app/coldchain/` + outbox
 > **Test** `test_api_layar_backend.py` sebagian · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
-> Ticket: `30-11-26-adopt-tickets/AT-05.md`. Incident berasal hanya dari jalur AT-03 (bukan jalur kedua).
+> Ticket: `30-11-26-adopt-tickets/AT-05.md` (prioritas + pengakuan) + `AT-13.md` (waste/prediksi). Incident berasal hanya dari jalur AT-03 (bukan jalur kedua).
 
 ## 1. Masalah & sasaran
 Banner CRITICAL + stepper 3 langkah + countdown Q-UX1 + konfirmasi hentikan eskalasi.

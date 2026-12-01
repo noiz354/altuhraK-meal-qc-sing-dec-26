@@ -54,6 +54,7 @@ flowchart LR
 | `app/ml/m5_forecast.py` | forecast sisa | PARTIAL (D37/D38) |
 | `app/ml/m6_risk.py` | skor risiko | PARTIAL (bobot asumsi) |
 | `app/ml/m7_coldchain.py` | cek suhu/rantai dingin | PARTIAL (D12) |
+| `app/coldchain/` | AT-05 control-room: `prioritas.py` (leksi-grafis), `eskalasi.py` (X mnt, 3-status), `store.py` (tabel aditif + panel) | PARTIAL (D12) |
 | `app/ml/m8_eval.py` | recall@5 / MRR | PARTIAL (belum router/cache) |
 
 ## 4. Kontrak API
@@ -83,8 +84,8 @@ di kode — spec F01 mewajibkan.
 
 ### 4.2 Kontrak lengkap
 
-**Sumber kebenaran: `docs/api/openapi.yaml`** (OpenAPI 3.1.0 — 18 path, 21 operation,
-18 schema). Tabel di bawah adalah ringkasan; jangan menambah endpoint tanpa mengubah spec.
+**Sumber kebenaran: `docs/api/openapi.yaml`** (OpenAPI 3.1.0 — 21 path, 24 operation,
+18 schema; +3 path AT-05 2026-11-30). Tabel di bawah adalah ringkasan; jangan menambah endpoint tanpa mengubah spec.
 
 **Resource akar adalah batch** (`adr/0006-batch-centric-api.md`). Semua bukti, sisa, sinyal,
 insiden, dan audit bersarang di `/v1/batches/{batch_id}/...`. Tidak ada endpoint per ompreng.
@@ -97,11 +98,12 @@ insiden, dan audit bersarang di `/v1/batches/{batch_id}/...`. Tidak ada endpoint
 | `POST/GET /v1/batches/{id}/evidence` | F01/F03 | planned |
 | `PUT /v1/batches/{id}/waste` | F01 | planned |
 | `POST/GET /v1/batches/{id}/signals` | F08 | planned |
-| `POST /v1/batches/{id}/incidents` · `.../ack` | Insiden | planned |
+| `POST /v1/batches/{id}/incidents` · `.../ack` | Insiden (lama) | planned |
+| `GET /v1/incidents?kelompok=aktif\|riwayat` · `POST /v1/incidents/{id}/ack` · `GET /v1/coldchain/panel` | F06/F29 (AT-05) | **implemented** |
 | `POST /v1/batches/{id}/menu-plan` | F05 | planned |
 | `GET /v1/batches/{id}/audit` | Audit | planned |
 | `POST /v1/rag/ask` | F02 | planned |
-| `POST /v1/webhooks/coldchain` | F06 | planned |
+| `POST /v1/webhooks/coldchain` | F06 | **implemented** |
 | `GET /v1/qc/live/policy` · `.../{camera_id}.jpg` · `.mjpeg` · `/frames` | F11 | planned |
 | `GET /v1/health` | Platform | planned |
 
