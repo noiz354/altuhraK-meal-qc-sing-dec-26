@@ -1181,6 +1181,192 @@ paths:
               example: { detail: too_frequent }
 
 
+  /v1/photos/upload:
+    post:
+      tags: [D01]
+      operationId: uploadPhotoD01
+      summary: Simpan foto sisa Q1–Q4 tanpa inferensi (D01)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, client_id]
+              properties:
+                file: { type: string, format: binary }
+                batch_id: { type: string }
+                quarter_id: { type: string, enum: [Q1, Q2, Q3, Q4] }
+                client_id: { type: string, description: Idempotency key client (UNIQUE) }
+      responses:
+        "201": { description: Tersimpan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { description: File terlalu besar }
+        "422": { description: client_id wajib / quarter invalid }
+
+  /v1/vision/verdict/{record_id}:
+    get:
+      tags: [D01]
+      operationId: getVisionVerdict
+      summary: Ambil hasil nilai qc_records (verdict advisory P4)
+      x-status: implemented
+      parameters:
+        - name: record_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "404": { description: not_found }
+
+  /v1/inspections/{inspection_id}/estimate:
+    post:
+      tags: [D01]
+      operationId: postInspectionEstimate
+      summary: Simpan estimasi sisa manusia (advisory, ground-truth)
+      x-status: implemented
+      parameters:
+        - name: inspection_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [human_band]
+              properties:
+                human_band: { type: string, enum: [sedikit, sedang, banyak] }
+                quarter_id: { type: string }
+                batch_id: { type: string }
+                human_note: { type: string }
+      responses:
+        "201": { description: Tersimpan }
+        "422": { description: human_band invalid }
+
+  /v1/batches/{batch_id}/waste-panel:
+    get:
+      tags: [Waste]
+      operationId: getWastePanel
+      summary: Panel sisa batch (evidenced, advisory)
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      responses:
+        "200": { description: OK }
+        "404": { description: not_found }
+
+  /v1/batches/{batch_id}/waste-prediction:
+    get:
+      tags: [Waste]
+      operationId: getWastePrediction
+      summary: Prediksi sisa batch (prediktor injeksi)
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      responses:
+        "200": { description: OK }
+
+  /v1/batches/{batch_id}/waste-decisions:
+    post:
+      tags: [Waste]
+      operationId: createWasteDecision
+      summary: Simpan keputusan sisa batch
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "201": { description: Tersimpan }
+    get:
+      tags: [Waste]
+      operationId: listWasteDecisions
+      summary: Daftar keputusan sisa batch
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      responses:
+        "200": { description: OK }
+    put:
+      tags: [Waste]
+      operationId: putWasteDecisionNotAllowed
+      summary: PUT tidak diizinkan (409 waste_decision_immutable)
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      responses:
+        "409": { description: conflict }
+
+  /v1/cameras:
+    post:
+      tags: [CCTV]
+      operationId: createCamera
+      summary: Daftar kamera dapur
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "201": { description: Terdaftar }
+    get:
+      tags: [CCTV]
+      operationId: listCameras
+      summary: Daftar kamera
+      x-status: implemented
+      responses:
+        "200": { description: OK }
+
+  /v1/cameras/alerts:
+    get:
+      tags: [CCTV]
+      operationId: listCameraAlerts
+      summary: Daftar alert kamera
+      x-status: implemented
+      responses:
+        "200": { description: OK }
+
+  /v1/cameras/{camera_id}/alerts:
+    get:
+      tags: [CCTV]
+      operationId: listCameraAlertsById
+      summary: Daftar alert per kamera
+      x-status: implemented
+      parameters:
+        - name: camera_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+
+  /v1/cameras/{camera_id}/alert:
+    post:
+      tags: [CCTV]
+      operationId: createCameraAlert
+      summary: Buat alert manual per kamera (tanpa inferensi)
+      x-status: implemented
+      parameters:
+        - name: camera_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "201": { description: Tersimpan }
+
   /v1/sppg:
     post:
       tags: [Batch]
