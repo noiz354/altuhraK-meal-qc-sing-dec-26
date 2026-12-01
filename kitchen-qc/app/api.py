@@ -1295,6 +1295,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         schema = "; ".join(f"{t}({', '.join(sorted(c))})"
                            for t, c in config.F07_ALLOW_COLS.items())
         # Kolom kuadran dari pertanyaan ("q4" -> q4, "4" -> q4).
+        # Tanpa penyebut kuadran (mis. "berapa batch?") -> tolak baik-baik
+        # (HTTP 200 + pesan), bukan AttributeError -> 500.
+        if qm is None:
+            return {"jenis": "ditolak",
+                    "jawaban": "Sebutkan kuadran (Q1, Q2, Q3, atau Q4) atau tanyakan sisa per kuadran",
+                    "evidence": {"batch_id": bid or None, "dari": dari, "sampai": sampai,
+                                 "baris_dipakai": 0}}
         g1 = qm.group(1).lower()
         qcol_name = g1 if g1.startswith("q") else f"q{g1}"
         system = ("Kembalikan SATU SQL SELECT agregat PostgreSQL, tanpa penjelasan. "
