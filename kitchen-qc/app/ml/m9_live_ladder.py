@@ -25,7 +25,11 @@ def pick(uplink_kbps: float) -> str:
     return out
 
 
-def choose_rung(uplink_kbps: float, current: str | None = None, fails: int = 0, oks: int = 0) -> str:
+def choose_rung(uplink_kbps: float | None, current: str | None = None, fails: int = 0, oks: int = 0) -> str:
+    if uplink_kbps is None:  # tak terukur: rung default, bukan 0 dan bukan kuat (AC-2)
+        from app import config as _cfg
+
+        return getattr(_cfg, "LIVE_DEFAULT_RUNG", "L4")
     want = pick(uplink_kbps)
     if current is None:
         return want

@@ -82,6 +82,14 @@ CREATE TABLE IF NOT EXISTS waste (
   kuadran_terisi INTEGER NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL
 );
+-- AT-11 Slice 2: asal-usul rekaman (nyata|sintetis|tidak_diketahui).
+ALTER TABLE waste ADD COLUMN IF NOT EXISTS sumber_data TEXT NOT NULL DEFAULT 'tidak_diketahui';
+-- AT-11 Slice 3: estimasi gizi foto (bukan nilai TKPI/AKG; tabel sendiri).
+CREATE TABLE IF NOT EXISTS nutrition_photo_estimates (
+  id TEXT PRIMARY KEY, estimasi JSONB NOT NULL, model TEXT NOT NULL DEFAULT '',
+  prompt_version TEXT NOT NULL DEFAULT '', catatan TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL
+);
 CREATE TABLE IF NOT EXISTS sppg (
   id TEXT PRIMARY KEY, nama TEXT NOT NULL, alamat TEXT NOT NULL,
   kapasitas_per_hari INTEGER NOT NULL, status TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL
@@ -104,6 +112,8 @@ CREATE TABLE IF NOT EXISTS routes (
   sppg_id TEXT PRIMARY KEY, supplier TEXT NOT NULL,
   sekolah_ids JSONB NOT NULL DEFAULT '[]', updated_at TIMESTAMPTZ NOT NULL
 );
+-- AT-11: kolom aditif pemasok berkoordinat (null = tak diketahui, bukan 0).
+ALTER TABLE routes ADD COLUMN IF NOT EXISTS suppliers JSONB NOT NULL DEFAULT '[]';
 -- F15 jadwal mingguan: satu baris per sppg+tanggal (upsert).
 CREATE TABLE IF NOT EXISTS schedules (
   sppg_id TEXT NOT NULL, tanggal TEXT NOT NULL, menu TEXT NOT NULL,
@@ -149,6 +159,15 @@ CREATE TABLE IF NOT EXISTS invoices (
   rows JSONB NOT NULL, total_rp INTEGER NOT NULL, basis TEXT NOT NULL,
   idempotency_key TEXT, created_at TIMESTAMPTZ NOT NULL
 );
+-- AT-06: field aditif OCR per baris + revisi append-only.
+-- `invoice_revisions` menyimpan hasil koreksi; `invoices.rows` = hasil OCR asli.
+CREATE TABLE IF NOT EXISTS invoice_revisions (
+  id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL, revisi INTEGER NOT NULL,
+  rows JSONB NOT NULL, total_rp INTEGER NOT NULL,
+  status_total TEXT NOT NULL DEFAULT 'belum_dikonfirmasi',
+  dikoreksi BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_invoice_revisions_invoice ON invoice_revisions(invoice_id, revisi);
 CREATE TABLE IF NOT EXISTS incidents (
   incident_id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, reported_by TEXT NOT NULL,
   symptoms JSONB NOT NULL, severity TEXT NOT NULL, status TEXT NOT NULL,
@@ -179,11 +198,22 @@ CREATE TABLE IF NOT EXISTS redistributions (
   id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, jumlah_porsi INTEGER NOT NULL,
   penerima TEXT NOT NULL, verifikasi_suhu BOOLEAN NOT NULL, created_at TIMESTAMPTZ NOT NULL
 );
+-- AT-13 Slice 3: catatan keputusan waste (append-only, snapshot bukti).
+CREATE TABLE IF NOT EXISTS waste_decisions (
+  keputusan_id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, jenis TEXT NOT NULL,
+  evidence_ref JSONB NOT NULL, snapshot JSONB NOT NULL,
+  dicatat_oleh TEXT NOT NULL, waktu TIMESTAMPTZ NOT NULL,
+  UNIQUE(batch_id, jenis)
+);
 CREATE TABLE IF NOT EXISTS live_frames (
   id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, batch_id TEXT, mode TEXT NOT NULL,
   rung TEXT NOT NULL, bytes INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
   masked INTEGER NOT NULL, captured_at TIMESTAMPTZ NOT NULL, received_at TIMESTAMPTZ NOT NULL,
   record_id TEXT
+);
+CREATE TABLE IF NOT EXISTS live_alerts (
+  id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, teks TEXT NOT NULL,
+  catatan TEXT, created_at TIMESTAMPTZ NOT NULL
 );
 CREATE TABLE IF NOT EXISTS jobs (
   job_id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload JSONB NOT NULL DEFAULT '{}',
@@ -301,6 +331,29 @@ CREATE INDEX IF NOT EXISTS idx_menu_plans_sppg ON menu_plans(sppg_id);
 
 GENESIS = "0" * 64
 
+def body_hash(body: dict | str) -> str:
+    """Hash payload untuk deteksi reuse Idempotency-Key dengan payload berbeda (AC-3)."""
+    raw = json.dumps(body, sort_keys=True) if not isinstance(body, str) else body
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def idempotency_get(conn, key: str | None) -> tuple[str, str] | None:
+    """Return (body_hash, response) atau None bila kunci belum pernah dipakai."""
+    if not key:
+        return None
+    with conn.cursor() as cur:
+        cur.execute("SELECT body_hash, response FROM idempotency_keys WHERE key = %s", (key,))
+        return cur.fetchone()
+
+
+def idempotency_put(conn, key: str, body: dict, response: dict) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO idempotency_keys VALUES (%s,%s,%s,%s) ON CONFLICT(key) DO NOTHING",
+            (key, body_hash(body), json.dumps(response, sort_keys=True), _now()))
+    conn.commit()
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -371,6 +424,7 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
     # psycopg autocommit=True: tiap statement commit sendiri -> tidak ada idle
     # transaction yang menahan AccessShareLock, jadi TRUNCATE/DELETE di fixture
     # tidak perlu antre menunggu. lock_timeout tetap safety net untuk DDL.
+    # Label koneksi agar reap yatim hanya menyentuh milik test (conftest).
     conn = psycopg.connect(url, connect_timeout=5, autocommit=True,
                             application_name="mealqc-tests")
     conn.autocommit = False
@@ -384,6 +438,10 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
             # tambahkan bila belum ada (idempoten).
             cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+            # AT-07 alert manual (teks bebas pengawas, tanpa skor orang).
+            cur.execute("""CREATE TABLE IF NOT EXISTS live_alerts (
+              id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, teks TEXT NOT NULL,
+              catatan TEXT, created_at TIMESTAMPTZ NOT NULL)""")
             # Migrasi AT-05: tabel cold-chain baru (CREATE IF NOT EXISTS di SCHEMA).
             # Migrasi AT-04 untuk DB lama (tabel kitchen_logs sudah ada tanpa kolom baru).
             cur.execute("ALTER TABLE kitchen_logs ADD COLUMN IF NOT EXISTS stt_ms INTEGER")
@@ -435,6 +493,15 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
                           USING hnsw (prompt_embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
                     END IF;
                 END $$;""")
+            # AT-06: kolom aditif invoices (skema lama tidak diubah).
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_teks TEXT")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS total_diketahui BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS status_total TEXT NOT NULL DEFAULT 'belum_dikonfirmasi'")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS revisi INTEGER NOT NULL DEFAULT 1")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS dikoreksi BOOLEAN NOT NULL DEFAULT FALSE")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS alasan TEXT")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS model_vision TEXT")
+            cur.execute("ALTER TABLE invoices ADD COLUMN IF NOT EXISTS klasifikasi TEXT")
         conn.commit()
     finally:
         conn.autocommit = True
@@ -620,7 +687,8 @@ def set_status(conn, batch_id, status, jumlah=None):
     append_audit(conn, batch_id, f"batch_transition:{status}")
     conn.commit()
 
-def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
+def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None, sumber_data=None):
+    # AT-11 AC-15: asal-usul rekaman. Sintetis tidak boleh naik menjadi nyata.
     with conn.cursor() as cur:
         cur.execute("SELECT status FROM batches WHERE batch_id = %s", (batch_id,))
         st = cur.fetchone()
@@ -628,17 +696,28 @@ def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
         raise KeyError("not_found")
     if st[0] != "diterima":
         raise PermissionError("batch_not_received")
+    if sumber_data is not None and sumber_data not in ("nyata", "sintetis"):
+        raise ValueError("invalid_sumber_data")
+    with conn.cursor() as cur:
+        cur.execute("SELECT sumber_data FROM waste WHERE batch_id = %s", (batch_id,))
+        existing = cur.fetchone()
+    existing_sd = existing[0] if existing else None
+    if existing_sd == "sintetis" and sumber_data == "nyata":
+        raise PermissionError("sumber_data_immutable")
     vals = [v for v in [q1, q2, q3, q4] if v is not None]
     total = (sum(vals) / len(vals)) if vals else 0.0
     complete = len(vals) == 4  # Q1-Q4 lengkap -> batch selesai dihitung
+    efektif = sumber_data or existing_sd or "tidak_diketahui"
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO waste VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+            "INSERT INTO waste(batch_id,q1,q2,q3,q4,total_persen,kuadran_terisi,updated_at,sumber_data) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) "
             "ON CONFLICT(batch_id) DO UPDATE SET q1 = COALESCE(EXCLUDED.q1, waste.q1), "
             "q2 = COALESCE(EXCLUDED.q2, waste.q2), q3 = COALESCE(EXCLUDED.q3, waste.q3), "
             "q4 = COALESCE(EXCLUDED.q4, waste.q4), total_persen = EXCLUDED.total_persen, "
-            "kuadran_terisi = EXCLUDED.kuadran_terisi, updated_at = EXCLUDED.updated_at",
-            (batch_id, q1, q2, q3, q4, total, len(vals), _now()))
+            "kuadran_terisi = EXCLUDED.kuadran_terisi, updated_at = EXCLUDED.updated_at, "
+            "sumber_data = EXCLUDED.sumber_data",
+            (batch_id, q1, q2, q3, q4, total, len(vals), _now(), efektif))
     if complete:
         # Tutup deadlock sopir-jemput: sisa lengkap => transisi diterima->dihitung eksplisit.
         # Tidak mengubah status selain diterima; failure tidak boleh menggagalkan sisa.
@@ -651,7 +730,20 @@ def put_waste(conn, batch_id, q1=None, q2=None, q3=None, q4=None):
                 cur.execute("UPDATE batches SET status='dihitung', updated_at=%s WHERE batch_id=%s", (_now(), batch_id))
     conn.commit()
     return {"batch_id": batch_id, "total_persen": total, "kuadran_terisi": len(vals),
+            "sumber_data": efektif,
             "status": "dihitung" if complete else st[0]}
+
+# --- AT-11 Slice 3: estimasi gizi foto (tabel sendiri, bukan tabel TKPI) ---
+def save_nutrition_estimate(conn, estimasi, model="", prompt_version=""):
+    import uuid as _uuid
+    eid = "NFE-" + _uuid.uuid4().hex[:8].upper()
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO nutrition_photo_estimates(id,estimasi,model,prompt_version,created_at) "
+            "VALUES (%s,%s,%s,%s,%s)",
+            (eid, json.dumps(estimasi), model, prompt_version, _now()))
+    conn.commit()
+    return {"id": eid, "estimasi": estimasi, "model": model, "prompt_version": prompt_version}
 
 # --- SPPG / Schools ---
 def create_sppg(conn, nama, alamat, kapasitas_per_hari):
@@ -671,24 +763,27 @@ def create_school(conn, nama, sppg_id, kuota_porsi_per_hari):
     return sid
 
 # --- F14/F15/F19/F21: rute, jadwal, evaluasi supplier, pembayaran ---
-def upsert_route(conn, sppg_id, supplier, sekolah_ids):
+def upsert_route(conn, sppg_id, supplier, sekolah_ids, suppliers=None):
     with conn.cursor() as cur:
         cur.execute(
-            "INSERT INTO routes(sppg_id, supplier, sekolah_ids, updated_at) VALUES (%s,%s,%s,%s) "
+            "INSERT INTO routes(sppg_id, supplier, sekolah_ids, suppliers, updated_at) VALUES (%s,%s,%s,%s,%s) "
             "ON CONFLICT (sppg_id) DO UPDATE SET supplier=EXCLUDED.supplier, "
-            "sekolah_ids=EXCLUDED.sekolah_ids, updated_at=EXCLUDED.updated_at",
-            (sppg_id, supplier, json.dumps(sekolah_ids), _now()))
+            "sekolah_ids=EXCLUDED.sekolah_ids, suppliers=EXCLUDED.suppliers, updated_at=EXCLUDED.updated_at",
+            (sppg_id, supplier, json.dumps(sekolah_ids), json.dumps(suppliers or []), _now()))
     conn.commit()
-    return {"sppg_id": sppg_id, "supplier": supplier, "sekolah_ids": sekolah_ids}
+    return {"sppg_id": sppg_id, "supplier": supplier, "sekolah_ids": sekolah_ids,
+            "suppliers": suppliers or []}
 
 
 def get_route(conn, sppg_id):
     with conn.cursor() as cur:
-        cur.execute("SELECT sppg_id, supplier, sekolah_ids FROM routes WHERE sppg_id=%s", (sppg_id,))
+        cur.execute("SELECT sppg_id, supplier, sekolah_ids, suppliers FROM routes WHERE sppg_id=%s", (sppg_id,))
         r = cur.fetchone()
     if not r:
         return None
-    return {"sppg_id": r[0], "supplier": r[1], "sekolah_ids": r[2] if isinstance(r[2], list) else json.loads(r[2])}
+    return {"sppg_id": r[0], "supplier": r[1],
+            "sekolah_ids": r[2] if isinstance(r[2], list) else json.loads(r[2]),
+            "suppliers": (r[3] if isinstance(r[3], list) else json.loads(r[3] or "[]"))}
 
 
 def upsert_location(conn, kind, ref_id, lat, lon, jam_makan=None):
@@ -801,21 +896,56 @@ def create_pantangan(conn, siswa_ref, kategori):
     return pid
 
 # --- Live F11: retensi frame (FR-6) ---
-def purge_live_frames(conn, days: int = 30) -> int:
-    """Hapus baris live_frames yang received_at lebih tua dari `days` hari.
+def purge_live_frames(conn, days: int = 30, now=None, delete_file=None) -> int:
+    """Hapus frame lebih tua dari `days` hari: baris + berkas + audit (FR-6).
 
     Idempoten: run kedua menambah 0 baris audit bila tidak ada baris baru.
-    Tulis audit frame_purged untuk setiap frame yang dihapus.
+    Gagal hapus berkas -> baris tetap ada, kegagalan tercatat di audit
+    (payload frame_purge_failed). `now` = datetime tz-aware opsional untuk
+    test (jam disuntik, tanpa sleep).
     """
+    import os as _os
+
     with conn.cursor() as cur:
-        cur.execute("SELECT id FROM live_frames WHERE received_at < now() - (%s || ' days')::interval", (str(days),))
+        if now is not None:
+            cur.execute(
+                "SELECT id FROM live_frames WHERE received_at < %s - (%s || ' days')::interval",
+                (now, str(days)))
+        else:
+            cur.execute(
+                "SELECT id FROM live_frames WHERE received_at < now() - (%s || ' days')::interval",
+                (str(days),))
         ids = [r[0] for r in cur.fetchall()]
     for fid in ids:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM live_frames WHERE id = %s", (fid,))
-        append_audit(conn, fid, "frame_purged")
+        deleted = True
+        if delete_file is not None:
+            try:
+                delete_file(fid)
+            except Exception:
+                deleted = False
+                append_audit(conn, fid, "frame_purge_failed")
+        else:
+            try:
+                from app.live import storage_path
+
+                _os.remove(storage_path(fid))
+            except FileNotFoundError:
+                pass
+            except Exception:
+                deleted = False
+                append_audit(conn, fid, "frame_purge_failed")
+        if deleted:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM live_frames WHERE id = %s", (fid,))
+            append_audit(conn, fid, "frame_purged")
     conn.commit()
-    return len(ids)
+    return sum(1 for fid in ids if _row_gone(conn, fid))
+
+
+def _row_gone(conn, fid) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM live_frames WHERE id = %s", (fid,))
+        return cur.fetchone() is None
 
 # --- Coldchain webhook (E) ---
 def save_reading(conn, batch_id, suhu_c, ts):

@@ -1,0 +1,56 @@
+// Ported & adapted from PasinduUmayanga/feature-react-vite-monorepo-sample (MIT)
+// Sumber: adopt/frontend-library-adopt/02-pasinduumayanga-monorepo-sample/packages/ui/src/{Button,TextField,Checkbox,RadioButton}.tsx
+// Adaptasi Meal QC: warna/style dari token 00-MASTER.md (--primary/--card/--fg), button min-h-12 (48px),
+// field label/hint pola TextField, TANPA hardcode warna #8ef0cf dari sumber.
+// Flag: tidak ada (UI inti 7 SPA, selalu ON).
+import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes } from "react";
+
+export const Button = (props: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) => {
+  const { primary, style, ...rest } = props;
+  const base: CSSProperties = {
+    minHeight: 48,
+    padding: "0.85rem 1.3rem",
+    borderRadius: 9999,
+    border: "1px solid var(--border, oklch(0.36 0.055 172 / 0.45))",
+    background: primary ? "var(--primary, #2563EB)" : "var(--card, #fff)",
+    color: primary ? "var(--card, #fff)" : "var(--fg, #0A221D)",
+    fontWeight: 750,
+    cursor: "pointer",
+  };
+  return <button style={{ ...base, ...style }} {...rest} />;
+};
+
+export const TextField = (props: { label: string; hint?: string; inputClassName?: string } & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) => {
+  const { label, hint, id, inputClassName = "", className = "", ...rest } = props;
+  const hintId = hint && id ? `${id}-hint` : undefined;
+  return (
+    <label className={className} htmlFor={id} style={{ display: "block", marginBottom: 12 }}>
+      <span style={{ display: "block", fontWeight: 600, marginBottom: 4 }}>{label}</span>
+      <input {...rest} id={id} type="text" aria-describedby={(rest as Record<string, string>)["aria-describedby"] ?? hintId}
+        className={inputClassName}
+        style={{ width: "100%", minHeight: 48, padding: "0.5rem 0.75rem", borderRadius: 8, border: "1px solid var(--border, oklch(0.36 0.055 172 / 0.45))", background: "var(--card, #fff)", color: "var(--fg, #0A221D)" }} />
+      {hint ? <span id={hintId} style={{ display: "block", color: "var(--muted-fg, #6E948A)", fontSize: 13, marginTop: 4 }}>{hint}</span> : null}
+    </label>
+  );
+};
+
+export const Checkbox = (props: { label: string } & InputHTMLAttributes<HTMLInputElement>) => {
+  const { label, ...rest } = props;
+  return (
+    <label style={{ display: "flex", gap: 8, minHeight: 48, alignItems: "center" }}>
+      <input {...rest} type="checkbox" style={{ width: 20, height: 20 }} /> {label}
+    </label>
+  );
+};
+
+export const RadioButton = (props: { label: string; name: string; value: string } & InputHTMLAttributes<HTMLInputElement>) => {
+  const { label, ...rest } = props;
+  return (
+    <label style={{ display: "flex", gap: 8, minHeight: 48, alignItems: "center" }}>
+      <input {...rest} type="radio" style={{ width: 20, height: 20 }} /> {label}
+    </label>
+  );
+};
+
+export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean };
+export type TextFieldProps = { label: string; hint?: string; inputClassName?: string } & Omit<InputHTMLAttributes<HTMLInputElement>, "type">;

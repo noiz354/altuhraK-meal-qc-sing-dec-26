@@ -177,8 +177,12 @@ def test_01_menu_plan_unverified():
     c = TestClient(create_app())
     bid = _batch(c)
     r = c.post(f"/v1/batches/{bid}/menu-plan", headers=_c(c))
-    assert r.status_code == 200 and r.json()["akg_source"] == "unverified"
-    assert "D4" in r.json()["open_questions"]
+    # akg_source: "unverified" (pre-AT-01) atau sumber CSV resmi (AT-01 slice 2, D4 RESOLVED).
+    assert r.status_code == 200 and r.json()["akg_source"] in (
+        "unverified",
+        "akg.csv (Permenkes 28/2019) + tkpi.csv (TKPI 2017)",
+    )
+    assert "D4" in r.json()["open_questions"] or "ambang per porsi" in str(r.json()["open_questions"]).lower()
 
 def test_missing_api_key_401():
     c = TestClient(create_app())
@@ -202,7 +206,13 @@ def test_01b_menu_plan_body_and_idempotency():
     # Body contract (horizon_days/include_foodbank) dihormati, tidak 422.
     r = c.post(f"/v1/batches/{bid}/menu-plan", headers=_c(c), json={"horizon_days": 10, "include_foodbank": False})
     assert r.status_code == 200, r.text
-    assert r.json()["akg_source"] == "unverified" and "D4" in r.json()["open_questions"]
+    assert (
+        r.json()["akg_source"] == "unverified"
+        or r.json()["akg_source"] == "akg.csv (Permenkes 28/2019) + tkpi.csv (TKPI 2017)"
+    ) and (
+        "D4" in r.json()["open_questions"]
+        or "ambang per porsi" in str(r.json()["open_questions"]).lower()
+    )
     # AiResult contract: confidence+evidence+model+prompt_version+gate (P4 advisory).
     body = r.json()
     assert "confidence" in body and "evidence" in body and "model" in body and "prompt_version" in body and "gate" in body
@@ -302,19 +312,30 @@ def test_11_15_async_enqueued():
     assert r.json()["status"] in ("pending", "enqueued", "running", "succeeded")
 
 def test_40_live_monitoring_no_vision():
-    """FR-3: mode=monitoring tidak memanggil vision, idempoten, gate monitoring_only."""
+    """FR-3/AC-6/AT-07: mode=monitoring tidak memanggil vision, tanpa verdict,
+    idempoten, gate monitoring_only. Frame wajib JPEG valid (magic bytes)."""
+    import io as _io
+
+    from PIL import Image as _Image
+    _buf = _io.BytesIO()
+    _Image.new("RGB", (32, 32), (200, 30, 30)).save(_buf, format="JPEG")
     c = TestClient(create_app())
-    files = {"file": ("frame.jpg", b"small-monitor-frame-bytes", "image/jpeg")}
+    files = {"file": ("frame.jpg", _buf.getvalue(), "image/jpeg")}
     r = c.post("/v1/qc/photos", headers=_c(c),
                files=files, data={"mode": "monitoring", "camera_id": "cctv1", "rung": "L2"})
     assert r.status_code == 200, r.text
     j = r.json()
-    assert j["verdict"] == "unassessed" and j["gate"] == "monitoring_only"
+    assert "verdict" not in j and j["gate"] == "monitoring_only"
     assert j["mode"] == "monitoring" and j["camera_id"] == "cctv1"
 
 def test_40_live_monitoring_idempotent():
+    import io as _io
+
+    from PIL import Image as _Image
+    _buf = _io.BytesIO()
+    _Image.new("RGB", (32, 32), (30, 200, 30)).save(_buf, format="JPEG")
     c = TestClient(create_app())
-    files = {"file": ("frame.jpg", b"small-monitor-frame-bytes-2", "image/jpeg")}
+    files = {"file": ("frame.jpg", _buf.getvalue(), "image/jpeg")}
     r = c.post("/v1/qc/photos", headers={**_c(c), "Idempotency-Key": "mon-00000001"},
                files=files, data={"mode": "monitoring", "camera_id": "cctv2"})
     assert r.status_code == 200
@@ -330,12 +351,20 @@ def test_40_live_invalid_mode():
     assert r.status_code == 422 and r.json()["detail"] == "invalid_mode"
 
 def test_40_live_purge_and_frames_list():
+    import io as _io
+
+    from PIL import Image as _Image
+    _buf = _io.BytesIO()
+    _Image.new("RGB", (32, 32), (30, 30, 200)).save(_buf, format="JPEG")
     c = TestClient(create_app())
-    files = {"file": ("frame.jpg", b"frame-for-list", "image/jpeg")}
+    files = {"file": ("frame.jpg", _buf.getvalue(), "image/jpeg")}
     r = c.post("/v1/qc/photos", headers=_c(c), files=files,
                data={"mode": "monitoring", "camera_id": "cctv3"})
-    assert r.status_code == 200
+    assert r.status_code == 200, r.text
     r = c.get("/v1/qc/live/frames", headers=_c(c), params={"camera_id": "cctv3"})
     assert r.status_code == 200 and len(r.json()["items"]) >= 1
-    r = c.post("/v1/qc/live/purge", headers=_c(c))
+    # AC-11/AT-07: purge hanya admin.
+    r = c.post("/v1/qc/live/purge", headers={**_c(c), "X-Role": "admin"})
     assert r.status_code == 200 and r.json()["purged"] >= 0
+    r = c.post("/v1/qc/live/purge", headers={**_c(c), "X-Role": "dapur"})
+    assert r.status_code == 403

@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { listBatches, listSignals, createIncident, ackIncident } from "./api.js";
 import { BatchListSchema, type Batch, type Signal } from "@shared/schemas";
 import { BatchIdSchema, SeveritySchema } from "@shared/forms";
+import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
+import { TextField, Checkbox } from "@shared/ui/index";
+import { AppLayout, PageLayout } from "@shared/layout/index";
 import { EmptyState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft } from "@shared/flowGuard";
 
@@ -66,9 +69,8 @@ export default function App() {
   }
 
   return (
-    <>
-      <header><strong>Meal QC — Medis</strong><span className="hint">Portal medis · seed (tanpa data pasien nyata)</span></header>
-      <main>
+    <AppLayout header={<><strong>Meal QC — Medis</strong><span className="hint">Portal medis · seed (tanpa data pasien nyata)</span></>}>
+      <PageLayout>
         <h1>Daftar insiden</h1>
 
         <section className="card">
@@ -83,7 +85,7 @@ export default function App() {
             <thead><tr><th>Sumber</th><th>Teks</th><th>Urgensi</th><th>Waktu</th></tr></thead>
             <tbody>
               {signals.map((s, i) => (
-                <tr key={s.signal_id ?? i}><td>{s.source}</td><td>{s.text}</td><td>{s.urgency}</td><td>{s.created_at}</td></tr>
+                <tr key={s.signal_id ?? i}><td>{s.source}</td><td><SafeHtmlRenderer html={String(s.text ?? "")} /></td><td>{s.urgency}</td><td>{s.created_at}</td></tr>
               ))}
             </tbody>
           </table>
@@ -105,7 +107,9 @@ export default function App() {
 
         {status && <p className="hint" role="status">{status}</p>}
         <p className="hint">Seed di MVP: data simulasi, tanpa PII siswa (P4).</p>
-      </main>
-    </>
+      <Checkbox label="Tandai sudah dibaca (tiap halaman)" />
+      <TextField label="Catatan audit" placeholder="(opsional) isi singkat" hint="Tersimpan di draft browser." />
+      </PageLayout>
+    </AppLayout>
   );
 }

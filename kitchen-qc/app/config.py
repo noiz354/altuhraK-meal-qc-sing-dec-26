@@ -48,8 +48,10 @@ TTS_VOICE = os.environ.get("TTS_VOICE", "alloy")
 # TTS lokal offline (Gratis, tanpa jaringan): Piper ONNX Bahasa Indonesia.
 PIPER_MODEL_PATH = os.environ.get("PIPER_MODEL_PATH", "")  # kosong -> default di adapter
 # OpenRouter (murah, ~$0.60/M): gpt-audio-mini HANYA via /chat/completions SSE pcm16.
+# Key dari lingkungan (diisi manual di ~/.bashrc); nama env cadangan untuk compat
+# dengan registry: provider vision yang api_key_env=OPENROUTER_API_KEY.
 OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "") or os.environ.get("OPENROUTER_KEY", "")
 GOOGLE_TTS_MODEL = os.environ.get("GOOGLE_TTS_MODEL", "gemini-2.5-flash-preview-tts")
 
 
@@ -193,6 +195,32 @@ F07_ALLOW_COLS = {
 # X-Api-Key tunggal di repo ini: owner+admin = QC_API_KEY; peran lain wajib header X-Role.
 F07_ROLES = {r.strip().lower() for r in os.environ.get("F07_ROLES", "owner,admin").split(",") if r.strip()}
 
+# Peran yang boleh memanggil koreksi/konfirmasi nota (AT-06 AC-16/17, diputuskan 2026-11-30).
+# X-Api-Key tunggal: bawaan role owner; pipapvisi lain wajib header X-Role.
+INVOICE_ROLES = {r.strip().lower() for r in os.environ.get("INVOICE_ROLES", "dapur,owner,admin").split(",") if r.strip()}
+
+# --- F19 Evaluasi supplier (AT-12, skor = observasi bukan vonis) ---
+# Sementara (owner): ambang data + ambang variance; final menunggu kontrak D10.
+SUPPLIER_MIN_ROWS = int(os.environ.get("SUPPLIER_MIN_ROWS", "10"))
+SUPPLIER_VARIANCE_THRESHOLD = float(os.environ.get("SUPPLIER_VARIANCE_THRESHOLD", "0.15"))
+# Hanya penanggung jawab belanja + owner/admin yang boleh melihat skor.
+SUPPLIER_ROLES = {r.strip().lower() for r in os.environ.get(
+    "SUPPLIER_ROLES", "owner,admin,purchasing").split(",") if r.strip()}
+# AT-12 Slice 2 (ADR-0015): model ranking di registry. Kosong = fallback heuristik.
+SUPPLIER_RANK_MODEL = os.environ.get("SUPPLIER_RANK_MODEL", "")
+
+# --- AT-13: Panel evidence waste O01 (kuadran Q1–Q4; bukan kuartil) ---
+F22_WASTE_PREDICTOR_ENABLED = os.environ.get("F22_WASTE_PREDICTOR_ENABLED", "false").lower() in ("1", "true", "yes")
+WASTE_PREDICTOR_ID = os.environ.get("WASTE_PREDICTOR_ID", "").strip()  # kosong = NullPredictor
+WASTE_PREDICTOR_TIMEOUT_S = int(os.environ.get("WASTE_PREDICTOR_TIMEOUT_S", "10"))
+WASTE_MIN_HISTORY_DAYS = int(os.environ.get("WASTE_MIN_HISTORY_DAYS", "7"))
+WASTE_SIGNAL_PCT = int(os.environ.get("WASTE_SIGNAL_PCT", "30"))
+O01_CHART_WINDOWS = [int(w.strip()) for w in
+                     os.environ.get("O01_CHART_WINDOWS", "7,30,90").split(",") if w.strip()]
+CARD_REVIEW_CONFIDENCE = float(os.environ.get("CARD_REVIEW_CONFIDENCE", "0.7"))
+WASTE_DECISION_ROLES = {r.strip().lower() for r in
+                        os.environ.get("WASTE_DECISION_ROLES", "owner,admin").split(",") if r.strip()}
+
 # --- App ---
 APP_TITLE = os.environ.get("APP_TITLE", "Kitchen QC")
 APP_VERSION = os.environ.get("APP_VERSION", "0.1.0")
@@ -212,6 +240,18 @@ ROUTE_START_DEFAULT = os.environ.get("ROUTE_START_DEFAULT", "06:00")        # be
 ROUTE_PICKUP_START_DEFAULT = os.environ.get("ROUTE_PICKUP_START_DEFAULT", "13:00")  # berangkat jemput ompreng
 ROUTE_SPEED_KMH = float(os.environ.get("ROUTE_SPEED_KMH", "25"))
 ROUTE_ROAD_FACTOR = float(os.environ.get("ROUTE_ROAD_FACTOR", "1.3"))
+
+# AT-11 Slice 1 — skor pemasok rute (F14): radius nol di luar skor.
+# 50 km sementara (owner); berubah tanpa mengubah rumus.
+SUPPLIER_MAX_KM = float(os.environ.get("SUPPLIER_MAX_KM", "50"))
+# Pola register asal-usul (guard scripts/check_pattern_provenance.py).
+PATTERN_REGISTER_PATH = os.environ.get("PATTERN_REGISTER_PATH", "docs/provenance/pattern-register.json")
+# AT-11 Slice 2/3 — kartu bukti + gizi foto.
+CARD_REVIEW_CONFIDENCE = float(os.environ.get("CARD_REVIEW_CONFIDENCE", "0.7"))
+F28_PHOTO_NUTRITION_ENABLED = os.environ.get("F28_PHOTO_NUTRITION_ENABLED", "false").lower() in ("1", "true", "yes")
+NUTRITION_VISION_MODEL = os.environ.get("NUTRITION_VISION_MODEL", "")
+WASTE_PREDICTOR_ID = os.environ.get("WASTE_PREDICTOR_ID", "")
+VISION_TIMEOUT_S = int(os.environ.get("VISION_TIMEOUT_S", "30"))
 
 # F05 — asumsi AKG 1/3 harian usia 7–9 th (D11)
 AKG_PER_PORSI = {"kalori_kkal": (550, 650), "protein_g": 20.0, "lemak_g": 20.0,
@@ -274,6 +314,11 @@ QC_API_KEY = os.environ.get("QC_API_KEY", ADMIN_TOKEN)   # dev: dev-admin-token
 VISION_PROMPT_VERSION = os.environ.get("VISION_PROMPT_VERSION", "f01-v0")
 LOG_PROMPT_VERSION = os.environ.get("LOG_PROMPT_VERSION", "f03-v0")
 
+# --- AT-06 F04/F20/F26 Invoice OCR ---
+# Ambang confidence di bawah ini -> baris needs_review (AC-8).
+OCR_REVIEW_CONFIDENCE = float(os.environ.get("OCR_REVIEW_CONFIDENCE", "0.85"))
+VISION_TIMEOUT_S = int(os.environ.get("VISION_TIMEOUT_S", "30"))
+
 # --- F11 Live pantau dapur T1 adaptif (ADR-0005) ---
 # QC_CAMERAS: format JSON {"cctv1": {"url": "http://cam1/snapshot", "mask": [[x,y,w,h],...]}}.
 # Bila kosong, GET /v1/qc/live/{id}.jpg -> 404 unknown_camera (anti-SSRF: URL hanya dari env).
@@ -286,7 +331,14 @@ try:
 except Exception:
     QC_CAMERAS = {}
 LIVE_ENABLED = os.environ.get("LIVE_ENABLED", "false").lower() in ("1", "true", "yes")
+LIVE_MONITOR_ENABLED = os.environ.get("LIVE_MONITOR_ENABLED", "false").lower() in ("1", "true", "yes")
 LIVE_CAMERA_TIMEOUT_S = int(os.environ.get("LIVE_CAMERA_TIMEOUT_S", "3"))
 LIVE_MJPEG_MAX_S = int(os.environ.get("LIVE_MJPEG_MAX_S", "60"))
 LIVE_FRAME_MAX_KB = int(os.environ.get("LIVE_FRAME_MAX_KB", "300"))
 LIVE_RETENTION_DAYS = int(os.environ.get("LIVE_RETENTION_DAYS", "30"))
+# AT-07 tile/galeri (usulan tiket; Q-F11-1: default rung final menunggu uplink SPPG).
+LIVE_TILE_REFRESH_S = int(os.environ.get("LIVE_TILE_REFRESH_S", "10"))
+LIVE_STALE_AFTER_S = int(os.environ.get("LIVE_STALE_AFTER_S", "30"))
+LIVE_OFFLINE_AFTER_FAILS = int(os.environ.get("LIVE_OFFLINE_AFTER_FAILS", "3"))
+LIVE_DEFAULT_RUNG = os.environ.get("LIVE_DEFAULT_RUNG", "L4")
+LIVE_STORE_INTERVAL_S = int(os.environ.get("LIVE_STORE_INTERVAL_S", "0"))
