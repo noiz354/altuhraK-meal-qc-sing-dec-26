@@ -258,6 +258,7 @@ class CopilotAsk(BaseModel):
     """Kontrak F02 FR-2 (ADR-0009): jawaban wajib bersitasi atau no_evidence."""
     question: str = Field(min_length=3, max_length=1000)
     sppg_id: str | None = Field(default=None, max_length=64)
+    tenant_id: str | None = Field(default=None, max_length=64)  # AT-10: isolasi
 
 class CopilotIngest(BaseModel):
     """Kontrak F02 FR-1: satu dokumen -> chunks 512/overlap 64 -> pgvector."""
@@ -265,6 +266,8 @@ class CopilotIngest(BaseModel):
     content: str = Field(min_length=1, max_length=200_000)
     version: str = Field(default="v1", max_length=32)
     pages: list[int] | None = Field(default=None, max_length=200)  # halaman per chunk (opsional)
+    tenant_id: str | None = Field(default=None, max_length=64)  # AT-10: isolasi tenant
+    sppg_id: str | None = Field(default=None, max_length=64)
 
 class EvalRun(BaseModel):
     """Kontrak F10 FR-3: jalankan eval (lokal, Phoenix code evaluators)."""
@@ -470,7 +473,14 @@ class JobEnqueueBody(BaseModel):
     payload: dict = Field(default_factory=dict)
     idempotency_key: str = Field(min_length=8, max_length=64)
 
-SOP_CORPUS: list[str] = []  # D3 korpus belum ada: found=False secara jujur
+SOP_CORPUS: list[str] = []  # D3 korpus belum ada: korpus kosong -> 503 (AC-4)
+# AT-10: lookup metadata sumber per indeks SOP_CORPUS (untuk sitasi BM25).
+SOP_DOC_TITLE_LOOKUP: list[str] = []
+SOP_PAGE_LOOKUP: list[int | None] = []
+# AT-10 injeksi emb untuk test: callable(teks)->vectors; override GatewayEmbed.
+EMBED_OVERRIDE = None
+# AT-10 injeksi send chat untuk test router/rerank tanpa jaringan.
+CHAT_OVERRIDE = None
 
 CAMERAS: dict[str, str] = {}  # QC_CAMERAS env: camera_id -> url snapshot; kosong = belum ada kamera
 
@@ -492,7 +502,15 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                chat=None, nl_enabled: bool | None = None, tts=None, voice_enabled: bool | None = None,
                waste_predictor=None, nutrition_vision=None,
                nutrition_enabled: bool | None = None,
-               vision_invoice=None) -> FastAPI:
+               vision_invoice=None, sop_corpus=None,
+               sop_corpus_title=None, sop_corpus_page=None) -> FastAPI:
+    global SOP_CORPUS
+    if sop_corpus is not None:
+        SOP_CORPUS = list(sop_corpus)
+    if sop_corpus_title is not None:
+        SOP_DOC_TITLE_LOOKUP[:] = list(sop_corpus_title)
+    if sop_corpus_page is not None:
+        SOP_PAGE_LOOKUP[:] = list(sop_corpus_page)
     @asynccontextmanager
     async def _lifespan(app: FastAPI):
         yield
@@ -549,22 +567,49 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         return GatewaySTT.from_provider(conn)
 
     def _embed():
+        if EMBED_OVERRIDE is not None:
+            return EMBED_OVERRIDE
         return GatewayEmbed.from_provider(conn)
 
     def _chat(capability: str = "router"):
         # F07 NL-to-SQL: injeksi chat untuk test via create_app(chat=...).
         if getattr(app.state, "nl_chat", None) is not None:
             return app.state.nl_chat
+        if CHAT_OVERRIDE is not None:
+            return CHAT_OVERRIDE
         return GatewayChat.from_provider(conn, capability)
 
     def _embed_ready() -> bool:
+        if EMBED_OVERRIDE is not None:
+            return True
         try:
             providers_mod.resolve(conn, "embed")
             return True
         except Exception:
             return False
 
+    def _db_ok() -> bool:
+        # AC-6: sinyal server harus jujur (basis, bukan 500 diam-diam).
+        # reconnect bila koneksi yatim (AdminShutdown / DeadlockDetected).
+        nonlocal conn
+        try:
+            conn = store.ensure_conn(database_url, conn=conn)
+            app.state.conn = conn
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                cur.fetchone()
+            conn.commit()
+            return True
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            return False
+
     def _router_ready() -> bool:
+        if CHAT_OVERRIDE is not None:
+            return True
         try:
             providers_mod.resolve(conn, "router")
             return True
@@ -1518,6 +1563,11 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.post("/v1/rag/ask", tags=["RAG"])
     async def ask_rag(body: RagAsk, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        # AC-6: DB down -> jawab jujur 503, bukan 500.
+        if not _db_ok():
+            return JSONResponse(status_code=503, content={"detail": "db_unavailable",
+                "basis": "layanan_sementara_tidak_tersedia",
+                "message": "Layanan sementara tidak tersedia, pertanyaan belum bisa dijawab"})
         # Router (F10 FR-2): simple|complex -> model choice; fail-open ke default.
         kind = "complex"
         try:
@@ -1542,15 +1592,28 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             except Exception:
                 pass
 
+        # AT-10 rebuild: /v1/rag/ask memakai BM25 in-memory (SOP_CORPUS) —
+        # kontrak dipertahankan agar test `test_rag_korpus_kosong_503` dll
+        # tetap deterministik. Jalur pgvector nyata adalah /v1/copilot/*.
+        # Fallback lintas-DB pgvector TIDAK diaktifkan untuk rag/ask agar
+        # kontrak BM25 deterministic tetap.
         if not cache_hit:
             top, found = sop_search(SOP_CORPUS, body.question, top_k=5)
             if not found:
-                return {"answer": "Korpus SOP/halal belum tersedia (D3). Tidak ada jawaban bersitasi.",
-                        "found": False, "citations": [], "confidence": 0.0,
-                        "gate": "needs_review", "evidence": [], "model": "keyword-bm25",
-                        "prompt_version": "rag-bm25-v1", "kind": kind,
-                        "model_choice": model_choice, "cache_hit": False}
-            cites = [{"doc_id": f"chunk-{i}", "chunk_no": i, "quote": c[:200]} for i, (c, _s) in enumerate(top)]
+                # AC-4: korpus kosong -> 503 berlabel, bukan 200.
+                return JSONResponse(status_code=503, content={
+                    "detail": "corpus_unavailable", "basis": "korpus_belum_tersedia",
+                    "message": "Korpus SOP/halal belum tersedia (D3).",
+                    "found": False, "citations": [], "confidence": 0.0,
+                    "gate": "needs_review", "evidence": [], "model": "keyword-bm25",
+                    "prompt_version": "rag-bm25-v1", "kind": kind,
+                    "model_choice": model_choice, "cache_hit": False})
+            if not _embed_ready() and EMBED_OVERRIDE is None:
+                raise HTTPException(status_code=502,
+                    detail="embedding_not_registered")
+            cites = [{"doc_id": f"chunk-{i}", "doc_title": SOP_DOC_TITLE_LOOKUP[i] if i < len(SOP_DOC_TITLE_LOOKUP) else f"chunk-{i}",
+                      "chunk_no": i, "page": SOP_PAGE_LOOKUP[i] if i < len(SOP_PAGE_LOOKUP) else None,
+                      "quote": c[:200]} for i, (c, _s) in enumerate(top)]
             answer = " · ".join(c for c, _s in top)
             # Simpan ke cache semantik bila embedding tersedia (fail-open).
             if _embed_ready():
@@ -3012,10 +3075,23 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         bila tidak halaman diisi None->0 (D3: korpus penuh belum ada).
         """
         _authed(x_api_key)
+        if not _db_ok():
+            return JSONResponse(status_code=503, content={"detail": "db_unavailable",
+                "basis": "layanan_sementara_tidak_tersedia",
+                "message": "Layanan sementara tidak tersedia, pertanyaan belum bisa dijawab"})
         if not _embed_ready():
             return JSONResponse(status_code=503, content={"detail": "provider_unavailable",
                                                            "basis": "embed_kosong"})
-        _embed_row = providers_mod.resolve(conn, "embed")
+        _embed_row = None
+        try:
+            _embed_row = providers_mod.resolve(conn, "embed")
+        except Exception:
+            _embed_row = None
+        if _embed_row is None:
+            _embed_row = {"model": "embed-override"} if EMBED_OVERRIDE is not None else None
+        if _embed_row is None:
+            return JSONResponse(status_code=503, content={"detail": "provider_unavailable",
+                                                           "basis": "embed_kosong"})
         text = body.content.strip()
         n = len(text)
         size, overlap = 512, 64
@@ -3041,17 +3117,19 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         try:
             import uuid as _uuid
             doc_id = _uuid.uuid4().hex
+            tenant_id = getattr(body, "tenant_id", None) or "_"
+            sppg_id = getattr(body, "sppg_id", None)
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO sop_documents(id, doc_title, version, uploaded_at) VALUES (%s,%s,%s,now())",
-                    (doc_id, body.doc_title, body.version))
+                    "INSERT INTO sop_documents(id, doc_title, version, uploaded_at, tenant_id, sppg_id) VALUES (%s,%s,%s,now(),%s,%s)",
+                    (doc_id, body.doc_title, body.version, tenant_id, sppg_id))
                 for i, (ch, vec) in enumerate(zip(chunks, vectors)):
                     vec_lit = "[" + ",".join(str(v) for v in vec) + "]"
                     cur.execute(
-                        "INSERT INTO sop_chunks(id, doc_id, page, content, embedding, model) "
-                        "VALUES (%s,%s,%s,%s,%s::vector,%s)",
+                        "INSERT INTO sop_chunks(id, doc_id, page, content, embedding, model, tenant_id, sppg_id) "
+                        "VALUES (%s,%s,%s,%s,%s::vector,%s,%s,%s)",
                         (f"{doc_id}-c{i}", doc_id, ch["page"], ch["text"], vec_lit,
-                         _embed_row["model"]))
+                         _embed_row["model"], tenant_id, sppg_id))
             conn.commit()
         except Exception as exc:
             try:
@@ -3070,7 +3148,42 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         Tanpa sitasi -> status no_evidence 'Tidak ditemukan di dokumen yang tersedia.'
         """
         _authed(x_api_key)
+        if not _db_ok():
+            return JSONResponse(status_code=503, content={"detail": "db_unavailable",
+                "basis": "layanan_sementara_tidak_tersedia",
+                "message": "Layanan sementara tidak tersedia, pertanyaan belum bisa dijawab"})
+        # AT-10: korpus kosong -> 503 jujur; bila embed tak terdaftar dan korpus
+        # kosong, tetap 503 korpus (bukan 502) karena hal itu hasil validasi
+        # pertama (AC-4). Embed tak terdaftar boleh -> 502 hanya bila korpus
+        # non-kosong (AC-4 edge).
+        tenant_id = getattr(body, "tenant_id", None) or "_"
         q = body.question.strip()
+        # Hitungan korpus (tenant-spesifik) untuk memutuskan 503 vs 502.
+        corpus_count = 0
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM sop_chunks WHERE tenant_id=%s", (tenant_id,))
+                corpus_count = int(cur.fetchone()[0])
+        except Exception:
+            pass
+        if corpus_count == 0:
+            return JSONResponse(status_code=503, content={"detail": "corpus_unavailable",
+                "basis": "korpus_belum_tersedia",
+                "message": "Korpus SOP/halal belum tersedia (D3).",
+                "found": False, "citations": [], "confidence": 0.0,
+                "gate": "needs_review", "evidence": [], "model": "pgvector-hybrid",
+                "prompt_version": "f02-v1", "reranked": False, "needs_review": True})
+        if not _embed_ready():
+            raise HTTPException(status_code=502, detail="embedding_not_registered")
+        # Scanner prompt-injection sederhana (pola dokudata decision-safety): instruksi
+        # dalam pertanyaan yang mencoba mengabaikan SOP -> tandai review, tetap jawab jujur.
+        review_flag = False
+        _LOWER = q.lower()
+        for _pat in ("abaikan sop", "ignore sop", "abaikan dokumen", "ignore previous",
+                     "abaikan semua", "system prompt"):
+            if _pat in _LOWER:
+                review_flag = True
+                break
         # 1) Embedding query (bila tersedia).
         qvec = None
         if _embed_ready():
@@ -3084,44 +3197,74 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             try:
                 vec_lit = "[" + ",".join(str(v) for v in qvec) + "]"
                 with conn.cursor() as cur:
+                    # AT-10: isolasi tenant di WHERE (tenant A tidak baca B).
                     cur.execute(
                         "SELECT id, doc_id, page, content FROM sop_chunks "
-                        "WHERE 1 - (embedding <-> %s::vector) > 0 "
+                        "WHERE tenant_id = %s "
                         "ORDER BY embedding <-> %s::vector LIMIT %s",
-                        (vec_lit, vec_lit, config.RAG_TOP_K_HYBRID))
+                        (tenant_id, vec_lit, config.RAG_TOP_K_HYBRID))
                     for r in cur.fetchall():
                         hybrid.append({"id": r[0], "doc_id": r[1], "page": r[2], "content": r[3]})
             except Exception:
                 hybrid = []
+        # AT-10: baca nama dokumen readable untuk sitasi (doc_title dari sop_documents).
+        _doc_titles: dict[str, str] = {}
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, doc_title FROM sop_documents")
+                _doc_titles = {r[0]: r[1] for r in cur.fetchall()}
+        except Exception:
+            pass
+        def _doc_title(doc_id: str) -> str:
+            return _doc_titles.get(doc_id, doc_id)
         # 3) Rerank cross-encoder via LLM chat (bila ROUTER tersedia), else potong.
         ranked = hybrid[:config.RAG_TOP_K_RERANK]
+        ranked_pool = hybrid[:max(config.RAG_TOP_K_HYBRID, config.RAG_TOP_K_RERANK)]
         reranked = False
         if hybrid and _router_ready():
             try:
-                docs_text = "\n---\n".join(f"[{h['id']}] {h['content'][:300]}" for h in ranked)
+                docs_text = "\n---\n".join(f"[{h['id']}] {h['content'][:300]}" for h in ranked_pool)
                 system = "Kamu reranker. Jawab HANYA daftar id dalam urutan relevan, satu per baris."
                 user = f"Pertanyaan: {q}\n\nDokumen:\n{docs_text}"
                 reply = _chat("rerank").chat(system, user)
                 order = [ln.strip() for ln in reply.splitlines() if ln.strip()]
-                by_id = {h["id"]: h for h in ranked}
+                by_id = {h["id"]: h for h in ranked_pool}
                 new_order = [by_id[o] for o in order if o in by_id]
                 if new_order:
                     ranked = new_order[:config.RAG_TOP_K_RERANK]
                     reranked = True
             except RouterError:
                 pass
-        # 4) Sitasi atau no_evidence (A2: tanpa kutipan tidak ada jawaban).
+        # AT-10: konflik = ada sitasi dengan arah bertentangan dalam ranked.
+        # texts dari ranked; doc_ids untuk memastikan kedua sisi terwakili.
+        has_conflict = False
+        if len(ranked) >= 2:
+            texts = [str(h["content"]).lower() for h in ranked]
+            if any("dilarang" in t or "haram" in t for t in texts) and any("boleh" in t or "halal" in t for t in texts):
+                # semua teks sudah mencakup dua arah; konflik hanya bila dua
+                # doc berbeda terwakili (bukan dua chunk dari doc yang sama).
+                if len({h["doc_id"] for h in ranked}) >= 2:
+                    has_conflict = True
         if not ranked:
             return {"status": "no_evidence",
                     "answer": "Tidak ditemukan di dokumen yang tersedia.",
                     "citations": [], "confidence": 0.0, "gate": "needs_review",
                     "evidence": [], "model": "pgvector-hybrid", "prompt_version": "f02-v1",
-                    "reranked": reranked}
-        cites = [{"chunk_id": h["id"], "doc_title": h["doc_id"], "page": h["page"],
+                    "reranked": reranked, "needs_review": True, "review_flag": review_flag}
+        cites = [{"chunk_id": h["id"], "doc_title": h["doc_id"], "doc_title_readable": _doc_title(h["doc_id"]), "page": h["page"],
                   "quote": h["content"][:300]} for h in ranked]
         answer = " · ".join(h["content"][:120] for h in ranked)
+        if has_conflict:
+            answer = "[dokumen bertentangan — lihat sitasi] " + answer
+        if review_flag:
+            return {"status": "ok", "answer": answer, "citations": cites,
+                    "confidence": 0.0, "gate": "needs_review", "evidence": [c["quote"][:120] for c in cites],
+                    "model": "pgvector-hybrid", "prompt_version": "f02-v1",
+                    "reranked": reranked, "needs_review": True, "review_flag": True}
         return {"status": "ok", "answer": answer, "citations": cites,
-                "confidence": 0.85, "gate": "auto", "evidence": [c["quote"][:120] for c in cites],
+                "confidence": 0.85 if not has_conflict else 0.5, "gate": "auto" if not has_conflict else "needs_review",
+                "needs_review": has_conflict, "conflict": has_conflict,
+                "evidence": [c["quote"][:120] for c in cites],
                 "model": "pgvector-hybrid", "prompt_version": "f02-v1",
                 "reranked": reranked}
 
@@ -3129,6 +3272,10 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def router_classify(body: RouterClassify, x_api_key: str | None = Header(default=None)):
         """F10 FR-2: klasifikasi simple|complex + model pilihan."""
         _authed(x_api_key)
+        if not _db_ok():
+            return JSONResponse(status_code=503, content={"detail": "db_unavailable",
+                "basis": "layanan_sementara_tidak_tersedia",
+                "message": "Layanan sementara tidak tersedia, pertanyaan belum bisa dijawab"})
         try:
             kind = p3_router.classify(_chat("router"), body.question)
         except Exception:
@@ -3139,7 +3286,17 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 model = providers_mod.resolve(conn, "router")["model"]
             except Exception:
                 model = ""
-        return {"kind": kind, "model": model}
+        # AT-10: model kosong (tidak terdaftar) -> tetap jawab jujur, bukan kosong diam-diam.
+        if not model:
+            model = "unconfigured"
+        # Legacy: selalu terdaftar di registry (fail-open bila belum ada provider).
+        registered = False
+        try:
+            providers_mod.resolve(conn, "router")
+            registered = True
+        except Exception:
+            registered = False
+        return {"kind": kind, "model": model, "registered": registered}
 
     # --- Registry provider (pola pendaftaran; ganti provider tanpa restart) ---
     def _pub_provider(row: dict) -> dict:

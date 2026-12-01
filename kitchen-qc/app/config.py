@@ -65,7 +65,8 @@ def default_model_for(capability: str) -> str:
 
 
 # F02 — pgvector: embedding disimpan sebagai vector; dimensi ikut model.
-RAG_VECTOR_DIM = int(os.environ.get("RAG_VECTOR_DIM", "1536"))
+# AT-10: 1024 (pplx-embed-v1-0.6b). Migrasi dari 1536 di store.connect().
+RAG_VECTOR_DIM = int(os.environ.get("RAG_VECTOR_DIM", "1024"))
 RAG_TOP_K_HYBRID = int(os.environ.get("RAG_TOP_K_HYBRID", "20"))
 RAG_TOP_K_RERANK = int(os.environ.get("RAG_TOP_K_RERANK", "5"))
 
@@ -76,8 +77,18 @@ CACHE_TTL_S = int(os.environ.get("CACHE_TTL_S", "86400"))  # 24 jam
 ROUTER_SIMPLE_MODEL = os.environ.get("ROUTER_SIMPLE_MODEL", CHAT_MODEL)
 ROUTER_COMPLEX_MODEL = os.environ.get("ROUTER_COMPLEX_MODEL", CHAT_MODEL_COMPLEX)
 
-# Persistensi — default ikut ENV (LOCAL/DOCKER); CLOUD wajib isi eksplisit.
-DATABASE_URL = os.environ.get("DATABASE_URL") or _def_db
+def _resolve_db(env: str) -> str | None:
+    override = os.environ.get("DATABASE_URL")
+    if override:
+        return override
+    if env == "DOCKER":
+        return "postgres://mealqc:mealqc-local-only@postgres:5432/mealqc"
+    if env == "CLOUD":
+        return None  # wajib dari env; tanpa default supaya tidak diam-diam ke lokal
+    return f"postgresql://mealqc:mealqc-local-only@127.0.0.1:{os.environ.get(chr(68)+chr(66)+chr(95)+chr(80)+chr(79)+chr(82)+chr(84), '5433')}/mealqc"
+
+# --- Persistensi — default ikut ENV (LOCAL/DOCKER); CLOUD wajib isi eksplisit.
+DATABASE_URL = os.environ.get("DATABASE_URL") or _resolve_db(ENV)
 if not DATABASE_URL:
     raise RuntimeError(
         "DATABASE_URL wajib diisi untuk ENV=CLOUD "

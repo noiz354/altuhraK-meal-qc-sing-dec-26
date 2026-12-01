@@ -18,6 +18,7 @@ _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg
            "signals", "pantangan", "coldchain_readings", "idempotency_keys",
            "jobs", "outbox", "invoices", "live_frames", "live_alerts", "incidents", "redistributions",
            "sync_queue", "siswa_alerts", "locations", "route_plans",
+           "sop_chunks", "sop_documents", "providers", "semantic_cache",
            "supplier_evals", "schedules", "invoice_payments", "alerts", "cameras",
            "waste_decisions"]
 
