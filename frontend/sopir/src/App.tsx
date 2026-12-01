@@ -135,6 +135,13 @@ function ConfirmSheet({ batch, action, onCancel, onConfirm, busy }) {
   const tempError = tempNum != null && (!Number.isFinite(tempNum) || tempNum < -30 || tempNum > 120) ? 'Suhu tidak wajar. Periksa lagi.' : ''
   const blocked = !!(countError || noteError || tempError)
   const lack = action.needsCount && !countError ? shortfall(batch.porsi, count) : 0
+  // F16 checklist berangkat: pola checklist-pra-flight (3 item) — sumber Civic-Connect ReportPage
+  // + Barangay requests/new checklist; guard urutan agar tidak ada langkah dilewati.
+  const [chkSuhu, setChkSuhu] = useState(false)
+  const [chkPorsi, setChkPorsi] = useState(false)
+  const [chkRute, setChkRute] = useState(false)
+  const checklistOk = action.to !== "dikirim" ? true : (chkSuhu && chkPorsi && chkRute)
+  const blockedFinal = blocked || !checklistOk
 
   function pickPhoto(e) {
     const f = e.target.files?.[0]
@@ -161,7 +168,7 @@ function ConfirmSheet({ batch, action, onCancel, onConfirm, busy }) {
   // Langkah 1: isi. Langkah 2: ringkasan "periksa lagi" sebelum kirim (flow 4.7).
   function submit(e) {
     e.preventDefault()
-    if (blocked) return
+    if (blockedFinal) return
     if (!review) { setReview(true); return }
     onConfirm({
       jumlah: action.needsCount ? Number(count) : null,
@@ -256,9 +263,18 @@ function ConfirmSheet({ batch, action, onCancel, onConfirm, busy }) {
           </div>
         )}
 
+        {action.to === "dikirim" && (
+          <div className="card" aria-label="Checklist berangkat">
+            <p className="sub">Checklist berangkat (F16) — semua harus dicentang sebelum Lanjut.</p>
+            <label className="check"><input type="checkbox" checked={chkSuhu} onChange={() => setChkSuhu((v) => !v)} /> Suhu dicek (mendekati aman)</label>
+            <label className="check"><input type="checkbox" checked={chkPorsi} onChange={() => setChkPorsi((v) => !v)} /> Porsi sesuai manifest</label>
+            <label className="check"><input type="checkbox" checked={chkRute} onChange={() => setChkRute((v) => !v)} /> Rute terlihat di peta</label>
+          </div>
+        )}
+
         <div className="sheet-actions">
           <button type="button" className="btn ghost" onClick={onCancel} disabled={busy}>Batal</button>
-          <button type="submit" className={`btn ${action.kind}`} disabled={busy || blocked}>Lanjut</button>
+          <button type="submit" className={`btn ${action.kind}`} disabled={busy || blockedFinal}>Lanjut</button>
         </div>
       </form>
     </div>

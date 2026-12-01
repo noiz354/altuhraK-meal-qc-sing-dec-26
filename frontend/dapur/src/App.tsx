@@ -12,6 +12,13 @@ import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
 import { EmptyState, ErrorState, SuccessState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, SESSION_TTL_MS, SESSION_KEY, isSessionExpired, touchSession } from "@shared/flowGuard";
 import { assessCapture, inspectImage } from "@shared/vision/captureQuality.ts";
+import { BatchTimeline } from "@shared/ui/BatchTimeline";
+import { AiTriageCard } from "@shared/ui/AiTriageCard";
+import { SoraChat } from "@shared/ui/SoraChat";
+import { LabsKitchenCup } from "@shared/ui/LabsKitchenCup";
+import { CctvTileReal } from "./labs/CctvTileReal";
+import { mount as mountKitchen3d } from "./labs/kitchen3d";
+import { BatchConfirm } from "@shared/ui/BatchConfirm";
 import { DapurLiveCctv } from "./DapurLiveCctv";
 import { QuarterStepper, type Quarter } from "./components/QuarterStepper";
 import { VerdictCard as D01VerdictCard } from "./components/VerdictCard";
@@ -74,7 +81,7 @@ function D01OutboxSection({ quarter, file, recordId, onRecordId }: { quarter: Qu
   );
 }
 
-type Tab = "unggah" | "apd" | "nota" | "live";
+type Tab = "unggah" | "apd" | "nota" | "live" | "tanya" | "lacak" | "labs";
 
 // Label hasil AI untuk kru (flow 2.3-2.5). Hasil AI hanya saran; tanpa bukti = perlu verifikasi.
 const VERDICT_LABEL: Record<string, [string, string]> = {
@@ -136,6 +143,11 @@ export default function App() {
   const [photoWarn, setPhotoWarn] = useState<string[]>([]);
 
   const [apd, setApd] = useState({ kepala: false, mask: false, ceram: false });
+  const [labsOn, setLabsOn] = useState(false);
+  const [labs3d, setLabs3d] = useState(false);
+  const [labsClip, setLabsClip] = useState<Blob[]>([]);
+  const cupBadges = [{ name: "Biasa masak", unlocked: true, tier: "bronze" as const, sim: true }, { name: "Jaga suhu", unlocked: false, tier: "silver" as const, sim: true }, { name: "Sisa <20%", unlocked: false, tier: "gold" as const, sim: true }];
+  const cupBoard = [{ name: "Dapur 02", score: 340, sim: true }, { name: "Dapur 01", score: 310, sim: true }];
   const [timelapse, setTimelapse] = useState<{ count: number; at: string } | null>(null);
 
   const [notaFile, setNotaFile] = useState<File | null>(null);
@@ -394,7 +406,7 @@ export default function App() {
         <button className="btn" onClick={() => { setLocked(true); setPin(""); }}>Kunci layar</button>
       </div>
       <nav style={{ display: "flex", gap: 6, padding: "8px 16px", borderBottom: "1px solid var(--border)" }}>
-        {([["unggah", "Unggah"], ["apd", "APD"], ["nota", "Nota"], ["live", "Pantau"]] as [Tab, string][]).map(([id, label]) => (
+        {([["unggah", "Unggah"], ["apd", "APD"], ["nota", "Nota"], ["live", "Pantau"], ["tanya", "Tanya SOP"], ["lacak", "Lacak"], ["labs", "Labs"]] as [Tab, string][]).map(([id, label]) => (
           <button key={id} className="btn" style={{ minHeight: 44, background: tab === id ? "var(--primary)" : "var(--card)", color: tab === id ? "var(--on-primary)" : "var(--fg)" }} onClick={() => setTab(id)}>{label}</button>
         ))}
       </nav>
@@ -462,6 +474,7 @@ export default function App() {
               <input inputMode="decimal" value={suhu} onChange={(e) => setSuhu(e.target.value.replace(/[^0-9.,-]/g, ""))} placeholder="48" />
             </label>
             {verdict && <LegacyVerdictCard verdict={verdict} onPhotoAgain={() => document.getElementById("photo-file")?.click()} />}
+            <AiTriageCard triage={verdict ? { category: String((verdict as unknown as { verdict?: string }).verdict || "Q4"), confidence: Number((verdict as unknown as { confidence?: number }).confidence || 0), evidence: Array.isArray((verdict as unknown as { evidence?: unknown }).evidence) ? ((verdict as unknown as { evidence: string[] }).evidence) : [] } : null} />
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
             <button className="btn primary" onClick={() => { if (!file) { setPhotoErr("Foto ompreng belum ada. Ambil foto dulu, ini bukti utama."); return; } setReviewOpen(true); }} disabled={sending}>{sending ? "Mengirim…" : "Kirim bukti"}</button>
             <p className="hint">Bukti masuk antrean dulu, aman saat sinyal buruk. Foto bukan bukti gizi, keracunan, atau kecurangan.</p>
@@ -487,6 +500,20 @@ export default function App() {
             )}
           </>
         )}
+        {tab === "tanya" && (
+          <>
+            <h1>Tanya SOP dapur</h1>
+            <p className="hint">Jawaban bersitasi atau jujur bila korpus belum ada (D3 OPEN).</p>
+            <SoraChat />
+          </>
+        )}
+        {tab === "lacak" && (
+          <>
+            <h1>Lacak batch</h1>
+            <BatchConfirm batchId={recordId || "MBG-2026-1201-0042"} onTrack={() => setTab("live")} />
+            <BatchTimeline steps={[{ t: "06.30", label: "Dimasak", actor: "Dapur" }, { t: "08.50", label: "Dikirim", actor: "Sopir" }, { t: "09.12", label: "Diterima", actor: "Sekolah" }, { t: "09.15", label: "Dinilai", actor: "Dapur" }]} />
+          </>
+        )}
         {tab === "apd" && (
           <>
             <h1>APD & foto berkala</h1>
@@ -499,6 +526,67 @@ export default function App() {
             <p style={{ marginTop: 16 }}><button className="btn primary" onClick={() => void captureTimelapse()}>Ambil 5 foto berkala</button></p>
             {timelapse && <p className="hint">{`${timelapse.count} foto berkala · ${new Date(timelapse.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`}</p>}
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
+          </>
+        )}
+        {tab === "labs" && (
+          <>
+            <h1>Labs — simulasi</h1>
+            <p className="hint">Eksperimen berlabel simulasi, bukan vonis. Lazy-load: tidak dimuat sebelum dibuka.</p>
+            <button className="btn" onClick={() => setLabsOn((v) => !v)}>{labsOn ? "Sembunyikan Labs" : "Tampilkan Labs"}</button>
+            {labsOn && (
+              <div className="card">
+                <p className="hint"><strong>F39 dapur 3D — geometri fiktif 6 zona</strong> (lazy, 0 byte sebelum dibuka)</p>
+                <button className="btn" onClick={() => void mountKitchen3d(document.body)}>Buka dapur 3D</button>
+                <button className="btn" onClick={() => setLabs3d((v) => !v)}>{labs3d ? "Tutup.dispose()" : "Render zona (fiktif)"}</button>
+                <div className="hint">{labs3d ? "zona: terima/simpan/prep/masak/plating/kirim — tone [OK]/[WARN]/[ALERT] · klik tidak menangkap drag orbit" : "3D tidak dimuat (0 byte)."}</div>
+              </div>
+            )}
+            {labsOn && (
+              <div className="card">
+                <p className="hint"><strong>F42 klip insiden — rekam 30 dtk ke antrean lokal</strong> (tanpa analisis)</p>
+                <button className="btn" onClick={async () => {
+                  try {
+                    const s = await navigator.mediaDevices.getUserMedia({ video: true });
+                    const r = new MediaRecorder(s, { mimeType: "video/webm" });
+                    const chunks: BlobPart[] = [];
+                    r.ondataavailable = (e) => chunks.push(e.data);
+                    r.onstop = () => { const b = new Blob(chunks, { type: "video/webm" }); setLabsClip((c) => [...c, b]); s.getTracks().forEach((t) => t.stop()); };
+                    r.start(100);
+                    setTimeout(() => r.stop(), 3000);
+                  } catch { setApiStatus("Kamera tidak tersedia."); }
+                }}>Rekam klip 3 dtk (Labs)</button>
+                <p className="hint">{labsClip.length} klip di antrean lokal · MAX_CLIP_MS 30000</p>
+              </div>
+            )}
+            {labsOn && <LabsKitchenCup badges={cupBadges} board={cupBoard} />}
+            {labsOn && <CctvTileReal />}
+            {labsOn && (
+              <div className="card">
+                <p className="hint"><strong>F42 klip insiden — rekam + upload + VLM advisory</strong> (bukan vonis)</p>
+                <button className="btn" onClick={async () => {
+                  try {
+                    const s = await navigator.mediaDevices.getUserMedia({ video: true });
+                    const r = new MediaRecorder(s, { mimeType: "video/webm" });
+                    const chunks: BlobPart[] = [];
+                    r.ondataavailable = (e) => chunks.push(e.data);
+                    r.onstop = () => {
+                      const b = new Blob(chunks, { type: "video/webm" });
+                      setLabsClip((c) => [...c, b]);
+                      s.getTracks().forEach((t) => t.stop());
+                      // upload nyata ke POST /v1/qc/photos (mode qc) -> verdict advisory
+                      const fd = new FormData();
+                      fd.append("file", b, `clip-${Date.now()}.webm`);
+                      fd.append("mode", "qc");
+                      fetch("/v1/qc/photos", { method: "POST", headers: { "X-Api-Key": (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_KEY || "dev-admin-token" }, body: fd })
+                        .then((res) => res.json()).then((j) => setApiStatus(`Klip terkirim: ${String(j.verdict || j.detail || "ok")}`)).catch(() => setApiStatus("Klip gagal terkirim."));
+                    };
+                    r.start(100);
+                    setTimeout(() => r.stop(), 3000);
+                  } catch { setApiStatus("Kamera tidak tersedia."); }
+                }}>Rekam klip 3 dtk → upload VLM</button>
+                <p className="hint">{labsClip.length} klip di antrean lokal · MAX_CLIP_MS 30000</p>
+              </div>
+            )}
           </>
         )}
         {tab === "nota" && (

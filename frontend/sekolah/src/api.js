@@ -44,3 +44,6 @@ export const listSignals = (batchId) =>
 
 export const createSignal = (batchId, source, text, urgency = 'medium') =>
   req('POST', `/v1/batches/${batchId}/signals`, { source, text, urgency })
+
+export const askCopilot = (question, sppgId) =>
+  req('POST', '/v1/copilot/ask', { question, sppg_id: sppgId })

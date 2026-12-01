@@ -63,7 +63,7 @@ export default function Providers() {
     await refresh();
   }
 
-  async function makeDefault(id: number) {
+  async function invalidate() {  async function makeDefault(id: number) {
     const { error } = await setDefaultProvider(String(id));
     if (error) { setMsg(`Gagal set default: ${error}`); return; }
     await refresh();

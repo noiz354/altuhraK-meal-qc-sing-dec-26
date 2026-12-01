@@ -1,10 +1,12 @@
-# F45 — Provider alternatif (USANG)
+# F45 — Provider alternatif (FLAG, gateway env)
 
-> **Feature ID** F45 · **Spec** v0.2 · **Spec status** Usang (2026-11-28) · **Impl** RETIRED — bukan LOCKED lagi
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-45 · RETIRED
-> **Endpoint** — (tidak perlu; ganti vendor = konfigurasi env) · **Modul** —
-> **Test** — (tanpa test; perilaku dicakup test adaptor gateway) · **Golden set** belum
+> **Feature ID** F45 · **Spec** v0.3 · **Spec status** FLAG (2026-12-01, owner: semula RETIRED) · **Impl** FLAG
+> **Owner** TBD · **Diperbarui** 2026-12-01 · **Layar** #screen-45 · FLAG
+> **Endpoint** — (FLAG; ganti vendor = konfigurasi env, tanpa endpoint) · **Modul** —
+> **Test** `test_providers_registry` · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+>
+> Perubahan 2026-12-01 (owner): RETIRED → FLAG. Artinya layar provider dialihkan sebagai FLAG Labs (simulasi); prod tetap gateway env.
 
 ## 1. Masalah & sasaran
 Dulu: "provider alternatif" dilarang karena P1 mengunci satu vendor. Sejak
@@ -38,7 +40,7 @@ dialihkan ke model lokal.
 - Lihat `05-TRACEABILITY.md` §9 + `02-DOMAIN-SPEC.md` §6 (D11/D12/Q-UX1/D6 bila relevan; D4/D11 RESOLVED 2026-11-30).
 
 ## 9. Verifikasi
-- Golden set belum; test: — (RETIRED; dicakup test adaptor gateway); bukti demo: `docs/work/evidence/mockup-*.png`.
+- Golden set belum; test `test_providers_registry`; bukti demo: `docs/work/evidence/mockup-*.png`.
 
 ## 10. Pecahan tugas
 - [ ] Golden set + test bila naik dari SPEC_ONLY/FLAG.

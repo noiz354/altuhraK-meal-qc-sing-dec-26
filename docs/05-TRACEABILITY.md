@@ -16,6 +16,7 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | **SPEC_ONLY** | Hanya spec + AC; belum ada kode |
 | **CUT** | Dihapus dari lingkup (lihat `specs/SEQUENCES.md`) |
 | **FLAG** | Eksperimen lab di prototipe (feature flag dihapus 2026-12-01 — selalu tampil, modul berat lazy-load) |
+| **SIAP DIKERJAKAN** | Ada contoh di `adopt/*` — bisa langsung dikerjakan (copy-paste pola / konversi kode). Status naik ke BUILD bila ada kode + test (lihat §4). |
 
 ## 2. Matriks fitur
 
@@ -54,24 +55,24 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | F28 Verifikasi rantai | `specs/F28-verifikasi-rantai.md` | 13 | `GET .../audit` | `test_13` + `test_store.py` | **BUILD** | mendeteksi, bukan tamper-proof |
 | F29 Alert eskalasi | `specs/F29-alert-eskalasi.md` *(v0.2, FR-1 disinkronkan AT-05; prioritas leksikografis + state machine; incident dari AT-03)* | 14 | `POST /v1/batches/{batch_id}/incidents` + `POST /v1/incidents/{id}/ack` (lama, tak diubah) + `GET /v1/incidents?kelompok=aktif|riwayat` + `POST /v1/incidents/{id}/ack` + `GET /v1/coldchain/panel` (AT-05, tabel aditif `coldchain_incidents`; job ARQ `escalation_job` + cron) | `test_controlroom_*` (35 test: prioritas/eskalasi/ack/panel/FE/job) | **PARTIAL** | tetap PARTIAL sampai D12; kanal push/SMS tiket terpisah |
 | F30 Onboarding sekolah | `specs/F30-onboarding-sekolah.md` | 15 | `POST /v1/onboarding/schools` | `test_15` | **BUILD** | tanpa KTP/SIM (P4) |
-| F31 Kitchen Cup | `specs/F31-kitchen-cup.md` | 31 | — (flag) | toggle | **FLAG** | OFF default, simulasi |
+| F31 Kitchen Cup | `specs/F31-kitchen-cup.md` | 31 | — (FLAG) | toggle | **SIAP DIKERJAKAN** | ada contoh adopt (Civic `BadgesShowcaseCard`/`CivicChampionLeaderboardCard` + `useCivicGamification`) — convert/pony: profil kru + badge + leaderboard Labs berlabel simulasi, bukan vonis |
 | F32 Opt-out realokasi | `specs/F32-optout-realokasi.md` | 32 | — (flag) | toggle | **FLAG** | butuh D6 |
 | F33 Pencairan supplier | `specs/F33-pencairan-supplier.md` | 33 | — (flag) | toggle | **FLAG** | tanpa uang nyata |
 | F34 Kuota plans | `specs/F34-kuota-plans.md` | 34 | — (flag) | toggle | **FLAG** | angka simulasi |
 | F35 Fraud detection | `specs/F35-fraud-detection.md` | 35 | — (flag) | toggle | **FLAG** | indikasi, bukan tuduhan |
-| F36 Portal medis | `specs/F36-portal-medis.md` | 36 | — (flag) | toggle | **FLAG** | seed, tanpa identitas |
-| F37 CCTV analytics | `specs/F37-cctv-analytics.md` | 37 | — (flag) | toggle | **FLAG** | tidak menilai orang (P4) |
-| F38 Native apps | `specs/F38-native-apps.md` | 38 | — (flag) | toggle | **FLAG** | link/QR |
-| F39 Dapur 3D | `specs/F39-dapur-3d.md` | 39 | — (flag) | `test_3d_module_contract` | **FLAG** | geometri fiktif |
+| F36 Portal medis | `specs/F36-portal-medis.md` | 36 | — (FLAG) | toggle | **SIAP DIKERJAKAN** | ada contoh adopt (`clinic-cold-chain/frontend/` control room + `frontend/medis/`) — convert pola panel suhu + ACK; seed, tanpa identitas |
+| F37 CCTV analytics | `specs/F37-cctv-analytics.md` | 37 | — (FLAG) | toggle | **SIAP DIKERJAKAN** | ada contoh adopt (VI Sentry 12 view, Drishti 6 tab, cctv1 6 halaman, Trace/argus/VisionTrack) — tile CCTV placeholder + event gallery Labs; tidak menilai orang (P4) |
+| F38 Native apps | `specs/F38-native-apps.md` | 38 | — (FLAG) | toggle | **SIAP DIKERJAKAN** | ada contoh adopt (`adopt/clones/` netflix/uber-clones = pola PWA/app shell) — link/QR ke PWA existing, bukan app baru |
+| F39 Dapur 3D | `specs/F39-dapur-3d.md` | 39 | — (FLAG) | `test_3d_module_contract` | **SIAP DIKERJAKAN** | ada contoh adopt (`docs/inspiration/kitchen-3d.js` vendored + `kitchen3d` AGENTS.md) — dapur 3D 6 zona lazy-load, geometri fiktif |
 | F40 Live pantau Lab | `specs/F40-live-pantau-lab.md` | 40 | F11 endpoints | `test_ml_m9_live_ladder` | **PARTIAL** | snapshot T1 (induk F11) |
 | F41 Voice note Lab | `specs/F41-voice-note-lab.md` *(v0.2, endpoint TTS + WAV dari jumlah sampel; AT-04)* | 41 | `POST /v1/kitchen-logs/voice` · `POST /v1/kitchen-logs/tts` (AT-04) | `test_api_f03_voice`, `test_voice_log`, `test_voice_tts` | **DONE** (induk F03 DONE) | D9 golden set (evaluasi lafal) |
-| F42 Klip insiden | `specs/F42-klip-insiden.md` | 42 | — (flag) | `test_media_module_contract` | **FLAG** | tanpa analisis |
+| F42 Klip insiden | `specs/F42-klip-insiden.md` | 42 | — (FLAG) | `test_media_module_contract` | **SIAP DIKERJAKAN** | ada contoh adopt (pola MediaRecorder `media-capture.js` + `incident_clip` flag) — rekam 30 dtk ke antrean lokal, tanpa analisis |
 | F43 Passkey login | `specs/F43-passkey-login.md` | 43 | — (flag) | `test_passkey_lock_contract` | **FLAG** | simulasi 0,9 dtk |
-| F44 Face server | `specs/F44-face-server-locked.md` | 44 | — (LOCKED) | — | **LOCKED** | DITOLAK P4 |
-| F45 Provider alternatif | `specs/F45-provider-alt-locked.md` | 45 | — (RETIRED) | — | **RETIRED** | usang 2026-11-28: ganti vendor = konfigurasi gateway env (P1 baru); model lokal tetap wajib lewat adapter + approval owner |
+| F44 Face server | `specs/F44-face-server-locked.md` | 44 | — (FLAG) | `test_passkey_lock_contract` | **SIAP DIKERJAKAN** | ada contoh adopt (`face-attend-repos/` 5 repo) — Labs: demo wajah server berlabel simulasi; wajah di server tetap dilarang (P4) — demo passkey perangkat |
+| F45 Provider alternatif | `specs/F45-provider-alt-locked.md` | 45 | — (FLAG) | `test_providers_registry` | **SIAP DIKERJAKAN** | ada contoh adopt (`kitchen-rag-repos/` — pola registry Nurby AGPL, bukan salinan) — Labs: ganti vendor via env (P1); model lokal wajib lewat adapter + approval owner |
 | Shared libs F–J | lihat §2B | `frontend/shared/packages/{audio,video,camera,networking,sandbox}/` | (tidak ada endpoint baru) | `test_prototype_contracts::test_every_lab_flag_has_a_toggle` | **FLAG** (port MIT/Apache; belum terhubung ke app) | Track K–N belum di-scout; integrasi ke app dikerjakan Checkpoint 5 lanjutan |
 
-**Ringkasan fitur:** F01–F11 induk (0 BUILD · 9 PARTIAL · 2 SPEC_ONLY; F01 PARTIAL per sesi paralel — drift A1 + idempotency mode=qc) + F12–F45 inferensi layar: 16 BUILD · 5 PARTIAL · 0 SPEC_ONLY · 11 FLAG · 1 LOCKED · 1 RETIRED. Total F01–F45: 16 BUILD · 14 PARTIAL · 2 SPEC_ONLY · 11 FLAG · 1 LOCKED · 1 RETIRED.
+**Ringkasan fitur:** F01–F11 induk (0 BUILD · 9 PARTIAL · 2 SPEC_ONLY; F01 PARTIAL per sesi paralel — drift A1 + idempotency mode=qc) + F12–F45 inferensi layar: 16 BUILD · 5 PARTIAL · 0 SPEC_ONLY · 5 FLAG · 8 SIAP DIKERJAKAN. Total F01–F45: 16 BUILD · 14 PARTIAL · 2 SPEC_ONLY · 5 FLAG · 8 SIAP DIKERJAKAN.
 
 ## 2B. Shared libraries frontend (2026-11-30, Track F–J)
 

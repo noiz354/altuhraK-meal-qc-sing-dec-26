@@ -6,8 +6,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LangSwitch } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
-import { enqueue, listPending, markAttempt, markSynced } from "./db.js";
-import { transition, putWaste, listBatches, createPantangan, verifyOnboarding, listSignals, createSignal } from "./api.js";
+import { enqueue, listPending, markAttempt, markSynced, saveDraftDb, loadDraftDb, clearDraftDb } from "./db.js";
+import { transition, putWaste, listBatches, createPantangan, verifyOnboarding, listSignals, createSignal, askCopilot } from "./api.js";
+import { useBatchEvents } from "@shared/networking/useBatchEvents";
 import { BatchListSchema } from "@shared/schemas";
 import { WasteFormSchema, KategoriPantanganSchema } from "@shared/forms";
 import { useConnectivity } from "@shared/networking/useConnectivity";
@@ -56,12 +57,24 @@ export default function App() {
   const [schoolId, setSchoolId] = useState("");
   const [slots, setSlots] = useState([false, false, false, false]);
   const [verifyResult, setVerifyResult] = useState(null);
+  const [chatMsgs, setChatMsgs] = useState([{ from: "ai", text: "Halo! Tanya SOP dapur di sini." }]);
+  const [chatText, setChatText] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
   const idemRef = useRef(null);
   const wasteIdemRef = useRef(null);
   const syncing = useRef(false);
 
   const { online } = useConnectivity("/v1/health");
+  const [sseConnected, setSseConnected] = useState(false);
   const say = (tone, text) => setMsg({ tone, text });
+
+  // SSE realtime status batch (ganti polling) — hanya untuk batch terpilih.
+  useBatchEvents(batchId, undefined, (status) => {
+    if (status && batchId) {
+      setBatches((bs) => bs.map((b) => (b.batch_id === batchId ? { ...b, status } : b)));
+      say("info", `Status kiriman berubah: ${status}`);
+    }
+  });
 
   const refreshQueue = useCallback(() => listPending().then(setQueue).catch(() => {}), []);
   const loadBatches = useCallback(() => listBatches().then(({ result }) => {
@@ -245,7 +258,7 @@ export default function App() {
     setVerifyResult(result);
   }
 
-  const TABS = [["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["daftar", "Daftar"], ["pesan-suara", "Suara"]];
+  const TABS = [["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["daftar", "Daftar"], ["pesan-suara", "Suara"], ["tanya-sop", "Tanya SOP"]];
 
   return (
     <div className="phone">
@@ -383,6 +396,33 @@ export default function App() {
             {VoiceMod ? <VoiceMod.AudioRecorder /> : (
               <button className="btn primary" onClick={() => void lazyImportVoice().then(setVoiceMod)}>Buka perekam suara</button>
             )}
+          </>
+        )}
+
+        {tab === "tanya-sop" && (
+          <>
+            <h1>Tanya SOP dapur</h1>
+            <p className="hint">Jawaban bersitasi atau jujur bila korpus belum ada (D3 OPEN).</p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 320, overflowY: "auto" }}>
+              {chatMsgs.map((m, i) => (
+                <div key={i} style={{ alignSelf: m.from === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: "8px 12px", borderRadius: 12, background: m.from === "user" ? "var(--primary,#2563EB)" : "#f1f5f9", color: m.from === "user" ? "#fff" : "inherit", fontSize: 14 }}>
+                  {m.text}
+                  {m.cite ? <div style={{ fontSize: 11, opacity: 0.8, marginTop: 4 }}>Sumber: {m.cite}</div> : null}
+                </div>
+              ))}
+            </div>
+            <label className="field"><span>Pertanyaan</span>
+              <textarea rows={2} value={chatText} onChange={(e) => setChatText(e.target.value)} placeholder="Contoh: bolehkah menu ini untuk siswa alergi kacang?" />
+            </label>
+            <button className="btn primary" disabled={chatBusy || !chatText.trim()} onClick={async () => {
+              const q = chatText.trim(); if (!q) return;
+              setChatMsgs((m) => [...m, { from: "user", text: q }]); setChatText(""); setChatBusy(true);
+              const { result, error } = await askCopilot(q);
+              const j = result || {};
+              const ans = (j && (j.answer || j.text)) || (error ? (error === "db_unavailable" ? "Layanan tanya SOP sementara tidak tersedia — korpus belum ada. Coba lagi nanti." : `Gagal: ${error}`) : "Tidak ada jawaban.");
+              setChatMsgs((m) => [...m, { from: "ai", text: ans, cite: (j.citations || [])[0] }]);
+              setChatBusy(false);
+            }}>{chatBusy ? "Menunggu jawaban…" : "Kirim"}</button>
           </>
         )}
 

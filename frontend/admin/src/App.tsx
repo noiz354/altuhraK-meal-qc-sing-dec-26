@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listBatches, createInspection, getAudit, runEval } from "./api.js";
+import { listBatches, createInspection, getAudit, runEval, listJobs, enqueueJob, getJob, listOutbox, getPlatformMetrics, invalidateCache, classifyRouter, getTriage, listSppg, createSppg, listLocations, putLocation, askRag, ingestCopilot, getPanelO01, predictWaste } from "./api.js";
 import Providers from "./Providers.tsx";
 import { BatchListSchema, type Batch, type Audit } from "@shared/schemas";
 import { BatchIdSchema, InspectFormSchema } from "@shared/forms";
@@ -19,6 +19,112 @@ export default function App() {
   const [spinner, setSpinner] = useState(false);
   const [evalNote, setEvalNote] = useState("");
   const idemRef = useRef<string | null>(null);
+  // Gap wiring per persona: admin = platform (jobs/outbox/metrics/cache/router/sppg/lokasi/rag/triage/panel/prediksi).
+  const [jobs, setJobs] = useState<Array<Record<string, unknown>>>([]);
+  const [outbox, setOutbox] = useState<Array<Record<string, unknown>>>([]);
+  const [metrics, setMetrics] = useState<string>("");
+  const [jobKind, setJobKind] = useState("vision");
+  const [jobId, setJobId] = useState("");
+  const [triageOut, setTriageOut] = useState<string>("");
+  const [sppgList, setSppgList] = useState<Array<Record<string, unknown>>>([]);
+  const [sppgForm, setSppgForm] = useState({ nama: "", alamat: "", kapasitas_per_hari: 100 });
+  const [locKind, setLocKind] = useState("sekolah");
+  const [locs, setLocs] = useState<Array<Record<string, unknown>>>([]);
+  const [locForm, setLocForm] = useState({ ref_id: "", lat: "", lon: "" });
+  const [ragQ, setRagQ] = useState("");
+  const [ragOut, setRagOut] = useState<string>("");
+  const [ingestForm, setIngestForm] = useState({ doc_title: "", content: "" });
+  const [routerQ, setRouterQ] = useState("");
+  const [routerOut, setRouterOut] = useState<string>("");
+  const [panelOut, setPanelOut] = useState<string>("");
+  const [predHist, setPredHist] = useState("");
+  const [predOut, setPredOut] = useState<string>("");
+
+  async function doListJobs() {
+    const { result, error } = await listJobs();
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setJobs((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
+  }
+  async function doEnqueueJob() {
+    const idem = `job-${Date.now()}-admin`;
+    const { result, error } = await enqueueJob(jobKind, {}, idem);
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setStatus(`Job antre: ${(result as { job_id?: string })?.job_id ?? "ok"}`);
+    void doListJobs();
+  }
+  async function doGetJob() {
+    const { result, error } = await getJob(jobId);
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setStatus(`Job ${jobId}: ${JSON.stringify(result).slice(0, 200)}`);
+  }
+  async function doListOutbox() {
+    const { result, error } = await listOutbox();
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setOutbox((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
+  }
+  async function doMetrics() {
+    const { result, error } = await getPlatformMetrics();
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setMetrics(JSON.stringify(result));
+  }
+  async function doInvalidate() {
+    const { result, error } = await invalidateCache();
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setStatus(`Cache dibersihkan: ${(result as { removed?: number })?.removed ?? 0} entri`);
+  }
+  async function doClassify() {
+    const { result, error } = await classifyRouter(routerQ);
+    if (error) { setRouterOut(`Gagal: ${error}`); return; }
+    setRouterOut(JSON.stringify(result));
+  }
+  async function doTriage() {
+    const parsed = BatchIdSchema.safeParse(batchId);
+    if (!parsed.success) { setTriageOut("Pilih batch dulu."); return; }
+    const { result, error } = await getTriage(parsed.data);
+    if (error) { setTriageOut(`Gagal: ${error}`); return; }
+    setTriageOut(JSON.stringify(result).slice(0, 600));
+  }
+  async function doListSppg() {
+    const { result, error } = await listSppg();
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setSppgList((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
+  }
+  async function doCreateSppg() {
+    const { error } = await createSppg(sppgForm);
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setStatus("SPPG tercatat."); void doListSppg();
+  }
+  async function doListLocs() {
+    const { result, error } = await listLocations(locKind);
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setLocs((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
+  }
+  async function doPutLoc() {
+    const { error } = await putLocation(locKind, locForm.ref_id, { lat: Number(locForm.lat), lon: Number(locForm.lon) });
+    if (error) { setStatus(`Gagal: ${error}`); return; }
+    setStatus("Lokasi tersimpan."); void doListLocs();
+  }
+  async function doRag() {
+    const { result, error } = await askRag(ragQ);
+    if (error) { setRagOut(`Gagal: ${error}`); return; }
+    setRagOut(JSON.stringify(result).slice(0, 600));
+  }
+  async function doIngest() {
+    const { result, error } = await ingestCopilot({ doc_title: ingestForm.doc_title, content: ingestForm.content });
+    if (error) { setRagOut(`Gagal ingest: ${error}`); return; }
+    setRagOut(`Ingest: ${JSON.stringify(result).slice(0, 300)}`);
+  }
+  async function doPanel() {
+    const { result, error } = await getPanelO01(batchId || undefined);
+    if (error) { setPanelOut(`Gagal: ${error}`); return; }
+    setPanelOut(JSON.stringify(result).slice(0, 600));
+  }
+  async function doPredict() {
+    const history = predHist ? JSON.parse(predHist) : [];
+    const { result, error } = await predictWaste(Array.isArray(history) ? history : []);
+    if (error) { setPredOut(`Gagal: ${error}`); return; }
+    setPredOut(JSON.stringify(result).slice(0, 600));
+  }
 
   useEffect(() => {
     listBatches().then(({ result }) => {
@@ -121,6 +227,83 @@ export default function App() {
         </section>
 
         <Providers />
+
+        <section className="card">
+          <h2>Antrian kerja (jobs)</h2>
+          <p className="hint">Daftar & enqueue job async. Admin-only.</p>
+          <label className="field"><span>Kind</span><input type="text" value={jobKind} onChange={(e) => setJobKind(e.target.value)} /></label>
+          <button className="btn" onClick={() => void doEnqueueJob()}>Enqueue job</button>{" "}
+          <button className="btn" onClick={() => void doListJobs()}>Muat daftar</button>
+          <label className="field"><span>Job ID</span><input type="text" value={jobId} onChange={(e) => setJobId(e.target.value)} placeholder="job id" /></label>
+          <button className="btn" onClick={() => void doGetJob()}>Detail job</button>
+          <AdminTable>
+            <thead><tr><th>Job</th><th>Kind</th><th>Status</th></tr></thead>
+            <tbody>{jobs.map((j, i) => <tr key={i}><td>{String(j.job_id ?? "")}</td><td>{String(j.kind ?? "")}</td><td>{String(j.status ?? "")}</td></tr>)}</tbody>
+          </AdminTable>
+          <h2>Outbox</h2>
+          <button className="btn" onClick={() => void doListOutbox()}>Muat outbox</button>
+          <AdminTable>
+            <thead><tr><th>Key</th><th>Status</th></tr></thead>
+            <tbody>{outbox.map((o, i) => <tr key={i}><td>{String(o.idempotency_key ?? "")}</td><td>{String(o.status ?? "")}</td></tr>)}</tbody>
+          </AdminTable>
+        </section>
+
+        <section className="card">
+          <h2>Platform (metrics · cache · router)</h2>
+          <button className="btn" onClick={() => void doMetrics()}>Muat metrics</button>{" "}
+          <button className="btn" onClick={() => void doInvalidate()}>Bersihkan cache</button>
+          {metrics && <p className="mono">{metrics.slice(0, 400)}</p>}
+          <label className="field"><span>Pertanyaan untuk router</span><input type="text" value={routerQ} onChange={(e) => setRouterQ(e.target.value)} placeholder="simple atau complex?" /></label>
+          <button className="btn" onClick={() => void doClassify()}>Klasifikasi router</button>
+          {routerOut && <p className="mono">{routerOut}</p>}
+        </section>
+
+        <section className="card">
+          <h2>Triase batch</h2>
+          <p className="hint">Pakai batch yang dipilih di A02 di atas.</p>
+          <button className="btn" onClick={() => void doTriage()}>Muat triase</button>
+          {triageOut && <p className="mono">{triageOut}</p>}
+          <h2>Panel O01</h2>
+          <button className="btn" onClick={() => void doPanel()}>Muat panel O01</button>
+          {panelOut && <p className="mono">{panelOut}</p>}
+          <h2>Prediksi waste (eksperimen)</h2>
+          <label className="field"><span>History (JSON array)</span><input type="text" value={predHist} onChange={(e) => setPredHist(e.target.value)} placeholder='[{"q4":30}]' /></label>
+          <button className="btn" onClick={() => void doPredict()}>Prediksi</button>
+          {predOut && <p className="mono">{predOut}</p>}
+        </section>
+
+        <section className="card">
+          <h2>SPPG</h2>
+          <button className="btn" onClick={() => void doListSppg()}>Muat SPPG</button>
+          {sppgList.map((s, i) => <p key={i} className="hint">{String(s.nama ?? "")} · {String(s.kapasitas_per_hari ?? "")}/hari</p>)}
+          <label className="field"><span>Nama</span><input type="text" value={sppgForm.nama} onChange={(e) => setSppgForm({ ...sppgForm, nama: e.target.value })} /></label>
+          <label className="field"><span>Alamat</span><input type="text" value={sppgForm.alamat} onChange={(e) => setSppgForm({ ...sppgForm, alamat: e.target.value })} /></label>
+          <label className="field"><span>Kapasitas/hari</span><input type="number" value={sppgForm.kapasitas_per_hari} onChange={(e) => setSppgForm({ ...sppgForm, kapasitas_per_hari: Number(e.target.value) })} /></label>
+          <button className="btn primary" onClick={() => void doCreateSppg()}>Tambah SPPG</button>
+        </section>
+
+        <section className="card">
+          <h2>Lokasi</h2>
+          <label className="field"><span>Kind</span>
+            <select value={locKind} onChange={(e) => setLocKind(e.target.value)}><option>sekolah</option><option>sppg</option><option>supplier</option></select>
+          </label>
+          <button className="btn" onClick={() => void doListLocs()}>Muat lokasi</button>
+          {locs.map((l, i) => <p key={i} className="hint">{String(l.ref_id ?? l.id ?? "")} · {String(l.lat ?? "")},{String(l.lon ?? "")}</p>)}
+          <label className="field"><span>Ref ID</span><input type="text" value={locForm.ref_id} onChange={(e) => setLocForm({ ...locForm, ref_id: e.target.value })} /></label>
+          <label className="field"><span>Lat</span><input type="number" step="any" value={locForm.lat} onChange={(e) => setLocForm({ ...locForm, lat: e.target.value })} /></label>
+          <label className="field"><span>Lon</span><input type="number" step="any" value={locForm.lon} onChange={(e) => setLocForm({ ...locForm, lon: e.target.value })} /></label>
+          <button className="btn primary" onClick={() => void doPutLoc()}>Simpan lokasi</button>
+        </section>
+
+        <section className="card">
+          <h2>Tanya & ingest korpus (RAG)</h2>
+          <label className="field"><span>Pertanyaan</span><input type="text" value={ragQ} onChange={(e) => setRagQ(e.target.value)} placeholder="isi pertanyaan SOP" /></label>
+          <button className="btn" onClick={() => void doRag()}>Tanya RAG</button>
+          <label className="field"><span>Judul dokumen</span><input type="text" value={ingestForm.doc_title} onChange={(e) => setIngestForm({ ...ingestForm, doc_title: e.target.value })} /></label>
+          <label className="field"><span>Isi dokumen</span><textarea value={ingestForm.content} onChange={(e) => setIngestForm({ ...ingestForm, content: e.target.value })} rows={3} /></label>
+          <button className="btn primary" onClick={() => void doIngest()}>Ingest dokumen</button>
+          {ragOut && <p className="mono">{ragOut}</p>}
+        </section>
 
         {status && <p className="hint" role="status">{status}</p>}
       </main>

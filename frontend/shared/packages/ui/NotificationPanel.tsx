@@ -23,6 +23,7 @@ function headers() {
 export function useInAppNotifications(pollMs = 30_000) {
   const [items, setItems] = useState<NotifItem[]>([]);
   const [unread, setUnread] = useState(0);
+  const [realtime, setRealtime] = useState(false);
   const mounted = useRef(true);
 
   const refresh = useCallback(async () => {
@@ -40,12 +41,35 @@ export function useInAppNotifications(pollMs = 30_000) {
   useEffect(() => {
     mounted.current = true;
     void refresh();
-    const id = setInterval(() => void refresh(), pollMs);
+    // SSE realtime: pakai /v1/siswa/alerts/events (ticket -> stream alert baru).
+    // Fallback polling bila SSE gagal (EventSource tanpa header X-Api-Key perlu tiket).
+    let es: EventSource | null = null;
+    let pollId: ReturnType<typeof setInterval> | null = null;
+    let closed = false;
+    (async () => {
+      try {
+        const tr = await fetch("/v1/sse/tickets", { method: "POST", headers: headers() });
+        const ticket = tr.ok ? ((await tr.json()) as { ticket?: string }).ticket : null;
+        if (closed || !ticket) throw new Error("no ticket");
+        es = new EventSource(`/v1/siswa/alerts/events?ticket=${encodeURIComponent(ticket)}`);
+        es.onmessage = () => { void refresh(); };
+        es.onerror = () => {
+          setRealtime(false);
+          es?.close();
+          if (!pollId) pollId = setInterval(() => void refresh(), pollMs);
+        };
+        setRealtime(true);
+      } catch {
+        pollId = setInterval(() => void refresh(), pollMs);
+      }
+    })();
     const onOnline = () => void refresh();
     window.addEventListener("online", onOnline);
     return () => {
       mounted.current = false;
-      clearInterval(id);
+      closed = true;
+      es?.close();
+      if (pollId) clearInterval(pollId);
       window.removeEventListener("online", onOnline);
     };
   }, [refresh, pollMs]);
@@ -57,7 +81,7 @@ export function useInAppNotifications(pollMs = 30_000) {
     } catch { /* abaikan */ }
   }, []);
 
-  return { items, unread, refresh, markAsRead };
+  return { items, unread, refresh, markAsRead, realtime };
 }
 
 function b64(s: string) {
