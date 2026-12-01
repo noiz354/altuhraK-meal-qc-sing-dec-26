@@ -2449,12 +2449,25 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             triage_conf = 0.70
         # Confidence: proporsional ke jumlah batch bukti. Tanpa batch -> 0.0.
         confidence = min(0.85, 0.30 + 0.15 * (avg_q.get("n_batches") or 0))
+        # Evidence terstruktur (FE render sebagai pills, bukan string mentah).
+        # Format lama "waste_aggregation:..:.." tetap dipertahankan di
+        # evidence_meta untuk kompatibilitas audit; FE memakai evidence_ui.
         evidence: list[str] = []
+        evidence_ui: list[dict] = []
         if avg_q.get("n_batches"):
             evidence.append(f"waste_aggregation:{school_id}:{sppg_id}:batches={avg_q['n_batches']}")
+            evidence_ui.append({"kind": "agregat", "label": f"{school_id} · {sppg_id} · {avg_q['n_batches']} batch"})
         if wrow:
             evidence.append(f"waste:{batch_id}:Q1={wrow[0]}:Q2={wrow[1]}:Q3={wrow[2]}:Q4={wrow[3]}")
+            evidence_ui.append({"kind": "batch", "label": f"Batch {batch_id} · Q4 {wrow[3]}%"})
         evidence += [f"signal:{s['signal_id']}:{s['source']}" for s in signals[:5]]
+        for s in signals[:5]:
+            label_src = {"sopir": "Sopir", "sekolah": "Sekolah", "ortu": "Orang tua",
+                         "dapur": "Dapur", "chef": "Chef"}.get(s["source"], s["source"])
+            evidence_ui.append({"kind": "sinyal", "label": f"{label_src}: {(s['text'] or '')[:40]}"})
+        # Nama menu Title Case untuk UI (solver tetap snake_case internal).
+        def _title_case(name: str) -> str:
+            return " ".join(w.capitalize() for w in str(name).split("_"))
         # Solver deterministik m4_menu (kalori/protein/biaya dari angka per 100 g).
         from app.ml.m4_menu import solve as menu_solve
         from app.ml.types import MenuConstraints, MenuItem
@@ -2481,7 +2494,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             kcal = sum(e.item.kcal_per_100g * e.qty_g / 100 for e in plan.entries)
             protein = sum(e.item.protein_per_100g * e.qty_g / 100 for e in plan.entries)
             cost = sum(e.item.price_per_100g * e.qty_g / 100 for e in plan.entries)
-            names = " + ".join(e.item.name for e in plan.entries)
+            names = " + ".join(_title_case(e.item.name) for e in plan.entries)
             alasan_parts = []
             if avg_q.get("Q4") is not None and avg_q["Q4"] >= 30:
                 alasan_parts.append(f"sisa Q4 rata-rata {avg_q['Q4']:.0f}% ({avg_q['n_batches']} batch 7 hari)")
@@ -2526,6 +2539,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "options": opzioni, "akg_source": "akg.csv (Permenkes 28/2019) + tkpi.csv (TKPI 2017)",
                 "open_questions": ["ambang per porsi final (Peraturan BGN 5/2026 Pasal 5(3); Juknis 401.1/2025 Tabel 2)"],
                 "confidence": result.confidence, "evidence": list(result.evidence),
+                "evidence_ui": evidence_ui,
                 "model": result.model, "prompt_version": result.prompt_version,
                 "gate": result.gate(threshold=triage_conf), "basis": "api_nyata",
                 "sisa_rata7h": avg_q, "signals_count": len(signals)}

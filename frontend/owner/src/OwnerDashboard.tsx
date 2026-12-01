@@ -21,11 +21,26 @@ export type DashboardDecision = {
   title: string;
   meta: string;
   evidence: string[];
+  evidenceUi?: Array<{ kind: string; label: string }>;
   confidence: number;
   gate: "auto" | "needs_review" | string;
 };
 
 export type DashboardSignal = { id: string; source: string; text: string; urgency: string; created_at?: string };
+
+function severityRank(q4: number | null | undefined) {
+  if (q4 === null || q4 === undefined) return 2;
+  if (q4 < 35) return 0;
+  if (q4 < 60) return 1;
+  return 3;
+}
+
+function statusPill(q4: number | null | undefined) {
+  if (q4 === null || q4 === undefined) return <Badge>Belum dicatat</Badge>;
+  if (q4 < 35) return <Badge variant="destructive">Kritis</Badge>;
+  if (q4 < 60) return <Badge variant="secondary">Pantau</Badge>;
+  return <Badge>Aman</Badge>;
+}
 
 function qbarClass(v: number | null) {
   if (v === null || v === undefined) return "";
@@ -108,17 +123,17 @@ export function OwnerDashboard(props: {
           </CardHeader>
           <CardContent>
             <strong className="kpi-value kpi-num">{q4 === null || q4 === undefined ? "–" : `${q4}%`}</strong>
-            <span className="hint">Kiriman terpilih</span>
+            <span className="hint">Sisa kuadran 4 · kiriman terpilih</span>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>Ompreng diterima</CardDescription>
+            <CardDescription>Kiriman tercatat</CardDescription>
             <span className="kpi-icon" aria-hidden="true"><Package size={16} /></span>
           </CardHeader>
           <CardContent>
             <strong className="kpi-value kpi-num">{kpi.diterima}</strong>
-            <span className="hint">{`${kpi.kiriman} kiriman`}</span>
+            <span className="hint">{`${kpi.kiriman} kiriman · status diterima/dihitung`}</span>
           </CardContent>
         </Card>
         <Card>
@@ -147,8 +162,8 @@ export function OwnerDashboard(props: {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Tren sisa 7 hari</CardTitle>
-              <CardDescription>Persentase ompreng habis per kuadran. Hari tanpa data = gap, bukan 0.</CardDescription>
+              <CardTitle>Tren sisa Q1-Q4</CardTitle>
+              <CardDescription>Persentase sisa per kuadran (bukan habis). Merah = sisa tinggi = perhatian. Hari tanpa data = gap, bukan 0.</CardDescription>
             </div>
           </CardHeader>
           <CardContent>
@@ -187,11 +202,12 @@ export function OwnerDashboard(props: {
                   <div className="decision-body">
                     <h3>{d.title}</h3>
                     <p className="hint">{d.meta}</p>
+                    <p className="hint">{`Keyakinan AI ${d.confidence.toFixed(2)} · ${d.gate === "auto" ? "bisa dipakai" : "perlu ditinjau"}`}</p>
                     <div>
                       {gateBadge(d.gate)}{" "}
-                      {d.evidence.map((e, i) => (
-                        <Badge key={i} variant="outline">{e}</Badge>
-                      ))}
+                      {(d.evidenceUi && d.evidenceUi.length > 0
+                        ? d.evidenceUi.map((e, i) => <Badge key={i} variant="outline">{e.label}</Badge>)
+                        : d.evidence.map((e, i) => <Badge key={i} variant="outline">{e}</Badge>))}
                     </div>
                     {deferred[d.id] && <p className="hint">{deferred[d.id]}</p>}
                   </div>
@@ -206,8 +222,8 @@ export function OwnerDashboard(props: {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Sisa per sekolah</CardTitle>
-            <CardDescription>Rata-rata 7 hari per kuadran (agregat tercatat).</CardDescription>
+            <CardTitle>{`Sisa per sekolah [${agg.items.length}]`}</CardTitle>
+            <CardDescription>Persentase sisa rata-rata 7 hari per kuadran (bukan habis). Merah = sisa tinggi. Urutan: Kritis dulu.</CardDescription>
           </div>
           {agg.loading ? null : <Badge>{`${agg.items.length} sekolah`}</Badge>}
         </CardHeader>
@@ -231,12 +247,8 @@ export function OwnerDashboard(props: {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {agg.items.slice(0, 8).map((r) => {
+                {[...agg.items].sort((a, b) => severityRank(a.avg_q4) - severityRank(b.avg_q4)).slice(0, 8).map((r) => {
                   const v = (x: number | null) => (x === null || x === undefined ? "–" : `${x.toFixed(0)}%`);
-                  const status = r.avg_q4 === null ? <Badge>Belum dicatat</Badge>
-                    : r.avg_q4 < 35 ? <Badge variant="destructive">Kritis</Badge>
-                    : r.avg_q4 < 60 ? <Badge variant="secondary">Pantau</Badge>
-                    : <Badge>Aman</Badge>;
                   return (
                     <TableRow key={`${r.school_id}-${r.sppg_id}`}>
                       <TableCell><strong>{r.school_id}</strong><br /><span className="hint">{`${r.batches} kiriman`}</span></TableCell>
@@ -244,7 +256,7 @@ export function OwnerDashboard(props: {
                       <TableCell><span className={`qbar ${qbarClass(r.avg_q2)}`}><i style={{ width: `${r.avg_q2 ?? 0}%` }} /></span>{v(r.avg_q2)}</TableCell>
                       <TableCell><span className={`qbar ${qbarClass(r.avg_q3)}`}><i style={{ width: `${r.avg_q3 ?? 0}%` }} /></span>{v(r.avg_q3)}</TableCell>
                       <TableCell><span className={`qbar ${qbarClass(r.avg_q4)}`}><i style={{ width: `${r.avg_q4 ?? 0}%` }} /></span>{v(r.avg_q4)}</TableCell>
-                      <TableCell>{status}</TableCell>
+                      <TableCell>{statusPill(r.avg_q4)}</TableCell>
                     </TableRow>
                   );
                 })}

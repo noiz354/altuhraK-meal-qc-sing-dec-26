@@ -136,6 +136,7 @@ type MenuPlan = {
   options: MenuOption[];
   confidence: number;
   evidence: string[];
+  evidence_ui?: Array<{ kind: string; label: string }>;
   model: string;
   prompt_version: string;
   gate: string;
@@ -154,12 +155,14 @@ type MenuPlan = {
   _fetchError?: string;
 };
 type Signal = { signal_id?: string; id?: string; source?: string; text?: string; urgency?: string; created_at?: string };
+type EvidenceUi = { kind: string; label: string };
 type Decision = {
   id: string;
   kind: "menu" | "signal";
   title: string;
   meta: string;
   evidence: string[];
+  evidenceUi?: EvidenceUi[];
   confidence: number;
   gate: string;
   model?: string;
@@ -571,12 +574,14 @@ export default function App() {
   const batch = items.find((b) => b.batch_id === firstBatchId);
   const q4 = waste?.Q4 ?? null;
 
-  // KPI AC-1: dari backend (bukan hardcode).
-  const diterima = items.filter((b) => b.status === "diterima").length;
+  // KPI: kiriman dhitung dari status nyata (dihitung = sudah dicatat sekolah);
+  // "diterima" saja terlalu sempit — batch seed berstatus "dihitung" sehingga
+  // KPI lama selalu 0 walau 28 kiriman tercatat. Label: "Kiriman tercatat".
+  const diterima = items.filter((b) => b.status === "diterima" || b.status === "dihitung").length;
   const signalsTotal = signalsState.items.length;
   const decisions: Decision[] = [];
   if (firstBatchId) {
-    const plan = menuState.data as MenuPlan | null;
+    const plan = menuState.data as (MenuPlan & { evidence_ui?: EvidenceUi[] }) | null;
     if (plan) {
       const opt = plan.options[0];
       if (opt) decisions.push({
@@ -585,6 +590,7 @@ export default function App() {
         title: `Revisi menu: ${opt.nama}`,
         meta: `${opt.alasan} · sisa 7 hari ${opt.sisa_rata7h ?? "-"}%`,
         evidence: plan.evidence || [],
+        evidenceUi: plan.evidence_ui || [],
         confidence: plan.confidence,
         gate: plan.gate,
         model: plan.model,
