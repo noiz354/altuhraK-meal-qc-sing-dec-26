@@ -1,0 +1,15 @@
+[Unit]
+Description=Meal QC RTSP test publisher (cctv_test.mp4 -> mediamtx/cctv)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/bin/bash /home/norman2/ai-builder-cup-26-hackathon/scripts/cctv/publish-test-loop.sh
+Restart=always
+RestartSec=3
+Environment=RTSP_URL=rtsp://127.0.0.1:8554/cctv
+Environment=RTSP_TEST_VIDEO=/home/norman2/ai-builder-cup-26-hackathon/adopt/yolo/VisionTrack/videos/cctv_test.mp4
+
+[Install]
+WantedBy=default.target

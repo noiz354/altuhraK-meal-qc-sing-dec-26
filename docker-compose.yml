@@ -99,7 +99,8 @@ services:
     command: ["/conf/mediamtx.yml"]
     volumes:
       - ./infra/mediamtx:/conf:ro
-    ports: ["8554:8554", "8888:8888", "8889:8889"]
+      - mediamtx-recordings:/recordings
+    ports: ["8554:8554", "8888:8888", "8889:8889", "9997:9997"]
     restart: unless-stopped
 
   # Worker ARQ — proses job (vision/stt/webhook/ocr/menu/triage)
@@ -268,3 +269,4 @@ volumes:
   prometheus-data:
   grafana-data:
   loki-data:
+  mediamtx-recordings:
