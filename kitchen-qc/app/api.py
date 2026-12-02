@@ -5,7 +5,8 @@ Kontrak: docs/api/openapi.yaml (batch-first, 18 path).
 """
 from __future__ import annotations
 
-import io, json, logging, os, wave, time
+import io, json, logging, os, re, wave, time
+import datetime as _dt
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile, Request
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -80,6 +81,28 @@ def _err(message: str) -> int:
 def _authed(x_api_key: str | None):
     if x_api_key != config.QC_API_KEY:
         raise HTTPException(status_code=401, detail="invalid_api_key")
+
+
+# Kontrak ID path/query (audit 2026-12-02 §4 FR-3, OQ-1/OQ-2): bentuk salah = 422
+# "invalid_id"; bentuk benar tapi baris tidak ada = 404 dari handler.
+_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$")
+
+
+def _valid_id(value: str, detail: str = "invalid_id") -> str:
+    if not _ID_RE.match(value or ""):
+        raise HTTPException(status_code=422, detail=detail)
+    return value
+
+
+def _valid_date(value: str, detail: str = "invalid_id") -> str:
+    """Tanggal YYYY-MM-DD yang benar-benar ada di kalender (bukan 2026-13-45)."""
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", value or ""):
+        raise HTTPException(status_code=422, detail=detail)
+    try:
+        _dt.date.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(status_code=422, detail=detail)
+    return value
 
 
 def _invoice_rows_from_vision(vres) -> list[dict]:
@@ -588,7 +611,9 @@ class SupplierEvalBody(BaseModel):
     harga_pasar: float | None = Field(default=None, gt=0)
 
 class InvoicePayBody(BaseModel):
-    invoice_id: str
+    # opsional: path /v1/invoices/{invoice_id}/pay sudah membawa id; body hanya
+    # penjaga kecocokan (dikirim frontend lama). {} tetap sah -> 404 bila nota tak ada.
+    invoice_id: str | None = None
 
 class JobEnqueueBody(BaseModel):
     kind: str
@@ -861,6 +886,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/jobs/{job_id}", tags=["Platform"])
     async def get_job(job_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(job_id)
         row = store.get_job(conn, job_id)
         if not row:
             raise HTTPException(status_code=404, detail="job_not_found")
@@ -880,6 +906,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def job_events(job_id: str, ticket: str | None = None,
                          x_api_key: str | None = Header(default=None)):
         # Auth: header X-Api-Key ATAU query ticket (EventSource tidak bisa set header).
+        _valid_id(job_id)
         if not app.state.sse_tickets.consume(ticket):
             _authed(x_api_key)
         row = store.get_job(conn, job_id)
@@ -911,6 +938,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/qc/live/{camera_id}/events", tags=["Live"])
     async def live_events(camera_id: str, ticket: str | None = None,
                           x_api_key: str | None = Header(default=None)):
+        _valid_id(camera_id)
         if not app.state.sse_tickets.consume(ticket):
             _authed(x_api_key)
         async def _gen():
@@ -933,6 +961,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/batches/{batch_id}/events", tags=["Batch"])
     async def batch_events(batch_id: str, ticket: str | None = None,
                            x_api_key: str | None = Header(default=None)):
+        _valid_id(batch_id)
         if not app.state.sse_tickets.consume(ticket):
             _authed(x_api_key)
         if not store.get_batch(conn, batch_id):
@@ -985,6 +1014,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/siswa/sync-status", tags=["Siswa"])
     async def siswa_sync_status(idempotency_key: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(idempotency_key)
         row = store.get_sync(conn, idempotency_key)
         if not row:
             raise HTTPException(status_code=404, detail="not_found")
@@ -1046,6 +1076,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/siswa/{siswa_ref}", tags=["Siswa"])
     async def get_siswa(siswa_ref: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(siswa_ref)
         row = store.get_siswa(conn, siswa_ref)
         if row is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -1055,6 +1086,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def enroll_siswa_face(siswa_ref: str, body: SiswaFaceEnroll,
                                 x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(siswa_ref)
         try:
             row = store.set_siswa_face_enroll(conn, siswa_ref, enrolled=body.face_enrolled,
                                               status=body.enroll_status,
@@ -1116,6 +1148,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def get_batch_triage(batch_id: str, x_api_key: str | None = Header(default=None)):
         # pola adopsi Civic-Connect AITriageCard: advisory read untuk UI; tanpa evidence -> needs_review.
         _authed(x_api_key)
+        _valid_id(batch_id)
         with conn.cursor() as cur:
             cur.execute("SELECT batch_id, school_id FROM batches WHERE batch_id=%s", (batch_id,))
             if not cur.fetchone():
@@ -1188,6 +1221,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/settings/{key}", tags=["Platform"])
     async def update_setting(key: str, body: SettingsBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(key)
         if key not in store.SETTING_KEYS:
             raise HTTPException(404, "unknown_setting_key")
         try:
@@ -1290,6 +1324,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/bahan/{kode}", tags=["Menu"])
     async def get_bahan(kode: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(kode)
         row = store.get_bahan(conn, kode)
         if row is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -1298,6 +1333,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/bahan/{kode}", tags=["Menu"])
     async def update_bahan(kode: str, body: BahanUpdate, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(kode)
         try:
             row = store.update_bahan(conn, kode, **body.model_dump(exclude_none=True))
         except ValueError as e:
@@ -1309,6 +1345,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.delete("/v1/bahan/{kode}", tags=["Menu"])
     async def delete_bahan(kode: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(kode)
         outcome = store.delete_bahan(conn, kode)
         if outcome == "not_found":
             raise HTTPException(status_code=404, detail="not_found")
@@ -1338,6 +1375,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/makanan/{makanan_id}", tags=["Menu"])
     async def get_makanan(makanan_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(makanan_id)
         row = store.get_makanan(conn, makanan_id)
         if row is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -1346,6 +1384,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/makanan/{makanan_id}", tags=["Menu"])
     async def update_makanan(makanan_id: str, body: MakananUpdate, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(makanan_id)
         try:
             row = store.update_makanan(conn, makanan_id, **body.model_dump(exclude_none=True))
         except ValueError as e:
@@ -1357,6 +1396,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.delete("/v1/makanan/{makanan_id}", tags=["Menu"])
     async def delete_makanan(makanan_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(makanan_id)
         if store.delete_makanan(conn, makanan_id) == "not_found":
             raise HTTPException(status_code=404, detail="not_found")
         return {"deleted": makanan_id}
@@ -1364,6 +1404,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/makanan/{makanan_id}/komposisi", tags=["Menu"])
     async def set_komposisi(makanan_id: str, body: KomposisiBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(makanan_id)
         try:
             return store.set_makanan_komposisi(conn, makanan_id, [i.model_dump() for i in body.komposisi])
         except KeyError as e:
@@ -1374,6 +1415,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/sppg/{sppg_id}/bahan", tags=["Menu"])
     async def list_sppg_bahan(sppg_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(sppg_id)
         rows = store.list_sppg_bahan(conn, sppg_id)
         if rows is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -1383,6 +1425,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def set_sppg_bahan(sppg_id: str, body: SppgBahanBody, x_api_key: str | None = Header(default=None)):
         """Kebutuhan manual per SPPG (permintaan dapur). Ganti seluruh baris manual."""
         _authed(x_api_key)
+        _valid_id(sppg_id)
         try:
             rows = store.set_sppg_bahan(conn, sppg_id, [i.model_dump() for i in body.items])
         except KeyError:
@@ -1396,6 +1439,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                 x_api_key: str | None = Header(default=None)):
         """Salin shopping_list menu-plans -> kebutuhan SPPG (idempoten per plan)."""
         _authed(x_api_key)
+        _valid_id(sppg_id)
         try:
             result = store.import_sppg_bahan_from_plan(conn, sppg_id, body.plan_id)
         except KeyError as e:
@@ -1409,6 +1453,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def pakai_sppg_bahan(sppg_id: str, body: SppgBahanBody, x_api_key: str | None = Header(default=None)):
         """Catat pemakaian bahan (mengurangi stok). Stok tidak boleh negatif."""
         _authed(x_api_key)
+        _valid_id(sppg_id)
         try:
             rows = store.use_sppg_bahan(conn, sppg_id, [i.model_dump() for i in body.items])
         except KeyError as e:
@@ -1421,6 +1466,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def get_sppg_stok(sppg_id: str, x_api_key: str | None = Header(default=None)):
         """Kartu stok: kebutuhan vs terpakai vs sisa (+ status aman/menipis/habis)."""
         _authed(x_api_key)
+        _valid_id(sppg_id)
         rows = store.get_sppg_stok(conn, sppg_id)
         if rows is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -1429,6 +1475,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/menu-plans/{plan_id}", tags=["Menu"])
     async def get_menu_plan(plan_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(plan_id)
         plan = store.get_menu_plan(conn, plan_id)
         if plan is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -1439,6 +1486,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.post("/v1/menu-plans/{plan_id}/export.csv", tags=["Menu"])
     async def export_menu_plan(plan_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(plan_id)
         plan = store.get_menu_plan(conn, plan_id)
         if plan is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -1473,6 +1521,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/batches/{batch_id}", tags=["Batch"])
     async def get_batch(batch_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         if config.CACHE_ENABLED:
             cached = _cache.get_json(f"batch:{batch_id}")
             if cached:
@@ -1492,6 +1541,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                          idempotency_key: str | None = Header(default=None),
                          x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         row = store.get_batch(conn, batch_id)
         if not row:
             raise HTTPException(status_code=404, detail="not_found")
@@ -1537,6 +1587,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def put_waste(batch_id: str, body: WasteBody,
                         x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         if not any(v is not None for v in [body.Q1, body.Q2, body.Q3, body.Q4]):
             raise HTTPException(status_code=422, detail="waste_empty")
         try:
@@ -1560,6 +1611,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/batches/{batch_id}/waste", tags=["Waste"])
     async def get_waste(batch_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         try:
             with conn.cursor() as cur:
                 cur.execute("SELECT * FROM waste WHERE batch_id = %s", (batch_id,))
@@ -1576,6 +1628,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def waste_prediction(batch_id: str, x_api_key: str | None = Header(default=None)):
         """Prediksi sisa (AT-11 AC-13/14/17): prediktor injeksi, kuartil dari p50."""
         _authed(x_api_key)
+        _valid_id(batch_id)
         try:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
@@ -1803,6 +1856,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def create_signal(batch_id: str, body: SignalCreate,
                             x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         if not store.get_batch(conn, batch_id):
             raise HTTPException(status_code=404, detail="not_found")
         # P1a: per-batch rate limit server-side (celah audit 5.3) — 1 signal per 30 dtk per batch+source.
@@ -1831,6 +1885,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/batches/{batch_id}/signals", tags=["Signal"])
     async def list_signals(batch_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         with conn.cursor() as cur:
             cur.execute("SELECT signal_id, source, text, urgency, created_at FROM signals WHERE batch_id = %s ORDER BY created_at DESC", (batch_id,))
             rows = cur.fetchall()
@@ -1944,27 +1999,20 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         from app import live as _live
         if not _live.valid_camera_id(camera_id):
             raise HTTPException(status_code=422, detail="invalid_camera_id")
-        # Auto-register: tanya URL publish = niat siaran → daftarkan pasif.
-        try:
-            if store.ensure_camera(conn, camera_id):
-                log.warning(json.dumps({"event": "cctv_auto_register",
-                    "camera": camera_id}, separators=(",", ":")))
-        except Exception:
-            try:
-                conn.rollback()
-            except Exception:
-                pass
+        # Read-only (audit 2026-12-02 §4 FR-5): kamera yang tidak terdaftar 404, tanpa
+        # INSERT. Pendaftaran sah tetap di POST /v1/qc/photos (mode monitoring).
+        # shortcut: kamera yang hanya punya live_frames (tanpa baris `cameras`) ikut 404
+        # walau muncul di /v1/cameras/discover; daftarkan lewat POST /v1/cameras bila perlu.
+        with conn.cursor() as cur:
+            cur.execute("SELECT hls_url FROM cameras WHERE id=%s", (camera_id,))
+            row = cur.fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="camera_not_found")
         whip = f"{config.MTX_WHIP_URL.rstrip('/')}/{camera_id}/whip"
         hls = f"{config.MTX_HLS_URL.rstrip('/')}/{camera_id}/index.m3u8"
         whep = f"{config.MTX_WHIP_URL.rstrip('/')}/{camera_id}/whep"
-        try:
-            with conn.cursor() as cur:
-                cur.execute("SELECT hls_url FROM cameras WHERE id=%s", (camera_id,))
-                row = cur.fetchone()
-            if row and row[0]:
-                hls = row[0]
-        except Exception:
-            conn.rollback()
+        if row[0]:
+            hls = row[0]
         log.warning(json.dumps({"event": "cctv_publish", "camera": camera_id},
                             separators=(",", ":")))
         return {"camera_id": camera_id, "whip_url": whip,
@@ -1991,6 +2039,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/cameras/{camera_id}/alerts", tags=["CCTV"])
     async def list_camera_alerts(camera_id: str, limit: int = 50, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(camera_id)
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM cameras WHERE id=%s", (camera_id,))
             if not cur.fetchone():
@@ -2012,6 +2061,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.post("/v1/cameras/{camera_id}/alert", status_code=201, tags=["CCTV"])
     async def ingest_alert(camera_id: str, body: AlertIngestBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(camera_id)
         with conn.cursor() as cur:
             cur.execute("SELECT id FROM cameras WHERE id=%s", (camera_id,))
             if not cur.fetchone():
@@ -2051,6 +2101,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/sppg/{sppg_id}", tags=["Batch"])
     async def get_sppg(sppg_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(sppg_id)
         row = store.get_sppg(conn, sppg_id)
         if row is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -2059,6 +2110,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/sppg/{sppg_id}", tags=["Batch"])
     async def update_sppg(sppg_id: str, body: SpgUpdate, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(sppg_id)
         try:
             row = store.update_sppg(conn, sppg_id, **body.model_dump(exclude_none=True))
         except ValueError as e:
@@ -2070,6 +2122,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.delete("/v1/sppg/{sppg_id}", tags=["Batch"])
     async def delete_sppg(sppg_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(sppg_id)
         outcome = store.delete_sppg(conn, sppg_id)
         if outcome == "not_found":
             raise HTTPException(status_code=404, detail="not_found")
@@ -2157,6 +2210,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def redeem_device_link(code: str, x_api_key: str | None = Header(default=None)):
         """Tukar kode QR jadi school_id (sekali pakai; kedaluwarsa/sudah dipakai -> 410)."""
         _authed(x_api_key)
+        _valid_id(code)
         row = store.redeem_device_link(conn, code)
         if row is None:
             raise HTTPException(status_code=410, detail="kode_kedaluwarsa_atau_terpakai")
@@ -2172,6 +2226,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/schools/{school_id}", tags=["Batch"])
     async def get_school(school_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(school_id)
         row = store.get_school(conn, school_id)
         if row is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -2180,6 +2235,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/schools/{school_id}", tags=["Batch"])
     async def update_school(school_id: str, body: SchoolUpdate, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(school_id)
         try:
             row = store.update_school(conn, school_id, **body.model_dump(exclude_none=True))
         except ValueError as e:
@@ -2191,6 +2247,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.delete("/v1/schools/{school_id}", tags=["Batch"])
     async def delete_school(school_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(school_id)
         outcome = store.delete_school(conn, school_id)
         if outcome == "not_found":
             raise HTTPException(status_code=404, detail="not_found")
@@ -2201,6 +2258,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/schools/{school_id}/targets", tags=["Batch"])
     async def get_school_targets(school_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(school_id)
         if store.get_school(conn, school_id) is None:
             raise HTTPException(status_code=404, detail="not_found")
         row = store.get_school_targets(conn, school_id)
@@ -2212,6 +2270,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def put_school_targets(school_id: str, body: SchoolTargetsBody,
                                  x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(school_id)
         try:
             return store.put_school_targets(conn, school_id, **body.model_dump())
         except KeyError:
@@ -2222,6 +2281,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/schools/{school_id}/diet-summary", tags=["Batch"])
     async def get_school_diet_summary(school_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(school_id)
         row = store.get_school_diet_summary(conn, school_id)
         if row is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -2240,6 +2300,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                   "prioritas": f"{body.school_id} Q4 di bawah 35% tiga hari berturut",
                   "acak": f"{body.school_id} kontrol acak minggu ini"}.get(body.strata, body.school_id)
         iid = __import__("uuid").uuid4().hex
+        store.create_inspection(conn, iid)
         store.append_audit(conn, iid, f"inspection:{body.strata}")
         conn.commit()
         return {"id": iid, "alasan": alasan, "checklist": body.checklist}
@@ -2247,6 +2308,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/batches/{batch_id}/audit", tags=["Audit"])
     async def get_batch_audit(batch_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         if not store.get_batch(conn, batch_id):
             raise HTTPException(status_code=404, detail="not_found")
         with conn.cursor() as cur:
@@ -2441,6 +2503,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                    x_api_key: str | None = Header(default=None)):
         """Thumbnail frame tersimpan untuk galeri (AC-17). Tanpa masking (F40)."""
         _authed(x_api_key)
+        _valid_id(frame_id)
         from app import live as _live
         if not frame_id or "/" in frame_id or "\\" in frame_id or ".." in frame_id:
             raise HTTPException(status_code=404, detail="not_found")
@@ -2488,6 +2551,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         QC_CAMERAS; bila kosong, proksi ke kamera IP dari env (anti-SSRF).
         """
         _authed(x_api_key)
+        _valid_id(camera_id)
         from app import live as _live
         t0 = time.monotonic()
         # Validasi lebar: 160..1920 kelipatan 16 (AC-5).
@@ -2768,6 +2832,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         dihitung server. OCR asli tetap utuh; basis tidak berubah.
         """
         _authed(x_api_key)
+        _valid_id(invoice_id)
         role = (x_role or "owner").lower()
         if role not in config.INVOICE_ROLES:
             raise HTTPException(status_code=404, detail="not_found")
@@ -2828,6 +2893,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def follow_up_signal(batch_id: str, signal_id: str, body: FollowUpBody,
                                x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
+        _valid_id(signal_id)
         with conn.cursor() as cur:
             cur.execute("SELECT signal_id FROM signals WHERE signal_id = %s AND batch_id = %s", (signal_id, batch_id))
             if not cur.fetchone():
@@ -2854,6 +2921,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/routes/{sppg_id}", tags=["Batch"])
     async def upsert_route(sppg_id: str, body: RouteBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(sppg_id)
         if body.sppg_id != sppg_id:
             raise HTTPException(status_code=422, detail="sppg_mismatch")
         for s in body.suppliers:
@@ -2871,6 +2939,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/routes/{sppg_id}", tags=["Batch"])
     async def get_route(sppg_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(sppg_id)
         try:
             row = store.get_route(conn, sppg_id)
         except (OperationalError, InterfaceError, InternalError):
@@ -2884,8 +2953,12 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/locations/{kind}/{ref_id}", tags=["Batch"])
     async def put_location(kind: str, ref_id: str, body: LocationBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(ref_id)
         if kind not in ("sppg", "school"):
             raise HTTPException(status_code=422, detail="kind_tidak_dikenal")
+        exists = store.get_sppg(conn, ref_id) if kind == "sppg" else store.get_school(conn, ref_id)
+        if exists is None:
+            raise HTTPException(status_code=404, detail=f"{kind}_not_found")
         return store.upsert_location(conn, kind, ref_id, body.lat, body.lon, body.jam_makan)
 
     @app.get("/v1/locations/{kind}", tags=["Batch"])
@@ -2899,6 +2972,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.post("/v1/routes/{sppg_id}/optimize", tags=["Batch"])
     async def optimize_route(sppg_id: str, body: RouteOptimizeBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(sppg_id)
         if body.depot is not None:
             depot = (body.depot.lat, body.depot.lon)
         else:
@@ -2955,6 +3029,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def get_route_plan(sppg_id: str, tanggal: str, mode: str = "antar",
                              x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(sppg_id)
+        _valid_date(tanggal)
         if mode not in ("antar", "jemput"):
             raise HTTPException(status_code=422, detail="mode_tidak_dikenal")
         plan = store.get_route_plan(conn, sppg_id, tanggal, mode)
@@ -2967,14 +3043,19 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def upsert_schedule(sppg_id: str, tanggal: str, body: ScheduleBody,
                               x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(sppg_id)
+        _valid_date(tanggal)
         if body.sppg_id != sppg_id or body.tanggal != tanggal:
             raise HTTPException(status_code=422, detail="schedule_mismatch")
+        if store.get_sppg(conn, sppg_id) is None:
+            raise HTTPException(status_code=404, detail="sppg_not_found")
         return store.upsert_schedule(conn, sppg_id, tanggal, body.menu, body.porsi)
 
     @app.get("/v1/schedules/{sppg_id}", tags=["Batch"])
     async def list_schedules(sppg_id: str, x_api_key: str | None = Header(default=None),
                              date_from: str = "", date_to: str = ""):
         _authed(x_api_key)
+        _valid_id(sppg_id)
         items = store.list_schedules(conn, sppg_id, date_from or "0000-00-00", date_to or "9999-99-99")
         return {"items": items}
 
@@ -2989,6 +3070,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                 x_api_key: str | None = Header(default=None),
                                 x_role: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(supplier_id)
         if body.supplier_id != supplier_id:
             raise HTTPException(status_code=422, detail="supplier_mismatch")
         try:
@@ -3008,6 +3090,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                   harga_per_porsi: float | None = None,
                                   harga_pasar: float | None = None):
         _authed(x_api_key)
+        _valid_id(supplier_id)
         if not _supplier_role_ok(x_role):
             raise HTTPException(status_code=403, detail="forbidden")
         try:
@@ -3025,9 +3108,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def pay_invoice(invoice_id: str, body: InvoicePayBody,
                           x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        if body.invoice_id != invoice_id:
+        _valid_id(invoice_id)
+        if body.invoice_id and body.invoice_id != invoice_id:
             raise HTTPException(status_code=422, detail="invoice_mismatch")
-        return store.pay_invoice(conn, invoice_id)
+        paid = store.pay_invoice(conn, invoice_id)
+        if paid is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return paid
 
     @app.get("/v1/invoices", tags=["Evidence"])
     async def list_invoices(limit: int = 50, x_api_key: str | None = Header(default=None)):
@@ -3039,6 +3126,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def get_invoice(invoice_id: str, x_api_key: str | None = Header(default=None)):
         """Detail 1 nota: header + rows + status bayar (drawer + cetak)."""
         _authed(x_api_key)
+        _valid_id(invoice_id)
         inv = store.get_invoice(conn, invoice_id)
         if inv is None:
             raise HTTPException(status_code=404, detail="not_found")
@@ -3108,6 +3196,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                x_api_key: str | None = Header(default=None)):
         """Status bayar instansi: diajukan/dibayar/janji_bayar + tanggal janji."""
         _authed(x_api_key)
+        _valid_id(invoice_id)
         if store.get_invoice(conn, invoice_id) is None:
             raise HTTPException(status_code=404, detail="not_found")
         try:
@@ -3120,6 +3209,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def get_live_mjpeg(camera_id: str, rung: str | None = None,
                              x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(camera_id)
         if not rung:
             raise HTTPException(status_code=422, detail="rung_required")
         if not _camera_known(camera_id, conn):
@@ -3176,6 +3266,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                               idempotency_key: str | None = Header(default=None),
                               x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         if not (idempotency_key or "").strip():
             raise HTTPException(status_code=422, detail="idempotency_key_required")
         # Payload: kind + ukuran file (file itu sendiri tidak disimpan di tabel ini).
@@ -3196,6 +3287,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                            idempotency_key: str | None = Header(default=None),
                            x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         horizon_days = (body.horizon_days if body and body.horizon_days is not None else 10)
         include_foodbank = bool(body and body.include_foodbank)
         batch = store.get_batch(conn, batch_id)
@@ -3361,6 +3453,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                            idempotency_key: str | None = Header(default=None),
                            x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         if not body.verifikasi_suhu:
             raise HTTPException(status_code=422, detail="verifikasi_suhu_required")
         if not store.get_batch(conn, batch_id):
@@ -3390,16 +3483,44 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.post("/v1/batches/{batch_id}/incidents", status_code=201, tags=["Incident"])
     async def create_incident(batch_id: str, body: IncidentBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
+        if store.get_batch(conn, batch_id) is None:
+            raise HTTPException(status_code=404, detail="batch_not_found")
         iid = __import__("uuid").uuid4().hex
+        now = store._now()
+        # Cek induk + tulis dalam satu transaksi (satu commit per unit kerja).
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO incidents(incident_id,batch_id,reported_by,symptoms,severity,status,"
+                "level,sent_at,acked,escalation_minutes) VALUES (%s,%s,%s,%s,%s,'open',1,%s,false,%s)",
+                (iid, batch_id, body.reported_by or "unknown", json.dumps(body.symptoms or []),
+                 body.severity or "low", now, getattr(config, "ESCALATION_WARN_MIN", 30)))
+        conn.commit()
+        store.append_audit(conn, iid, "incident:open")
+        conn.commit()
         return {"incident_id": iid, "batch_id": batch_id, "status": "open", "level": 1,
-                "sent_at": store._now(), "acked": False}
+                "sent_at": now, "acked": False}
 
     @app.post("/v1/batches/{batch_id}/incidents/{incident_id}/ack", tags=["Incident"])
     async def ack_incident_batch(batch_id: str, incident_id: str, body: IncidentAckBody,
                                  x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
+        _valid_id(incident_id)
+        if store.get_batch(conn, batch_id) is None:
+            raise HTTPException(status_code=404, detail="batch_not_found")
+        now = store._now()
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE incidents SET acked=true, acked_at=%s, acked_by=%s "
+                "WHERE incident_id=%s AND batch_id=%s RETURNING incident_id",
+                (now, body.acked_by or "unknown", incident_id, batch_id))
+            if cur.fetchone() is None:
+                conn.rollback()
+                raise HTTPException(status_code=404, detail="incident_not_found")
+        conn.commit()
         return {"incident_id": incident_id, "batch_id": batch_id, "status": "acked",
-                "acked": True, "acked_at": store._now()}
+                "acked": True, "acked_at": now}
 
     # --- AT-05 F06/F29 control-room (di atas incident AT-03; jalur batch lama di atas tidak diubah) ---
     _ACK_ROLES = getattr(config, "COLDCHAIN_ACK_ROLES", {"owner", "admin", "pengawas", "kadapur"})
@@ -3436,6 +3557,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                      x_role: str | None = Header(default=None),
                                      x_actor: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(incident_id)
         role = (x_role or "owner").lower()
         if role not in _ACK_ROLES:
             raise HTTPException(status_code=403, detail="forbidden")
@@ -3480,6 +3602,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def mark_notification_read(notification_id: str,
                                      x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(notification_id)
         with conn.cursor() as cur:
             cur.execute("UPDATE notifications SET read = TRUE WHERE id = %s", (notification_id,))
             if cur.rowcount == 0:
@@ -3723,6 +3846,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def get_photo(photo_id: str, x_api_key: str | None = Header(default=None)):
         """Ambil bytes foto Q1-Q4 dari S3 (metadata tetap di photo_uploads)."""
         _authed(x_api_key)
+        _valid_id(photo_id)
         if not photo_id or "/" in photo_id or "\\" in photo_id or ".." in photo_id:
             raise HTTPException(status_code=404, detail="not_found")
         try:
@@ -3747,6 +3871,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def vision_verdict(record_id: str, x_api_key: str | None = Header(default=None)):
         """Ambil hasil nilai dari sebuah qc_records (verdict advisory P4)."""
         _authed(x_api_key)
+        _valid_id(record_id)
         try:
             row = store.get_qc_verdict(conn, record_id)
         except Exception:
@@ -3761,6 +3886,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                   x_api_key: str | None = Header(default=None)):
         """Estimasi sisa manusia (dapur) sebelum/dokumen ground-truth. Advisory saja."""
         _authed(x_api_key)
+        _valid_id(inspection_id)
         band = body.get("human_band") if isinstance(body, dict) else None
         batch_id = body.get("batch_id", "") if isinstance(body, dict) else ""
         quarter = body.get("quarter_id") or body.get("quarter") or ""
@@ -3769,6 +3895,10 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=422, detail="human_band_invalid")
         if quarter and quarter not in ("Q1", "Q2", "Q3", "Q4"):
             raise HTTPException(status_code=422, detail="quarter_invalid")
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM inspections WHERE id=%s", (inspection_id,))
+            if cur.fetchone() is None:
+                raise HTTPException(status_code=404, detail="inspection_not_found")
         try:
             store.save_inspection_estimate(
                 conn, inspection_id=inspection_id, batch_id=str(batch_id),
@@ -3851,6 +3981,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def get_video_result(video_id: str, x_api_key: str | None = Header(default=None)):
         """Hasil kepatuhan per crew untuk satu video sampling."""
         _authed(x_api_key)
+        _valid_id(video_id)
         with conn.cursor() as cur:
             cur.execute("SELECT id, sppg_id, filename, bytes, duration_s, job_id, created_at "
                         "FROM compliance_videos WHERE id=%s", (video_id,))
@@ -3883,6 +4014,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def get_video_digest(video_id: str, x_api_key: str | None = Header(default=None)):
         """Digest klip untuk dapur: ringkasan 1 layar (durasi, status, temuan)."""
         _authed(x_api_key)
+        _valid_id(video_id)
         with conn.cursor() as cur:
             cur.execute("SELECT id, sppg_id, filename, bytes, duration_s, job_id, created_at "
                         "FROM compliance_videos WHERE id=%s", (video_id,))
@@ -3911,6 +4043,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         compliance_results per segmen; gallery baca dari sana.
         """
         _authed(x_api_key)
+        _valid_id(video_id)
         seg = max(5, min(60, int((body or {}).get("segmen_detik", 10))))
         with conn.cursor() as cur:
             cur.execute("SELECT id, sppg_id, duration_s FROM compliance_videos WHERE id=%s", (video_id,))
@@ -3946,6 +4079,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         Hasil masuk compliance_results (basis vlm_advisory) + audit.
         """
         _authed(x_api_key)
+        _valid_id(video_id)
         with conn.cursor() as cur:
             cur.execute("SELECT id, sppg_id FROM compliance_videos WHERE id=%s", (video_id,))
             row = cur.fetchone()
@@ -4009,6 +4143,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def get_seg_snapshot(video_id: str, segmen: int, x_api_key: str | None = Header(default=None)):
         """Snapshot 1 segmen (S3 s3://videos/{job}/segmen-N.jpg atau path lokal)."""
         _authed(x_api_key)
+        _valid_id(video_id)
+        _valid_id(segmen)
         results = store.list_compliance_results(conn, video_id)
         snap = None
         for r in results:
@@ -4094,14 +4230,15 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                          x_role: str | None = Header(default=None, alias="X-Role")):
         """Hapus frame lebih tua dari LIVE_RETENTION_DAYS; tulis audit frame_purged (FR-6).
 
-        Hanya peran admin (AC-11). Role dari header X-Role; tanpa role = owner
-        (kelas klien existing) ditolak 403 kecuali admin.
+        Peran diizinkan: admin + owner (keputusan 2026-12-02, audit §4 FR-2/OQ-4).
+        Frontend owner sudah mengirim `X-Role: owner` (owner/src/api.ts:513); peran
+        lain (siswa/sopir/sekolah/dapur) tetap 403.
         """
         _authed(x_api_key)
         role = (x_role or "owner").lower()
-        if role != "admin":
+        if role not in ("admin", "owner"):
             return JSONResponse(status_code=403, content={
-                "detail": "forbidden", "code": "forbidden", "pesan": "Hanya admin yang dapat menghapus frame"})
+                "detail": "forbidden", "code": "forbidden", "pesan": "Hanya admin/owner yang dapat menghapus frame"})
         days = getattr(config, "LIVE_RETENTION_DAYS", 30)
         purged = store.purge_live_frames(conn, days)
         conn.commit()
@@ -4639,6 +4776,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def update_provider_ep(provider_id: str, body: ProviderBody,
                                  x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(provider_id)
         if store.get_provider(conn, provider_id) is None:
             raise HTTPException(status_code=404, detail="provider_not_found")
         try:
@@ -4653,6 +4791,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.delete("/v1/providers/{provider_id}", tags=["Platform"])
     async def delete_provider_ep(provider_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(provider_id)
         if not store.delete_provider(conn, provider_id):
             raise HTTPException(status_code=404, detail="provider_not_found")
         return {"deleted": provider_id}
@@ -4660,6 +4799,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/providers/{provider_id}/default", tags=["Platform"])
     async def default_provider_ep(provider_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(provider_id)
         row = store.update_provider(conn, provider_id, is_default=True)
         if row is None:
             raise HTTPException(status_code=404, detail="provider_not_found")
@@ -4669,6 +4809,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def provider_models_ep(provider_id: str, x_api_key: str | None = Header(default=None)):
         """Ambil daftar model live (GET /models) dari provider terdaftar."""
         _authed(x_api_key)
+        _valid_id(provider_id)
         row = store.get_provider(conn, provider_id)
         if row is None:
             raise HTTPException(status_code=404, detail="provider_not_found")
@@ -4684,6 +4825,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                x_api_key: str | None = Header(default=None)):
         """Tes koneksi: satu panggilan chat minimum ke provider."""
         _authed(x_api_key)
+        _valid_id(provider_id)
         row = store.get_provider(conn, provider_id)
         if row is None:
             raise HTTPException(status_code=404, detail="provider_not_found")
@@ -4766,6 +4908,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                           x_role: str | None = Header(default=None)):
         """AT-13 S1: panel O01 baca-saja (kuadran Q1-Q4, bukan kuartil)."""
         _authed(x_api_key)
+        _valid_id(batch_id)
         try:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
@@ -4837,6 +4980,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/batches/{batch_id}/waste-prediction", tags=["Waste"])
     async def waste_prediction(batch_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         if not config.F22_WASTE_PREDICTOR_ENABLED and not getattr(app.state, "waste_predictor_enabled", None):
             raise HTTPException(status_code=404, detail="not_found")
         try:
@@ -4896,6 +5040,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                     x_api_key: str | None = Header(default=None),
                                     x_role: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         role = (x_role or "owner").lower()
         if role not in config.WASTE_DECISION_ROLES:
             raise HTTPException(status_code=403, detail="forbidden_role")
@@ -4939,6 +5084,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/batches/{batch_id}/waste-decisions", tags=["Waste"])
     async def list_waste_decisions(batch_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         try:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
@@ -4962,6 +5108,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.put("/v1/batches/{batch_id}/waste-decisions", tags=["Waste"])
     async def put_waste_decision_not_allowed(x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(batch_id)
         raise HTTPException(status_code=405, detail="method_not_allowed")
 
     @app.get("/v1/platform/metrics", tags=["Platform"])
