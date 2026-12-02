@@ -160,6 +160,28 @@ a11y + humanisasi JSON**, bukan seluruh Fase 2–5 redesign.
 Test baru: `kitchen-qc/tests/test_audit_uiux_dapur.py` (**15 test**) dan
 `kitchen-qc/tests/test_dapur_nav.py` (ditulis ulang, 4 test).
 
+Hasil verifikasi akhir: `pytest kitchen-qc/tests` → **773 passed, 6 failed, 2 skipped**.
+6 kegagalan **identik baseline** (dibuktikan dengan `git stash push` lalu menjalankan
+hanya test yang gagal: 6 gagal juga tanpa perubahan ini) → **nol regresi**.
+`scripts/check_api_contract.py` → 8 lulus / 16 gagal (baseline 8/18; 2 membaik).
+`vite build` → sukses (562 kB, warning chunk > 500 kB pre-existing).
+
+Commit: `97d81cb` di `feat/at01-f05-menu-plans`, sudah di-push.
+
+### Catatan penting: sesi agen lain menulis di repo yang sama
+
+Selama pengerjaan, HEAD bergerak dari `e55f9c6` (13:19) ke `807b7a8` (15:43) karena
+**sesi agen lain commit paralel**. Sebagian pekerjaan ini **ikut tersapu** ke commit
+berpesan CCTV:
+
+| Pekerjaan ini | Masuk ke commit |
+|---|---|
+| `POST /v1/kitchen-logs/temperature` | `100707b feat(cctv): auto-register kamera…` (15:16) |
+| bottom nav 5 slot | `8c8cbc8 feat(dapur): dialog pilih kamera…` (15:36) |
+
+Isi kode utuh dan test lulus; yang tercampur hanya pesan commit. Pelajaran: sebelum
+commit, cek `git log --oneline -3` dan `git show HEAD:<file>` — HEAD bisa bergerak.
+
 **Yang TIDAK dikerjakan** (sisa Fase 2–5 di `03-REDESIGN-MODERN.md`): layar "Hari ini",
 CTA sticky di Unggah, penghapusan kuartal ganda, pemisahan `CameraCapture` jadi satu
 jalur, kartu verdict baru, tabel AKG lanjutan (kolom lain), dan penggantian `dist/`.
