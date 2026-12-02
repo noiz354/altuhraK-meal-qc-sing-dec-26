@@ -1922,7 +1922,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                         "umur_s": umur if r[9] else None,
                         "join_url": f"/v1/qc/live/{r[0]}.jpg"})
         live_n = sum(1 for c in out if c.get("status") == "live")
-        log.info(json.dumps({"event": "cctv_discover", "total": len(out),
+        log.warning(json.dumps({"event": "cctv_discover", "total": len(out),
                              "live": live_n}, separators=(",", ":")))
         return {"items": out, "live": live_n, "total": len(out)}
 
@@ -1946,7 +1946,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 hls = row[0]
         except Exception:
             conn.rollback()
-        log.info(json.dumps({"event": "cctv_publish", "camera": camera_id},
+        log.warning(json.dumps({"event": "cctv_publish", "camera": camera_id},
                             separators=(",", ":")))
         return {"camera_id": camera_id, "whip_url": whip,
                 "hls_url": hls, "whep_url": whep,
@@ -1960,7 +1960,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "SELECT id, camera_id, zone, class, confidence, bbox_seq, dedup_key, created_at "
                 "FROM alerts ORDER BY created_at DESC LIMIT %s", (min(max(limit, 1), 500),))
             rows = cur.fetchall()
-        log.info(json.dumps({"event": "cctv_alerts_all", "n": len(rows)},
+        log.warning(json.dumps({"event": "cctv_alerts_all", "n": len(rows)},
                             separators=(",", ":")))
         return {"alerts": [{
             "eventId": r[0], "cameraId": r[1], "zone": r[2], "type": "person_detected",
@@ -1981,7 +1981,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "FROM alerts WHERE camera_id=%s ORDER BY created_at DESC LIMIT %s",
                 (camera_id, min(max(limit, 1), 500)))
             rows = cur.fetchall()
-        log.info(json.dumps({"event": "cctv_alerts", "camera": camera_id,
+        log.warning(json.dumps({"event": "cctv_alerts", "camera": camera_id,
                              "n": len(rows)}, separators=(",", ":")))
         return {"alerts": [{
             "eventId": r[0], "cameraId": r[1], "zone": r[2], "type": "person_detected",
@@ -2011,7 +2011,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             conn.commit()
         except Exception:
             conn.rollback()
-        log.info(json.dumps({"event": "cctv_alert_masuk", "camera": camera_id,
+        log.warning(json.dumps({"event": "cctv_alert_masuk", "camera": camera_id,
                              "class": str(body.class_), "zone": str(body.zone),
                              "alert_id": row[0] if row else body.dedup_key},
                             separators=(",", ":")))
@@ -2413,7 +2413,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             items = items[:limit]
             last = items[-1]
             nxt = f"{last['captured_at']}|{last['id']}"
-        log.info(json.dumps({"event": "cctv_frames", "camera": camera_id,
+        log.warning(json.dumps({"event": "cctv_frames", "camera": camera_id,
                              "n": len(items)}, separators=(",", ":")))
         return {"policy_version": "live-policy-1", "items": items, "next": nxt}
 
@@ -2441,7 +2441,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             from app import object_store as _obj
             if _obj.enabled():
                 data = _obj.get(f"s3://{_obj._BUCKETS['frames']}/{frame_id}.jpg")
-                log.info(json.dumps({"event": "cctv_frame_gambar",
+                log.warning(json.dumps({"event": "cctv_frame_gambar",
                                        "frame": frame_id, "bytes": len(data),
                                        "sumber": "s3"}, separators=(",", ":")))
                 return Response(content=data, media_type="image/jpeg",
@@ -2454,7 +2454,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 data = fh.read()
         except FileNotFoundError:
             raise HTTPException(status_code=404, detail="not_found")
-        log.info(json.dumps({"event": "cctv_frame_gambar", "frame": frame_id,
+        log.warning(json.dumps({"event": "cctv_frame_gambar", "frame": frame_id,
                              "bytes": len(data), "sumber": "lokal"},
                             separators=(",", ":")))
         return Response(content=data, media_type="image/jpeg",
@@ -3897,7 +3897,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=503, detail="db_unavailable")
         store.append_audit(conn, video_id, f"segmen:{len(segs)}x{seg}s")
         conn.commit()
-        log.info(json.dumps({"event": "cctv_segmen", "video": video_id,
+        log.warning(json.dumps({"event": "cctv_segmen", "video": video_id,
                              "n": len(segs), "detik": seg}, separators=(",", ":")))
         return {"video_id": video_id, "segmen": segs, "n_segmen": len(segs)}
 
@@ -3963,7 +3963,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 conn.rollback()
                 out.append({"segmen": s.get("segmen"), "status": f"gagal:{type(exc).__name__}"})
         ok = sum(1 for o in out if o.get("verdict"))
-        log.info(json.dumps({"event": "cctv_analyze", "video": video_id,
+        log.warning(json.dumps({"event": "cctv_analyze", "video": video_id,
                              "target": len(targets[:12]), "ok": ok,
                              "tanpa_snapshot": sum(1 for o in out if o.get("status") == "tanpa_snapshot")},
                             separators=(",", ":")))
@@ -3989,7 +3989,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             else:
                 with open(snap, "rb") as fh:
                     data = fh.read()
-            log.info(json.dumps({"event": "cctv_segmen_snapshot", "video": video_id,
+            log.warning(json.dumps({"event": "cctv_segmen_snapshot", "video": video_id,
                                  "segmen": segmen, "bytes": len(data)},
                                 separators=(",", ":")))
             return Response(content=data, media_type="image/jpeg",
@@ -4022,7 +4022,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             return JSONResponse(status_code=503, content={
                 "detail": "layanan tidak tersedia",
                 "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
-        log.info(json.dumps({"event": "cctv_live_alert", "camera": body.camera_id,
+        log.warning(json.dumps({"event": "cctv_live_alert", "camera": body.camera_id,
                              "id": aid}, separators=(",", ":")))
         return {"id": aid, "camera_id": body.camera_id, "teks": body.teks,
                 "catatan": body.catatan, "created_at": store._now()}
@@ -4049,7 +4049,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         items = [{"id": r[0], "camera_id": r[1], "teks": r[2], "catatan": r[3],
                   "created_at": r[4].isoformat() if hasattr(r[4], "isoformat") else r[4]}
                  for r in rows]
-        log.info(json.dumps({"event": "cctv_live_alerts", "camera": camera_id,
+        log.warning(json.dumps({"event": "cctv_live_alerts", "camera": camera_id,
                              "n": len(items)}, separators=(",", ":")))
         return {"items": items, "next": None}
 
