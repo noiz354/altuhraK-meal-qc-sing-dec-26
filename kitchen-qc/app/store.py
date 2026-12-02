@@ -724,6 +724,18 @@ def get_qc_verdict(conn, record_id):
     return {"id": r[0], "verdict": r[1], "confidence": r[2], "evidence": list(r[3]) if r[3] else [],
             "model": r[4], "prompt_version": r[5], "gate": r[6], "created_at": str(r[7])}
 
+def create_inspection(conn, inspection_id: str, batch_id: str = "") -> str:
+    """Daftarkan inspeksi (POST /v1/inspection) supaya estimate bisa menjawab 404.
+
+    Tanpa baris ini inspection_id hanya hidup di respons; estimate lalu meng-upsert
+    baris untuk id apa pun (audit 2026-12-02 §3 ID-17).
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO inspections(id, created_at, batch_id) VALUES (%s,%s,%s) "
+            "ON CONFLICT(id) DO NOTHING", (inspection_id, _now(), batch_id or ""))
+    return inspection_id
+
 def save_inspection_estimate(conn, *, inspection_id, batch_id, quarter, human_band, human_note):
     with conn.cursor() as cur:
         cur.execute(
@@ -1427,6 +1439,26 @@ def get_invoice(conn, invoice_id: str) -> dict | None:
             "janji_bayar_tanggal": pj[1] if pj else None,
             "catatan": pj[2] if pj else None}
 
+
+def pay_invoice(conn, invoice_id: str) -> dict | None:
+    """Tandai nota lunas (F21). None bila nota tidak ada -> handler memetakan 404.
+
+    Idempoten: bayar ulang memperbarui paid_at, tidak menggandakan baris.
+    """
+    now = _now()
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM invoices WHERE id=%s", (invoice_id,))
+        if cur.fetchone() is None:
+            return None
+        cur.execute(
+            "INSERT INTO invoice_payments(invoice_id, status, paid_at, created_at) "
+            "VALUES (%s,'lunas',%s,%s) ON CONFLICT(invoice_id) DO UPDATE "
+            "SET status='lunas', paid_at=EXCLUDED.paid_at",
+            (invoice_id, now, now))
+    conn.commit()
+    append_audit(conn, invoice_id, "paid")
+    conn.commit()
+    return {"invoice_id": invoice_id, "status": "lunas"}
 
 def save_pengajuan(conn, invoice_id: str, status_bayar: str, janji_bayar_tanggal: str | None = None, catatan: str | None = None) -> dict:
     """Simpan status pengajuan pemerintah: diajukan/dibayar/janji_bayar + tanggal janji."""
