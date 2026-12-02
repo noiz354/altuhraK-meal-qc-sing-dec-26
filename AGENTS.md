@@ -19,14 +19,18 @@ Status fitur (level fitur): **1 BUILD, 6 PARTIAL, 4 SPEC_ONLY** — matriks di `
 
 ## 2. Command (jangan mengarang yang lain)
 
-```bash
-# test — WAJIB dari root folder ini (ENV=LOCAL + DATABASE_URL test)
-env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
-  .venv/bin/python -m pytest kitchen-qc/tests -q
+Perintah test ke user WAJIB verbose (`-vv --tb=long`) agar akar gagal langsung
+terlihat tanpa putaran ulang. Larangan: `tail -3` / `-q` saja untuk test gagal —
+itu menyembunyikan traceback yang dibutuhkan untuk memperbaiki.
 
-# satu test
+```bash
+# test — WAJIB dari root folder ini (ENV=LOCAL + DATABASE_URL test), verbose
 env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
-  .venv/bin/python -m pytest kitchen-qc/tests -q -k replay
+  .venv/bin/python -m pytest kitchen-qc/tests -vv --tb=long -p no:cacheprovider 2>&1 | tail -40
+
+# satu test (verbose penuh + traceback panjang)
+env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
+  .venv/bin/python -m pytest kitchen-qc/tests -vv --tb=long -p no:cacheprovider -k replay 2>&1 | tail -40
 
 # server dev LOCAL (terverifikasi: /openapi.json → 200, POST tanpa file → 422)
 cd kitchen-qc && env ENV=LOCAL ../.venv/bin/python -m uvicorn app.api:create_app --factory --port 8000
