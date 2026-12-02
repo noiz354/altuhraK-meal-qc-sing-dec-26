@@ -986,6 +986,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def list_siswa_alerts(siswa_id: str, school_id: str | None = None,
                                 x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(siswa_id)
+        if store.get_siswa(conn, siswa_id) is None:
+            raise HTTPException(status_code=404, detail="siswa_not_found")
         alerts = store.list_alerts(conn, school_id=school_id, limit=50)
         return {"alerts": [{"batch_id": a["batch_id"], "status": a["status"], "pesan": a["pesan"],
                             "issued_at": a["issued_at"], "incident_id": a["incident_id"]} for a in alerts], "next": None}
@@ -1629,6 +1632,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         """Prediksi sisa (AT-11 AC-13/14/17): prediktor injeksi, kuartil dari p50."""
         _authed(x_api_key)
         _valid_id(batch_id)
+        if store.get_batch(conn, batch_id) is None:
+            raise HTTPException(status_code=404, detail="batch_not_found")
         try:
             with conn.cursor() as cur:
                 cur.execute("SELECT 1")
@@ -1886,6 +1891,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     async def list_signals(batch_id: str, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
         _valid_id(batch_id)
+        if store.get_batch(conn, batch_id) is None:
+            raise HTTPException(status_code=404, detail="batch_not_found")
         with conn.cursor() as cur:
             cur.execute("SELECT signal_id, source, text, urgency, created_at FROM signals WHERE batch_id = %s ORDER BY created_at DESC", (batch_id,))
             rows = cur.fetchall()
@@ -2213,7 +2220,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         _valid_id(code)
         row = store.redeem_device_link(conn, code)
         if row is None:
-            raise HTTPException(status_code=410, detail="kode_kedaluwarsa_atau_terpakai")
+            # 404 (kontrak ID: bentuk benar tapi tidak ada), detail tetap informatif.
+            raise HTTPException(status_code=404, detail="kode_kedaluwarsa_atau_terpakai")
         return {"sekolah": {"id": row["id"], "nama": row["nama"]}}
 
     @app.post("/v1/schools", status_code=201, tags=["Batch"])
@@ -2907,6 +2915,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.post("/v1/onboarding/schools", tags=["Batch"])
     async def verify_school_photos(body: OnboardingBody, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        _valid_id(body.school_id)
+        if store.get_school(conn, body.school_id) is None:
+            raise HTTPException(status_code=404, detail="school_not_found")
         labels = ["bangunan", "depan", "kantin", "operator"]
         missing = [l for l, ok in zip(labels, body.slots) if not ok]
         return {"verified": not missing, "missing": missing}
@@ -2924,6 +2935,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         _valid_id(sppg_id)
         if body.sppg_id != sppg_id:
             raise HTTPException(status_code=422, detail="sppg_mismatch")
+        if store.get_sppg(conn, sppg_id) is None:
+            raise HTTPException(status_code=404, detail="sppg_not_found")
         for s in body.suppliers:
             if (s.lat is None) != (s.lon is None) or (
                     s.lat is not None and not route_score.valid_coords(s.lat, s.lon)):
@@ -3056,6 +3069,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                              date_from: str = "", date_to: str = ""):
         _authed(x_api_key)
         _valid_id(sppg_id)
+        if store.get_sppg(conn, sppg_id) is None:
+            raise HTTPException(status_code=404, detail="sppg_not_found")
         items = store.list_schedules(conn, sppg_id, date_from or "0000-00-00", date_to or "9999-99-99")
         return {"items": items}
 
