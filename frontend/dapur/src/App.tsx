@@ -23,12 +23,14 @@ import { CctvTileReal } from "./labs/CctvTileReal";
 import { mount as mountKitchen3d } from "./labs/kitchen3d";
 import { BatchConfirm } from "@shared/ui/BatchConfirm";
 import { DapurLiveCctv } from "./DapurLiveCctv";
+import { useLiveBroadcast } from "./hooks/useLiveBroadcast";
 import { LivePreviewDapur } from "./components/LivePreviewDapur";
 import { QuarterStepper, type Quarter } from "./components/QuarterStepper";
 import { VerdictCard as D01VerdictCard } from "./components/VerdictCard";
 import { PhotoReviewGrid } from "./components/PhotoReviewGrid";
 import { HumanEstimateInput } from "./components/HumanEstimateInput";
 import { OfflinePill } from "./components/OfflinePill";
+import { pesanError1 } from "./lib/pesan";
 import { CameraCapture } from "./components/CameraCapture";
 import { usePhotoOutbox } from "./hooks/usePhotoOutbox";
 import { useVisionVerdict } from "./hooks/useVisionVerdict";
@@ -87,6 +89,42 @@ function D01OutboxSection({ quarter, file, recordId, onRecordId }: { quarter: Qu
 
 type Tab = "unggah" | "apd" | "nota" | "kamera" | "suhu" | "video" | "zona" | "live" | "tanya" | "lacak" | "labs";
 
+// Bentuk respons backend yang dirender jadi kartu (bukan JSON mentah).
+type ZonesResp = { batch_id?: string | null; zones?: Record<string, { tone?: string; gate?: string; text?: string | null; evidence?: unknown[] }> };
+type AkgResp = { items?: Array<{ jk?: string; usia_min?: number; usia_max?: number; zat?: Record<string, number> }> };
+type LocResp = { items?: Array<Record<string, unknown>> };
+
+const ZONA_LABEL: Record<string, string> = {
+  terima: "Terima", simpan: "Simpan", prep: "Persiapan", masak: "Masak", plating: "Plating", kirim: "Kirim",
+};
+const ZONA_TONE: Record<string, string> = { ok: "status-ok", warn: "status-warn", alert: "status-error", none: "on-surface-variant" };
+// Hanya 4 zat yang dibaca kru; sisanya ada di API, tidak perlu di layar.
+const ZAT_LABEL: Array<[string, string]> = [
+  ["energi", "Energi (kkal)"], ["protein", "Protein (g)"], ["lemak", "Lemak (g)"], ["kh", "Karbohidrat (g)"],
+];
+
+// Navigasi: 5 slot di bawah (jangkauan ibu jari), bukan grid 11 tombol di atas
+// yang memakan 22% layar (audit 2026-12-02 §P0-1). Semua 11 layar tetap terjangkau.
+const NAV_SLOT: Array<[string, Tab[]]> = [
+  ["Unggah", ["unggah", "nota"]],
+  ["Pantau", ["live", "kamera"]],
+  ["Catat", ["suhu", "video", "apd"]],
+  ["Lacak", ["lacak", "zona"]],
+  ["Lainnya", ["tanya", "labs"]],
+];
+const TAB_LABEL: Record<Tab, string> = {
+  unggah: "Unggah", nota: "Nota", live: "Pantau", kamera: "Kamera",
+  suhu: "Suhu", video: "Klip", apd: "APD", lacak: "Lacak", zona: "Zona",
+  tanya: "Tanya SOP", labs: "Labs",
+};
+const SEMUA_TAB: Tab[] = NAV_SLOT.flatMap(([, ids]) => ids);
+
+/** `?tab=` dihormati saat dibuka/di-reload (dulu selalu jatuh ke Unggah). */
+function tabDariUrl(): Tab {
+  const q = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+  return q && SEMUA_TAB.includes(q) ? q : "unggah";
+}
+
 // Label hasil AI untuk kru (flow 2.3-2.5). Hasil AI hanya saran; tanpa bukti = perlu verifikasi.
 const VERDICT_LABEL: Record<string, [string, string]> = {
   PASS: ["Aman", "ok"], WARN: ["Perlu perhatian", "warn"], FAIL: ["Tidak lolos", "alert"], RETAKE: ["Perlu foto ulang", "warn"],
@@ -123,7 +161,7 @@ function LegacyVerdictCard({ verdict, onPhotoAgain }: { verdict: Verdict & { gat
 type PasskeyState = "idle" | "busy" | "ok" | "failed" | "unsupported";
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("unggah");
+  const [tab, setTab] = useState<Tab>(tabDariUrl);
   const [lock, setLock] = useState(false);
   const [pin, setPin] = useState("");
   const [locked, setLocked] = useState(true);
@@ -178,31 +216,36 @@ export default function App() {
   const [zonesOut, setZonesOut] = useState("");
   const [akgOut, setAkgOut] = useState("");
   const [locOut, setLocOut] = useState("");
+  // Data terstruktur (bukan JSON string): zona/AKG/lokasi dirender sebagai kartu.
+  const [zonesData, setZonesData] = useState<ZonesResp | null>(null);
+  const [akgData, setAkgData] = useState<AkgResp | null>(null);
+  const [locData, setLocData] = useState<LocResp | null>(null);
 
   async function doVideo() {
     if (!videoFile) { setVideoOut("Pilih klip dulu."); return; }
     const { result, error } = await uploadVideo(videoFile, "SPPG-01");
-    if (error) { setVideoOut(`Gagal: ${error}`); return; }
-    const id = (result as { video_id?: string; id?: string })?.video_id ?? (result as { id?: string })?.id ?? "";
-    setVideoId(String(id));
+    if (error) { setVideoOut(pesanError1(error)); return; }
+    const id = String((result as { video_id?: string; id?: string })?.video_id ?? (result as { id?: string })?.id ?? "");
+    if (!id) { setVideoOut("Klip gagal diunggah. Coba lagi."); return; }
+    setVideoId(id);
     setVideoOut(`Klip terkirim: ${id}`);
   }
   async function doVideoResult() {
     const { result, error } = await getVideoResult(videoId);
-    if (error) { setVideoOut(`Gagal: ${error}`); return; }
+    if (error) { setVideoOut(pesanError1(error)); return; }
     setVideoOut(JSON.stringify(result).slice(0, 400));
   }
   async function doVideoDigest() {
     if (!videoId) { setVideoOut("Isi Video ID dulu."); return; }
     const { result, error } = await getVideoDigest(videoId);
-    if (error) { setVideoOut(`Gagal: ${error}`); return; }
+    if (error) { setVideoOut(pesanError1(error)); return; }
     const r = result as { video_id?: string; durasi_s?: number; status?: string; temuan?: string[]; n_hasil?: number };
     setVideoOut(`Digest ${r.video_id}: ${r.durasi_s ?? "-"} dtk · ${r.status ?? "-"} · ${r.n_hasil ?? 0} hasil${(r.temuan ?? []).length ? ` · ${(r.temuan ?? []).join(" | ").slice(0, 200)}` : ""}`);
   }
   async function doPlate() {
     if (!videoFile) { setVideoOut("Pilih foto piring dulu (file klip)."); return; }
     const { result, error } = await classifyPlate(videoFile);
-    if (error) { setVideoOut(`Gagal: ${error}`); return; }
+    if (error) { setVideoOut(pesanError1(error)); return; }
     const r = result as { kelas?: string; q_estimate?: Record<string, number>; basis?: string; n_deteksi?: number };
     // visualTasks: label Q dari rasio sisa (kontrak plateClassOf).
     const q4 = Number(r.q_estimate?.Q4 ?? 0);
@@ -234,58 +277,82 @@ export default function App() {
     if (!recBlob) return;
     const f = new File([recBlob], "rekam-dapur.webm", { type: "video/webm" });
     const { result, error } = await uploadVideo(f, "SPPG-01");
-    if (error) { setVideoOut(`Gagal: ${error}`); return; }
-    const id = (result as { video_id?: string; id?: string })?.video_id ?? (result as { id?: string })?.id ?? "";
-    setVideoId(String(id)); setRecState("idle"); setRecBlob(null);
+    if (error) { setVideoOut(pesanError1(error)); return; }
+    const id = String((result as { video_id?: string; id?: string })?.video_id ?? (result as { id?: string })?.id ?? "");
+    if (!id) { setVideoOut("Klip gagal diunggah. Coba lagi."); return; }
+    setVideoId(id); setRecState("idle"); setRecBlob(null);
     setVideoOut(`Klip terkirim: ${id}`);
   }
   async function doListCams() {
     const { result, error } = await listCameras();
-    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
+    if (error) { setCamAlertOut(pesanError1(error)); return; }
     setCamList((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
   }
   async function doCreateCam() {
     const id = camForm.id.trim();
-    if (!id) { setCamAlertOut("Gagal: isi ID kamera dulu."); return; }
+    if (!id) { setCamAlertOut("Isi ID kamera dulu."); return; }
     const { error } = await createCamera({ id, dapur_id: "SPPG-01", name: id, zone: camForm.zona || "zona-a", enabled: true });
-    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
+    if (error) { setCamAlertOut(pesanError1(error)); return; }
     setCamAlertOut("Kamera tercatat."); void doListCams();
   }
+  // ID kamera: field bila diisi, kalau tidak kamera pertama yang benar-benar terdaftar.
+  // Jangan menebak "cctv1" — ID hantu itu yang membuat alert selalu 404.
+  function cameraId(): string {
+    const typed = camForm.id.trim();
+    if (typed) return typed;
+    return String((camList[0]?.id ?? camList[0]?.camera_id ?? "") as string);
+  }
   async function doCamAlerts() {
-    const { result, error } = await listCameraAlerts(camForm.id || "cctv1");
-    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
-    setCamAlertOut(JSON.stringify(result).slice(0, 400));
+    const id = cameraId();
+    if (!id) { setCamAlertOut("Belum ada kamera terdaftar. Tambah kamera dulu."); return; }
+    const { result, error } = await listCameraAlerts(id);
+    if (error) { setCamAlertOut(pesanError1(error)); return; }
+    const items = (result as { items?: unknown[] })?.items ?? [];
+    setCamAlertOut(items.length ? `${items.length} alert untuk kamera ${id}.` : `Belum ada alert untuk kamera ${id}.`);
   }
   async function doIngestAlert() {
-    const { error } = await ingestCameraAlert(camForm.id || "cctv1", { zone: camForm.zona || "zona-a", class_: "person", confidence: 0.9 });
-    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
+    const id = cameraId();
+    if (!id) { setCamAlertOut("Belum ada kamera terdaftar. Tambah kamera dulu."); return; }
+    const { error } = await ingestCameraAlert(id, { zone: camForm.zona || "zona-a", class_: "person", confidence: 0.9 });
+    if (error) { setCamAlertOut(pesanError1(error)); return; }
     setCamAlertOut("Alert kamera tercatat.");
   }
   async function doLiveAlerts() {
     const { result, error } = await listLiveAlerts();
-    if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
+    if (error) { setCamAlertOut(pesanError1(error)); return; }
     setLiveAlerts((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
   }
   async function doCold() {
-    const { error } = await sendColdchain({ batch_id: coldForm.batch_id, suhu_c: Number(coldForm.suhu_c), ts: coldForm.ts || new Date().toISOString() });
-    if (error) { setColdMsg(`Gagal: ${error}`); return; }
-    setColdMsg("Suhu terkirim.");
+    if (!coldForm.batch_id.trim()) { setColdMsg("Batch belum dipilih. Isi atau pilih batch dulu."); return; }
+    if (coldForm.suhu_c.trim() === "" || Number.isNaN(Number(coldForm.suhu_c))) { setColdMsg("Suhu belum diisi dengan angka."); return; }
+    const { error } = await sendColdchain({ batch_id: coldForm.batch_id.trim(), suhu_c: Number(coldForm.suhu_c), ts: coldForm.ts || new Date().toISOString() });
+    if (error) { setColdMsg(pesanError1(error)); return; }
+    setColdMsg("Suhu tercatat (masukan manual).");
   }
   async function doZones() {
     const { result, error } = await listZones(recordId ?? undefined);
-    if (error) { setZonesOut(`Gagal: ${error}`); return; }
-    setZonesOut(JSON.stringify(result).slice(0, 400));
+    if (error) { setZonesOut(pesanError1(error)); setZonesData(null); return; }
+    setZonesOut("");
+    setZonesData(result as ZonesResp);
   }
   async function doAkg() {
     const { result, error } = await listAkg();
-    if (error) { setAkgOut(`Gagal: ${error}`); return; }
-    setAkgOut(JSON.stringify(result).slice(0, 400));
+    if (error) { setAkgOut(pesanError1(error)); setAkgData(null); return; }
+    setAkgOut("");
+    setAkgData(result as AkgResp);
   }
   async function doLocs() {
-    const { result, error } = await listLocations("sekolah");
-    if (error) { setLocOut(`Gagal: ${error}`); return; }
-    setLocOut(JSON.stringify(result).slice(0, 400));
+    // Backend hanya mengenal `sppg|school` (api.py list_locations), bukan `sekolah`.
+    const { result, error } = await listLocations("school");
+    if (error) { setLocOut(pesanError1(error)); setLocData(null); return; }
+    setLocOut("");
+    setLocData(result as LocResp);
   }
+
+  // Siaran live persisten (hook di level App): pindah tab tidak memutus stream.
+  // ID dipilih di dialog siaran (tab Pantau), bukan dari form tab Kamera.
+  const [siaranId, setSiaranId] = useState("cctv");
+  const live = useLiveBroadcast(siaranId);
 
   const [passkeyState, setPasskeyState] = useState<PasskeyState>("idle");
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -310,12 +377,20 @@ export default function App() {
     touchSession();
   }, []);
 
-  // History: tab state direfleksikan ke URL (?tab=) agar hardware back kembali ke tab sebelumnya
+  // History: tiap pindah tab jadi entri baru, jadi tombol back kembali ke tab sebelumnya
+  // (dulu replaceState → back keluar dari aplikasi). Entri pertama tidak didorong.
+  const tabPertama = useRef(true);
   useEffect(() => {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
-    window.history.replaceState(null, "", url.toString());
+    if (tabPertama.current) { tabPertama.current = false; window.history.replaceState(null, "", url.toString()); return; }
+    window.history.pushState({ tab }, "", url.toString());
   }, [tab]);
+  useEffect(() => {
+    const onPop = () => setTab(tabDariUrl());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   // Draft persistence: simpan setiap perubahan kuartal/note ke localStorage (progres live)
   useEffect(() => {
@@ -427,6 +502,14 @@ export default function App() {
           setApiStatus("Tidak tersambung. Bukti disimpan di HP dan dikirim saat sinyal kembali.");
           return;
         }
+        if (error && /^vision_gagal/.test(error)) {
+          // Penilaian AI belum aktif (gateway belum dikonfigurasi) BUKAN sinyal jelek.
+          // Bukti tetap disimpan supaya tidak hilang; kru diberi tahu sebab sebenarnya.
+          await enqueue({ type: "photo", idem, kuartal, note, suhu }).catch(() => {});
+          setQueueCount((c) => c + 1);
+          setApiStatus("Bukti tersimpan. Penilaian foto belum tersedia — admin perlu menyalakan layanan AI.");
+          return;
+        }
         if (error) throw new Error(error);
         const verdictParsed = VerdictSchema.safeParse(result);
         if (!verdictParsed.success) throw new Error("hasil penilaian tidak terbaca");
@@ -460,7 +543,7 @@ export default function App() {
           }
         }
       } catch (e) {
-        setApiStatus("Gagal mengirim. Bukti tetap di antrean dan bisa dikirim ulang.");
+        setApiStatus(`${pesanError1((e as Error).message)} Bukti tetap di antrean dan bisa dikirim ulang.`);
         await enqueue({ type: "photo", idem, error: (e as Error).message, kuartal, suhu }).catch(() => {});
         setQueueCount((c) => c + 1);
         // idem tidak direset saat gagal persisten — retry dengan key sama mengembalikan 200 idempotent
@@ -479,9 +562,9 @@ export default function App() {
       const parsed = result && typeof result === "object" ? (result as { basis?: string; total_rp?: number; note?: string; rows?: unknown[] }) : null;
       if (!parsed) throw new Error("nota tidak terbaca");
       setNotaResult(parsed);
-      setApiStatus("Nota terkirim.");
+      setApiStatus(parsed.rows?.length ? "Nota terkirim." : "Nota terkirim, tapi isinya belum terbaca. Cek manual.");
       await enqueue({ type: "invoice", idem, basis: parsed.basis }).catch(() => {});
-    } catch { setApiStatus("Gagal mengirim nota. Coba lagi."); }
+    } catch (e) { setApiStatus(pesanError1((e as Error).message)); }
     finally { setNotaSending(false); }
   }
 
@@ -505,7 +588,7 @@ export default function App() {
   if (locked) {
     return (
       <div className="phone hud-overlay" style={{ minHeight: "100dvh", display: "grid", placeItems: "center" }}>
-        <div className="card" style={{ maxWidth: 420, width: "100%", padding: 28, textAlign: "center", borderRadius: 20 }}>
+        <div className="card" style={{ maxWidth: 420, width: "100%", padding: 24, textAlign: "center", borderRadius: 16 }}>
           <div className="statusbar"><Clock compact /><LangSwitch /></div>
           <ConnectivityBanner online={online} />
           <strong style={{ fontSize: 28 }}>D2</strong>
@@ -514,10 +597,28 @@ export default function App() {
           <button className="btn primary" style={{ width: "100%" }} onClick={() => void tryPasskey()} disabled={passkeyState === "busy"}>
             {passkeyState === "busy" ? "Menunggu kunci perangkat…" : "Buka dengan wajah / sidik jari"}
           </button>
-          <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
-            <input type="password" inputMode="numeric" placeholder="PIN dapur" value={pin} onChange={(e) => setPin(e.target.value)} style={{ flex: 1, minHeight: 48, borderRadius: 8 }} />
-            <button className="btn" onClick={tryPin}>Pakai PIN</button>
-          </div>
+          <p className="hint" style={{ margin: "8px 0 0" }}>atau</p>
+          <form
+            onSubmit={(e) => { e.preventDefault(); tryPin(); }}
+            style={{ marginTop: 12 }}
+          >
+            <label htmlFor="pin-dapur" className="hint" style={{ display: "block", textAlign: "left", marginBottom: 4 }}>PIN dapur (4 angka)</label>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                id="pin-dapur"
+                name="pin"
+                type="password"
+                inputMode="numeric"
+                autoComplete="current-password"
+                maxLength={4}
+                placeholder="••••"
+                value={pin}
+                onChange={(e) => setPin(e.target.value)}
+                style={{ flex: 1, minHeight: 56 }}
+              />
+              <button type="submit" className="btn">Pakai PIN</button>
+            </div>
+          </form>
           <p className="hint">Wajah/sidik jari diproses di perangkat ini saja. Tidak ada foto wajah yang dikirim ke server.</p>
           {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
         </div>
@@ -534,25 +635,7 @@ export default function App() {
         <span className="chip">{`Antrean ${queueCount}`}</span>
         <button className="btn" onClick={() => { setLocked(true); setPin(""); }}>Kunci layar</button>
       </div>
-      <nav aria-label="Navigasi dapur" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, padding: "8px 16px", borderBottom: "1px solid var(--border)" }}>
-        {([
-          ["utama", "Utama", ["unggah", "apd", "nota"]],
-          ["pantau", "Pantau", ["kamera", "live", "video"]],
-          ["info", "Info", ["suhu", "zona", "tanya", "lacak", "labs"]],
-        ] as [string, string, Tab[]][]).map(([g, gLabel, ids]) => (
-          <div key={g} role="group" aria-label={gLabel} style={{ display: "grid", gap: 4 }}>
-            <span className="hint" aria-hidden="true">{gLabel}</span>
-            {ids.map((id) => {
-              const label = ({ unggah: "Unggah", apd: "APD", nota: "Nota", kamera: "Kamera", suhu: "Suhu", video: "Klip", zona: "Zona", live: "Pantau", tanya: "Tanya SOP", lacak: "Lacak", labs: "Labs" } as Record<Tab, string>)[id];
-              const active = tab === id;
-              return (
-                <button key={id} aria-current={active ? "page" : undefined} className="btn" style={{ minHeight: 48, background: active ? "var(--primary)" : "var(--card)", color: active ? "var(--on-primary)" : "var(--fg)", whiteSpace: "normal", textAlign: "center" }} onClick={() => setTab(id)}>{label}</button>
-              );
-            })}
-          </div>
-        ))}
-      </nav>
-      <div className="phone-body">
+      <main className="phone-body" id="konten">
         {tab === "unggah" && (
           <>
             <p className="hint"><span className="chip">Data simulasi</span> MBG-2026-11-27-A · SDN 05</p>
@@ -621,7 +704,7 @@ export default function App() {
             <button className="btn primary" onClick={() => { if (!file) { setPhotoErr("Foto ompreng belum ada. Ambil foto dulu, ini bukti utama."); return; } setReviewOpen(true); }} disabled={sending}>{sending ? "Mengirim…" : "Kirim bukti"}</button>
             <p className="hint">Bukti masuk antrean dulu, aman saat sinyal buruk. Foto bukan bukti gizi, keracunan, atau kecurangan.</p>
             <D01OutboxSection quarter={kuartal as Quarter} file={file} recordId={recordId} onRecordId={setRecordId} />
-            <OfflinePill pendingCount={queueCount} />
+            <OfflinePill online={online} pendingCount={queueCount} />
             {reviewOpen && (
               <div className="sheet-backdrop" role="presentation" onClick={() => setReviewOpen(false)}>
                 <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="kirim-title" onClick={(e) => e.stopPropagation()}>
@@ -646,7 +729,7 @@ export default function App() {
           <>
             <h1>Tanya SOP dapur</h1>
             <p className="hint">Jawaban bersitasi atau jujur bila korpus belum ada (D3 OPEN).</p>
-            <SoraChat />
+            <SoraChat apiKey={(import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_KEY || "dev-admin-token"} sppgId="SPPG-01" />
           </>
         )}
         {tab === "lacak" && (
@@ -747,7 +830,7 @@ export default function App() {
             <input id="nota-file" type="file" accept="image/*" capture="environment" hidden onChange={onNota} />
             {notaResult && (
               <div className="verdict WARN">
-                <strong>{`Total perkiraan Rp${notaResult.total_rp?.toLocaleString("id-ID") ?? "-"}`}</strong>
+                {notaResult.rows?.length ? <strong>{`Total perkiraan Rp${notaResult.total_rp?.toLocaleString("id-ID") ?? "-"}`}</strong> : null}
                 {notaResult.rows?.length ? (
                   <ul className="nota-rows">
                     {notaResult.rows.map((r, i) => {
@@ -775,12 +858,13 @@ export default function App() {
             <label className="field"><span>ID kamera</span><input value={camForm.id} onChange={(e) => setCamForm({ ...camForm, id: e.target.value })} placeholder="cctv1" /></label>
             <label className="field"><span>Zona</span><input value={camForm.zona} onChange={(e) => setCamForm({ ...camForm, zona: e.target.value })} placeholder="zona-a" /></label>
             <button className="btn primary" onClick={() => void doCreateCam()}>Tambah kamera</button>
+            {live.on && <p className="hint" role="status">{`Siaran jalan · ${live.sent} frame terkirim`}</p>}
             <button className="btn" onClick={() => void doCamAlerts()}>Alert per kamera</button>
             <button className="btn" onClick={() => void doIngestAlert()}>Catat alert</button>
             <h2>Alert live</h2>
             <button className="btn" onClick={() => void doLiveAlerts()}>Muat alert live</button>
             {liveAlerts.map((a) => <p key={String(a.id ?? a.alert_id ?? Math.random())} className="hint">{String(a.teks ?? a.text ?? "")} · {String(a.camera_id ?? "")}</p>)}
-            {camAlertOut && <p className="mono">{camAlertOut}</p>}
+            {camAlertOut && <p className="msg" role="status">{camAlertOut}</p>}
           </>
         )}
         {tab === "suhu" && (
@@ -813,26 +897,72 @@ export default function App() {
             <button className="btn" onClick={() => void doVideoResult()}>Lihat hasil kepatuhan</button>{" "}
             <button className="btn" onClick={() => void doVideoDigest()}>Lihat digest</button>{" "}
             <button className="btn" onClick={() => void doPlate()}>Klasifikasi piring</button>
-            {videoOut && <p className="mono">{videoOut}</p>}
+            {videoOut && <p className="msg" role="status">{videoOut}</p>}
           </>
         )}
         {tab === "zona" && (
           <>
             <h1>Zona dapur & AKG</h1>
+            <p className="hint">Status zona hanya dari data yang ada. Zona tanpa data ditandai, bukan ditebak.</p>
             <button className="btn" onClick={() => void doZones()}>Status zona</button>
-            {zonesOut && <p className="mono">{zonesOut}</p>}
+            {zonesOut && <p className="msg" role="alert">{zonesOut}</p>}
+            {zonesData?.zones && (
+              <ul className="zona-list" aria-label="Status zona dapur">
+                {Object.entries(zonesData.zones).map(([id, z]) => (
+                  <li key={id} className="zona-row">
+                    <span className="zona-nama">{ZONA_LABEL[id] ?? id}</span>
+                    <span
+                      className="chip"
+                      style={{ color: `var(--${ZONA_TONE[z.tone ?? "none"]})`, borderColor: `var(--${ZONA_TONE[z.tone ?? "none"]})` }}
+                    >
+                      {z.tone && z.tone !== "none" ? z.tone : "belum ada data"}
+                    </span>
+                    {z.text ? <span className="hint">{z.text}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h2>AKG per kelompok usia</h2>
             <button className="btn" onClick={() => void doAkg()}>Lihat AKG</button>
-            {akgOut && <p className="mono">{akgOut}</p>}
-            <h2>Lokasi sekolah (baca)</h2>
+            {akgOut && <p className="msg" role="alert">{akgOut}</p>}
+            {akgData?.items?.length ? (
+              <div className="tabel-wrap">
+                <table className="tabel">
+                  <caption className="hint">Angka kebutuhan gizi harian (AKG), bukan angka porsi.</caption>
+                  <thead>
+                    <tr><th scope="col">Usia</th>{ZAT_LABEL.map(([k, l]) => <th key={k} scope="col">{l}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {akgData.items.map((it) => (
+                      <tr key={`${it.jk ?? ""}-${it.usia_min}-${it.usia_max}`}>
+                        <th scope="row">{`${it.usia_min}–${it.usia_max} th`}</th>
+                        {ZAT_LABEL.map(([k]) => <td key={k} className="tnum">{it.zat?.[k] ?? "–"}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+            <h2>Lokasi sekolah</h2>
             <button className="btn" onClick={() => void doLocs()}>Muat lokasi sekolah</button>
-            {locOut && <p className="mono">{locOut}</p>}
+            {locOut && <p className="msg" role="alert">{locOut}</p>}
+            {locData?.items?.length ? (
+              <ul className="zona-list" aria-label="Lokasi sekolah">
+                {locData.items.map((l, i) => (
+                  <li key={String(l.ref_id ?? l.id ?? i)} className="zona-row">
+                    <span className="zona-nama">{String(l.ref_id ?? l.id ?? "Sekolah")}</span>
+                    <span className="hint tnum">{`${Number(l.lat ?? 0).toFixed(4)}, ${Number(l.lon ?? 0).toFixed(4)}`}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </>
         )}
         {tab === "live" && (
           <>
             <h1>Pantau dapur</h1>
             <p className="hint">Gambar hanya untuk pemantauan, bukan bukti QC. Ukuran gambar menyesuaikan sinyal.</p>
-            <LivePreviewDapur />
+            <LivePreviewDapur broadcast={live} cameraId={siaranId} onPick={setSiaranId} />
             {policy ? <p className="chip">{`Diperbarui paling cepat tiap ${policy.min_interval_s} detik`}</p> : <p className="hint">Memuat pengaturan pantauan…</p>}
             <ul style={{ listStyle: "none", padding: 0 }}>
               {frames.map((f) => (
@@ -847,10 +977,45 @@ export default function App() {
               )}
             </ul>
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
-            <DapurLiveCctv dapurId="sppg-01" />
+            <DapurLiveCctv dapurId="cctv" />
           </>
         )}
-      </div>
+      </main>
+      <nav className="bottom-nav" aria-label="Navigasi dapur">
+        {NAV_SLOT.some(([, ids]) => ids.includes(tab)) && (
+          (NAV_SLOT.find(([, ids]) => ids.includes(tab))?.[1]?.length ?? 0) > 1 && (
+            <div className="nav-chips" role="group" aria-label="Pilihan layar">
+              {NAV_SLOT.find(([, ids]) => ids.includes(tab))![1].map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={tab === id ? "page" : undefined}
+                  className="nav-chip"
+                  onClick={() => setTab(id)}
+                >
+                  {TAB_LABEL[id]}
+                </button>
+              ))}
+            </div>
+          )
+        )}
+        <div className="nav-slots">
+          {NAV_SLOT.map(([slot, ids]) => {
+            const active = ids.includes(tab);
+            return (
+              <button
+                key={slot}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                className={active ? "nav-slot aktif" : "nav-slot"}
+                onClick={() => setTab(ids[0])}
+              >
+                {slot}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
       <AppFooter />
     </div>
   );

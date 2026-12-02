@@ -1,95 +1,64 @@
-// Live preview dapur: kamera HP -> frame JPEG berkala -> POST /v1/qc/photos
-// mode=monitoring (tanpa inference, tanpa verdict). Owner melihatnya lewat
-// GET /v1/cameras/discover (status live) + galeri frames.
-// Kontrak backend: JPEG <= 300KB, >= 5 dtk per kamera (429 bila lebih cepat).
-import { useEffect, useRef, useState } from "react";
+// Presenter siaran live: pilih kamera dulu, baru mulai. State/stream/interval
+// milik hook useLiveBroadcast di App — pindah tab tidak memutus siaran.
+import { useEffect, useState } from "react";
+import type { useLiveBroadcast } from "../hooks/useLiveBroadcast";
+import { listCameras } from "../api";
 
-const API_KEY =
-  (import.meta as unknown as { env?: Record<string, string> }).env
-    ?.VITE_API_KEY || "dev-admin-token";
+type Broadcast = ReturnType<typeof useLiveBroadcast>;
 
-function apiKey(): string {
-  return localStorage.getItem("mealqc.apiKey") || API_KEY;
-}
+interface Cam { id: string; zone?: string }
 
-export function LivePreviewDapur({ cameraId = "cctv" }: { cameraId?: string }) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const [on, setOn] = useState(false);
-  const [err, setErr] = useState("");
-  const [sent, setSent] = useState(0);
-  const [lastAt, setLastAt] = useState("");
+export function LivePreviewDapur({ broadcast, cameraId, onPick }: {
+  broadcast: Broadcast; cameraId: string; onPick: (id: string) => void;
+}) {
+  const { videoRef, on, err, sent, lastAt, liveMode, start, stop, attach } = broadcast;
+  const [cams, setCams] = useState<Cam[]>([]);
+  const [baru, setBaru] = useState("");
 
-  async function start() {
-    setErr("");
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "environment" },
-      });
-      streamRef.current = s;
-      if (videoRef.current) {
-        videoRef.current.srcObject = s;
-        await videoRef.current.play().catch(() => {});
-      }
-      setOn(true);
-      const tick = async () => {
-        const v = videoRef.current;
-        if (!v || v.videoWidth === 0) return;
-        const w = 480;
-        const h = Math.max(1, Math.round((v.videoHeight * w) / v.videoWidth));
-        const c = document.createElement("canvas");
-        c.width = w; c.height = h;
-        c.getContext("2d")?.drawImage(v, 0, 0, w, h);
-        const blob = await new Promise<Blob | null>((res) =>
-          c.toBlob((b) => res(b), "image/jpeg", 0.7));
-        if (!blob) return;
-        const fd = new FormData();
-        fd.append("file", blob, `live-${Date.now()}.jpg`);
-        fd.append("mode", "monitoring");
-        fd.append("camera_id", cameraId);
-        const r = await fetch("/v1/qc/photos", {
-          method: "POST",
-          headers: { "X-Api-Key": apiKey() },
-          body: fd,
-        }).catch(() => null);
-        if (r?.ok) {
-          setSent((n) => n + 1);
-          setLastAt(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
-        } else if (r && r.status !== 429) {
-          setErr(`Gagal kirim frame: HTTP ${r.status}`);
-        }
-      };
-      void tick();
-      // 10 dtk: aman dari batas 429 (5 dtk) + hemat baterai/kuota.
-      timerRef.current = setInterval(() => void tick(), 10000);
-    } catch {
-      setErr("Kamera tidak tersedia. Izinkan akses kamera di browser.");
-    }
-  }
-
-  function stop() {
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = null;
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    setOn(false);
-  }
-
-  useEffect(() => () => stop(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { attach(); }); // tempel stream tiap render tab Pantau
+  // Daftar ID dari backend — pilih, bukan ketik tiap siaran.
+  useEffect(() => {
+    let tutup = false;
+    listCameras().then((r) => {
+      if (tutup) return;
+      const items = ((r.result as { cameras?: Cam[] })?.cameras ?? []) as Cam[];
+      setCams(items);
+      if (!cameraId && items.length === 1 && items[0].id) onPick(items[0].id);
+    }).catch(() => {});
+    return () => { tutup = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <section className="card" aria-label="Siaran live dapur">
       <h2>Siaran live dapur</h2>
-      <p className="hint">Kamera HP dapur dikirim sebagai frame pemantauan (bukan bukti QC). Owner melihatnya di halaman Pantau dapur.</p>
+      <p className="hint">Pilih kamera dulu, baru mulai. Frame = hemat kuota (10 dtk). Siaran = video nyata via WebRTC langsung ke MediaMTX.</p>
+      {!on && (
+        <label className="field"><span>Kamera siaran</span>
+          <select value={cameraId} onChange={(e) => onPick(e.target.value)} aria-label="Pilih kamera siaran">
+            <option value="">— pilih —</option>
+            {cams.map((c) => <option key={c.id} value={c.id}>{c.id}{c.zone ? ` · ${c.zone}` : ""}</option>)}
+            {!cams.some((c) => c.id === cameraId) && cameraId && <option value={cameraId}>{cameraId}</option>}
+          </select>
+        </label>
+      )}
+      {!on && !cams.some((c) => c.id === cameraId) && (
+        <label className="field"><span>Atau ID baru</span>
+          <input value={baru} onChange={(e) => setBaru(e.target.value)} placeholder="mis. dapur-1" />
+        </label>
+      )}
       <video ref={videoRef} muted playsInline style={{ width: "100%", maxHeight: 240, background: "#000", borderRadius: 8 }} aria-label="Pratinjau kamera dapur" />
       <p style={{ marginTop: 8 }}>
         {!on ? (
-          <button className="btn primary" onClick={() => void start()}>Mulai siaran</button>
+          <>
+            <button className="btn" disabled={!cameraId && !baru} onClick={() => { if (baru.trim() && !cameraId) onPick(baru.trim()); void start("frame"); }}>Mulai frame</button>{" "}
+            <button className="btn primary" disabled={!cameraId && !baru} onClick={() => { if (baru.trim() && !cameraId) onPick(baru.trim()); void start("whip"); }}>Mulai siaran</button>
+          </>
         ) : (
-          <button className="btn" onClick={stop}>Hentikan siaran</button>
+          <button className="btn" onClick={stop}>Hentikan {liveMode === "whip" ? "siaran" : "frame"}</button>
         )}
       </p>
+      {on && <p className="hint" role="status">Siaran jalan · kamera {cameraId} · {sent} frame terkirim</p>}
       {sent > 0 && <p className="hint" role="status">{`${sent} frame terkirim · terakhir ${lastAt}`}</p>}
       {err && <p className="hint" role="alert">{err}</p>}
     </section>

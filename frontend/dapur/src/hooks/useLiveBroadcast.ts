@@ -25,6 +25,10 @@ export function useLiveBroadcast(cameraId = "cctv") {
   const whipRef = useRef<{ close: () => void } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const onRef = useRef(false);
+  // ID siaran aktif (bisa diganti via dialog sebelum mulai; tidak berubah
+  // saat siaran jalan — ganti ID = hentikan dulu).
+  const camRef = useRef(cameraId);
+  camRef.current = cameraId;
 
   // Tempel stream ke <video> yang sedang terpasang (setiap pindah tab).
   function attach() {
@@ -40,7 +44,7 @@ export function useLiveBroadcast(cameraId = "cctv") {
     const v = videoRef.current;
     if (!v || v.videoWidth === 0) return;
     // Bukti 429: timestamp tiap tick + id interval (ganda = 2 timer jalan).
-    cctvLog("dapur", "frame-tick", { cameraId, timer: timerRef.current ? "ada" : "tidak", t: new Date().toISOString() });
+    cctvLog("dapur", "frame-tick", { cameraId: camRef.current, timer: timerRef.current ? "ada" : "tidak", t: new Date().toISOString() });
     const w = 480;
     const h = Math.max(1, Math.round((v.videoHeight * w) / v.videoWidth));
     const c = document.createElement("canvas");
@@ -52,7 +56,7 @@ export function useLiveBroadcast(cameraId = "cctv") {
     const fd = new FormData();
     fd.append("file", blob, `live-${Date.now()}.jpg`);
     fd.append("mode", "monitoring");
-    fd.append("camera_id", cameraId);
+    fd.append("camera_id", camRef.current);
     const r = await fetch("/v1/qc/photos", {
       method: "POST",
       headers: { "X-Api-Key": apiKey() },
@@ -61,7 +65,7 @@ export function useLiveBroadcast(cameraId = "cctv") {
     if (r?.ok) {
       setSent((n) => n + 1);
       setLastAt(new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
-      cctvLog("dapur", "frame-terkirim", { cameraId, t: new Date().toISOString() });
+      cctvLog("dapur", "frame-terkirim", { cameraId: camRef.current, t: new Date().toISOString() });
     } else if (r && r.status !== 429) {
       setErr(`Gagal kirim frame: HTTP ${r.status}`);
       cctvLog("dapur", "frame-gagal", { http: r.status });
@@ -74,7 +78,7 @@ export function useLiveBroadcast(cameraId = "cctv") {
 
   async function start(mode: "frame" | "whip" = "frame") {
     setErr("");
-    cctvLog("dapur", "siaran-mulai", { mode, cameraId });
+    cctvLog("dapur", "siaran-mulai", { mode, cameraId: camRef.current });
     if (onRef.current) {
       // Bukti start-ganda: tombol dipencet 2x tanpa stop.
       cctvLog("dapur", "siaran-sudah-jalan-abaikan", { mode, liveMode });
@@ -92,7 +96,7 @@ export function useLiveBroadcast(cameraId = "cctv") {
       if (mode === "whip") {
         // Publish WebRTC langsung ke MediaMTX; backend hanya memberi URL.
         const key = apiKey();
-        const r = await fetch(`/v1/cameras/${encodeURIComponent(cameraId)}/publish`, {
+        const r = await fetch(`/v1/cameras/${encodeURIComponent(camRef.current)}/publish`, {
           headers: { "X-Api-Key": key },
         }).catch(() => null);
         const j = (await r?.json().catch(() => null)) as { whip_url?: string } | null;
