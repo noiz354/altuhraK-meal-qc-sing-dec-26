@@ -24,6 +24,13 @@ interface Triage {
 
 const GATE_LABEL: Record<string, string> = { auto: "Bisa dipakai", needs_review: "Perlu ditinjau" };
 
+// STATUS_LABEL: backend mengirim status mentah (dihitung/diterima/…); UI tampil
+// Indonesia. Jangan render detail.status mentah (screenshot: "counted" EN + crop).
+const STATUS_LABEL: Record<string, string> = {
+  dikirim: "Dikirim", diterima: "Diterima", dihitung: "Dihitung",
+  dibalikkan: "Ompreng kembali", tidak_diterima: "Ditolak sekolah",
+};
+
 interface Props {
   batchId: string | null;
   schoolLabel: (id: string) => string;
@@ -48,7 +55,19 @@ export function WasteBatchDetailPanel({ batchId, schoolLabel }: Props) {
       .catch((e) => { setDetail(null); setDetailError(toUserMessage(e)); setDetailLoading(false); });
     (getTriage(batchId) as Promise<Triage>)
       .then((j) => { setTriage(j); setTriageLoading(false); })
-      .catch((e) => { setTriage(null); setTriageError(toUserMessage(e)); setTriageLoading(false); });
+      .catch((e) => {
+        // Triase butuh foto QC (qc_records tanpa batch_id -> 500 bila batch
+        // hanya punya waste manual). Retry tidak akan pernah berhasil, jadi
+        // tandai unavailable + sembunyikan tombol Coba lagi.
+        if ((e as { status?: number }).status === 500) {
+          setTriage(null);
+          setTriageError("unavailable");
+        } else {
+          setTriage(null);
+          setTriageError(toUserMessage(e));
+        }
+        setTriageLoading(false);
+      });
   };
   useEffect(load, [batchId]);
 
@@ -72,19 +91,25 @@ export function WasteBatchDetailPanel({ batchId, schoolLabel }: Props) {
 
   return (
     <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>
+      <CardHeader className="flex-wrap items-start">
+        <div className="min-w-0 flex-1">
+          <CardTitle className="break-all">
             Detail &amp; triase · {detail?.school_id ? schoolLabel(detail.school_id) : "…"}
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="break-all">
             Batch {batchId}{" "}
             <Button variant="ghost" size="sm" onClick={() => void copied(batchId)}>
               Salin ID
             </Button>
           </CardDescription>
+          {detail?.status && (
+            // Di bawah judul (bukan kanan): judul batch 36 char + badge pil
+            // selalu meluber keluar kartu bila sebaris (screenshot 08:38).
+            <Badge variant="secondary" className="mt-2 rounded-md">
+              {STATUS_LABEL[detail.status] ?? detail.status}
+            </Badge>
+          )}
         </div>
-        {detail?.status && <Badge variant="secondary">{detail.status}</Badge>}
       </CardHeader>
       <CardContent className="grid gap-6 md:grid-cols-2">
         <section aria-label="Detail batch">
@@ -108,8 +133,8 @@ export function WasteBatchDetailPanel({ batchId, schoolLabel }: Props) {
                   ["Sekolah", detail.school_id ? schoolLabel(detail.school_id) : "-"],
                   ["Tanggal", detail.tanggal ?? "-"],
                   ["Porsi", detail.porsi != null ? String(detail.porsi) : "-"],
-                  ["Diterima", detail.jumlah_diterima != null ? String(detail.jumlah_diterima) : "-"],
-                  ["Dibalikin", detail.jumlah_dibalikin != null ? String(detail.jumlah_dibalikin) : "-"],
+                  ["Diterima", detail.jumlah_diterima != null ? String(detail.jumlah_diterima) : "Belum dicatat"],
+                  ["Dibalikin", detail.jumlah_dibalikin != null ? String(detail.jumlah_dibalikin) : "Belum dicatat"],
                   ["SPPG", detail.sppg_id ?? "-"],
                 ].map(([k, v]) => (
                   <TableRow key={k}>
@@ -128,6 +153,14 @@ export function WasteBatchDetailPanel({ batchId, schoolLabel }: Props) {
           <h3 className="mb-2 font-medium">Triase AI</h3>
           {triageLoading ? (
             <Skeleton className="h-32 w-full" />
+          ) : triageError === "unavailable" ? (
+            <Alert>
+              <AlertTitle>Triase belum tersedia</AlertTitle>
+              <AlertDescription>
+                Batch ini belum punya foto QC, jadi triase AI tidak bisa dihitung.
+                Keputusan tetap bisa dicatat dari data waste manual di bawah.
+              </AlertDescription>
+            </Alert>
           ) : triageError ? (
             <Alert variant="destructive">
               <AlertTitle>Triase tidak dapat dimuat</AlertTitle>

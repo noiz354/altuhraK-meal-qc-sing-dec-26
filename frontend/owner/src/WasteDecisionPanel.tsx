@@ -93,18 +93,18 @@ export function WasteDecisionPanel({ batchId, actorName = "owner", waste, wasteL
   return (
     <Card>
       <ToastViewport />
-      <CardHeader>
-        <div>
-          <CardTitle>Keputusan waste · {batchId}</CardTitle>
+      <CardHeader className="flex-wrap items-start">
+        <div className="min-w-0 flex-1">
+          <CardTitle className="break-all">Keputusan waste · {batchId}</CardTitle>
           <CardDescription>
             Keputusan bersifat permanen (PUT ditolak 405). Riwayat append-only di kiri, komposer di kanan.
           </CardDescription>
+          {wasteSiap ? (
+            <Badge variant="secondary" className="mt-2 rounded-md">waste tercatat</Badge>
+          ) : (
+            <Badge variant="destructive" className="mt-2 rounded-md">waste belum dicatat</Badge>
+          )}
         </div>
-        {wasteSiap ? (
-          <Badge variant="secondary">waste tercatat</Badge>
-        ) : (
-          <Badge variant="destructive">waste belum dicatat</Badge>
-        )}
       </CardHeader>
       <CardContent className="grid gap-6 md:grid-cols-2">
         <section aria-label="Riwayat keputusan">

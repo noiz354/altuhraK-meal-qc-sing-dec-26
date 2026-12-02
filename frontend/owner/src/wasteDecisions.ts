@@ -42,7 +42,7 @@ const MESSAGES: Record<string, string> = {
   evidence_tidak_milik_batch: "Evidence tidak termasuk dalam batch ini.",
   keputusan_sudah_ada: "Jenis keputusan ini sudah tercatat untuk batch ini.",
   not_found: "Batch tidak ditemukan — kemungkinan DB dev baru di-reset. Pilih batch lain atau jalankan seed ulang.",
-  db_unavailable: "Database tidak dapat dijangkau. Coba lagi.",
+  db_unavailable: "Database tidak dapat dijangkau. Periksa koneksi lalu coba lagi.",
   data_not_available: "Data belum bisa ditampilkan. Coba lagi.",
   invalid_api_key: "Kunci API tidak valid. Periksa konfigurasi.",
 };

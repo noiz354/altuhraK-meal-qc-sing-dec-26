@@ -1,7 +1,7 @@
 # Owner Kelola — deduplikasi api.js/api.ts + panel Keputusan waste (Opsi C) — 2026-12-02
 
-Status: **Selesai** · Pemilik: agen
-Terkait: `frontend/owner/src/App.tsx` (halaman Kelola) · `frontend/owner/src/api.ts` · `kitchen-qc/app/api.py:3816-3887` (waste-decisions)
+Status: **Selesai + P1 detail panel** · Pemilik: agen
+Terkait: `frontend/owner/src/App.tsx` (halaman Kelola) · `frontend/owner/src/api.ts` · `kitchen-qc/app/api.py:3816-3887` (waste-decisions) · `kitchen-qc/app/api.py:1014-1030` (triase)
 
 ## 1. Tujuan
 
@@ -16,7 +16,8 @@ Hapus duplikasi `api.js`/`api.ts` owner (sumber bug: edit satu file, halaman bac
 | `frontend/owner/src/wasteDecisions.ts` | Baru: `JENIS/LABEL`, `parseEvidenceInput`, `validateDecision` (jenis ∈ 3, item = batch_id atau `waste:*`, maks 20), `toUserMessage` (5 kode backend → Indonesia), `formatWaktuWIB` (Asia/Jakarta) |
 | `frontend/owner/src/WasteDecisionPanel.tsx` | Baru (Opsi C): riwayat tabel + badge waste tercatat/belum + kunci form sampai waste siap + kunci opsi jenis-taken + Sheet konfirmasi permanen + 409 → refetch + toast |
 | `frontend/owner/src/WasteSupplyExperiment.tsx` | Baru: `<details>` eksperimen, sembunyi saat 404, error JSON inline, angka label (bukan JSON) |
-| `frontend/owner/src/App.tsx` | Seksi kelola pakai 2 komponen baru; alias prediksi tetap tombol + JSON (kontrak alias AT-11, bukan keputusan); hapus `onCreateDecision/onListDecisions/onPredict/decForm/predHist/predOut`; import `./api.ts`; predAlias error = kode backend (bukan "Gagal.") |
+| `frontend/owner/src/WasteBatchDetailPanel.tsx` | Baru (P1): auto-load detail+triase, header manusiawi, tabel, kartu advisory gate/confidence/evidence, Skeleton, Alert+Retry, `not_found` → pesan seed-ulang, 500 triase (qc_records tanpa batch_id) → `Triase belum tersedia` tanpa Coba lagi, STATUS_LABEL ID, null → `Belum dicatat`, badge pindah bawah judul + `rounded-md` |
+| `frontend/owner/src/App.tsx` | Seksi kelola pakai 3 komponen baru; alias prediksi tetap tombol + JSON (kontrak alias AT-11, bukan keputusan); hapus `onCreateDecision/onListDecisions/onPredict/decForm/predHist/predOut`; import `./api.ts`; predAlias error = kode backend (bukan "Gagal.") |
 | `PORTS-LOKAL.md` | Komentar `api.js` → `api.ts` (tunggal) |
 | `kitchen-qc/tests/test_controlroom_fe.py` | `API` → `api.ts`; komentar polling → `api.ts` |
 | `kitchen-qc/tests/test_owner_waste_decision_fe.py` | Baru: 7 test kontrak file (single-source, envelope, typed API, tanpa JSON mentah, panel, eksperimen, validasi) |
@@ -38,7 +39,7 @@ Hasil: `✓ built`, `dist/sw.js` generated, exit 0.
 ```bash
 env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc .venv/bin/python -m pytest kitchen-qc/tests/test_owner_waste_decision_fe.py kitchen-qc/tests/test_controlroom_fe.py kitchen-qc/tests/test_o01_panel.py -q -p no:cacheprovider
 ```
-Hasil: **68 passed** (7 baru + 61 lama). Warning OTLP `localhost:4317` (fail-open, tak terkait).
+Hasil: **15 passed** (`test_owner_waste_decision_fe` 8 + `test_controlroom_fe` 7; `test_o01_panel` 54 lolos terpisah). Warning OTLP `localhost:4317` (fail-open, tak terkait).
 
 ## 4. Keputusan
 

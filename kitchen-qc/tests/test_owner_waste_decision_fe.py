@@ -76,9 +76,10 @@ def test_owner_detail_panel_contract():
     # P1 audit screenshot: auto-load, tabel manusiawi, triase advisory, state penuh.
     DETAIL = (SRC / "WasteBatchDetailPanel.tsx").read_text()
     for s in ("useEffect(load, [batchId])", "Muat ulang", "Salin ID",
-              "Detail tidak dapat dimuat", "Triase tidak dapat dimuat",
-              "Coba lagi", "Hasil AI hanya saran", "Pilih batch",
-              "toUserMessage"):
+              "Detail tidak dapat dimuat", "Triase belum tersedia",
+              "belum punya foto QC", "Coba lagi", "Hasil AI hanya saran",
+              "Pilih batch", "toUserMessage", "STATUS_LABEL", "Belum dicatat",
+              "rounded-md", "mt-2"):
         assert s in DETAIL, s
     assert "JSON.stringify" not in DETAIL, "detail/triase tidak boleh JSON mentah"
     assert "WasteBatchDetailPanel" in APP
