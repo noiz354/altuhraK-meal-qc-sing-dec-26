@@ -66,7 +66,7 @@ masih kertas.** Tidak ada status yang boleh naik tanpa bukti di §4.
 | F39 Dapur 3D | `specs/F39-dapur-3d.md` | 39 | — (FLAG) | `test_3d_module_contract` | **SIAP DIKERJAKAN** | ada contoh adopt (`docs/inspiration/kitchen-3d.js` vendored + `kitchen3d` AGENTS.md) — dapur 3D 6 zona lazy-load, geometri fiktif |
 | F40 Live pantau Lab | `specs/F40-live-pantau-lab.md` | 40 | F11 endpoints | `test_ml_m9_live_ladder` | **PARTIAL** | snapshot T1 (induk F11) |
 | F41 Voice note Lab | `specs/F41-voice-note-lab.md` *(v0.2, endpoint TTS + WAV dari jumlah sampel; AT-04)* | 41 | `POST /v1/kitchen-logs/voice` · `POST /v1/kitchen-logs/tts` (AT-04) | `test_api_f03_voice`, `test_voice_log`, `test_voice_tts` | **DONE** (induk F03 DONE) | D9 golden set (evaluasi lafal) |
-| F42 Klip insiden | `specs/F42-klip-insiden.md` | 42 | — (FLAG) | `test_media_module_contract` | **SIAP DIKERJAKAN** | ada contoh adopt (pola MediaRecorder `media-capture.js` + `incident_clip` flag) — rekam 30 dtk ke antrean lokal, tanpa analisis |
+| F42 Klip insiden | `specs/F42-klip-insiden.md` | 42 | `POST /v1/qc/videos` (202; ekstensi/max 64 MB/120 dtk) · `GET /v1/qc/videos/{id}` · `GET .../digest` | `test_audit_uiux_dapur` (4: config, 202, 415, durasi) + `test_media_module_contract` | **PARTIAL** | rekam+upload jalan (audit 2026-12-02 memperbaiki `AttributeError: ALLOWED_VIDEO_EXTS` → 500); analisis VLM belum |
 | F43 Passkey login | `specs/F43-passkey-login.md` | 43 | — (flag) | `test_passkey_lock_contract` | **FLAG** | simulasi 0,9 dtk |
 | F44 Face server | `specs/F44-face-server-locked.md` | 44 | `POST /v1/siswa` · `GET /v1/siswa?school_id=` · `POST /v1/siswa/{ref}/enroll-face` (status saja, foto tidak disimpan; tanpa consent → 422) — demo passkey perangkat tetap | `test_passkey_lock_contract` + `test_siswa_register` (2) | **PARTIAL** | ADR-0008 (face server boleh, syarat DPIA/consent); enroll advisory; pencocokan wajah butuh DPIA penuh |
 | F46 Pendaftaran siswa | `specs/F46-pendaftaran-siswa.md` | — (tab Sekolah/Siswa) | `POST /v1/siswa` · `GET /v1/siswa?school_id=` · `GET /v1/siswa/{ref}` · `POST .../enroll-face` (tabel `siswa`, migrasi `0005`; pola face-attend-repos tanpa ML) | `test_siswa_register` (2) | **BUILD** | tanpa nama asli (P4); seed 100 sekolah × 100 siswa |
@@ -217,6 +217,21 @@ Diisi setelah konsolidasi:
 - `docker compose up -d worker` (mealqc-worker) → **Up** (8 fungsi terdaftar, konek Valkey `valkey:6379`).
 - Docker API di `ports: ["8022:8000"]` (host 5434 untuk Postgres); container `mealqc-postgres` sehat.
 - Observability: `curl http://127.0.0.1:9090/-/ready` → **Prometheus Server is Ready**; `curl http://127.0.0.1:3001/api/health` → **{"database":"ok","version":"11.4.0"}**.
+
+## 7C. Log verifikasi 2026-12-02 — audit UI/UX dapur
+
+Audit Chrome DevTools MCP @412×915 pada `frontend/dapur` dengan backend `ENV=LOCAL`.
+Laporan: `dapur-ui-ux-audit/` (5 dokumen + 14 tangkapan layar + Lighthouse).
+
+- **48 kontrol diuji: 17 OK, 19 RUSAK, 2 SUKSES PALSU, 10 DILEWATI** (`02-MATRIKS-FITUR.md`).
+- Lighthouse mobile: **a11y 98 · best-practices 96 · SEO 82 · agentic 50**; 6 audit gagal
+  (`landmark-one-main`, `meta-description`, `robots-txt`, `errors-in-console`, `llms-txt`, `ard-schema`).
+- 7 bug diperbaiki + test regresi: `test_audit_uiux_dapur.py` (**15 lulus**).
+  `POST /v1/qc/videos` → **500 → 202** (`ALLOWED_VIDEO_EXTS`/`MAX_VIDEO_MB`/`MAX_VIDEO_SECONDS`/`SINK_ZONES` tidak pernah ada);
+  `POST /v1/kitchen-logs/temperature` baru → **201**; `GET /v1/locations/school` → 200.
+- Navigasi: grid 11 tombol (≈200 px = 22% viewport) → **bottom nav 5 slot** (56 px + chip 44 px).
+- A11y: `<main>` ditambahkan, `<html lang="id">`, EN/ID 40×32 → **44×44**, 11 field tanpa id → ber-id, PIN dalam `<form autocomplete>`.
+- Kontrak API: `scripts/check_api_contract.py` **8 lulus / 16 gagal** (baseline sebelum perubahan: 8/18; 2 membaik, 0 regresi).
 
 ## 8. Peta dokumen lama → baru
 

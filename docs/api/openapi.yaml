@@ -2872,6 +2872,43 @@ paths:
               schema: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/kitchen-logs/temperature:
+    post:
+      tags: [Evidence]
+      operationId: kitchenLogTemperature
+      summary: Catat suhu manual dari HP dapur (bukan sensor; webhook tetap HMAC)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batch_id, suhu_c, ts]
+              properties:
+                batch_id: { type: string }
+                suhu_c: { type: number, minimum: -40, maximum: 120 }
+                ts: { type: string, description: ISO-8601 }
+      responses:
+        "201":
+          description: "Tersimpan; field sumber=manual membedakan dari bacaan sensor"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  batch_id: { type: string }
+                  suhu_c: { type: number }
+                  ts: { type: string }
+                  pelanggaran: { type: boolean }
+                  sumber: { type: string, enum: [manual] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422":
+          description: batch_id_required | suhu_di_luar_rentang
+        "503":
+          description: db_unavailable
   /v1/kitchen-logs/tts:
     post:
       tags: [Evidence]

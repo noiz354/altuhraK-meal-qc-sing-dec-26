@@ -325,7 +325,9 @@ export default function App() {
   async function doCold() {
     if (!coldForm.batch_id.trim()) { setColdMsg("Batch belum dipilih. Isi atau pilih batch dulu."); return; }
     if (coldForm.suhu_c.trim() === "" || Number.isNaN(Number(coldForm.suhu_c))) { setColdMsg("Suhu belum diisi dengan angka."); return; }
-    const { error } = await sendColdchain({ batch_id: coldForm.batch_id.trim(), suhu_c: Number(coldForm.suhu_c), ts: coldForm.ts || new Date().toISOString() });
+    // datetime-local tanpa zona = waktu lokal dapur; server menyimpan string apa adanya.
+    const ts = coldForm.ts ? new Date(coldForm.ts).toISOString() : new Date().toISOString();
+    const { error } = await sendColdchain({ batch_id: coldForm.batch_id.trim(), suhu_c: Number(coldForm.suhu_c), ts });
     if (error) { setColdMsg(pesanError1(error)); return; }
     setColdMsg("Suhu tercatat (masukan manual).");
   }
@@ -507,7 +509,7 @@ export default function App() {
           // Bukti tetap disimpan supaya tidak hilang; kru diberi tahu sebab sebenarnya.
           await enqueue({ type: "photo", idem, kuartal, note, suhu }).catch(() => {});
           setQueueCount((c) => c + 1);
-          setApiStatus("Bukti tersimpan. Penilaian foto belum tersedia — admin perlu menyalakan layanan AI.");
+          setApiStatus("Bukti tersimpan. Penilaian foto belum tersedia, admin perlu menyalakan layanan AI.");
           return;
         }
         if (error) throw new Error(error);
@@ -870,11 +872,11 @@ export default function App() {
         {tab === "suhu" && (
           <>
             <h1>Kirim suhu cold-chain</h1>
-            <p className="hint">Kirim pembacaan suhu sensor ke webhook coldchain. Bukan dari publik.</p>
+            <p className="hint">Catat suhu yang Anda baca dari termometer. Data sensor otomatis terpisah dari catatan ini.</p>
             {coldMsg && <p className="hint" role="status">{coldMsg}</p>}
-            <label className="field"><span>Batch ID</span><input value={coldForm.batch_id} onChange={(e) => setColdForm({ ...coldForm, batch_id: e.target.value })} /></label>
-            <label className="field"><span>Suhu °C</span><input type="number" step="any" value={coldForm.suhu_c} onChange={(e) => setColdForm({ ...coldForm, suhu_c: e.target.value })} /></label>
-            <label className="field"><span>Waktu (ISO, kosong = sekarang)</span><input value={coldForm.ts} onChange={(e) => setColdForm({ ...coldForm, ts: e.target.value })} placeholder={new Date().toISOString()} /></label>
+            <label className="field"><span>Batch ID</span><input value={coldForm.batch_id} onChange={(e) => setColdForm({ ...coldForm, batch_id: e.target.value })} placeholder="MBG-2026-1202-0042" /></label>
+            <label className="field"><span>Suhu °C</span><input type="number" step="any" inputMode="decimal" value={coldForm.suhu_c} onChange={(e) => setColdForm({ ...coldForm, suhu_c: e.target.value })} placeholder="4.5" /></label>
+            <label className="field"><span>Waktu catat (kosong = sekarang)</span><input type="datetime-local" value={coldForm.ts} onChange={(e) => setColdForm({ ...coldForm, ts: e.target.value })} /></label>
             <button className="btn primary" onClick={() => void doCold()}>Kirim suhu</button>
           </>
         )}
@@ -935,7 +937,10 @@ export default function App() {
                   <tbody>
                     {akgData.items.map((it) => (
                       <tr key={`${it.jk ?? ""}-${it.usia_min}-${it.usia_max}`}>
-                        <th scope="row">{`${it.usia_min}–${it.usia_max} th`}</th>
+                        <th scope="row">
+                          {`${it.usia_min}–${it.usia_max} th`}
+                          {it.jk && it.jk !== "semua" ? <span className="hint">{it.jk === "L" ? " (laki-laki)" : " (perempuan)"}</span> : null}
+                        </th>
                         {ZAT_LABEL.map(([k]) => <td key={k} className="tnum">{it.zat?.[k] ?? "–"}</td>)}
                       </tr>
                     ))}

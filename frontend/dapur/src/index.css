@@ -36,7 +36,7 @@ body {
   margin: 0 auto 24px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 24px;
+  border-radius: 16px;
   overflow: hidden;
 }
 .statusbar {
@@ -48,10 +48,12 @@ body {
   color: var(--muted-fg);
 }
 .app-head { display: flex; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); }
-.phone-body { padding: 16px; }
+.phone-body { padding: 12px; }
 h1 { font-size: 24px; margin: 8px 0; }
-.chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--muted); color: var(--muted-fg); }
-.btn { border: 1px solid var(--border); background: var(--muted); color: var(--fg); border-radius: 8px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 64px; font-size: 16px; }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; background: var(--muted); color: var(--muted-fg); white-space: nowrap; }
+/* Swiss-dense: 56 px cukup untuk satu tangan; 64 px milik semua tombol = 1 layar penuh.
+   Horizontal scroll dihindari lewat flex-wrap, bukan dengan memperkecil target sentuh. */
+.btn { border: 1px solid var(--border); background: var(--muted); color: var(--fg); border-radius: 12px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 56px; font-size: 16px; }
 .btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); width: 100%; }
 .btn.accent { background: var(--accent); color: var(--on-accent); }
 .shot {
@@ -78,7 +80,63 @@ textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; pad
 .verdict.WARN { background: var(--warn-bg); color: var(--warn-fg); }
 .verdict.FAIL { background: var(--fail-bg); color: var(--fail-fg); }
 .verdict.retake { background: var(--fail-bg); color: var(--fail-fg); }
-.hint { color: var(--muted-fg); font-size: 13px; }
+.hint { color: var(--muted-fg); font-size: 14px; }
+
+/* Swiss-dense: daftar & tabel menggantikan JSON mentah (audit P0-3) */
+.zona-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 0; border-top: 1px solid var(--border); }
+.zona-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.zona-nama { flex: 1 1 auto; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabel-wrap { overflow-x: auto; margin: 12px 0; }
+.tabel { width: 100%; border-collapse: collapse; font-size: 14px; }
+.tabel caption { text-align: left; padding-bottom: 6px; }
+.tabel th, .tabel td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.tabel thead th { color: var(--muted-fg); font-weight: 500; font-size: 13px; }
+.tabel td { text-align: right; font-family: var(--font-mono); }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* Bottom nav (audit P0-1): 5 slot di jangkauan ibu jari, ~64 px + safe-area.
+   Slot dengan >1 layar menampilkan baris chip di atasnya (maks 1 tap tambahan). */
+.bottom-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 45;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+.nav-chips { display: flex; gap: 8px; padding: 8px 12px 0; overflow-x: auto; scrollbar-width: none; }
+.nav-chips::-webkit-scrollbar { display: none; }
+.nav-chip {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted-fg);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nav-chip[aria-current="page"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); font-weight: 600; }
+.nav-slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 6px 8px; }
+.nav-slot {
+  min-height: 56px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted-fg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.nav-slot.aktif { background: var(--primary-soft); color: var(--accent-ink); font-weight: 600; }
+.nav-slot:focus-visible, .nav-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Target sentuh ≥ 44 px untuk kontrol kecil yang tersisa (audit X-12) */
+.phone-body input[type="checkbox"] { width: 22px; height: 22px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
 /* Scrollbar bertema banner (bukan bawaan browser) */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -89,7 +147,7 @@ textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; pad
 
 /* Pemilih bahasa EN | ID (src/i18n.js LangSwitch) */
 .lang-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
-.lang-switch button { min-width: 40px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted-fg); font: inherit; font-weight: 700; font-size: 12px; letter-spacing: .04em; cursor: pointer; }
+.lang-switch button { min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted-fg); font: inherit; font-weight: 700; font-size: 13px; letter-spacing: .04em; cursor: pointer; }
 .lang-switch button[aria-pressed="true"] { background: var(--brand-800); color: var(--accent); }
 .lang-switch button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .lang-switch.dark { background: rgba(255, 255, 255, .08); border-color: var(--brand-line, #397C5B); }

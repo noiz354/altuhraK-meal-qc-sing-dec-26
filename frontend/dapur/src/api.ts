@@ -98,7 +98,7 @@ export const listCameras = () => reqJson("GET", "/v1/cameras");
 export const listCameraAlerts = (cameraId: string) => reqJson("GET", `/v1/cameras/${cameraId}/alerts`);
 export const ingestCameraAlert = (cameraId: string, body: unknown) => reqJson("POST", `/v1/cameras/${cameraId}/alert`, body);
 export const listLiveAlerts = (cameraId?: string) => reqJson("GET", `/v1/qc/live/alerts${cameraId ? `?camera_id=${cameraId}` : ""}`);
-export const sendColdchain = (body: unknown) => reqJson("POST", "/v1/webhooks/coldchain", body);
+export const sendColdchain = (body: unknown) => reqJson("POST", "/v1/kitchen-logs/temperature", body);
 export const listZones = (batchId?: string) => reqJson("GET", `/v1/qc/zones${batchId ? `?batch_id=${batchId}` : ""}`);
 export const listAkg = () => reqJson("GET", "/v1/nutrition/akg");
 export const listLocations = (kind: string) => reqJson("GET", `/v1/locations/${kind}`);
