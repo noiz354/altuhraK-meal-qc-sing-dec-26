@@ -22,6 +22,8 @@ async function req(
 }
 
 export const listBatches = () => req("GET", "/v1/batches");
+export const listSchools = (q?: string) =>
+  req("GET", `/v1/schools${q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`);
 export const createInspection = (schoolId: string, strata: string, checklist: string[]) =>
   req("POST", "/v1/inspection", { school_id: schoolId, strata, checklist });
 export const getAudit = (batchId: string) => req("GET", `/v1/batches/${batchId}/audit`);

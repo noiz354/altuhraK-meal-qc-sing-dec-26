@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listBatches, listSignals, createIncident, ackIncident, listIncidents, ackIncidentGlobal, listSiswaAlerts, broadcastSiswaAlert, syncSiswa, getSiswaSyncStatus, estimateNutritionPhoto, listAkg } from "./api.js";
+import { listBatches, listSchools, listSignals, createIncident, ackIncident, listIncidents, ackIncidentGlobal, listSiswaAlerts, broadcastSiswaAlert, syncSiswa, getSiswaSyncStatus, estimateNutritionPhoto, listAkg } from "./api.js";
 import { BatchListSchema, type Batch, type Signal } from "@shared/schemas";
 import { BatchIdSchema, SeveritySchema } from "@shared/forms";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
@@ -9,6 +9,9 @@ import { PageHeader } from "@shared/ui/PageHeader";
 import { NotificationPanel } from "@shared/ui/NotificationPanel";
 import { AppLayout, PageLayout } from "@shared/layout/index";
 import { EmptyState } from "@shared/states/index";
+import { lazy, Suspense } from "react";
+
+const SegmentGallery = lazy(() => import("@shared/cctv/SegmentGallery").then((m) => ({ default: m.SegmentGallery })));
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft } from "@shared/flowGuard";
 
 export default function App() {
@@ -27,6 +30,11 @@ export default function App() {
     listBatches().then(({ result }) => {
       const parsed = BatchListSchema.safeParse(result ?? {});
       if (parsed.success) setBatches(parsed.data.items);
+    }).catch(() => {});
+    // Sekolah broadcast dari server (tanpa ketik ID); fallback ke ID dari batch bila kosong.
+    listSchools("").then(({ result }) => {
+      const items = (result as { items?: Array<{ id: string; nama: string }> } | undefined)?.items;
+      if (Array.isArray(items)) setMedisSchools(items.slice(0, 100));
     }).catch(() => {});
     // P1: restore draft insiden (reportedBy/symptoms/severity/batchId)
     const draft = loadDraft<{ reportedBy?: string; symptoms?: string; severity?: string; batchId?: string }>("mealqc.medis.draft");
@@ -91,6 +99,7 @@ export default function App() {
     setSiswaAlerts((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
   }
   const [bcForm, setBcForm] = useState({ batch_id: "", school_id: "", pesan: "" });
+  const [medisSchools, setMedisSchools] = useState<Array<{ id: string; nama: string }>>([]);
   async function doBroadcast() {
     const { error } = await broadcastSiswaAlert(bcForm);
     if (error) { setStatus(`Gagal: ${error}`); return; }
@@ -184,8 +193,20 @@ export default function App() {
           <label className="field"><span>Siswa ID</span><input type="text" value={siswaId} onChange={(e) => setSiswaId(e.target.value)} placeholder="kode siswa" /></label>
           <button className="btn" onClick={() => void doSiswaAlerts()}>Muat alert siswa</button>
           {siswaAlerts.map((a, i) => <p key={i} className="hint">{String(a.batch_id ?? "")} · {String(a.pesan ?? a.text ?? "")}</p>)}
-          <label className="field"><span>Batch (broadcast)</span><input type="text" value={bcForm.batch_id} onChange={(e) => setBcForm({ ...bcForm, batch_id: e.target.value })} /></label>
-          <label className="field"><span>Sekolah (broadcast)</span><input type="text" value={bcForm.school_id} onChange={(e) => setBcForm({ ...bcForm, school_id: e.target.value })} /></label>
+          <label className="field"><span>Batch (broadcast)</span>
+            <select value={bcForm.batch_id} onChange={(e) => setBcForm({ ...bcForm, batch_id: e.target.value })} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+              <option value="">— pilih —</option>
+              {batches.map((b) => <option key={b.batch_id} value={b.batch_id}>{b.batch_id} · {b.school_id}</option>)}
+            </select>
+          </label>
+          <label className="field"><span>Sekolah (broadcast)</span>
+            <select value={bcForm.school_id} onChange={(e) => setBcForm({ ...bcForm, school_id: e.target.value })} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+              <option value="">— pilih —</option>
+              {[...new Map([...medisSchools.map((s) => [s.id, s.nama] as const), ...batches.map((b) => [b.school_id, b.school_id] as const)]).entries()].map(([id, nama]) => (
+                <option key={id} value={id}>{nama}</option>
+              ))}
+            </select>
+          </label>
           <label className="field"><span>Pesan</span><input type="text" value={bcForm.pesan} onChange={(e) => setBcForm({ ...bcForm, pesan: e.target.value })} /></label>
           <button className="btn primary" onClick={() => void doBroadcast()}>Broadcast alert</button>
         </section>
@@ -208,6 +229,9 @@ export default function App() {
         </section>
 
         {status && <p className="hint" role="status">{status}</p>}
+        <Suspense fallback={<p className="hint">Memuat galeri segmen…</p>}>
+          <SegmentGallery />
+        </Suspense>
         <p className="hint">Seed di MVP: data simulasi, tanpa PII siswa (P4).</p>
       <Checkbox label="Tandai sudah dibaca (tiap halaman)" />
       <TextField label="Catatan audit" placeholder="(opsional) isi singkat" hint="Tersimpan di draft browser." />

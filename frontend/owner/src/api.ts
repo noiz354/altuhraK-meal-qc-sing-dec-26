@@ -422,8 +422,15 @@ export async function listSppg(): Promise<unknown> {
   return r.json();
 }
 export interface SchoolRow { id: string; nama: string; sppg_id: string; kuota_porsi_per_hari: number; status: string }
-export async function listSchools(): Promise<{ items: SchoolRow[] }> {
-  const r = await fetch("/v1/schools", { headers: headers() });
+export async function listSchools(q?: string): Promise<{ items: SchoolRow[] }> {
+  const qs = q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+  const r = await fetch(`/v1/schools${qs}`, { headers: headers() });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+export interface DeviceLink { code: string; school_id: string; kedaluwarsa: string | null }
+export async function createDeviceLink(schoolId: string): Promise<DeviceLink> {
+  const r = await fetch("/v1/devices/link", { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify({ school_id: schoolId }) });
   if (!r.ok) throw await readError(r);
   return r.json();
 }

@@ -96,3 +96,16 @@ input[type=number], input[type=text], select, textarea { background: var(--card)
 .facts dd { margin: 0; font-weight: 700; font-size: 18px; }
 h2 { font-size: 18px; margin: 16px 0 8px; }
 ::-webkit-scrollbar-thumb { background: var(--border); }
+/* Bottom nav 4+1 (ui-ux 2026-12-02): label penuh tanpa truncate, tap >= 48px. */
+.bottomnav { display: flex; gap: 4px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-bottom: 1px solid var(--border); background: var(--card); position: sticky; top: 0; z-index: 20; }
+.bottomnav .btn { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 6px 2px; font-size: 13px; white-space: nowrap; background: transparent; color: var(--muted-fg); border: 0; }
+.bottomnav .btn.on { color: var(--primary); font-weight: 700; }
+/* Stepper angka (tanpa ketik): tombol -/+ 48px, input tengah read-mostly. */
+.stepper { display: flex; gap: 8px; align-items: stretch; margin: 8px 0; }
+.stepper .btn { min-width: 56px; }
+.stepper input { flex: 1; min-height: 48px; text-align: center; font-size: 20px; font-weight: 700; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--fg); }
+/* Grid tombol preset harga: 2 kolom, tap 48px. */
+.qgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.qgrid .btn { min-height: 48px; font-size: 15px; }
+.qgrid .btn.on { border-color: var(--primary); color: var(--primary); font-weight: 700; }
+.btn.wide { width: 100%; text-align: left; min-height: 48px; }

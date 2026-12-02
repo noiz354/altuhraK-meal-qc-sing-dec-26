@@ -9,7 +9,7 @@ Berkas ini untuk agen yang menulis kode di folder ini. Sumber requirement: `docs
 | Hal | Nilai |
 |---|---|
 | Test | **200 lulus, 1 dilewati** (dengan `ENV=LOCAL` + `DATABASE_URL` PostgreSQL ter-set: `env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc .venv/bin/python -m pytest kitchen-qc/tests -q` → `200 passed, 1 skipped`) |
-| Endpoint | **57 route** di `kitchen-qc/app/api.py` (1.340 baris) — hero: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03 FR-1); kontrak: `docs/api/openapi.yaml` |
+| Endpoint | **155 route** di `kitchen-qc/app/api.py` (4.613 baris, terhitung 2026-12-02) — hero: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03 FR-1); kontrak: `docs/api/openapi.yaml` |
 | Kode | `kitchen-qc/app/` — `api.py`, `config.py`, `store.py` (PostgreSQL via `psycopg`), `cache.py`, `metrics.py`, `otlp.py`, `ml/m1..m9`, `adapters/` (gateway OpenAI-compatible), `workers/` (ARQ) |
 | Framework | FastAPI 0.163.1, httpx, Pillow, pillow-heif, PostgreSQL (`store.py`) |
 | UI | aplikasi Vite + React 19 per-peran di `frontend/` (admin/dapur/medis/owner/sekolah/sopir/public); prototipe statis `docs/inspiration/`; desain kanonik `docs/design-system/00-MASTER.md` |
@@ -155,7 +155,7 @@ Dua lokasi, keduanya sudah ada di folder ini:
 ## 5. Peta folder
 
 ```
-kitchen-qc/app/api.py            57 route FastAPI (hero: POST /v1/qc/photos, POST /v1/kitchen-logs/voice)
+kitchen-qc/app/api.py            155 route FastAPI (terhitung 2026-12-02; hero: POST /v1/qc/photos, POST /v1/kitchen-logs/voice)
 kitchen-qc/app/config.py         semua env, dibaca saat import (gateway: *_BASE_URL/*_API_KEY/*_MODEL)
 kitchen-qc/app/ai_contract.py    AiResult + gate()
 kitchen-qc/app/security.py       HMAC sign/verify, send_webhook retry

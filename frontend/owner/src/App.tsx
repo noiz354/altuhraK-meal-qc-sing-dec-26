@@ -12,9 +12,10 @@ import {
   exportMenuPlan, listSppg, createSppg, listSchools, getRoute, putRoute, optimizeRoute, putSchedule,
   listSppgBahan, setSppgBahan, importSppgBahan, pakaiSppgBahan, getSppgStok,
   addSupplierEval, getWasteAggregationChart, listIncidentsGlobal,
+  createDeviceLink,
   purgeLive, putLocation, getPanelO01,
 } from "./api.ts";
-import type { ColdchainPanel, SchoolRow, InvoiceSummary, InvoiceDetail } from "./api.ts";
+import type { ColdchainPanel, SchoolRow, InvoiceSummary, InvoiceDetail, DeviceLink } from "./api.ts";
 import { EmptyState } from "@shared/states/index";
 import { Sheet, SheetTitle, SheetDescription } from "@shared/ui/shadcn/data";
 import { CctvPage } from "./CctvPage";
@@ -521,6 +522,15 @@ export default function App() {
     setBatchMsg(null);
     try { await createBatch({ ...batchForm, porsi: Number(batchForm.porsi) }); setBatchMsg("Batch dibuat."); }
     catch { setBatchMsg("Gagal membuat batch."); }
+  }
+  // QR ikat HP sekolah (tanpa sesi): kode teks sekali-pakai, render gambar QR menyusul.
+  const [qrLink, setQrLink] = useState<DeviceLink | null>(null);
+  const [qrErr, setQrErr] = useState<string | null>(null);
+  async function onCreateQr() {
+    setQrErr(null); setQrLink(null);
+    if (!batchForm.school_id) { setQrErr("Pilih sekolah dulu."); return; }
+    try { setQrLink(await createDeviceLink(batchForm.school_id)); }
+    catch { setQrErr("Gagal membuat kode. Coba lagi."); }
   }
   async function onPredAlias() {
     try { setPredAliasOut(JSON.stringify(await getWastePredictionAlias(firstBatchId ?? ""))); }
@@ -1273,6 +1283,20 @@ export default function App() {
                 <input type="number" min={1} max={5000} value={batchForm.porsi} aria-label="Jumlah porsi kustom" onChange={(e) => setBatchForm({ ...batchForm, porsi: Number(e.target.value) })} />
               </div>
               <button className="btn primary" disabled={!batchForm.school_id || !batchForm.tanggal} onClick={() => void onCreateBatch()}>Buat batch</button>
+            </section>
+
+            <section className="card" aria-label="QR ikat HP sekolah">
+              <h2>QR ikat HP sekolah</h2>
+              <p className="hint">Pilih sekolah di atas, buat kode sekali-pakai (15 menit), tunjukkan ke HP sekolah — tanpa ketik ID.</p>
+              <button className="btn" disabled={!batchForm.school_id} onClick={() => void onCreateQr()}>Buat kode QR</button>
+              {qrLink && (
+                <div role="status">
+                  <p className="mono" style={{ fontSize: 20, letterSpacing: 2 }}>Kode: {qrLink.code}</p>
+                  <p className="hint">Berlaku sampai {qrLink.kedaluwarsa || "-"} · sekali pakai. Tunjukkan kode ini ke HP sekolah (tab Pindai).</p>
+                  <button className="btn" onClick={() => void navigator.clipboard?.writeText(qrLink.code).then(() => setQrErr(null)).catch(() => setQrErr("Gagal menyalin."))}>Salin kode</button>
+                </div>
+              )}
+              {qrErr && <p className="hint" role="alert">{qrErr}</p>}
             </section>
 
             <WasteBatchDetailPanel batchId={firstBatchId} schoolLabel={schoolLabel} />

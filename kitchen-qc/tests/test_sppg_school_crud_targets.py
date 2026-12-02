@@ -121,3 +121,20 @@ def test_school_diet_summary_advisory():
     assert any("kacang" in w for w in body["warning"])
     r = c.get("/v1/schools/NOPE/diet-summary", headers=_c(c))
     assert r.status_code == 404
+
+
+def test_school_search_q_filters_by_nama_or_id():
+    """Picker sekolah P0 #2: cari tanpa ketik ID persis (?q=, ILIKE id/nama)."""
+    c = TestClient(create_app())
+    sid = _sppg(c)
+    s1 = _school(c, sid, "SDN Harapan 09")
+    s2 = _school(c, sid, "SMP Pelita 10")
+    r = c.get("/v1/schools", headers=_c(c), params={"q": "harapan"})
+    assert r.status_code == 200
+    ids = [x["id"] for x in r.json()["items"]]
+    assert s1 in ids and s2 not in ids
+    # cari per id parsial + kombinasi sppg_id
+    r = c.get("/v1/schools", headers=_c(c), params={"q": s2[-4:], "sppg_id": sid})
+    assert r.status_code == 200
+    ids = [x["id"] for x in r.json()["items"]]
+    assert s2 in ids

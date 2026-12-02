@@ -177,6 +177,15 @@ LIVE_RETRY_AFTER_TOO_FREQUENT_S = int(os.environ.get("LIVE_RETRY_AFTER_TOO_FREQU
 LIVE_MIN_INTERVAL_S = int(os.environ.get("LIVE_MIN_INTERVAL_S", "5"))
 JPEG_CONTENT_TYPE = os.environ.get("JPEG_CONTENT_TYPE", "image/jpeg")
 
+# --- Cek harga bahan (P1, 2026-12-02): dari nota riil, bukan tebakan ---
+# Acuan = median harga_per_satuan bahan_baku (katalog, bila diisi) + median
+# baris nota invoices.rows 14 hari terakhir (nama ILIKE). Batas wajar default 5%.
+PRICE_BENCHMARK_DAYS = int(os.environ.get("PRICE_BENCHMARK_DAYS", "14"))
+PRICE_MIN_SAMPLE = int(os.environ.get("PRICE_MIN_SAMPLE", "3"))
+PRICE_WAJAR_PCT = float(os.environ.get("PRICE_WAJAR_PCT", "5"))
+# TTL kode QR ikat perangkat (menit) — sekali pakai, tidak bisa ditebak.
+DEVICE_LINK_TTL_MIN = int(os.environ.get("DEVICE_LINK_TTL_MIN", "15"))
+
 # --- ARQ Worker ---
 ARQ_MAX_JOBS = int(os.environ.get("ARQ_MAX_JOBS", "4"))
 ARQ_JOB_TIMEOUT_S = int(os.environ.get("ARQ_JOB_TIMEOUT_S", "90"))

@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { listBatches, createInspection, getAudit, runEval, listJobs, enqueueJob, getJob, jobEventsUrl, listOutbox, getPlatformMetrics, invalidateCache, classifyRouter, getTriage, listSppg, createSppg, listLocations, putLocation, askRag, ingestCopilot, getPanelO01, predictWaste } from "./api.js";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { listBatches, listSchools, createInspection, getAudit, runEval, listJobs, enqueueJob, getJob, jobEventsUrl, listOutbox, getPlatformMetrics, invalidateCache, classifyRouter, getTriage, listSppg, createSppg, listLocations, putLocation, askRag, ingestCopilot, getPanelO01, predictWaste } from "./api.js";
 import Providers from "./Providers.tsx";
 import { BatchListSchema, type Batch, type Audit } from "@shared/schemas";
 import { BatchIdSchema, InspectFormSchema } from "@shared/forms";
 import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
 import { AdminTable, PageHeader, NotificationPanel, Field, TextField, ToastViewport, toast } from "@shared/ui/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft } from "@shared/flowGuard";
+
+const SegmentGallery = lazy(() => import("@shared/cctv/SegmentGallery").then((m) => ({ default: m.SegmentGallery })));
 
 export default function App() {
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -19,7 +21,11 @@ export default function App() {
   const [spinner, setSpinner] = useState(false);
   const [evalNote, setEvalNote] = useState("");
   const idemRef = useRef<string | null>(null);
-  // Gap wiring per persona: admin = platform (jobs/outbox/metrics/cache/router/sppg/lokasi/rag/triage/panel/prediksi).
+  // Pilih sekolah dari daftar (tanpa ketik ID): opsi dari batch yang ada + cari server.
+  const [schoolQuery, setSchoolQuery] = useState("");
+  const [schoolOptions, setSchoolOptions] = useState<Array<{ id: string; nama: string }>>([]);
+  const batchSchools = [...new Map(batches.map((b) => [b.school_id, b.school_id])).entries()]
+    .map(([id]) => ({ id, nama: id })).slice(0, 50);
   const [jobs, setJobs] = useState<Array<Record<string, unknown>>>([]);
   const [outbox, setOutbox] = useState<Array<Record<string, unknown>>>([]);
   const [metrics, setMetrics] = useState<string>("");
@@ -143,6 +149,10 @@ export default function App() {
       const parsed = BatchListSchema.safeParse(result ?? {});
       if (parsed.success) setBatches(parsed.data.items);
     }).catch(() => {});
+    listSchools("").then(({ result }) => {
+      const items = (result as { items?: Array<{ id: string; nama: string }> } | undefined)?.items;
+      if (Array.isArray(items)) setSchoolOptions(items.slice(0, 50));
+    }).catch(() => {});
     // P1: restore draft sidak (schoolId/strata/checklist) agar progres tidak hilang
     const draft = loadDraft<{ schoolId?: string; strata?: string; checklist?: string }>("mealqc.admin.draft");
     if (draft?.schoolId) setSchoolId(draft.schoolId);
@@ -199,7 +209,14 @@ export default function App() {
         <section className="card">
           <h2>A01 — Sidak</h2>
           <div className="field-stack">
-            <TextField id="adm-school" label="School ID" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} placeholder="SDN-05" hint="Kode sekolah, contoh: SDN-05" />
+            <Field label="Sekolah" htmlFor="adm-school" hint="Pilih dari daftar — tanpa mengetik ID.">
+              <input id="adm-school" list="adm-school-list" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} placeholder="Ketik nama lalu pilih" style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }} />
+              <datalist id="adm-school-list">
+                {[...new Map([...batchSchools, ...schoolOptions].map((s) => [s.id, s])).values()].map((s) => (
+                  <option key={s.id} value={s.id}>{s.nama}</option>
+                ))}
+              </datalist>
+            </Field>
             <Field label="Strata" htmlFor="adm-strata" hint="Dasar, menengah, atau atas.">
               <select id="adm-strata" value={strata} onChange={(e) => setStrata(e.target.value)} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
                 <option>dasar</option><option>menengah</option><option>atas</option>
@@ -330,6 +347,9 @@ export default function App() {
         </section>
 
         {status && <p className="hint" role="status">{status}</p>}
+        <Suspense fallback={<p className="hint">Memuat galeri segmen…</p>}>
+          <SegmentGallery />
+        </Suspense>
       </main>
     </>
   );

@@ -1947,6 +1947,8 @@ paths:
       x-status: implemented
       parameters:
         - { name: sppg_id, in: query, schema: { type: string } }
+        - { name: q, in: query, description: "Cari substring id/nama (ILIKE), untuk picker tanpa ketik ID", schema: { type: string } }
+        - { name: limit, in: query, description: "Batas hasil 1-100 (default 50)", schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
         "200":
           description: OK
@@ -1959,6 +1961,66 @@ paths:
                   items:
                     type: array
                     items: { $ref: "#/components/schemas/SchoolRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/bahan:
+    get:
+      tags: [Menu]
+      operationId: listBahan
+      summary: Katalog bahan (filter opsional q untuk picker cek harga)
+      x-status: implemented
+      parameters:
+        - { name: q, in: query, description: "Cari substring kode/nama (picker tanpa ketik ID)", schema: { type: string } }
+      responses:
+        "200": { description: OK }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/prices/benchmark:
+    get:
+      tags: [Harga]
+      operationId: priceBenchmark
+      summary: Acuan harga bahan dari nota riil + katalog
+      x-status: implemented
+      parameters:
+        - { name: bahan_kode, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/price-checks:
+    post:
+      tags: [Harga]
+      operationId: createPriceCheck
+      summary: Cek harga bahan vs acuan (tanpa acuan = tidak_ada_acuan, jujur)
+      x-status: implemented
+      responses:
+        "201": { description: Tercatat }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/devices/link:
+    post:
+      tags: [Perangkat]
+      operationId: createDeviceLink
+      summary: Buat kode QR sekali-pakai untuk ikat HP sekolah (TTL 15 mnt)
+      x-status: implemented
+      responses:
+        "201": { description: Kode dibuat }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/devices/link/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Perangkat]
+      operationId: redeemDeviceLink
+      summary: Tukar kode QR jadi school_id (sekali pakai; kedaluwarsa = 410)
+      x-status: implemented
+      responses:
+        "200": { description: OK }
+        "410": { description: Kode kedaluwarsa atau sudah terpakai }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   /v1/schools/{school_id}:

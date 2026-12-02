@@ -177,10 +177,26 @@ CREATE TABLE IF NOT EXISTS alerts (
 );
 CREATE INDEX IF NOT EXISTS idx_alerts_camera_created ON alerts(camera_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_alerts_zone_created ON alerts(zone, created_at DESC);
+-- Discovery kamera live: snapshot terakhir per kamera (tanpa ketik ID).
+CREATE TABLE IF NOT EXISTS cctv_snapshots (
+  camera_id TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  frame_id TEXT NOT NULL, captured_at TIMESTAMPTZ NOT NULL
+);
 CREATE TABLE IF NOT EXISTS coldchain_readings (
   id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, suhu_c DOUBLE PRECISION NOT NULL,
   pelanggaran INTEGER NOT NULL, ts TEXT NOT NULL
 );
+-- Klip dapur + digest kepatuhan (record + digest untuk frontend/dapur).
+CREATE TABLE IF NOT EXISTS compliance_videos (
+  id TEXT PRIMARY KEY, sppg_id TEXT NOT NULL, filename TEXT NOT NULL,
+  bytes INTEGER NOT NULL DEFAULT 0, duration_s DOUBLE PRECISION NOT NULL DEFAULT 0,
+  job_id TEXT, created_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS compliance_results (
+  id TEXT PRIMARY KEY, video_id TEXT NOT NULL REFERENCES compliance_videos(id) ON DELETE CASCADE,
+  hasil JSONB NOT NULL DEFAULT '{}', created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_compliance_results_video ON compliance_results(video_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS idempotency_keys (
   key TEXT PRIMARY KEY, body_hash TEXT NOT NULL, response TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL
 );
@@ -510,6 +526,15 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
             # tambahkan bila belum ada (idempoten).
             cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+            # CCTV-02: kolom alert YOLO untuk DB lama (tabel alerts sesi paralel tanpa kolom ini).
+            cur.execute("ALTER TABLE alerts ADD COLUMN IF NOT EXISTS alert TEXT")
+            # VLM segmen: kolom hasil JSON untuk DB lama sesi paralel (skema verdict terpisah).
+            cur.execute("ALTER TABLE compliance_results ADD COLUMN IF NOT EXISTS hasil JSONB NOT NULL DEFAULT '{}'")
+            for col in ("worker_id", "verdict", "confidence", "model", "prompt_version", "gate"):
+                try:
+                    cur.execute(f"ALTER TABLE compliance_results ALTER COLUMN {col} DROP NOT NULL")
+                except Exception:
+                    conn.rollback()
             # AT-07 alert manual (teks bebas pengawas, tanpa skor orang).
             cur.execute("""CREATE TABLE IF NOT EXISTS live_alerts (
               id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, teks TEXT NOT NULL,
@@ -933,11 +958,25 @@ def list_school_ids(conn) -> list[str]:
         cur.execute("SELECT id FROM schools")
         return [r[0] for r in cur.fetchall()]
 
-def list_schools(conn, sppg_id: str | None = None) -> list[dict]:
+def list_schools(conn, sppg_id: str | None = None, q: str | None = None, limit: int = 50) -> list[dict]:
+    """Daftar sekolah, filter opsional sppg_id + cari nama/id (q).
+
+    q = substring case-insensitive pada id/nama (ILIKE %q%), untuk picker
+    sekolah tanpa ketik ID (P0 #2). limit dibatasi agar daftar HP tetap ringan.
+    """
+    like = f"%{(q or '').strip()}%"
     with conn.cursor() as cur:
-        if sppg_id:
+        if sppg_id and q and q.strip():
+            cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools "
+                        "WHERE sppg_id=%s AND (id ILIKE %s OR nama ILIKE %s) ORDER BY nama LIMIT %s",
+                        (sppg_id, like, like, limit))
+        elif sppg_id:
             cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools "
                         "WHERE sppg_id=%s ORDER BY nama", (sppg_id,))
+        elif q and q.strip():
+            cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools "
+                        "WHERE id ILIKE %s OR nama ILIKE %s ORDER BY nama LIMIT %s",
+                        (like, like, limit))
         else:
             cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools ORDER BY nama")
         return [{"id": r[0], "nama": r[1], "sppg_id": r[2],
@@ -1193,17 +1232,116 @@ def list_supplier_evals(conn, supplier_id):
     return [{"id": r[0], "supplier_id": r[1], "hasil": r[2], "catatan": r[3], "created_at": r[4]} for r in rows]
 
 
-def pay_invoice(conn, invoice_id):
-    """Tandai nota dibayar; idempoten (sudah dibayar -> kembalikan status sama)."""
+def save_cctv_alert(conn, *, camera_id, zone, class_, confidence, bbox_seq, dedup_key, alert=None):
+    """Tulis alert YOLO; dedup_key sama -> return None (tidak ganda).
+
+    Kolom `alert` opsional: DB lama sesi paralel tanpa kolom ini -> simpan
+    tanpa kolom (tidak 503), teks alert tetap masuk sinyal batch.
+    """
+    import uuid as _uuid
+    aid = _uuid.uuid4().hex
+    try:
+        with conn.cursor() as cur:
+            try:
+                cur.execute("INSERT INTO alerts(id,camera_id,zone,class,confidence,bbox_seq,dedup_key,alert,created_at) "
+                            "VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s)",
+                            (aid, camera_id, zone, class_, float(confidence),
+                             __import__("json").dumps(bbox_seq), dedup_key, alert, _now()))
+            except Exception:
+                conn.rollback()
+                cur.execute("INSERT INTO alerts(id,camera_id,zone,class,confidence,bbox_seq,dedup_key,created_at) "
+                            "VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s,%s)",
+                            (aid, camera_id, zone, class_, float(confidence),
+                             __import__("json").dumps(bbox_seq), dedup_key, _now()))
+        conn.commit()
+        return aid
+    except Exception:
+        conn.rollback()
+        return None
+
+
+def list_cctv_alerts(conn, camera_id=None, limit=50):
     with conn.cursor() as cur:
-        cur.execute("SELECT status FROM invoice_payments WHERE invoice_id=%s", (invoice_id,))
-        seen = cur.fetchone()
-        if seen:
-            return {"invoice_id": invoice_id, "status": seen[0]}
-        cur.execute("INSERT INTO invoice_payments VALUES (%s,'dibayar',%s,%s)",
-                    (invoice_id, _now(), _now()))
+        if camera_id:
+            cur.execute("SELECT id,camera_id,zone,class,confidence,bbox_seq,dedup_key,created_at "
+                        "FROM alerts WHERE camera_id=%s ORDER BY created_at DESC LIMIT %s", (camera_id, limit))
+        else:
+            cur.execute("SELECT id,camera_id,zone,class,confidence,bbox_seq,dedup_key,created_at "
+                        "FROM alerts ORDER BY created_at DESC LIMIT %s", (limit,))
+        rows = cur.fetchall()
+    return [{"eventId": r[0], "cameraId": r[1], "zone": r[2], "type": "person_detected",
+             "class": r[3], "confidence": r[4], "bbox_seq": r[5], "dedupeKey": r[6],
+             "occurredAt": r[7].isoformat() if r[7] else None,
+             "model": "yolov8n-coco", "source": "worker"} for r in rows]
+
+
+def list_cameras(conn):
+    with conn.cursor() as cur:
+        cur.execute("SELECT id,dapur_id,name,rtsp_url,hls_url,webrtc_url,zone,enabled FROM cameras ORDER BY id")
+        rows = cur.fetchall()
+    return [{"id": r[0], "dapur_id": r[1], "name": r[2], "rtsp_url": r[3],
+             "hls_url": r[4], "webrtc_url": r[5], "zone": r[6], "enabled": bool(r[7])} for r in rows]
+
+
+def save_cctv_snapshot(conn, *, camera_id, frame_id, captured_at=None):
+    """Snapshot terakhir per kamera untuk status live (discovery tanpa ketik ID)."""
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO cctv_snapshots(camera_id,frame_id,captured_at) VALUES (%s,%s,%s) "
+                    "ON CONFLICT(camera_id) DO UPDATE SET frame_id=EXCLUDED.frame_id, captured_at=EXCLUDED.captured_at",
+                    (camera_id, frame_id, captured_at or _now()))
     conn.commit()
-    return {"invoice_id": invoice_id, "status": "dibayar"}
+
+
+def camera_live_status(conn, camera_id, stale_s=90):
+    """Status live 1 kamera dari snapshot terakhir: live/usang/belum."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT frame_id, captured_at FROM cctv_snapshots WHERE camera_id=%s", (camera_id,))
+        r = cur.fetchone()
+    if not r:
+        return {"status": "belum", "frame_id": None, "captured_at": None}
+    try:
+        import datetime as _dt
+        ts = r[1].timestamp() if hasattr(r[1], "timestamp") else 0
+        import time as _t
+        umur = _t.time() - ts
+        st = "live" if umur <= stale_s else "usang"
+        return {"status": st, "frame_id": r[0], "captured_at": r[1].isoformat() if r[1] else None, "umur_s": int(umur)}
+    except Exception:
+        return {"status": "usang", "frame_id": r[0], "captured_at": None}
+
+
+def save_compliance_video(conn, *, sppg_id, filename, nbytes, duration_s, sink_zone, job_id):
+    """Simpan baris video kepatuhan (endpoint /v1/qc/videos)."""
+    import uuid as _uuid
+    vid = _uuid.uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO compliance_videos(id,sppg_id,filename,bytes,duration_s,job_id,created_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    (vid, sppg_id, filename, int(nbytes), float(duration_s or 0), job_id, _now()))
+    conn.commit()
+    return vid
+
+
+def list_compliance_results(conn, video_id):
+    """Hasil analisis per video (worker compliance_job menulis ke compliance_results).
+
+    Baca dua skema: hasil JSON (baru) + kolom verdict terpisah (sesi paralel).
+    """
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,hasil,created_at,verdict,confidence,evidence,model FROM compliance_results WHERE video_id=%s ORDER BY created_at DESC LIMIT 20",
+                        (video_id,))
+            rows = cur.fetchall()
+        out = []
+        for r in rows:
+            h = r[1] if isinstance(r[1], dict) else {}
+            if not h and r[3]:
+                h = {"verdict": r[3], "confidence": r[4], "evidence": r[5], "model": r[6], "basis": "worker_paralel"}
+            out.append({"id": r[0], "hasil": h, "created_at": r[2].isoformat() if r[2] else None})
+        return out
+    except Exception:
+        conn.rollback()
+        return []
 
 
 def list_invoices(conn, limit: int = 50) -> list[dict]:
@@ -2213,3 +2351,81 @@ def delete_provider(conn, pid: str) -> bool:
         gone = cur.rowcount > 0
     conn.commit()
     return gone
+
+
+# --- Cek harga + device-link QR (P1, 2026-12-02; skills: design-postgres-tables) ---
+# Normalisasi SQL: harga = fakta per baris nota (invoices.rows JSONB), acuan katalog
+# di bahan_baku.harga_per_satuan. Tanpa tabel harga baru (hindari duplikat sumber).
+
+def price_benchmark(conn, bahan_kode: str, bahan_nama: str, days: int, min_sample: int) -> dict:
+    """Acuan harga: median katalog + median baris nota `days` hari terakhir.
+
+    Kuartil dihitung di Python (statistik urutan, bukan agregat rahasia DB).
+    `cukup_data` False bila n_sample < min_sample -> verdict wajib tidak_ada_acuan.
+    """
+    import statistics as _st
+    samples: list[float] = []
+    katalog: float | None = None
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT harga_per_satuan FROM bahan_baku WHERE kode=%s", (bahan_kode,))
+            r = cur.fetchone()
+            if r and r[0]:
+                katalog = float(r[0])
+        except Exception:
+            conn.rollback()
+    with conn.cursor() as cur:
+        try:
+            cur.execute(
+                """SELECT (elem->>'harga_satuan')::DOUBLE PRECISION
+                   FROM invoices, jsonb_array_elements(rows) AS elem
+                   WHERE created_at >= now() - (%s || ' days')::INTERVAL
+                     AND elem->>'harga_satuan' ~ '^[0-9]+(\\.[0-9]+)?$'
+                     AND elem->>'nama' ILIKE %s
+                   LIMIT 200""",
+                (str(int(days)), f"%{bahan_nama.strip()}%"))
+            samples = [float(r[0]) for r in cur.fetchall() if r[0] and float(r[0]) > 0]
+        except Exception:
+            conn.rollback()
+            samples = []
+    if katalog and katalog > 0:
+        samples.append(katalog)
+    n = len(samples)
+    if n < min_sample:
+        return {"median": None, "p25": None, "p75": None, "n_sample": n,
+                "window_hari": int(days), "cukup_data": False}
+    s = sorted(samples)
+    qs = _st.quantiles(s, n=4, method="exclusive") if n >= 4 else [s[0], s[-1]]
+    return {"median": round(_st.median(s), 2),
+            "p25": round(qs[0], 2), "p75": round(qs[-1], 2),
+            "n_sample": n, "window_hari": int(days), "cukup_data": True}
+
+
+def create_device_link(conn, school_id: str, dibuat_oleh: str = "", ttl_min: int = 15) -> dict:
+    """Buat kode QR sekali-pakai untuk ikat perangkat (tanpa sesi, tanpa tebak)."""
+    code = __import__("uuid").uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO device_links(code, school_id, dibuat_oleh, kedaluwarsa, dibuat_pada) "
+            "VALUES (%s,%s,%s, now() + (%s || ' minutes')::INTERVAL, %s) "
+            "RETURNING code, school_id, kedaluwarsa",
+            (code, school_id, dibuat_oleh, str(int(ttl_min)), _now()))
+        r = cur.fetchone()
+    conn.commit()
+    return {"code": r[0], "school_id": r[1],
+            "kedaluwarsa": r[2].isoformat() if r[2] else None}
+
+
+def redeem_device_link(conn, code: str) -> dict | None:
+    """Tukar kode QR jadi school_id. Sekali pakai + cek kedaluwarsa (atomic)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE device_links SET dipakai=TRUE, dipakai_pada=%s "
+            "WHERE code=%s AND dipakai=FALSE AND kedaluwarsa > now() "
+            "RETURNING school_id",
+            (_now(), (code or "").strip()))
+        r = cur.fetchone()
+    conn.commit()
+    if not r:
+        return None
+    return get_school(conn, r[0])

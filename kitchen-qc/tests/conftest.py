@@ -23,7 +23,7 @@ _TABLES = ["qc_records", "kitchen_logs", "audit_logs", "batches", "waste", "sppg
            "waste_decisions", "coldchain_units", "coldchain_incidents",
            "notifications", "push_subscriptions",
            "makanan_komposisi", "makanan", "bahan_baku", "school_diet_targets",
-           "sppg_bahan", "sppg_pemakaian"]
+           "sppg_bahan", "sppg_pemakaian", "device_links"]
 
 # Baris providers yang dimiliki test — hanya baris-baris ini yang boleh dibersihkan
 # oleh fixture. Baris registry terdaftar di luar prefix ini tidak disentuh.

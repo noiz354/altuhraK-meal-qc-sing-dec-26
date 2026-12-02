@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LangSwitch } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending, markAttempt, markSynced, saveDraftDb, loadDraftDb, clearDraftDb } from "./db.js";
-import { transition, putWaste, listBatches, createPantangan, verifyOnboarding, listSignals, createSignal, askCopilot, getBatch, listSiswaAlerts } from "./api.js";
+import { transition, putWaste, listBatches, createPantangan, verifyOnboarding, listSignals, createSignal, askCopilot, getBatch, listSiswaAlerts, uploadEvidence, listBahan, createPriceCheck, createDeviceLink, redeemDeviceLink } from "./api.js";
 import { registerSiswa, listSiswa, enrollSiswaFace } from "./api-siswa.js";
 import { useBatchEvents } from "@shared/networking/useBatchEvents";
 import { BatchListSchema } from "@shared/schemas";
@@ -16,6 +16,7 @@ import { useConnectivity } from "@shared/networking/useConnectivity";
 import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
 import { checkOfflineStorage } from "@shared/networking/storageHealth.ts";
 import { loadPublicSnapshot, savePublicSnapshot } from "@shared/networking/publicSnapshots.ts";
+import { markIdsSeen, readSeenIds, countUnseen } from "@shared/badges";
 import { lazyImportVoice } from "@shared/audio/lazyVoice";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, touchSession } from "@shared/flowGuard";
 
@@ -26,8 +27,9 @@ const STATUS = {
 };
 const REJECT = ["Kiriman terlambat", "Sekolah libur", "Makanan rusak", "Jumlah tidak sesuai", "Lainnya"];
 const KATEGORI = [["alergi", "Alergi (wajib dicek sebelum dibagi)"], ["non-halal", "Tidak boleh non-halal"], ["halal + vegan", "Halal dan vegan"]];
-const TYPE_LABEL = { transition: "Status kiriman", waste: "Hitungan sisa", pantangan: "Pantangan", signal: "Sinyal" };
+const TYPE_LABEL = { transition: "Status kiriman", waste: "Hitungan sisa", pantangan: "Pantangan", signal: "Sinyal", evidence: "Foto QC" };
 const short = (id) => `#${String(id).slice(-6)}`;
+const newIdem = () => (crypto.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "-");
 
 function StatusChip({ status }) {
@@ -55,7 +57,6 @@ export default function App() {
   const [siswaRef, setSiswaRef] = useState("");
   const [kategori, setKategori] = useState("alergi");
   const [pantanganDone, setPantanganDone] = useState([]);
-  const [schoolId, setSchoolId] = useState("");
   const [slots, setSlots] = useState([false, false, false, false]);
   const [verifyResult, setVerifyResult] = useState(null);
   const [chatMsgs, setChatMsgs] = useState([{ from: "ai", text: "Halo! Tanya SOP dapur di sini." }]);
@@ -65,6 +66,7 @@ export default function App() {
   const [detailOut, setDetailOut] = useState("");
   const [siswaId, setSiswaId] = useState("");
   const [siswaAlerts, setSiswaAlerts] = useState([]);
+  const [seenSiswa, setSeenSiswa] = useState(0);
   // Kunci sekolah: id sekolah wajib dipilih sekali, tersimpan di HP.
   // Semua tab (kecuali daftar) terkunci ke sekolah ini — daftar kiriman,
   // antrean, pantangan, alert, dan pendaftaran siswa difilter per sekolah.
@@ -77,6 +79,10 @@ export default function App() {
   const [regKelas, setRegKelas] = useState("");
   const [regAlergi, setRegAlergi] = useState("");
   const [consentOrtu, setConsentOrtu] = useState(false);
+  const [schoolQuery, setSchoolQuery] = useState("");
+  const [schoolOptions, setSchoolOptions] = useState<Array<{ id: string; nama: string }>>([]);
+  const [schoolBusy, setSchoolBusy] = useState(false);
+  const [lockedSchoolName, setLockedSchoolName] = useState("");
   const idemRef = useRef(null);
   const wasteIdemRef = useRef(null);
   const syncing = useRef(false);
@@ -145,6 +151,7 @@ export default function App() {
     else if (e.type === "waste") r = await putWaste(e.batchId, e.payload);
     else if (e.type === "pantangan") r = await createPantangan(e.siswaRef, e.kategori);
     else if (e.type === "signal") r = await createSignal(e.batchId, "sekolah", e.text, e.urgency);
+    else if (e.type === "evidence") r = await uploadEvidence(e.batchId, e.kind || "photo", e.blob, e.idem);
     else return { done: true };
     if (r.offline) return { done: false, offline: true };
     await markSynced(e.id);
@@ -267,8 +274,9 @@ export default function App() {
   }
 
   async function verify() {
-    if (schoolId.trim().length < 3) { say("warn", "Isi kode sekolah dulu."); return; }
-    const { result, error, offline } = await verifyOnboarding(schoolId.trim(), slots);
+    const locked = (lockedSchool || "").trim();
+    if (locked.length < 3) { say("warn", "Pilih sekolah dulu di tab Sekolah."); return; }
+    const { result, error, offline } = await verifyOnboarding(locked, slots);
     if (offline) { say("warn", "Tidak tersambung. Coba lagi saat ada sinyal."); return; }
     if (error) { say("fail", "Gagal memverifikasi. Coba lagi."); return; }
     setVerifyResult(result);
@@ -284,16 +292,47 @@ export default function App() {
     if (!siswaId.trim()) { say("warn", "Isi kode siswa dulu."); return; }
     const { result, error } = await listSiswaAlerts(siswaId.trim(), batch?.school_id);
     if (error) { say("fail", `Gagal memuat alert: ${error}`); return; }
-    setSiswaAlerts(result?.items ?? []);
+    const items = result?.items ?? [];
+    setSiswaAlerts(items);
+    // seen-state per kode siswa (shared/badges): tandai yang tampil sudah dibaca.
+    try {
+      const ids = items.map((a, i) => String(a.alert_id ?? a.id ?? `${siswaId.trim()}-${i}`));
+      markIdsSeen(`siswa:${siswaId.trim()}`, ids);
+      setSeenSiswa(countUnseen(ids, readSeenIds(`siswa:${siswaId.trim()}`)));
+    } catch { /* abaikan */ }
   }
 
   function lockSchool(id) {
     const v = id.trim();
-    if (v.length < 3) { say("warn", "Isi ID sekolah dulu (min 3 huruf)."); return; }
+    if (v.length < 3) { say("warn", "Pilih sekolah dari daftar dulu."); return; }
     setLockedSchool(v);
     try { localStorage.setItem("mealqc.sekolah.locked", v); } catch { /* abaikan */ }
     setBatchId(""); setSiswaList([]); setSiswaTotal(0);
-    say("ok", `Terkunci ke sekolah ${v}. Daftar kiriman dan siswa difilter sekolah ini.`);
+    const hit = schoolOptions.find((s) => s.id === v);
+    const showName = (name?: string) => {
+      if (name) setLockedSchoolName(name);
+      say("ok", `Gunakan sekolah ini: ${name || v}. Semua tab ikut sekolah ini.`);
+    };
+    if (hit?.nama) showName(hit.nama);
+    else void getSchool(v).then(({ result }) => showName((result as { nama?: string } | undefined)?.nama));
+  }
+  // Nama sekolah terkunci: dari hasil cari, atau dimuat sekali dari server.
+  useEffect(() => {
+    if (!lockedSchool || lockedSchoolName) return;
+    void getSchool(lockedSchool).then(({ result }) => {
+      const n = (result as { nama?: string } | undefined)?.nama;
+      if (n) setLockedSchoolName(n);
+    }).catch(() => {});
+  }, [lockedSchool, lockedSchoolName]);
+  async function searchSchools(q) {
+    setSchoolQuery(q);
+    if (q.trim().length < 2) { setSchoolOptions([]); return; }
+    setSchoolBusy(true);
+    const { result } = await listSchools(q);
+    setSchoolBusy(false);
+    setSchoolOptions(Array.isArray((result as { items?: unknown } | undefined)?.items)
+      ? ((result as { items: Array<{ id: string; nama: string }> }).items || []).slice(0, 20)
+      : []);
   }
   function unlockSchool() {
     setLockedSchool("");
@@ -330,7 +369,108 @@ export default function App() {
     void loadSiswaList();
   }
 
-  const TABS = [["sekolah", "Sekolah"], ["siswa", "Siswa"], ["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["detail", "Detail"], ["alert", "Alert siswa"], ["daftar", "Daftar"], ["pesan-suara", "Suara"], ["tanya-sop", "Tanya SOP"]];
+  // Foto QC (pola ConfirmSheet sopir): ambil → pratinjau → ulang/pakai → kirim.
+  // Offline = file ikut antre (Blob), dikirim ulang dari tab Antrean.
+  const fotoRef = useRef(null);
+  const [fotoFile, setFotoFile] = useState(null);
+  const [fotoPreview, setFotoPreview] = useState("");
+  useEffect(() => () => { if (fotoPreview) URL.revokeObjectURL(fotoPreview); }, [fotoPreview]);
+  function pickFoto(e) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setFotoFile(f);
+    setFotoPreview(URL.createObjectURL(f));
+  }
+  async function sendFoto() {
+    if (!batch) { say("warn", "Pilih kiriman dulu."); return; }
+    if (!fotoFile) { say("warn", "Ambil foto dulu."); return; }
+    const idem = newIdem();
+    return guardedSubmit(spinner, setSpinner, async () => {
+      const out = await uploadEvidence(batch.batch_id, "photo", fotoFile, idem);
+      if (out.offline) {
+        await enqueue({ type: "evidence", batchId: batch.batch_id, kind: "photo", blob: fotoFile, idem });
+        await refreshQueue();
+        say("warn", "Tidak tersambung. Foto disimpan di HP dan dikirim saat sinyal kembali.");
+        return;
+      }
+      if (out.error) { say("fail", "Foto belum terkirim. Coba lagi."); return; }
+      setFotoFile(null); setFotoPreview("");
+      say("ok", "Foto QC terkirim sebagai bukti kiriman.");
+      await loadBatches();
+    }, () => say("info", "Sedang mengirim foto. Tunggu sebentar."));
+  }
+
+  // Harga: state minim-textfield (cari bahan + tombol angka + stepper, tanpa ketik ID).
+  const [priceQuery, setPriceQuery] = useState("");
+  const [priceOptions, setPriceOptions] = useState([]);
+  const [priceBusy, setPriceBusy] = useState(false);
+  const [priceBahan, setPriceBahan] = useState(null);
+  const [priceNilai, setPriceNilai] = useState("");
+  const [priceResult, setPriceResult] = useState(null);
+  const config_MIN_SAMPEL = 3;
+  async function searchBahan(q) {
+    setPriceQuery(q);
+    if (q.trim().length < 2) { setPriceOptions([]); return; }
+    setPriceBusy(true);
+    const { result } = await listBahan(q);
+    setPriceBusy(false);
+    const items = Array.isArray(result?.items) ? result.items : [];
+    setPriceOptions(items.filter((b) => !q || String(b.nama || "").toLowerCase().includes(q.trim().toLowerCase())).slice(0, 20));
+  }
+  function pickBahan(b) { setPriceBahan(b); setPriceResult(null); setPriceNilai(b.harga_per_satuan ? String(b.harga_per_satuan) : ""); }
+  function stepPrice(d) { setPriceNilai(String(Math.max(0, (Number(priceNilai) || 0) + d))); }
+  async function checkPrice() {
+    if (!priceBahan || !/^[1-9][0-9]*$/.test(priceNilai)) return;
+    const idem = newIdem();
+    return guardedSubmit(spinner, setSpinner, async () => {
+      const out = await createPriceCheck({ bahan_kode: priceBahan.kode, harga_per_satuan: Number(priceNilai) }, idem);
+      if (out.offline) { say("warn", "Tidak tersambung. Cek harga butuh sinyal — coba lagi saat online."); return; }
+      if (out.error) { say("fail", "Gagal cek harga. Coba lagi."); return; }
+      resetIdem(idemRef);
+      setPriceResult(out.result);
+      say("ok", out.result?.verdict === "tidak_ada_acuan" ? "Harga tercatat. Belum ada pembanding." : `Verdict: ${out.result?.verdict} (${out.result?.selisih_pct}%).`);
+    }, () => say("info", "Sedang mengecek harga. Tunggu sebentar."));
+  }
+  // QR: foto kode dari papan sekolah, tanpa mengetik. Decode via BarcodeDetector bila ada.
+  const qrRef = useRef(null);
+  const [qrFile, setQrFile] = useState(null);
+  const [qrPreview, setQrPreview] = useState("");
+  const [qrCode, setQrCode] = useState("");
+  useEffect(() => () => { if (qrPreview) URL.revokeObjectURL(qrPreview); }, [qrPreview]);
+  async function pickQr(e) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setQrFile(f);
+    setQrPreview(URL.createObjectURL(f));
+    setQrCode("");
+    try {
+      const BD = window.BarcodeDetector;
+      if (!BD) { setQrCode(""); return; }
+      const det = new BD({ formats: ["qr_code"] });
+      const bmp = await createImageBitmap(f);
+      const found = await det.detect(bmp);
+      if (found?.[0]?.rawValue) setQrCode(String(found[0].rawValue).trim());
+    } catch { /* abaikan: fallback tempel manual di bawah */ }
+  }
+  async function redeemQr() {
+    const code = (qrCode || "").trim() || (priceQuery || "").trim();
+    if (!code) { say("warn", "Kode QR tidak terbaca. Ketik kode dari papan sekolah."); return; }
+    const real = code.includes("/kode/") ? code.split("/kode/").pop() : code.includes("kode=") ? code.split("kode=").pop().split("&")[0] : code;
+    return guardedSubmit(spinner, setSpinner, async () => {
+      const { result, error } = await redeemDeviceLink(real.trim());
+      if (error) { say("fail", "Kode tidak berlaku atau sudah dipakai. Minta QR baru."); return; }
+      setQrFile(null); setQrPreview(""); setQrCode("");
+      lockSchool(result.sekolah.id);
+      goTab("beranda");
+    }, () => say("info", "Memeriksa kode. Tunggu sebentar."));
+  }
+  const MAIN_TABS = [["beranda", "Beranda"], ["foto", "Foto"], ["harga", "Harga"], ["riwayat", "Riwayat"]];
+  const MORE_TABS = [["terima", "Terima kiriman"], ["hitung", "Hitung sisa"], ["siswa", "Siswa"], ["pantangan", "Pantangan"], ["detail", "Detail kiriman"], ["alert", "Alert siswa"], ["daftar", "Verifikasi"], ["pindai", "Pindai QR"], ["pesan-suara", "Suara"], ["tanya-sop", "Tanya SOP"], ["tentang", "Tentang"]];
+  const TABS = [...MAIN_TABS, ...MORE_TABS];
+  const inMore = MORE_TABS.some(([id]) => id === tab);
+  const navTab = MAIN_TABS.some(([id]) => id === tab) ? tab : inMore ? "lainnya" : "beranda";
+  const goTab = (id) => { setTab(id); setMsg(null); try { document.querySelector(".phone-body")?.scrollTo?.(0, 0); } catch { /* abaikan */ } };
+  useEffect(() => { if (tab === "sekolah" || tab === "antrean") setTab("beranda"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Daftar kiriman selalu difilter ke sekolah yang dikunci (bila sudah dikunci).
   const visibleBatches = lockedSchool ? batches.filter((b) => b.school_id === lockedSchool) : batches;
@@ -341,29 +481,99 @@ export default function App() {
       <div className="statusbar"><Clock compact /><LangSwitch /></div>
       <ConnectivityBanner online={online} />
       <div className="app-head">
-        <div><strong>Link Sekolah</strong><br /><span className="hint">Tanpa pasang aplikasi</span></div>
-        <button className="chip" onClick={() => setTab("antrean")}>{`Antrean ${queue.length}`}</button>
+        <div><strong>Link Sekolah</strong><br /><span className="hint">{lockedSchoolName || lockedSchool || "Pilih sekolah dulu"}</span></div>
+        <button className="chip" onClick={() => setTab("antrean")}>
+          {queue.length ? `${queue.length} menunggu kirim` : "✓ Tersinkron"}
+        </button>
       </div>
-      <nav className="tabs-row tab-bar-scroll" aria-label="Menu sekolah">
-        {TABS.map(([id, label]) => (
-          <button key={id} className={`btn${tab === id ? " on" : ""}`} aria-current={tab === id ? "page" : undefined} onClick={() => { setTab(id); setMsg(null); }}>{label}</button>
+      <nav className="bottomnav" aria-label="Menu utama">
+        {[["beranda", "Beranda", "⌂"], ["foto", "Foto", "📷"], ["harga", "Harga", "💰"], ["riwayat", "Riwayat", "🕘"], ["lainnya", "Lainnya", "⋯"]].map(([id, label, icon]) => (
+          <button key={id} className={`btn${navTab === id ? " on" : ""}`} aria-current={navTab === id ? "page" : undefined} onClick={() => goTab(id === "lainnya" ? "lainnya" : id)}>{`${icon} ${label}`}</button>
         ))}
       </nav>
       <div className="phone-body">
-        {tab === "sekolah" && (
+        {tab === "beranda" && (
           <>
-            <h1>Sekolah saya</h1>
-            <p className="hint">Kunci satu ID sekolah di HP ini. Semua tab terkunci ke sekolah tersebut.</p>
+            <h1>Beranda</h1>
             {!lockedSchool ? (
-              <label className="field"><span>ID sekolah (mis. SCH-SEED-001)</span>
-                <input type="text" placeholder="SCH-SEED-001" value={schoolId} onChange={(e) => setSchoolId(e.target.value.toUpperCase())} />
-              </label>
+              <>
+                <h2>Sekolah saya</h2>
+                <p className="hint">Cari sekolah lalu pilih — tanpa mengetik ID. Semua tab ikut sekolah yang dipilih.</p>
+                <label className="field"><span>Cari nama sekolah</span>
+                  <input type="text" placeholder="cth: SDN 05" value={schoolQuery} onChange={(e) => void searchSchools(e.target.value)} autoComplete="off" />
+                </label>
+                {schoolBusy && <p className="hint">Mencari…</p>}
+                {!schoolBusy && schoolQuery.trim().length >= 2 && !schoolOptions.length && (
+                  <p className="hint">Tidak ketemu. Coba kata lain, atau periksa ejaan nama sekolah.</p>
+                )}
+                {!!schoolOptions.length && (
+                  <ul className="queue">
+                    {schoolOptions.map((s) => (
+                      <li key={s.id}>
+                        <button className="btn wide" onClick={() => lockSchool(s.id)}>{`${s.nama} · ${s.id}`}</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="hint">Punya kode dari papan sekolah? <button className="chip" onClick={() => goTab("pindai")}>Pindai QR</button></p>
+              </>
             ) : (
-              <p className="msg ok">Terkunci: {lockedSchool} · {visibleBatches.length} kiriman · {siswaTotal || "…"} siswa</p>
+              <>
+                <p className="msg ok">{`Dipakai: ${lockedSchoolName || lockedSchool}`} · {visibleBatches.length} kiriman · {siswaTotal || "…"} siswa</p>
+                <button className="btn" onClick={unlockSchool}>Ganti sekolah</button>
+                <h2>Kiriman hari ini</h2>
+                {!batch ? (
+                  <>
+                    <label className="field"><span>Kiriman</span>
+                      <select value={batchId} onChange={(e) => { setBatchId(e.target.value); setMsg(null); }}>
+                        <option value="">Pilih kiriman</option>
+                        {sorted.map((b) => (
+                          <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""} · ${(STATUS[b.status] || [b.status])[0]} · ${short(b.batch_id)}`}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <p className="hint">Pilih kiriman, lalu pakai tombol di bawah — tanpa mengetik ID.</p>
+                  </>
+                ) : (
+                  <p className="hint">{`${batch.porsi} ompreng · `}<StatusChip status={batch.status} /></p>
+                )}
+                <div className="sheet-actions">
+                  <button className="btn primary" disabled={!batch} onClick={() => goTab("terima")}>Terima kiriman</button>
+                  <button className="btn" disabled={!batch} onClick={() => goTab("hitung")}>Hitung sisa</button>
+                  <button className="btn" disabled={!batch} onClick={() => goTab("foto")}>Foto QC</button>
+                </div>
+                <h2>Status kirim</h2>
+                <div className="offline" role="status">
+                  <span>{queue.length ? `${queue.length} data menunggu dikirim` : "Semua data sudah terkirim."}</span>
+                  <button className="btn" onClick={() => void sync()} disabled={!queue.length}>Kirim ulang</button>
+                </div>
+              </>
             )}
-            {!lockedSchool
-              ? <button className="btn primary" onClick={() => lockSchool(schoolId)}>Kunci sekolah ini</button>
-              : <button className="btn" onClick={unlockSchool}>Ganti sekolah</button>}
+          </>
+        )}
+        {tab === "riwayat" && (
+          <>
+            <h1>Riwayat</h1>
+            <p className="hint">Antrean kirim + sinyal kiriman terpilih.</p>
+            <div className="offline" role="status">
+              <span>{queue.length ? `${queue.length} data menunggu dikirim` : "Semua data sudah terkirim."}</span>
+              <button className="btn" onClick={() => void sync()} disabled={!queue.length}>Kirim ulang</button>
+            </div>
+            <ul className="queue">
+              {queue.map((q) => (
+                <li key={q.id}>{`${TYPE_LABEL[q.type] || "Data"} · ${fmt(q.created_at)}${q.attempts ? ` · dicoba ${q.attempts}x` : ""}`}</li>
+              ))}
+            </ul>
+            <h2>Sinyal kiriman ini</h2>
+            {!batch && <p className="hint">Pilih kiriman di Beranda untuk melihat dan mencatat sinyal.</p>}
+            {batch && !signals.length && <p className="hint">Belum ada sinyal untuk kiriman ini.</p>}
+            {signals.map((s, i) => (
+              <article key={s.signal_id ?? i} className="signal">
+                <span className="badge info">{s.source === "sopir" ? "Sopir" : s.source === "sekolah" ? "Sekolah" : "Lainnya"}</span>
+                <p>{s.text}</p>
+                <p className="hint">{fmt(s.created_at)}</p>
+              </article>
+            ))}
           </>
         )}
 
@@ -396,7 +606,7 @@ export default function App() {
           </>
         )}
 
-        {tab !== "sekolah" && tab !== "siswa" && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && (
+        {tab !== "sekolah" && tab !== "siswa" && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && tab !== "foto" && (
           <label className="field">
             <span>Kiriman</span>
             <select value={batchId} onChange={(e) => { setBatchId(e.target.value); setJumlah(""); setMsg(null); }}>
@@ -408,7 +618,7 @@ export default function App() {
             {!visibleBatches.length && <span className="hint">{lockedSchool ? `Belum ada kiriman untuk ${lockedSchool}.` : "Belum ada kiriman. Daftar muncul setelah dapur memberangkatkan makanan."}</span>}
           </label>
         )}
-        {batch && tab !== "sekolah" && tab !== "siswa" && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && (
+        {batch && tab !== "sekolah" && tab !== "siswa" && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && tab !== "foto" && (
           <p className="hint">{`${batch.porsi} ompreng · `}<StatusChip status={batch.status} />{sopirArrived && batch.status === "dikirim" ? <span className="badge info">Sopir sudah tiba</span> : null}</p>
         )}
 
@@ -456,41 +666,155 @@ export default function App() {
           </>
         )}
 
-        {tab === "antrean" && (
+        {tab === "foto" && (
           <>
-            <h1>Antrean kirim</h1>
-            <div className="offline" role="status">
-              <span>{queue.length ? `${queue.length} data menunggu dikirim` : "Semua data sudah terkirim."}</span>
-              <button className="btn" onClick={() => void sync()} disabled={!queue.length}>Kirim ulang</button>
-            </div>
-            <ul className="queue">
-              {queue.map((q) => (
-                <li key={q.id}>{`${TYPE_LABEL[q.type] || "Data"} · ${fmt(q.created_at)}${q.attempts ? ` · dicoba ${q.attempts}x` : ""}`}</li>
-              ))}
-            </ul>
-            <h2>Sinyal kiriman ini</h2>
-            {!batch && <p className="hint">Pilih kiriman untuk melihat dan mencatat sinyal.</p>}
-            {batch && !signals.length && <p className="hint">Belum ada sinyal untuk kiriman ini.</p>}
-            {signals.map((s, i) => (
-              <article key={s.signal_id ?? i} className="signal">
-                <span className="badge info">{s.source === "sopir" ? "Sopir" : s.source === "sekolah" ? "Sekolah" : "Lainnya"}</span>
-                <p>{s.text}</p>
-                <p className="hint">{fmt(s.created_at)}</p>
-              </article>
-            ))}
-            {batch && (
-              <div className="card">
-                <label className="field"><span>Catat sinyal baru</span>
-                  <textarea rows={2} maxLength={500} value={signalText} onChange={(e) => setSignalText(e.target.value)} placeholder="Contoh: 3 siswa kelas 2 mual setelah makan" />
+            <h1>Foto QC</h1>
+            <p className="hint">Foto porsi sebagai bukti kiriman. Foto disimpan offline bila sinyal lemah, dikirim otomatis saat online.</p>
+            <label className="field">
+              <span>Kiriman</span>
+              <select value={batchId} onChange={(e) => { setBatchId(e.target.value); setMsg(null); }}>
+                <option value="">Pilih kiriman</option>
+                {sorted.map((b) => (
+                  <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""} · ${(STATUS[b.status] || [b.status])[0]} · ${short(b.batch_id)}`}</option>
+                ))}
+              </select>
+              {!visibleBatches.length && <span className="hint">{lockedSchool ? `Belum ada kiriman untuk ${lockedSchool}.` : "Belum ada kiriman. Daftar muncul setelah dapur memberangkatkan makanan."}</span>}
+            </label>
+            {!batch
+              ? <p className="hint">Pilih kiriman dulu di atas.</p>
+              : (
+                <>
+                  <p className="hint">{`${batch.school_id} · ${batch.tanggal || ""} · ${batch.porsi} ompreng`}</p>
+                  {!fotoPreview ? (
+                    <button className="btn primary" onClick={() => fotoRef.current?.click()}>📷 Ambil foto</button>
+                  ) : (
+                    <>
+                      <img src={fotoPreview} alt="Pratinjau foto QC" style={{ width: "100%", borderRadius: 12 }} />
+                      <div className="sheet-actions">
+                        <button className="btn" onClick={() => { setFotoFile(null); setFotoPreview(""); }}>Ulang</button>
+                        <button className="btn primary" onClick={() => void sendFoto()} disabled={spinner}>Gunakan foto</button>
+                      </div>
+                    </>
+                  )}
+                  <input ref={fotoRef} type="file" accept="image/*" capture="environment" hidden onChange={pickFoto} />
+                </>
+              )}
+          </>
+        )}
+
+        {tab === "harga" && (
+          <>
+            <h1>Cek harga bahan</h1>
+            {!lockedSchool ? (
+              <p className="hint">Pilih sekolah dulu di Beranda.</p>
+            ) : !priceBahan ? (
+              <>
+                <p className="hint">Pilih bahan, lalu nilai harga — tanpa mengetik ID. Pemasok opsional.</p>
+                <label className="field"><span>Cari bahan</span>
+                  <input type="text" placeholder="cth: beras" value={priceQuery} onChange={(e) => void searchBahan(e.target.value)} autoComplete="off" />
                 </label>
-                <div className="chips" role="group" aria-label="Tingkat">
-                  {[["high", "Mendesak"], ["medium", "Perlu dilihat"], ["low", "Info"]].map(([k, l]) => (
-                    <button key={k} className={`chip${signalUrgency === k ? " on" : ""}`} aria-pressed={signalUrgency === k} onClick={() => setSignalUrgency(k)}>{l}</button>
+                {priceBusy && <p className="hint">Mencari…</p>}
+                {!priceBusy && priceQuery.trim().length >= 2 && !priceOptions.length && (
+                  <p className="hint">Tidak ketemu di katalog. Hubungi dapur untuk menambah bahan.</p>
+                )}
+                {!!priceOptions.length && (
+                  <ul className="queue">
+                    {priceOptions.map((b) => (
+                      <li key={b.kode}>
+                        <button className="btn wide" onClick={() => pickBahan(b)}>{`${b.nama} · Rp${Number(b.harga_per_satuan || 0).toLocaleString("id-ID")}/${b.satuan}`}</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="hint">{`${priceBahan.nama} · satuan ${priceBahan.satuan}`}{priceBahan.harga_per_satuan ? ` · katalog Rp${Number(priceBahan.harga_per_satuan).toLocaleString("id-ID")}` : ""} <button className="chip" onClick={() => { setPriceBahan(null); setPriceResult(null); setPriceQuery(""); }}>Ganti bahan</button></p>
+                <div className="qgrid">
+                  {[10000, 15000, 20000, 25000, 30000, 40000, 50000, 75000].map((n) => (
+                    <button key={n} className={`btn${priceNilai === String(n) ? " on" : ""}`} onClick={() => setPriceNilai(String(n))}>{`Rp${n.toLocaleString("id-ID")}`}</button>
                   ))}
                 </div>
-                <button className="btn primary" onClick={() => void sendSignal()}>Kirim sinyal</button>
-              </div>
+                <div className="stepper">
+                  <button type="button" className="btn ghost" onClick={() => stepPrice(-1000)} aria-label="Kurangi seribu">−1rb</button>
+                  <input inputMode="numeric" value={priceNilai} onChange={(e) => setPriceNilai(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Harga per satuan (rupiah)" placeholder="cth: 42000" />
+                  <button type="button" className="btn ghost" onClick={() => stepPrice(1000)} aria-label="Tambah seribu">+1rb</button>
+                </div>
+                {priceNilai && !/^[1-9][0-9]*$/.test(priceNilai) && <p className="msg warn">Isi harga dalam rupiah, angka saja.</p>}
+                <button className="btn primary" disabled={spinner || !/^[1-9][0-9]*$/.test(priceNilai)} onClick={() => void checkPrice()}>Cek harga</button>
+                {priceResult && (
+                  <div className="card" role="status">
+                    {priceResult.verdict === "tidak_ada_acuan" ? (
+                      <><h2>Belum ada pembanding</h2><p className="hint">Belum cukup data pembanding (butuh {config_MIN_SAMPEL} nota). Harga tercatat tanpa verdict.</p></>
+                    ) : (
+                      <><h2>{priceResult.verdict === "wajar" ? "Harga wajar" : priceResult.verdict === "di_atas_batas" ? "Di atas acuan" : "Di bawah acuan"}</h2>
+                      <dl className="facts">
+                        <div><dt>Harga Anda</dt><dd>{`Rp${Number(priceNilai).toLocaleString("id-ID")}`}</dd></div>
+                        <div><dt>Acuan</dt><dd>{`Rp${Number(priceResult.acuan.median).toLocaleString("id-ID")}`}</dd></div>
+                        <div><dt>Selisih</dt><dd>{`${priceResult.selisih_pct}%`}</dd></div>
+                        <div><dt>Batas wajar</dt><dd>{`${priceResult.batas_wajar_pct}%`}</dd></div>
+                      </dl>
+                      <p className="hint">{priceResult.penjelasan}</p></>
+                    )}
+                  </div>
+                )}
+              </>
             )}
+          </>
+        )}
+
+        {tab === "pindai" && (
+          <>
+            <h1>Pindai QR sekolah</h1>
+            <p className="hint">Arahkan kamera ke QR dari papan sekolah atau layar dapur. Kode terisi otomatis, tanpa mengetik.</p>
+            {!qrPreview ? (
+              <>
+                <button className="btn primary" onClick={() => qrRef.current?.click()}>Pindai QR (buka kamera)</button>
+                <label className="field"><span>Kode manual (bila kamera tak bisa membaca)</span>
+                  <input type="text" placeholder="Tempel kode dari papan sekolah" value={qrCode} onChange={(e) => setQrCode(e.target.value.trim())} autoComplete="off" />
+                </label>
+                <button className="btn" disabled={!qrCode.trim() || spinner} onClick={() => void redeemQr()}>Gunakan kode ini</button>
+              </>
+            ) : (
+              <>
+                <img src={qrPreview} alt="Pratinjau QR" style={{ width: "100%", borderRadius: 12 }} />
+                <p className="hint">Kode: {qrCode || "tidak terbaca"}</p>
+                {!qrCode && (
+                  <label className="field"><span>Kode manual</span>
+                    <input type="text" placeholder="Ketik kode dari papan sekolah" value={qrCode} onChange={(e) => setQrCode(e.target.value.trim())} autoComplete="off" />
+                  </label>
+                )}
+                <div className="sheet-actions">
+                  <button className="btn" onClick={() => { setQrFile(null); setQrPreview(""); setQrCode(""); }}>Ulang</button>
+                  <button className="btn primary" disabled={!qrCode || spinner} onClick={() => void redeemQr()}>Gunakan sekolah ini</button>
+                </div>
+              </>
+            )}
+            <input ref={qrRef} type="file" accept="image/*" capture="environment" hidden onChange={pickQr} />
+          </>
+        )}
+
+        {tab === "tentang" && (
+          <>
+            <h1>Tentang</h1>
+            <p className="hint">Meal QC · QC makanan dan ketertelusuran bahan MBG.</p>
+            <ul className="queue">
+              <li>Data observasi, bukan vonis: foto bukan bukti gizi, sisa bukan bukti selera.</li>
+              <li>Antrean offline: data disimpan di HP, dikirim otomatis saat online.</li>
+              <li>Bahasa: ganti EN/ID dari bilah atas kapan saja.</li>
+            </ul>
+            <AppFooter />
+          </>
+        )}
+
+        {tab === "lainnya" && (
+          <>
+            <h1>Lainnya</h1>
+            <ul className="queue">
+              {MORE_TABS.filter(([id]) => id !== "tentang").map(([id, label]) => (
+                <li key={id}><button className="btn wide" onClick={() => goTab(id)}>{label}</button></li>
+              ))}
+            </ul>
           </>
         )}
 
@@ -570,7 +894,7 @@ export default function App() {
             <p className="hint">Hanya alert untuk siswa di sekolah ini. Tanpa nama asli.</p>
             <label className="field"><span>Kode siswa</span><input type="text" value={siswaId} onChange={(e) => setSiswaId(e.target.value.toUpperCase())} /></label>
             <label className="field"><span>Sekolah (dari kiriman terpilih)</span><input type="text" value={batch?.school_id ?? ""} readOnly /></label>
-            <button className="btn primary" onClick={() => void doSiswaAlerts()}>Muat alert</button>
+            <button className="btn primary" onClick={() => void doSiswaAlerts()}>Muat alert{seenSiswa ? ` (${seenSiswa} baru)` : ""}</button>
             {!siswaAlerts.length ? <p className="hint">Belum ada alert.</p> : siswaAlerts.map((a, i) => <p key={i} className="hint">{String(a.pesan ?? a.text ?? "")} · {fmt(a.created_at)}</p>)}
           </>
         )}
@@ -578,8 +902,7 @@ export default function App() {
         {tab === "daftar" && (
           <>
             <h1>Verifikasi sekolah baru</h1>
-            <p className="hint">Empat foto wajib ada.</p>
-            <label className="field"><span>Kode sekolah</span><input type="text" value={schoolId} onChange={(e) => setSchoolId(e.target.value)} /></label>
+            <p className="hint">Empat foto wajib ada. Sekolah: {lockedSchoolName || lockedSchool || "pilih dulu di tab Sekolah"}.</p>
             {["Bangunan", "Depan sekolah", "Kantin", "Operator MBG"].map((l, i) => (
               <label key={l} className="check"><input type="checkbox" checked={slots[i]} onChange={() => setSlots(slots.map((s, j) => (j === i ? !s : s)))} /> {`Foto ${l.toLowerCase()}`}</label>
             ))}
@@ -593,7 +916,6 @@ export default function App() {
         {msg && <p className={`msg ${msg.tone}`} role="status">{msg.text}</p>}
         <p className="hint">Data masuk antrean dulu, aman saat sinyal buruk.</p>
       </div>
-      <AppFooter />
 
       {wasteReview && (
         <div className="sheet-backdrop" role="presentation" onClick={() => setWasteReview(null)}>

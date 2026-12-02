@@ -11,6 +11,7 @@ async function req(method, path, body) {
 }
 
 export const listBatches = () => req('GET', '/v1/batches')
+export const listSchools = (q) => req('GET', `/v1/schools${q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`)
 export const listSignals = (batchId) => req('GET', `/v1/batches/${batchId}/signals`)
 export const createIncident = (batchId, reportedBy, symptoms, severity) =>
   req('POST', `/v1/batches/${batchId}/incidents`, { reported_by: reportedBy, symptoms, severity })

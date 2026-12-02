@@ -20,7 +20,7 @@ Admin mendaftarkan sekolah + SPPG pemasok + kuota porsi/hari sehingga ada peneri
 Lihat `docs/fitur-layar/` layar terkait + `docs/api/openapi.yaml` (bila ada endpoint).
 
 ## 5. Antarmuka
-- `POST /v1/schools` (daftar) + `GET /v1/schools` → `{items: SchoolRecord[]}` (`id`, `nama`, `sppg_id`, `kuota_porsi_per_hari`, `status`), `ORDER BY nama`, auth sama (401 tanpa key). Dipakai dropdown owner "Buat batch" (label `nama · id`, value `id`); fallback ketik manual bila daftar kosong. `GET /v1/schools?sppg_id=` filter sekolah per SPPG/owner.
+- `POST /v1/schools` (daftar) + `GET /v1/schools` → `{items: SchoolRecord[]}` (`id`, `nama`, `sppg_id`, `kuota_porsi_per_hari`, `status`), `ORDER BY nama`, auth sama (401 tanpa key). Dipakai dropdown owner "Buat batch" (label `nama · id`, value `id`); fallback ketik manual bila daftar kosong. `GET /v1/schools?sppg_id=` filter sekolah per SPPG/owner. **`?q=` cari substring case-insensitive pada id/nama (ILIKE, `LIMIT 100`) untuk picker sekolah PWA tanpa ketik ID** (P0 #2, work log 2026-12-02-pilih-sekolah-kamera).
 - `GET /v1/schools/{id}` · `PUT /v1/schools/{id}` (parsial) · `DELETE /v1/schools/{id}` (409 `has_batches` bila masih punya batch).
 - Target kuota + diet (agregat P4, 1 baris per sekolah): `PUT /v1/schools/{id}/targets` (upsert; `target_porsi_harian <= kuota_porsi_per_hari`; `halal_saja=true` → `jumlah_non_halal=0`; tiap `alergi/*` dalam 0..`total_siswa`; `catatan` wajib bila `halal_saja=false`) · `GET .../targets` · `GET .../diet-summary` (targets + agregat `pantangan` F24 + selisih + warning, advisory).
 
