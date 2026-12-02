@@ -143,7 +143,7 @@ export function NotificationPanel() {
       {!choice || choice === "later" ? (
         <p style={{ color: "var(--muted-fg)", fontSize: 13 }}>
           Aktifkan notifikasi push untuk eskalasi insiden? Opsional — notifikasi in-app tetap berjalan.
-          <button disabled={busy} onClick={() => void subscribePush()} style={{ minHeight: 44, marginLeft: 8, background: "var(--primary)", color: "#fff", border: 0, borderRadius: 8, padding: "8px 16px" }}>
+          <button disabled={busy} onClick={() => void subscribePush()} style={{ minHeight: 44, marginLeft: 8, background: "var(--primary)", color: "var(--on-primary, #041411)", border: 0, borderRadius: 8, padding: "8px 16px" }}>
             {busy ? "…" : "Aktifkan"}
           </button>
           <button onClick={() => { localStorage.setItem("mealqc-notif-choice", "later"); setChoice("later"); }} style={{ minHeight: 44, marginLeft: 8, background: "transparent", color: "var(--fg)", border: "1px solid var(--border)", borderRadius: 8, padding: "8px 16px" }}>
