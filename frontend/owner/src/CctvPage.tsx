@@ -134,8 +134,13 @@ export function CctvPage() {
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => j && setFrames(Array.isArray(j.items) ? j.items : []))
       .catch(() => {});
+    // 404 = kamera belum terdaftar di backend (bukan error): tampilkan
+    // keadaan kosong jujur, bukan pesan error merah.
     fetch(`/v1/cameras/${encodeURIComponent(id)}/alerts`, { headers: { "X-Api-Key": apiKey() } })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (r.status === 404) { setYolo([]); return null; }
+        return r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`));
+      })
       .then((j) => {
         const rows = Array.isArray(j?.alerts) ? j.alerts : [];
         setYolo(rows.map((x: { class?: string; type?: string; confidence?: number; dedup_key?: string; occurredAt?: string }) => {
