@@ -4,14 +4,15 @@
 // audit. DATA TETAP DARI BACKEND (null tetap null, P4); mockup hanya pola visual.
 import { Suspense, lazy, useState } from "react";
 import {
-  Utensils, Package, Clock, ShieldCheck, TrendingDown, TriangleAlert, Sparkles, Info, Thermometer,
+  Utensils, Package, Clock, ShieldCheck, TrendingDown, TriangleAlert, Sparkles, Info, Thermometer, Building2, CheckCircle2,
 } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, Badge } from "@shared/ui/shadcn/card";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, Badge } from "@shared/ui/shadcn/card";
+import { Button } from "@shared/ui/shadcn/button";
 import { Alert, AlertTitle, AlertDescription } from "@shared/ui/shadcn/feedback";
 import { Skeleton } from "@shared/ui/shadcn/feedback";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@shared/ui/shadcn/data";
 import { Sheet, SheetTitle, SheetDescription } from "@shared/ui/shadcn/data";
-import type { AggRow, AuditRow } from "./api";
+import type { AggRow, AuditRow } from "./api.ts";
 import type { WasteTrendPoint } from "./wastePanelApi";
 
 const WasteTrendLazy = lazy(() => import("./trendLazy").then((m) => ({ default: m.WasteTrendLazy })));
@@ -20,11 +21,22 @@ export type DashboardDecision = {
   id: string;
   title: string;
   meta: string;
+  /** Ringkasan dampak 1 baris (label berstatus, mis. "Rata-rata 7 hari Q4: 50% · Batch terbaru Q4: 49%").
+   *  Bila kosong, kartu memakai meta (kompatibel decisions lama). */
+  summary?: string;
   evidence: string[];
   evidenceUi?: Array<{ kind: string; label: string }>;
   confidence: number;
   gate: "auto" | "needs_review" | string;
 };
+
+// Chip metadata: head…tail — awalan untuk konteks, 6 char akhir (nomor batch)
+// tidak pernah hilang. Title asli tetap di `title` untuk hover penuh.
+function shortChip(label: string) {
+  const s = String(label);
+  if (s.length <= 28) return s;
+  return `${s.slice(0, 18)}…${s.slice(-6)}`;
+}
 
 export type DashboardSignal = { id: string; source: string; text: string; urgency: string; created_at?: string };
 
@@ -51,6 +63,18 @@ function qbarClass(v: number | null) {
 
 function gateBadge(gate: string) {
   return gate === "auto" ? <Badge variant="secondary">Bisa dipakai</Badge> : <Badge variant="destructive">Perlu ditinjau</Badge>;
+}
+
+// Empty state satu baris: ikon + judul + langkah lanjut (bukan paragraf panjang).
+// Critique #8 — wall-of-text kosong terkesan rusak.
+function EmptyState({ icon: Icon, title, description }: { icon: typeof Info; title: string; description: string }) {
+  return (
+    <div className="empty">
+      <span className="empty-icon" aria-hidden="true"><Icon size={20} /></span>
+      <strong className="empty-title">{title}</strong>
+      <p className="empty-desc">{description}</p>
+    </div>
+  );
 }
 
 export function OwnerDashboard(props: {
@@ -82,8 +106,6 @@ export function OwnerDashboard(props: {
     signalsState, onFollowUp, sendingId, cold, audit, onVerifyAudit,
     review, reviewChoice, setReviewChoice, reviewMsg, onConfirmReview, onCloseReview, sending, deferred,
   } = props;
-  const [showTrend, setShowTrend] = useState(false);
-
   if (loading) {
     return (
       <div className="flex flex-col gap-3" role="status" aria-busy="true" aria-label="Memuat keputusan…">
@@ -97,11 +119,29 @@ export function OwnerDashboard(props: {
     );
   }
 
+  const ambangMap: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
+    belum_diputuskan: { label: "Belum diputuskan", variant: "default" },
+    aman: { label: "Aman", variant: "secondary" },
+    berisiko: { label: "Berisiko", variant: "destructive" },
+  };
+  const ambangInfo = ambangMap[cold.ambang] ?? { label: cold.ambang.replace(/_/g, " "), variant: "outline" as const };
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4 dashboard-stack" data-testid="owner-dashboard">
+      <header className="dashboard-hero">
+        <div className="hero-copy">
+          <h1 className="hero-title">Keputusan pagi ini</h1>
+          <p className="hero-sub">Sisa ompreng Q1-Q4 dan sinyal lapangan. Petugas yang memutuskan.</p>
+        </div>
+        {decisions.length > 0 && (
+          <Badge variant="secondary" className="hero-badge">
+            <TriangleAlert size={12} /> {decisions.length} menunggu tinjauan
+          </Badge>
+        )}
+      </header>
       {q4 !== null && q4 !== undefined && q4 >= 30 && (
         <Alert variant="destructive">
-          <TriangleAlert />
+          <TriangleAlert size={16} />
           <div>
             <AlertTitle>{`Sisa Q4 ${q4}% pada kiriman terpilih`}</AlertTitle>
             <AlertDescription>Sisa tinggi bukan bukti selera. Cek porsi, lauk, dan waktu makan sebelum menyimpulkan.</AlertDescription>
@@ -109,23 +149,28 @@ export function OwnerDashboard(props: {
         </Alert>
       )}
       {q4 === null && (
-        <Alert>
-          <Info />
+        <Alert className="banner-warn">
+          <TriangleAlert size={16} />
           <div>
-            <AlertTitle>Belum ada data sisa Q4</AlertTitle>
-            <AlertDescription>Data sisa belum masuk. Jangan memutuskan tanpa bukti; tunggu hitungan sekolah.</AlertDescription>
+            <AlertTitle>Menunggu data sisa Q4</AlertTitle>
+            <AlertDescription>Jangan memutuskan tanpa bukti. Data muncul setelah sekolah mencatat sisa.</AlertDescription>
           </div>
         </Alert>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 kpi-grid">
+        <Card className={q4 !== null && q4 >= 30 ? "kpi-alert" : q4 !== null ? "kpi-ok" : ""}>
           <CardHeader>
             <CardDescription>Sisa Q4</CardDescription>
             <span className="kpi-icon danger" aria-hidden="true"><Utensils size={16} /></span>
           </CardHeader>
           <CardContent>
-            <strong className="kpi-value kpi-num">{q4 === null || q4 === undefined ? "–" : `${q4}%`}</strong>
+            <strong className="kpi-value tnum">{q4 === null || q4 === undefined ? "–" : `${q4}%`}</strong>
+            {q4 !== null && q4 !== undefined && (
+              <Badge variant={q4 >= 30 ? "destructive" : "secondary"} className="kpi-badge">
+                {q4 >= 30 ? "Di atas ambang 30%" : "Di bawah ambang 30%"}
+              </Badge>
+            )}
             {q4Delta !== null && q4Delta !== undefined ? (
               <span className={`delta ${q4Delta <= 0 ? "down" : "up"}`}>
                 <TrendingDown size={14} aria-hidden="true" />
@@ -142,18 +187,18 @@ export function OwnerDashboard(props: {
             <span className="kpi-icon" aria-hidden="true"><Package size={16} /></span>
           </CardHeader>
           <CardContent>
-            <strong className="kpi-value kpi-num">{kpi.diterima}</strong>
-            <span className="hint">{`${kpi.kiriman} kiriman · status diterima/dihitung`}</span>
+            <strong className="kpi-value tnum">{kpi.diterima}</strong>
+            <span className="hint">{kpi.diterima === kpi.kiriman ? `${kpi.kiriman} kiriman · semua diterima/dihitung` : `${kpi.diterima} dari ${kpi.kiriman} kiriman diterima/dihitung`}</span>
           </CardContent>
         </Card>
-        <Card>
+        <Card className={kpi.menunggu > 0 ? "kpi-pending" : ""}>
           <CardHeader>
             <CardDescription>Keputusan menunggu</CardDescription>
             <span className="kpi-icon info" aria-hidden="true"><Clock size={16} /></span>
           </CardHeader>
           <CardContent>
-            <strong className="kpi-value kpi-num">{kpi.menunggu}</strong>
-            <span className="hint">Butuh bukti tambahan</span>
+            <strong className="kpi-value tnum">{kpi.menunggu}</strong>
+            <span className="hint">{kpi.menunggu > 0 ? `${kpi.menunggu} perlu tinjau hari ini` : "Tidak ada yang mendesak"}</span>
           </CardContent>
         </Card>
         <Card>
@@ -162,7 +207,7 @@ export function OwnerDashboard(props: {
             <span className="kpi-icon warn" aria-hidden="true"><ShieldCheck size={16} /></span>
           </CardHeader>
           <CardContent>
-            <strong className="kpi-value kpi-num">{kpi.sinyal}</strong>
+            <strong className="kpi-value tnum">{kpi.sinyal}</strong>
             <span className="hint">Belum terverifikasi medis</span>
           </CardContent>
         </Card>
@@ -181,48 +226,54 @@ export function OwnerDashboard(props: {
               <Skeleton className="h-40 w-full" />
             ) : trend.error ? (
               <p className="hint" role="alert">Gagal memuat tren.</p>
-            ) : showTrend ? (
+            ) : (
               <Suspense fallback={<Skeleton className="h-40 w-full" />}>
                 <WasteTrendLazy points={trend.points} />
               </Suspense>
-            ) : (
-              <button className="btn" onClick={() => setShowTrend(true)}>
-                <TrendingDown size={16} data-icon="inline-start" /> Tampilkan grafik
-              </button>
             )}
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle>{`Keputusan menunggu (${decisions.length})`}</CardTitle>
-              <CardDescription>Hasil AI hanya saran. Petugas yang memutuskan.</CardDescription>
-            </div>
+        <Card className={decisions.length > 0 ? "border-[var(--warn-fg)] shadow-[0_0_0_1px_var(--warn-fg)]" : ""}>
+          <CardHeader className="flex items-center justify-between gap-2 flex-wrap">
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              Keputusan menunggu
+              <Badge variant="secondary">{decisions.length}</Badge>
+              <Badge variant="outline"><Sparkles size={12} aria-hidden="true" /> AI saran</Badge>
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {decisions.length === 0 ? (
-              <p className="hint">Belum ada keputusan. Usulan menu dan sinyal muncul setelah kiriman dan hitungan sisa tercatat.</p>
+              <EmptyState
+                icon={CheckCircle2}
+                title="Tidak ada keputusan menunggu"
+                description="Usulan menu dan sinyal muncul setelah kiriman dan hitungan sisa tercatat."
+              />
             ) : (
               decisions.map((d) => (
-                <article key={d.id} className="decision-card">
-                  <span className="conf" style={{ ["--v" as string]: Math.round(d.confidence * 100) }} aria-hidden="true">
-                    <i>{d.confidence.toFixed(2)}</i>
-                  </span>
-                  <div className="decision-body">
-                    <h3>{d.title}</h3>
-                    <p className="hint">{d.meta}</p>
-                    <p className="hint">{`Keyakinan AI ${d.confidence.toFixed(2)} · ${d.gate === "auto" ? "bisa dipakai" : "perlu ditinjau"}`}</p>
-                    <div>
-                      {gateBadge(d.gate)}{" "}
-                      {(d.evidenceUi && d.evidenceUi.length > 0
-                        ? d.evidenceUi.map((e, i) => <Badge key={i} variant="outline">{e.label}</Badge>)
-                        : d.evidence.map((e, i) => <Badge key={i} variant="outline">{e}</Badge>))}
-                      <Badge variant="secondary"><Sparkles size={12} aria-hidden="true" /> AI</Badge>
-                    </div>
-                    {deferred[d.id] && <p className="hint">{deferred[d.id]}</p>}
+                <article key={d.id} className="flex flex-col gap-4 rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-5">
+                  {/* APA */}
+                  <div className="flex flex-col gap-1">
+                    <span className="mb-2 inline-flex w-fit">{gateBadge(d.gate)}</span>
+                    <h3 className="text-[15px] font-semibold leading-snug">{d.title}</h3>
+                    <p className="hint decision-alasan">{d.summary || d.meta}</p>
+                    <p className="hint decision-meta text-xs">{d.meta.split("·")[0]?.trim()}</p>
                   </div>
-                  <button className="btn primary" onClick={() => onReview(d)}>Tinjau</button>
+                  <div className="flex items-baseline gap-1.5">
+                    <strong className="tnum text-xl font-semibold">{`${Math.round(d.confidence * 100)}%`}</strong>
+                    <span className="hint">Confidence AI</span>
+                  </div>
+                  {/* KENAPA */}
+                  <div className="flex flex-wrap gap-1.5 border-t border-[var(--border)] pt-3">
+                    {(d.evidenceUi && d.evidenceUi.length > 0
+                      ? d.evidenceUi.map((e, i) => <Badge key={i} variant="outline" title={e.label} className="max-w-56 truncate">{shortChip(e.label)}</Badge>)
+                      : d.evidence.map((e, i) => <Badge key={i} variant="outline" title={e} className="max-w-56 truncate">{shortChip(e)}</Badge>))}
+                  </div>
+                  {deferred[d.id] && <p className="hint">{deferred[d.id]}</p>}
+                  {/* AKSI full-width di bawah, bukan tepi kanan */}
+                  <Button type="button" onClick={() => onReview(d)} className="w-full min-h-[42px]">
+                    Tinjau <span aria-hidden="true">→</span>
+                  </Button>
                 </article>
               ))
             )}
@@ -233,7 +284,10 @@ export function OwnerDashboard(props: {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>{`Sisa per sekolah [${agg.items.length}]`}</CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-2">
+              Sisa per sekolah
+              <Badge variant="secondary">{agg.items.length}</Badge>
+            </CardTitle>
             <CardDescription>Persentase sisa rata-rata 7 hari per kuadran (bukan habis). Merah = sisa tinggi. Urutan: Kritis dulu.</CardDescription>
           </div>
           {agg.loading ? null : <Badge>{`${agg.items.length} sekolah`}</Badge>}
@@ -244,7 +298,11 @@ export function OwnerDashboard(props: {
           ) : agg.error ? (
             <p className="hint" role="alert">Gagal memuat agregat.</p>
           ) : agg.items.length === 0 ? (
-            <p className="hint">Belum ada agregat. Data muncul setelah sekolah mencatat sisa.</p>
+            <EmptyState
+              icon={Building2}
+              title="Belum ada agregat sekolah"
+              description="Data muncul setelah sekolah mencatat sisa."
+            />
           ) : (
             <Table>
               <TableHeader>
@@ -304,7 +362,11 @@ export function OwnerDashboard(props: {
             ) : signalsState.error ? (
               <p className="hint" role="alert">Gagal memuat sinyal.</p>
             ) : signalsState.items.length === 0 ? (
-              <p className="hint">Belum ada sinyal.</p>
+              <EmptyState
+                icon={ShieldCheck}
+                title="Tidak ada sinyal lapangan"
+                description="Laporan dari sekolah, guru, dan chef akan muncul di sini."
+              />
             ) : (
               <ul className="feed">
                 {signalsState.items.slice(0, 6).map((s) => (
@@ -330,7 +392,7 @@ export function OwnerDashboard(props: {
               <CardTitle>Rantai dingin</CardTitle>
               <CardDescription>Dicatat, tidak menyimpulkan.</CardDescription>
             </div>
-            {cold.loading ? null : <Badge>{cold.ambang}</Badge>}
+            {cold.loading ? null : <Badge variant={ambangInfo.variant}>{ambangInfo.label}</Badge>}
           </CardHeader>
           <CardContent>
             {cold.loading ? (
@@ -338,7 +400,11 @@ export function OwnerDashboard(props: {
             ) : cold.error ? (
               <p className="hint" role="alert">Gagal memuat suhu.</p>
             ) : cold.suhu === null || cold.suhu === undefined ? (
-              <p className="hint">Belum ada pembacaan suhu. Ambang final belum diputuskan.</p>
+              <EmptyState
+                icon={Thermometer}
+                title="Belum ada pembacaan suhu"
+                description="Ambang final belum diputuskan. Aplikasi mencatat, tidak menyimpulkan."
+              />
             ) : (
               <>
                 <div className="reading">
@@ -370,7 +436,11 @@ export function OwnerDashboard(props: {
             ) : audit.error ? (
               <p className="hint" role="alert">Gagal memuat audit.</p>
             ) : audit.rows.length === 0 ? (
-              <p className="hint">Belum ada catatan untuk kiriman ini.</p>
+              <EmptyState
+                icon={Info}
+                title="Belum ada catatan audit"
+                description="Catatan audit muncul setelah ada aktivitas pada kiriman ini."
+              />
             ) : (
               <>
                 <ol className="audit">
@@ -394,10 +464,10 @@ export function OwnerDashboard(props: {
       <Sheet open={!!review} onClose={onCloseReview} label={review?.title || "Tinjau keputusan"}>
         {review && (
           <>
-            <p className="hint">{`Saran AI · keyakinan ${review.confidence.toFixed(2)}`}</p>
+            <p className="hint">{`Saran AI · keyakinan ${Math.round(review.confidence * 100)}%`}</p>
             <SheetTitle>{review.title}</SheetTitle>
-            <SheetDescription>{review.meta}</SheetDescription>
-            <p className="hint">{`Bukti: ${review.evidence.join(" · ") || "-"}`}</p>
+            <SheetDescription>{review.summary || review.meta}</SheetDescription>
+            <p className="hint">{`Bukti: ${(review.evidenceUi && review.evidenceUi.length > 0 ? review.evidenceUi.map((e) => e.label) : review.evidence).join(" · ") || "-"}`}</p>
             <p className="hint"><Sparkles size={14} data-icon="inline-start" /> Hasil AI hanya saran. Petugas tetap yang memutuskan.</p>
             {[
               ["terima", "Terima saran AI"],
@@ -420,7 +490,8 @@ export function OwnerDashboard(props: {
         )}
       </Sheet>
 
-      <p className="hint">
+      <p className="disclaimer">
+        <Info size={14} aria-hidden="true" />
         Output AI advisory. Setiap angka menunjuk bukti; keputusan tetap di tangan petugas.
       </p>
     </div>
@@ -437,6 +508,55 @@ export const dashboardCss = `
 .conf{--v:70;display:grid;place-items:center;width:46px;height:46px;border-radius:999px;background:conic-gradient(var(--primary) calc(var(--v)*1%),var(--muted) 0);flex-shrink:0;position:relative}
 .conf::before{content:"";position:absolute;inset:5px;border-radius:999px;background:var(--card)}
 .conf i{position:relative;font-style:normal;font-size:10px;font-weight:700;color:var(--muted-fg)}
+/* Hi-fi kartu keputusan: 3 zona (aksi, ringkasan, chips) + 3 kolom asimetris. */
+.decision-hifi{display:grid;grid-template-columns:68px minmax(0,1fr) auto;gap:16px;align-items:center}
+/* V2: dashboard stack 3 level (1.5/4/6), hero, KPI status, pending chunking */
+.dashboard-stack{gap:24px}
+.dashboard-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.hero-copy{display:grid;gap:4px}
+.hero-title{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:0}
+.hero-sub{font-size:14px;color:var(--muted-fg);margin:0}
+.hero-badge{margin-top:6px}
+.kpi-grid{gap:16px}
+.kpi-badge{margin-top:4px}
+.kpi-pending{border-color:var(--warn-fg)} /* Von Restorff: pending>0 menonjol */
+.kpi-alert{border-color:var(--fail-fg)}
+.kpi-ok{border-color:var(--pass-fg)}
+/* Pending (dipakai ulang via util Tailwind di JSX; simpan 2 alias lama agar
+   kontrak file-based tidak pecah bila ada snapshot CSS yang menyebutnya) */
+.card-pending{border-color:var(--warn-fg);box-shadow:0 0 0 1px var(--warn-fg)}
+.pending-item{border:1px solid var(--border);border-radius:12px;padding:20px;display:grid;gap:16px}
+.pending-apa{display:grid;gap:4px}
+.pending-apa h3{font-size:15px;font-weight:600;line-height:1.35;margin:0}
+.decision-alasan{margin:0}
+.decision-meta{margin:0;font-size:12px}
+.pending-conf{display:flex;align-items:baseline;gap:6px}
+.pending-conf strong{font-size:20px;font-weight:600}
+.pending-chips{display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--border);padding-top:12px}
+.pending-chips [data-slot="badge"]{font-size:12px;font-weight:500}
+.decision-cta{width:100%;justify-content:center}
+.kpi-grid{margin-top:24px}
+.dashboard-stack{padding-top:8px}
+/* Alias lama (tidak lagi dipakai JSX pending — styling kini Tailwind): */
+.pending-chips{display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--border);padding-top:12px}
+.pending-chips [data-slot="badge"]{font-size:12px;font-weight:500}
+.pending-conf{display:flex;align-items:baseline;gap:6px}
+.pending-conf strong{font-size:20px;font-weight:600}
+.decision-cta{width:100%;justify-content:center}
+.kpi-pending{border-color:var(--warn-fg)}
+.kpi-alert{border-color:var(--fail-fg)}
+.kpi-ok{border-color:var(--pass-fg)}
+.kpi-badge{margin-top:4px}
+.conf-hifi{width:68px;height:68px}
+.conf-hifi i{font-size:15px;font-weight:700;color:var(--fg)}
+.conf-hifi b{position:relative;font-size:9px;font-weight:700;letter-spacing:.08em;color:var(--muted-fg)}
+.decision-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.decision-id{font-size:12px}
+.decision-body h3{font-size:16px;font-weight:600;line-height:1.35;margin:0}
+.decision-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.decision-chips [data-slot="badge"]{font-size:12px;font-weight:500}
+.decision-cta{white-space:nowrap}
+@media (max-width:640px){.decision-hifi{grid-template-columns:68px minmax(0,1fr)}.decision-cta{grid-column:1/-1;width:100%}}
 .feed{list-style:none;padding:0;display:grid;gap:11px;margin:0}
 .feed li{display:flex;gap:9px;align-items:flex-start}
 .dot{width:8px;height:8px;border-radius:999px;margin-top:6px;flex-shrink:0;background:var(--muted-fg)}
@@ -447,4 +567,16 @@ export const dashboardCss = `
 .audit time{font-size:11px;color:var(--muted-fg);min-width:44px}
 .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--muted-fg)}
 .legend .lg{width:8px;height:8px;border-radius:999px;display:inline-block;margin-right:4px}
+/* Critique: banner amber blocking, empty state, footer disclaimer, type scale */
+.banner-warn{border-color:var(--warn-fg);background:var(--warn-bg);color:var(--warn-fg)}
+.banner-warn [data-slot="alert-title"]{color:var(--warn-fg)}
+.banner-warn [data-slot="alert-description"]{color:var(--warn-fg);opacity:.9}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;border:1px dashed var(--border);border-radius:12px;padding:24px 16px;gap:2px}
+.empty-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:999px;background:var(--muted);color:var(--muted-fg);margin-bottom:8px}
+.empty-title{font-size:14px;font-weight:600;color:var(--fg)}
+.empty-desc{font-size:12px;color:var(--muted-fg);margin:4px 0 0;max-width:320px}
+.disclaimer{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--muted-fg);padding:8px 0 0;text-align:center}
+.disclaimer svg{flex:none}
+.kpi-value{font-size:28px;font-weight:600;letter-spacing:-.02em}
+.tnum{font-variant-numeric:tabular-nums}
 `;

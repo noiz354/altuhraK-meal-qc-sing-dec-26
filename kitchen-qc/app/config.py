@@ -114,6 +114,14 @@ if _is_prod or ENV == "CLOUD":
         raise RuntimeError(f"missing/weak secrets: {', '.join(_missing)}")
 
 MEDIA_DIR = os.environ.get("MEDIA_DIR", os.path.join(os.path.dirname(__file__), "..", "media"))
+# --- Object storage S3-compatible (SeaweedFS lokal :9000, tanpa Docker) ---
+# Semua upload (frame/foto/video/audio/nota) ke S3; bila S3 mati -> fallback
+# disk lokal + log s3_fallback_lokal (tanpa 500). Buckets dibuat saat start S3.
+S3_ENABLED = os.environ.get("S3_ENABLED", "true").lower() in ("1", "true", "yes")
+S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL", "http://127.0.0.1:9000")
+S3_ACCESS_KEY = os.environ.get("S3_ACCESS_KEY", "seaweed")
+S3_SECRET_KEY = os.environ.get("S3_SECRET_KEY", "seaweed")
+S3_REGION = os.environ.get("S3_REGION", "us-east-1")
 # Push (Q-adopt-01): VAPID secret hanya dari env (P2). Kosong = push server nonaktif;
 # frontend tetap polling /v1/notifications. Fail-closed di production seperti secret lain.
 VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")

@@ -18,7 +18,7 @@ from app.api import create_app  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 VISION_MODEL = os.environ.get(
-    "VISION_MODEL", "deepseek/deepseek-v4-flash-vision-exp"
+    "VISION_MODEL", "deepseek/deepseek-v4.1-flash"
 )
 PROVIDER_NAME = "openrouter-vision-AT08"
 

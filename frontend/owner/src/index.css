@@ -42,14 +42,44 @@ body {
 header {
   background: var(--card);
   border-bottom: 1px solid var(--border);
-  padding: 12px 24px;
+  padding: 0 24px;
+  height: 56px;
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 header strong { font-size: 16px; }
-nav { display: flex; gap: 8px; }
-nav button {
+nav { display: flex; gap: 8px; align-items: center; height: 56px; }
+.site-nav { margin-left: auto; }
+
+/* Critique: nav underline (bukan pill buttons), 1 baris sticky */
+.nav-link {
+  position: relative;
+  border: 0;
+  background: transparent;
+  color: var(--muted-fg);
+  padding: 0 12px;
+  height: 56px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+.nav-link:hover { color: var(--fg); }
+.nav-link.active { color: var(--fg); font-weight: 600; }
+.nav-link.active::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--primary);
+}
+nav button:not(.nav-link) {
   border: 1px solid var(--border);
   background: var(--card);
   padding: 6px 12px;
@@ -57,9 +87,9 @@ nav button {
   cursor: pointer;
   font-family: inherit;
 }
-main { max-width: 1100px; margin: 0 auto; padding: 24px; }
-h1 { font-size: 24px; margin: 0 0 8px; }
-h2 { font-size: 16px; margin: 0 0 8px; }
+main { max-width: 1280px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 24px; letter-spacing: -0.02em; font-weight: 600; margin: 0 0 8px; }
+h2 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
 .card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -76,7 +106,7 @@ h2 { font-size: 16px; margin: 0 0 8px; }
   color: var(--muted-fg);
 }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-.kpi-value { font-family: var(--font-mono); font-size: 28px; }
+.kpi-value { font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); }
 thead th { font-size: 12px; font-weight: 600; }
@@ -84,7 +114,7 @@ thead th { font-size: 12px; font-weight: 600; }
 .delta.down { color: var(--pass-fg); }
 .delta.up { color: var(--fail-fg); }
 .reading { display: flex; gap: 12px; align-items: center; }
-.reading strong { font-family: var(--font-mono); font-size: 28px; }
+.reading strong { font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 600; }
 .btn {
   border: 1px solid var(--border);
   background: var(--muted);
@@ -113,6 +143,13 @@ thead th { font-size: 12px; font-weight: 600; }
 .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
 .badge.ok { background: var(--pass-bg); color: var(--pass-fg); }
 .hint { color: var(--muted-fg); font-size: 13px; }
+.field { display: block; margin-bottom: 12px; }
+.field > span { display: block; font-size: 13px; margin-bottom: 4px; color: var(--muted-fg); }
+.field input, .field select { width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: inherit; color: inherit; background: var(--card); min-height: 48px; }
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.porsi-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
+.porsi-picks .chip { cursor: pointer; border: 1px solid var(--border); background: var(--card); padding: 8px 14px; font-size: 14px; min-height: 40px; }
+.porsi-picks .chip[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 700; }
 .empty, .errorbox { text-align: center; padding: 40px 20px; }
 
 /* Scrollbar bertema banner (bukan bawaan browser) */
@@ -201,3 +238,40 @@ nav { flex-wrap: wrap; align-items: center; }
 @media (max-width: 600px) { .signals li { grid-template-columns: 1fr; } }
 .batch-pick { display: block; width: 100%; text-align: left; margin: 6px 0; min-height: 44px; }
 .options label { display: flex; gap: 10px; align-items: center; }
+
+/* Stepper Kelola non-linear (Opsi B): 1 aksi utama per langkah, bebas loncat.
+   Status tidak pernah hanya warna: selalu badge teks Selesai/Aktif/Belum. */
+.kelola-steps { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.kelola-step { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card);
+  padding: 12px; cursor: pointer; font: inherit; color: inherit; min-height: 48px; }
+.kelola-step.on { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.kelola-step:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.kelola-num { display: grid; place-items: center; width: 28px; height: 28px; flex: none;
+  border-radius: 999px; background: var(--muted); color: var(--muted-fg);
+  font-weight: 700; font-size: 13px; }
+.kelola-step.on .kelola-num { background: var(--primary); color: var(--on-primary); }
+.kelola-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.kelola-text strong { font-size: 14px; }
+.kelola-text small { font-size: 12px; color: var(--muted-fg); }
+@media (max-width: 640px) {
+  .kelola-steps { grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); overflow-x: auto; }
+}
+
+/* Daftar invoice: 1 baris per nota, kirim drawer kanan di desktop. */
+.inv-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.inv-row { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left;
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card);
+  padding: 12px; cursor: pointer; font: inherit; color: inherit; min-height: 48px; }
+.inv-row:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.inv-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.inv-main strong { font-size: 14px; }
+.inv-main small { font-size: 12px; color: var(--muted-fg); }
+/* Sheet kanan (drawer) di layar lebar; tetap bottom-sheet di HP. */
+@media (min-width: 900px) {
+  .sheet-backdrop { align-items: stretch; justify-content: flex-end; }
+  .sheet { border-radius: 16px 0 0 16px; height: 100%; max-height: none; width: min(480px, 92vw); overflow: auto; }
+}
+@media print {
+  header, nav, .kelola-steps, .sheet-backdrop { display: none; }
+}

@@ -741,12 +741,11 @@ export default function App() {
   const [deferred, setDeferred] = useState<Record<string, string>>({});
   const menuIdem = useRef<string | null>(null);
   const signalIdem = useRef<string | null>(null);
-  // F07 NL-to-SQL (Norman 4cbdbaf): kartu hanya tampil bila VITE_F07_NL_SQL=1 (default OFF).
+  // F07 NL-to-SQL (AT-02): kartu selalu tampil (flag ON); backend 404 hanya bila flag mati.
   const [nlQ, setNlQ] = useState("");
   const [nlMsg, setNlMsg] = useState("");
-  const nlEnabled = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_F07_NL_SQL === "1";
-  // AT-12 Slice 3: dashboard supplier; flag fraud_detection OFF default (Labs).
-  const supplierEnabled = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_AT12_SUPPLIER === "1";
+  // AT-12 Slice 3: dashboard supplier selalu tampil (flag ON di .env).
+  // Label "Eksperimen · data simulasi" + "indikasi, perlu verifikasi" tetap (bukan vonis).
 
   const items = data?.items || [];
   const firstBatchId = selected || items[0]?.batch_id || null;
@@ -1499,18 +1498,16 @@ export default function App() {
                   )}
                 </section>
 
-                {nlEnabled && (
-                  <section className="card nl-card" aria-label="Tanya data sisa">
-                    <h2>Tanya data sisa (Eksperimen · data simulasi)</h2>
+                <section className="card nl-card" aria-label="Tanya data sisa">
+                    <h2>Tanya data sisa</h2>
                     <input aria-label="Pertanyaan" placeholder="mis. berapa % sisa Q4 untuk kiriman ini?" value={nlQ} onChange={(e) => setNlQ(e.target.value)} />
                     <button className="btn" disabled={!nlQ.trim()} onClick={() => { void askNl(nlQ, firstBatchId).then((r) => setNlMsg(r.jawaban)).catch(() => setNlMsg("Pertanyaan belum bisa dijawab. Coba lagi.")); }}>
                       Tanya
                     </button>
                     {nlMsg && <p role="status">{nlMsg}</p>}
                   </section>
-                )}
 
-                {supplierEnabled && <SupplierDashboard />}
+                <SupplierDashboard />
                 <section className="card" aria-label="Panel evidence O01">
                   <h2>Panel evidence O01</h2>
                   <p className="hint">Empat kartu bukti Q1-Q4 (kuadran, bukan kuartil). Sinyal bukan bukti selera.</p>

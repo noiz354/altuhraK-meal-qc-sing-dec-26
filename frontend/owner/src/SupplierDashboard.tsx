@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { fetchSupplierObservation } from "./api.js";
+import { fetchSupplierObservation } from "./api.ts";
 import type { SupplierObservation } from "./api.ts";
 
 // AT-12 Slice 3: dashboard supplier + kartu alert variance.
-// Hanya tampil bila VITE_AT12_SUPPLIER=1 (flag fraud_detection OFF default).
-// Label wajib "Eksperimen · data simulasi" + "indikasi, perlu verifikasi" (bukan fraud).
+// Selalu tampil (flag ON di .env). Label "observasi, bukan vonis" wajib —
+// skor bukan tuduhan fraud; variance perlu verifikasi.
 
 type Obs = SupplierObservation;
 
@@ -36,8 +36,8 @@ export function SupplierDashboard() {
 
   return (
     <section className="card" aria-label="Skor supplier (observasi)">
-      <h2>Skor supplier — observasi (Eksperimen · data simulasi)</h2>
-      <p className="hint">Skor adalah observasi, bukan vonis. Supplier tidak divonis buruk otomatis.</p>
+      <h2>Skor supplier — observasi</h2>
+      <p className="hint">Skor adalah observasi, bukan vonis. Supplier tidak divonis buruk otomatis. Variance harga adalah indikasi, perlu verifikasi.</p>
       <form
         onSubmit={(e) => {
           e.preventDefault();

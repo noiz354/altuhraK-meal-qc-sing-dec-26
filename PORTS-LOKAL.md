@@ -83,7 +83,7 @@ cd frontend/medis      && export VITE_API_TARGET=http://localhost:8017 && npm ru
 
 ### Owner 5173 — baca API
 ```js
-// frontend/owner/src/api.js
+// frontend/owner/src/api.ts (tunggal; api.js dihapus 2026-12-02)
 fetch GET  /v1/batches                       // daftar untuk tabel sisa
 fetch GET  /v1/batches/{id}/waste            // sisa per batch yang diklik (Q1-Q4)
 fetch GET  /v1/settings                       // settings owner (coldchain/akg/rag/triage/escalation)
