@@ -13,5 +13,7 @@ def test_nl_ui_hides_sql():
 
 
 def test_nl_card_behind_flag():
-    # Kartu hanya dirender bila VITE_F07_NL_SQL=1 (default OFF).
-    assert "VITE_F07_NL_SQL" in APP_TSX
+    # Flag ON (2026-12-02): kartu selalu tampil; backend 404 hanya bila flag mati.
+    # Kontrak lama (VITE_F07_NL_SQL gate) dihapus bersama gate-nya.
+    assert "VITE_F07_NL_SQL" not in APP_TSX
+    assert "nl-card" in APP_TSX

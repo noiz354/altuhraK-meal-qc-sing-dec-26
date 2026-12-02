@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { LangSwitch, t } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending } from "./db.js";
-import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice, uploadVideo, getVideoResult, createCamera, listCameras, listCameraAlerts, ingestCameraAlert, listLiveAlerts, sendColdchain, listZones, listAkg, listLocations, type TtsConfirm } from "./api.js";
+import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice, uploadVideo, getVideoResult, getVideoDigest, classifyPlate, createCamera, listCameras, listCameraAlerts, ingestCameraAlert, listLiveAlerts, sendColdchain, listZones, listAkg, listLocations, type TtsConfirm } from "./api.js";
+import { digestLine, createAnalytics, updateAnalytics } from "@shared/cctv/processor";
+import { plateClassOf, bboxXyxyToYolo } from "@shared/cctv/visualTasks";
+import { ringkasForecast, mockForecast } from "@shared/cctv/mealWaste";
 import { VerdictSchema, type Batch, type Verdict } from "@shared/schemas";
 import { PinSchema } from "@shared/forms";
 import { useReactMediaRecorder } from "@shared/audio/useAudioRecorder";
@@ -20,6 +23,7 @@ import { CctvTileReal } from "./labs/CctvTileReal";
 import { mount as mountKitchen3d } from "./labs/kitchen3d";
 import { BatchConfirm } from "@shared/ui/BatchConfirm";
 import { DapurLiveCctv } from "./DapurLiveCctv";
+import { LivePreviewDapur } from "./components/LivePreviewDapur";
 import { QuarterStepper, type Quarter } from "./components/QuarterStepper";
 import { VerdictCard as D01VerdictCard } from "./components/VerdictCard";
 import { PhotoReviewGrid } from "./components/PhotoReviewGrid";
@@ -161,6 +165,10 @@ export default function App() {
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoOut, setVideoOut] = useState("");
   const [videoId, setVideoId] = useState("");
+  const [recState, setRecState] = useState<"idle" | "rec" | "siap">("idle");
+  const [recBlob, setRecBlob] = useState<Blob | null>(null);
+  const [recErr, setRecErr] = useState<string | null>(null);
+  const recRef = useState<{ rec: MediaRecorder | null; chunks: Blob[]; stream: MediaStream | null }>({ rec: null, chunks: [], stream: null })[0];
   const [camList, setCamList] = useState<Array<Record<string, unknown>>>([]);
   const [camForm, setCamForm] = useState({ id: "", zona: "" });
   const [camAlertOut, setCamAlertOut] = useState("");
@@ -184,13 +192,62 @@ export default function App() {
     if (error) { setVideoOut(`Gagal: ${error}`); return; }
     setVideoOut(JSON.stringify(result).slice(0, 400));
   }
+  async function doVideoDigest() {
+    if (!videoId) { setVideoOut("Isi Video ID dulu."); return; }
+    const { result, error } = await getVideoDigest(videoId);
+    if (error) { setVideoOut(`Gagal: ${error}`); return; }
+    const r = result as { video_id?: string; durasi_s?: number; status?: string; temuan?: string[]; n_hasil?: number };
+    setVideoOut(`Digest ${r.video_id}: ${r.durasi_s ?? "-"} dtk · ${r.status ?? "-"} · ${r.n_hasil ?? 0} hasil${(r.temuan ?? []).length ? ` · ${(r.temuan ?? []).join(" | ").slice(0, 200)}` : ""}`);
+  }
+  async function doPlate() {
+    if (!videoFile) { setVideoOut("Pilih foto piring dulu (file klip)."); return; }
+    const { result, error } = await classifyPlate(videoFile);
+    if (error) { setVideoOut(`Gagal: ${error}`); return; }
+    const r = result as { kelas?: string; q_estimate?: Record<string, number>; basis?: string; n_deteksi?: number };
+    // visualTasks: label Q dari rasio sisa (kontrak plateClassOf).
+    const q4 = Number(r.q_estimate?.Q4 ?? 0);
+    const label = plateClassOf(r.n_deteksi ?? 1, q4);
+    // mealWaste: konteks forecast mingguan (mock ID, bukan angka nyata).
+    const ctx = ringkasForecast(mockForecast);
+    // processor: digest 1 baris untuk log dapur.
+    const an = createAnalytics();
+    updateAnalytics([{ object: r.kelas ?? "piring", track_id: null, confidence: 1, bbox: { x1: 0, y1: 0, x2: 0, y2: 0 }, alert: null }], an);
+    setVideoOut(`Piring: ${r.kelas} (${label}) · Q ${JSON.stringify(r.q_estimate)} · ${r.basis ?? ""} · ${digestLine(an)} · ctx forecast ${ctx}%`);
+  }
+  async function doRecStart() {
+    setRecErr(null);
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      const r = new MediaRecorder(s, { mimeType: "video/webm" });
+      recRef.chunks = []; recRef.stream = s; recRef.rec = r;
+      r.ondataavailable = (e) => { if (e.data.size) recRef.chunks.push(e.data); };
+      r.onstop = () => {
+        const b = new Blob(recRef.chunks, { type: "video/webm" });
+        setRecBlob(b); setRecState("siap");
+        s.getTracks().forEach((t) => t.stop());
+      };
+      r.start(); setRecState("rec");
+    } catch { setRecErr("Kamera tidak bisa dibuka. Cek izin browser."); }
+  }
+  function doRecStop() { recRef.rec?.stop(); }
+  async function doRecUpload() {
+    if (!recBlob) return;
+    const f = new File([recBlob], "rekam-dapur.webm", { type: "video/webm" });
+    const { result, error } = await uploadVideo(f, "SPPG-01");
+    if (error) { setVideoOut(`Gagal: ${error}`); return; }
+    const id = (result as { video_id?: string; id?: string })?.video_id ?? (result as { id?: string })?.id ?? "";
+    setVideoId(String(id)); setRecState("idle"); setRecBlob(null);
+    setVideoOut(`Klip terkirim: ${id}`);
+  }
   async function doListCams() {
     const { result, error } = await listCameras();
     if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
     setCamList((result as { items?: Array<Record<string, unknown>> })?.items ?? []);
   }
   async function doCreateCam() {
-    const { error } = await createCamera({ id: camForm.id, zona: camForm.zona });
+    const id = camForm.id.trim();
+    if (!id) { setCamAlertOut("Gagal: isi ID kamera dulu."); return; }
+    const { error } = await createCamera({ id, dapur_id: "SPPG-01", name: id, zone: camForm.zona || "zona-a", enabled: true });
     if (error) { setCamAlertOut(`Gagal: ${error}`); return; }
     setCamAlertOut("Kamera tercatat."); void doListCams();
   }
@@ -477,9 +534,22 @@ export default function App() {
         <span className="chip">{`Antrean ${queueCount}`}</span>
         <button className="btn" onClick={() => { setLocked(true); setPin(""); }}>Kunci layar</button>
       </div>
-      <nav style={{ display: "flex", gap: 6, padding: "8px 16px", borderBottom: "1px solid var(--border)" }}>
-        {([["unggah", "Unggah"], ["apd", "APD"], ["nota", "Nota"], ["kamera", "Kamera"], ["suhu", "Suhu"], ["video", "Klip"], ["zona", "Zona"], ["live", "Pantau"], ["tanya", "Tanya SOP"], ["lacak", "Lacak"], ["labs", "Labs"]] as [Tab, string][]).map(([id, label]) => (
-          <button key={id} className="btn" style={{ minHeight: 44, background: tab === id ? "var(--primary)" : "var(--card)", color: tab === id ? "var(--on-primary)" : "var(--fg)" }} onClick={() => setTab(id)}>{label}</button>
+      <nav aria-label="Navigasi dapur" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6, padding: "8px 16px", borderBottom: "1px solid var(--border)" }}>
+        {([
+          ["utama", "Utama", ["unggah", "apd", "nota"]],
+          ["pantau", "Pantau", ["kamera", "live", "video"]],
+          ["info", "Info", ["suhu", "zona", "tanya", "lacak", "labs"]],
+        ] as [string, string, Tab[]][]).map(([g, gLabel, ids]) => (
+          <div key={g} role="group" aria-label={gLabel} style={{ display: "grid", gap: 4 }}>
+            <span className="hint" aria-hidden="true">{gLabel}</span>
+            {ids.map((id) => {
+              const label = ({ unggah: "Unggah", apd: "APD", nota: "Nota", kamera: "Kamera", suhu: "Suhu", video: "Klip", zona: "Zona", live: "Pantau", tanya: "Tanya SOP", lacak: "Lacak", labs: "Labs" } as Record<Tab, string>)[id];
+              const active = tab === id;
+              return (
+                <button key={id} aria-current={active ? "page" : undefined} className="btn" style={{ minHeight: 48, background: active ? "var(--primary)" : "var(--card)", color: active ? "var(--on-primary)" : "var(--fg)", whiteSpace: "normal", textAlign: "center" }} onClick={() => setTab(id)}>{label}</button>
+              );
+            })}
+          </div>
         ))}
       </nav>
       <div className="phone-body">
@@ -727,10 +797,22 @@ export default function App() {
         {tab === "video" && (
           <>
             <h1>Klip dapur (qc/videos)</h1>
+            <h2>Rekam langsung</h2>
+            {recState === "rec" ? (
+              <button className="btn primary" onClick={doRecStop}>Stop rekam</button>
+            ) : (
+              <button className="btn primary" onClick={() => void doRecStart()}>Rekam klip</button>
+            )}
+            {recState === "rec" && <p className="hint" role="status">Merekam… tekan Stop bila cukup.</p>}
+            {recState === "siap" && <button className="btn primary" onClick={() => void doRecUpload()}>Unggah hasil rekaman</button>}
+            {recErr && <p className="hint" role="alert">{recErr}</p>}
+            <h2>Unggah file / digest</h2>
             <label className="field"><span>File klip</span><input type="file" accept="video/*" onChange={(e) => setVideoFile(e.target.files?.[0] ?? null)} /></label>
             <button className="btn primary" onClick={() => void doVideo()}>Unggah klip</button>
             <label className="field"><span>Video ID</span><input value={videoId} onChange={(e) => setVideoId(e.target.value)} /></label>
-            <button className="btn" onClick={() => void doVideoResult()}>Lihat hasil kepatuhan</button>
+            <button className="btn" onClick={() => void doVideoResult()}>Lihat hasil kepatuhan</button>{" "}
+            <button className="btn" onClick={() => void doVideoDigest()}>Lihat digest</button>{" "}
+            <button className="btn" onClick={() => void doPlate()}>Klasifikasi piring</button>
             {videoOut && <p className="mono">{videoOut}</p>}
           </>
         )}
@@ -750,6 +832,7 @@ export default function App() {
           <>
             <h1>Pantau dapur</h1>
             <p className="hint">Gambar hanya untuk pemantauan, bukan bukti QC. Ukuran gambar menyesuaikan sinyal.</p>
+            <LivePreviewDapur />
             {policy ? <p className="chip">{`Diperbarui paling cepat tiap ${policy.min_interval_s} detik`}</p> : <p className="hint">Memuat pengaturan pantauan…</p>}
             <ul style={{ listStyle: "none", padding: 0 }}>
               {frames.map((f) => (

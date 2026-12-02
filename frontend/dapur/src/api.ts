@@ -85,6 +85,14 @@ export const uploadVideo = async (file: File, sppgId: string) => {
   return { result: json };
 };
 export const getVideoResult = (id: string) => reqJson("GET", `/v1/qc/videos/${id}`);
+export const getVideoDigest = (id: string) => reqJson("GET", `/v1/qc/videos/${id}/digest`);
+export const classifyPlate = async (file: File) => {
+  const fd = new FormData(); fd.append("file", file);
+  const res = await fetch("/v1/qc/photos/classify-plate", { method: "POST", headers: headersAuth(), body: fd });
+  const body = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
+  if (!res.ok) return { error: body.detail || body.error || `HTTP ${res.status}` };
+  return { result: body };
+};
 export const createCamera = (body: unknown) => reqJson("POST", "/v1/cameras", body);
 export const listCameras = () => reqJson("GET", "/v1/cameras");
 export const listCameraAlerts = (cameraId: string) => reqJson("GET", `/v1/cameras/${cameraId}/alerts`);

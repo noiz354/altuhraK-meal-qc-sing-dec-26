@@ -26,6 +26,21 @@ Semua via OpenRouter (`api_key_env=OPENROUTER_KEY`, tanpa hardcode secret).
 
 ## 3. Bukti
 
+- Registry: `openrouter-mistral-chat` (chat+router: `mistralai/mistral-nemo`) +
+  `openrouter-vision-AT08` (vision: `deepseek/deepseek-v4.1-flash`, stt: mistral-nemo) —
+  keduanya ping 200 via `POST /v1/providers/{id}/test`.
+- Smoke nyata: chat mistral-nemo "nasi"→"Rice" ($0.00000045); vision deepseek-v4.1-flash
+  JSON valid ($0.000189).
+- Endpoint (flag ON): `POST /v1/nl-to-sql` 200 · `POST /v1/kitchen-logs/voice` 422-tanpa-file
+  (bukan 404) · `GET waste-panel` 404-batch (endpoint ada) · `POST estimate-photo` 422
+  (bukan 404) · `GET /v1/coldchain/panel` 200 · `GET /v1/qc/live/policy` 200.
+- pytest: **699 passed, 2 skipped, 3 failed** (full); slice 8 fitur
+  (`test_nl_ui/sql`, `test_voice_*`, `test_o01_panel`, `test_owner_waste_decision_fe`,
+  `test_live_tile_fe`, `test_prototype_contracts`): **126 passed**.
+  1 gagal milik tugas ini (`test_nl_card_behind_flag`) diperbaiki ke kontrak ON.
+  3 gagal i18n (`Retake` dapur-HEAD, `siswa_ref`+`api-siswa.js` sesi paralel) pra-eksis/paralel — tidak disentuh.
+- Build: `frontend/owner` `npm run build` ✓ 3.86s.
+
 ```bash
 env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
   .venv/bin/python -m pytest kitchen-qc/tests -q
@@ -49,7 +64,13 @@ env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/
 
 ## 6. Yang dilewati
 
-- Belum ada — diisi saat eksekusi.
+- 3 gagal i18n pra-eksis/paralel (`Retake` di HEAD dapur; `siswa_ref` + `api-siswa.js`
+  milik sesi paralel di working tree sekolah) — tidak diubah; koordinasi dengan sesi paralel.
+- STT gateway: `stt: mistralai/mistral-nemo` terdaftar tapi model text-only →
+  STT tetap 502 jujur sampai model audio didaftarkan (bukan 0-byte).
+- Embed/TTS cloud: tidak ada model embed/TTS di OpenRouter yang memenuhi;
+  TTS tetap `local:piper` (gratis offline); embed tetap BM25 + 502 jujur.
+- `verify_docs.py` penuh + `render-diagrams.sh` belum dijalankan sesi ini.
 
 ## 7. Next step
 

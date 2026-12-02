@@ -7,6 +7,7 @@ import { LangSwitch, locale } from './i18n.js'
 import { AppFooter, Clock } from './shell.js'
 import { GEOFENCE_M, TRACK, isDone, planIndex, progressOf, shortfall, sortTasks, statusInfo, stopNumbers, taskFor, validateCount } from './flow.js'
 import { lazyImportVoice } from '@shared/audio/lazyVoice'
+import { countActiveStatuses } from '@shared/badges'
 
 const newIdem = () => (crypto.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`)
 const fmtTime = (iso) => new Date(iso).toLocaleString(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -687,7 +688,8 @@ export default function App() {
       )}
 
       <nav className="tabs" aria-label="Menu utama">
-        <button type="button" className={tab === 'tugas' ? 'on' : ''} aria-current={tab === 'tugas' ? 'page' : undefined} onClick={() => { setTab('tugas') }}>
+        <button type="button" className={tab === 'tugas' ? 'on' : ''} aria-current={tab === 'tugas' ? 'page' : undefined} onClick={() => { setTab('tugas') }}
+          aria-label={`Tugas, ${countActiveStatuses(active.map((b) => b.status))} aktif`}>
           <span aria-hidden="true">🚚</span>Tugas{active.length ? ` (${active.length})` : ''}
         </button>
         <button type="button" className={tab === 'jadwal' ? 'on' : ''} aria-current={tab === 'jadwal' ? 'page' : undefined} onClick={() => { setTab('jadwal'); setOpenId(null) }}>
@@ -696,8 +698,9 @@ export default function App() {
         <button type="button" className={tab === 'lokasi' ? 'on' : ''} aria-current={tab === 'lokasi' ? 'page' : undefined} onClick={() => { setTab('lokasi'); setOpenId(null) }}>
           <span aria-hidden="true">📍</span>Titik
         </button>
-        <button type="button" className={tab === 'riwayat' ? 'on' : ''} aria-current={tab === 'riwayat' ? 'page' : undefined} onClick={() => { setTab('riwayat'); refreshLocal() }}>
-          <span aria-hidden="true">🕘</span>Riwayat
+        <button type="button" className={tab === 'riwayat' ? 'on' : ''} aria-current={tab === 'riwayat' ? 'page' : undefined} onClick={() => { setTab('riwayat'); refreshLocal() }}
+          aria-label={`Riwayat, ${countActiveStatuses(queue.map((q) => q.type))} menunggu`}>
+          <span aria-hidden="true">🕘</span>Riwayat{queue.length ? ` (${queue.length})` : ''}
         </button>
         <button type="button" className={tab === 'suara' ? 'on' : ''} aria-current={tab === 'suara' ? 'page' : undefined} onClick={() => { setTab('suara'); setOpenId(null) }}>
           <span aria-hidden="true">🎙️</span>Suara

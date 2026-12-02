@@ -168,3 +168,145 @@ async def push_send_job(ctx, user_id: str, title: str, body: str, url: str = "/"
     from app import push_sender
 
     return push_sender.send_push(user_id, title, body, url)
+
+
+async def compliance_job(ctx, video_path: str, job_id: str | None = None,
+                         sppg_id: str = "SPPG-01", _job_id: str | None = None):
+    """Q-VID-1: analisis klip dapur CPU — sampling frame + YOLO + plate -> digest.
+
+    video_path = s3://bucket/key atau path lokal (fallback S3 mati).
+    Tulis compliance_results agar digest tidak kosong lagi.
+    """
+    import json as _json
+    conn = store.connect()
+    jid = job_id or _job_id
+    if jid:
+        store.update_job(conn, jid, status="running")
+    try:
+        # Ambil bytes video (S3 atau lokal).
+        if video_path.startswith("s3://"):
+            from app import object_store as _obj
+            data = _obj.get(video_path)
+        else:
+            with open(video_path, "rb") as fh:
+                data = fh.read()
+        # Sampling 3 frame via OpenCV (CPU).
+        import cv2
+        import numpy as np
+        import tempfile as _tf
+        with _tf.NamedTemporaryFile(suffix=".mp4", delete=True) as tf:
+            tf.write(data)
+            tf.flush()
+            cap = cv2.VideoCapture(tf.name)
+            frames = []
+            while len(frames) < 3:
+                ok, fr = cap.read()
+                if not ok:
+                    break
+                frames.append(fr)
+                # lompat ~1 dtk
+                fps = cap.get(cv2.CAP_PROP_FPS) or 25
+                cur = cap.get(cv2.CAP_PROP_POS_FRAMES)
+                cap.set(cv2.CAP_PROP_POS_FRAMES, cur + fps)
+            cap.release()
+        from app.adapters import yolo_detector as _det
+        from app.adapters import plate_classifier as _pc
+        seen: dict = {}
+        person_frames = 0
+        q_sum = {"Q1": 0, "Q2": 0, "Q3": 0, "Q4": 0}
+        seg_defs = []
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT hasil FROM compliance_results WHERE video_id=%s ORDER BY created_at DESC LIMIT 20", (jid,))
+                for r in cur.fetchall():
+                    h = r[0] if isinstance(r[0], dict) else {}
+                    if isinstance(h.get("segmen"), list):
+                        seg_defs = h["segmen"]
+                        break
+        except Exception:
+            conn.rollback()
+        seg_snaps: dict[int, str] = {}
+        for fr in frames:
+            ok, buf = cv2.imencode(".jpg", fr)
+            if not ok:
+                continue
+            jb = buf.tobytes()
+            try:
+                out = _det.detect_frame(jb)
+            except RuntimeError:
+                out = {"detections": []}
+            for d in out["detections"]:
+                k = f"{d['object']}"
+                seen[k] = seen.get(k, 0) + 1
+                if d["object"] == "person":
+                    person_frames += 1
+            try:
+                pc = _pc.classify_plate(jb)
+                for k, v in pc.get("q_estimate", {}).items():
+                    q_sum[k] = q_sum.get(k, 0) + v
+            except Exception:
+                pass
+        n = max(1, len(frames))
+        q_avg = {k: round(v / n) for k, v in q_sum.items()}
+        hasil = {
+            "ringkasan": f"{len(frames)} frame: {person_frames} ada orang; "
+                         f"Q4 rata-rata {q_avg.get('Q4', 0)}%",
+            "temuan": ([f"orang terlihat di {person_frames}/{len(frames)} frame"]
+                       if person_frames else []) +
+                      ([f"kelas piring: {sorted(seen.items())[:3]}"] if seen else []),
+            "q_rata": q_avg, "n_frame": len(frames),
+            "basis": "yolo_cpu+plate_heuristik",
+        }
+        try:
+            with conn.cursor() as cur:
+                import uuid as _uuid
+                cur.execute("INSERT INTO compliance_results(id,video_id,hasil,created_at) "
+                            "VALUES (%s,%s,%s::jsonb,%s)",
+                            (_uuid.uuid4().hex, jid, _json.dumps(hasil), store._now()))
+            conn.commit()
+        except Exception:
+            conn.rollback()
+        # Snapshot per segmen: frame tengah tiap segmen -> S3 + DB (untuk gallery + VLM).
+        try:
+            import cv2 as _cv2
+            from app import object_store as _obj2
+            import tempfile as _tf2
+            with _tf2.NamedTemporaryFile(suffix=".mp4", delete=True) as tf2:
+                tf2.write(data)
+                tf2.flush()
+                cap2 = _cv2.VideoCapture(tf2.name)
+                fps2 = cap2.get(_cv2.CAP_PROP_FPS) or 25
+                for s in (seg_defs or [])[:12]:
+                    mid = ((s.get("mulai_s", 0) or 0) + (s.get("akhir_s", 0) or 0)) / 2
+                    cap2.set(_cv2.CAP_PROP_POS_MSEC, mid * 1000)
+                    ok2, fr2 = cap2.read()
+                    if not ok2:
+                        continue
+                    ok2e, buf2 = _cv2.imencode(".jpg", fr2)
+                    if not ok2e:
+                        continue
+                    key = f"{jid}/segmen-{s.get('segmen')}.jpg"
+                    try:
+                        uri = _obj2.put("videos", key, buf2.tobytes(), "image/jpeg") if _obj2.enabled() else ""
+                    except Exception:
+                        uri = ""
+                    with conn.cursor() as cur:
+                        import uuid as _uuid2
+                        cur.execute("INSERT INTO compliance_results(id,video_id,hasil,created_at) VALUES (%s,%s,%s::jsonb,%s)",
+                                    (_uuid2.uuid4().hex, jid, _json.dumps(
+                                        {"segmen_n": s.get("segmen"), "mulai_s": s.get("mulai_s"),
+                                         "snapshot": uri, "basis": "snapshot_segmen"}), store._now()))
+                    conn.commit()
+                cap2.release()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        if jid:
+            store.update_job(conn, jid, status="succeeded", result=hasil)
+        return hasil
+    except Exception as exc:
+        if jid:
+            store.update_job(conn, jid, status="failed", error=str(exc)[:500])
+        raise

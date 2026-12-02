@@ -65,6 +65,11 @@ export const uploadVideo = async (file, sppgId) => {
   return req('POST', '/v1/qc/videos', { form: fd })
 }
 export const getVideoResult = (id) => reqJson('GET', `/v1/qc/videos/${id}`)
+export const getVideoDigest = (id) => reqJson('GET', `/v1/qc/videos/${id}/digest`)
+export const classifyPlate = (file) => {
+  const fd = new FormData(); fd.append('file', file)
+  return req('POST', '/v1/qc/photos/classify-plate', { form: fd })
+}
 export const createCamera = (body) => reqJson('POST', '/v1/cameras', body)
 export const listCameras = () => reqJson('GET', '/v1/cameras')
 export const listCameraAlerts = (cameraId) => reqJson('GET', `/v1/cameras/${cameraId}/alerts`)
