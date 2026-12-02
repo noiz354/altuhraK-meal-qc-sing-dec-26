@@ -130,6 +130,12 @@ VAPID_SUBJECT = os.environ.get("VAPID_SUBJECT", "mailto:ops@mealqc.local")
 MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "8"))
 ALLOWED_UPLOAD_EXTS = {e.strip() for e in os.environ.get("ALLOWED_UPLOAD_EXTS", "jpg,jpeg,png,heic").split(",") if e.strip()}
 ALLOWED_AUDIO_EXTS = {e.strip() for e in os.environ.get("ALLOWED_AUDIO_EXTS", "ogg,wav,m4a").split(",") if e.strip()}
+# Klip insiden (F42/quc/videos): format, ukuran, durasi. Worker yang menolak bila header tak terbaca.
+ALLOWED_VIDEO_EXTS = {e.strip() for e in os.environ.get("ALLOWED_VIDEO_EXTS", "webm,mp4,mov").split(",") if e.strip()}
+MAX_VIDEO_MB = int(os.environ.get("MAX_VIDEO_MB", "64"))
+MAX_VIDEO_SECONDS = int(os.environ.get("MAX_VIDEO_SECONDS", "120"))
+# Zona bak cuci default bila UI tidak mengirim sink_zone (polygon normalisasi 0..1).
+SINK_ZONES = {"default": {"polygon": [[0.1, 0.6], [0.9, 0.6], [0.9, 0.95], [0.1, 0.95]]}}
 MAX_AUDIO_SECONDS = int(os.environ.get("MAX_AUDIO_SECONDS", "120"))  # F03 FR-1
 # AT-04: batas audio konfirmasi (usulan tiket 15 dtk) + deteksi ujaran AC-3.
 TTS_MAX_AUDIO_MS = int(os.environ.get("TTS_MAX_AUDIO_MS", "15000"))
@@ -364,3 +370,7 @@ LIVE_STALE_AFTER_S = int(os.environ.get("LIVE_STALE_AFTER_S", "30"))
 LIVE_OFFLINE_AFTER_FAILS = int(os.environ.get("LIVE_OFFLINE_AFTER_FAILS", "3"))
 LIVE_DEFAULT_RUNG = os.environ.get("LIVE_DEFAULT_RUNG", "L4")
 LIVE_STORE_INTERVAL_S = int(os.environ.get("LIVE_STORE_INTERVAL_S", "0"))
+# URL publik MediaMTX untuk publish (WHIP) + tonton (HLS/WHEP).
+# Browser publish langsung ke sini; backend hanya membagikan URL (tanpa proxy media).
+MTX_WHIP_URL = os.environ.get("MTX_WHIP_URL", "http://127.0.0.1:19889")
+MTX_HLS_URL = os.environ.get("MTX_HLS_URL", "http://127.0.0.1:19888")

@@ -13,7 +13,10 @@ async function req(method, path, { form, json, headers: extra = {} } = {}) {
     return { offline: true }
   }
   const data = await res.json().catch(() => null)
-  if ((res.status >= 502 && res.status <= 504) || (res.status >= 500 && data === null)) return { offline: true }
+  // Offline hanya bila TIDAK ada body: proxy/dev-server yang gagal, bukan aplikasi.
+  // 5xx ber-detail (mis. vision_gagal) adalah keadaan layanan, bukan sinyal jelek.
+  // Kalau dipetakan jadi "offline", kru menunggu sinyal yang tidak pernah datang.
+  if (res.status >= 502 && res.status <= 504 && data === null) return { offline: true }
   if (data === null && res.ok) return { result: {} }
   if (!res.ok) {
     const detail = data?.detail || data?.error || `HTTP ${res.status}`
@@ -75,7 +78,9 @@ export const listCameras = () => reqJson('GET', '/v1/cameras')
 export const listCameraAlerts = (cameraId) => reqJson('GET', `/v1/cameras/${cameraId}/alerts`)
 export const ingestCameraAlert = (cameraId, body) => reqJson('POST', `/v1/cameras/${cameraId}/alert`, body)
 export const listLiveAlerts = (cameraId) => reqJson('GET', `/v1/qc/live/alerts${cameraId ? `?camera_id=${cameraId}` : ''}`)
-export const sendColdchain = (body) => reqJson('POST', '/v1/webhooks/coldchain', body)
+// Suhu manual dari HP (bukan sensor): /v1/webhooks/coldchain wajib HMAC sehingga
+// mustahil dipanggil browser. Endpoint ini `_authed` dan menandai sumber "manual".
+export const sendColdchain = (body) => reqJson('POST', '/v1/kitchen-logs/temperature', body)
 export const listZones = (batchId) => reqJson('GET', `/v1/qc/zones${batchId ? `?batch_id=${batchId}` : ''}`)
 export const listAkg = () => reqJson('GET', '/v1/nutrition/akg')
 export const listLocations = (kind) => reqJson('GET', `/v1/locations/${kind}`)
