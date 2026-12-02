@@ -4,10 +4,15 @@
 // terima + jumlah, tolak, kurang dilaporkan, ringkasan sebelum simpan sisa, antrean jujur + kirim ulang,
 // sinyal tanpa prompt(), pantangan dengan kode siswa, status selalu teks + warna.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Home, Camera, Wallet, History, MoreHorizontal, PackageCheck, PieChart, Users,
+  ShieldAlert, Info, Bell, BadgeCheck, QrCode, Mic, MessageCircleQuestion, ChevronRight,
+  RefreshCw,
+} from "lucide-react";
 import { LangSwitch } from "./i18n.js";
-import { AppFooter, Clock } from "./shell.js";
+import { AppFooter } from "./shell.js";
 import { enqueue, listPending, markAttempt, markSynced, saveDraftDb, loadDraftDb, clearDraftDb } from "./db.js";
-import { transition, putWaste, listBatches, createPantangan, verifyOnboarding, listSignals, createSignal, askCopilot, getBatch, listSiswaAlerts, uploadEvidence, listBahan, createPriceCheck, createDeviceLink, redeemDeviceLink } from "./api.js";
+import { transition, putWaste, listBatches, listSchools, getSchool, createPantangan, verifyOnboarding, listSignals, createSignal, askCopilot, getBatch, listSiswaAlerts, uploadEvidence, listBahan, createPriceCheck, createDeviceLink, redeemDeviceLink, API_KEY } from "./api.js";
 import { registerSiswa, listSiswa, enrollSiswaFace } from "./api-siswa.js";
 import { useBatchEvents } from "@shared/networking/useBatchEvents";
 import { BatchListSchema } from "@shared/schemas";
@@ -31,6 +36,23 @@ const TYPE_LABEL = { transition: "Status kiriman", waste: "Hitungan sisa", panta
 const short = (id) => `#${String(id).slice(-6)}`;
 const newIdem = () => (crypto.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`);
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "-");
+const fmtDay = (iso) => (iso ? new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short" }) : "-");
+// Opsi kiriman pendek + terbaca (dulu 57 karakter, terpotong di select 378 px).
+const batchLabel = (b) => `${short(b.batch_id)} · ${fmtDay(b.tanggal)} · ${(STATUS[b.status] || [b.status])[0]}`;
+const TITLES = {
+  beranda: "Beranda", foto: "Foto", harga: "Harga", riwayat: "Riwayat", lainnya: "Lainnya",
+  terima: "Terima kiriman", hitung: "Hitung sisa", siswa: "Siswa", pantangan: "Pantangan",
+  detail: "Detail kiriman", alert: "Alert siswa", daftar: "Verifikasi sekolah",
+  pindai: "Pindai QR", "pesan-suara": "Pesan suara", "tanya-sop": "Tanya SOP", tentang: "Tentang",
+};
+// Tab yang butuh konteks "kiriman mana" di atasnya.
+const NEEDS_BATCH = ["beranda", "terima", "hitung", "foto", "harga", "pindai", "pesan-suara", "detail"];
+// Lainnya: 3 grup berikon (dulu 10 tombol abu-abu identik tanpa hierarki).
+const MORE_GROUPS = [
+  ["Harian", [[PackageCheck, "terima", "Terima kiriman", "Konfirmasi ompreng datang"], [PieChart, "hitung", "Hitung sisa", "Sisa Q1–Q4 setelah makan"], [Camera, "foto", "Foto QC", "Bukti porsi untuk dapur"]]],
+  ["Siswa", [[Users, "siswa", "Siswa", "Daftar siswa + status wajah"], [ShieldAlert, "pantangan", "Pantangan", "Alergi & non-halal per siswa"], [Bell, "alert", "Alert siswa", "Peringatan untuk satu siswa"], [Info, "detail", "Detail kiriman", "Tanggal, porsi, jumlah diterima"]]],
+  ["Sekali / lain-lain", [[BadgeCheck, "daftar", "Verifikasi sekolah", "4 foto syarat sekolah baru"], [QrCode, "pindai", "Pindai QR", "Kunci sekolah dari papan QR"], [Mic, "pesan-suara", "Pesan suara", "Laporan suara ke dapur"], [MessageCircleQuestion, "tanya-sop", "Tanya SOP", "Jawaban bersitasi dari SOP"], [Info, "tentang", "Tentang", "Kebijakan data & bahasa"]]],
+];
 
 function StatusChip({ status }) {
   const [label, tone] = STATUS[status] || [status || "-", "info"];
@@ -38,7 +60,7 @@ function StatusChip({ status }) {
 }
 
 export default function App() {
-  const [tab, setTab] = useState("sekolah");
+  const [tab, setTab] = useState("beranda");
   const [VoiceMod, setVoiceMod] = useState(null);
   const [batchId, setBatchId] = useState("");
   const [batches, setBatches] = useState([]);
@@ -92,7 +114,7 @@ export default function App() {
   const say = (tone, text) => setMsg({ tone, text });
 
   // SSE realtime status batch (ganti polling) — hanya untuk batch terpilih.
-  useBatchEvents(batchId, undefined, (status) => {
+  useBatchEvents(batchId, API_KEY, (status) => {
     if (status && batchId) {
       setBatches((bs) => bs.map((b) => (b.batch_id === batchId ? { ...b, status } : b)));
       say("info", `Status kiriman berubah: ${status}`);
@@ -285,8 +307,8 @@ export default function App() {
   async function doDetail() {
     if (!batchId) { say("warn", "Pilih kiriman dulu."); return; }
     const { result, error } = await getBatch(batchId);
-    if (error) { say("fail", `Gagal memuat detail: ${error}`); return; }
-    setDetailOut(JSON.stringify(result).slice(0, 500));
+    if (error) { say("fail", "Gagal memuat detail kiriman. Coba lagi."); return; }
+    setDetailOut(result || null);
   }
   async function doSiswaAlerts() {
     if (!siswaId.trim()) { say("warn", "Isi kode siswa dulu."); return; }
@@ -336,6 +358,7 @@ export default function App() {
   }
   function unlockSchool() {
     setLockedSchool("");
+    setLockedSchoolName("");
     try { localStorage.removeItem("mealqc.sekolah.locked"); } catch { /* abaikan */ }
     setBatchId(""); setSiswaList([]); setSiswaTotal(0);
   }
@@ -464,43 +487,54 @@ export default function App() {
       goTab("beranda");
     }, () => say("info", "Memeriksa kode. Tunggu sebentar."));
   }
-  const MAIN_TABS = [["beranda", "Beranda"], ["foto", "Foto"], ["harga", "Harga"], ["riwayat", "Riwayat"]];
-  const MORE_TABS = [["terima", "Terima kiriman"], ["hitung", "Hitung sisa"], ["siswa", "Siswa"], ["pantangan", "Pantangan"], ["detail", "Detail kiriman"], ["alert", "Alert siswa"], ["daftar", "Verifikasi"], ["pindai", "Pindai QR"], ["pesan-suara", "Suara"], ["tanya-sop", "Tanya SOP"], ["tentang", "Tentang"]];
-  const TABS = [...MAIN_TABS, ...MORE_TABS];
-  const inMore = MORE_TABS.some(([id]) => id === tab);
-  const navTab = MAIN_TABS.some(([id]) => id === tab) ? tab : inMore ? "lainnya" : "beranda";
+  const MAIN_TABS = [["beranda", "Beranda", Home], ["foto", "Foto", Camera], ["harga", "Harga", Wallet], ["riwayat", "Riwayat", History]];
+  const inMore = !["beranda", "foto", "harga", "riwayat", "lainnya"].includes(tab);
+  const navTab = inMore ? "lainnya" : tab;
   const goTab = (id) => { setTab(id); setMsg(null); try { document.querySelector(".phone-body")?.scrollTo?.(0, 0); } catch { /* abaikan */ } };
-  useEffect(() => { if (tab === "sekolah" || tab === "antrean") setTab("beranda"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [queueOpen, setQueueOpen] = useState(false);
 
   // Daftar kiriman selalu difilter ke sekolah yang dikunci (bila sudah dikunci).
   const visibleBatches = lockedSchool ? batches.filter((b) => b.school_id === lockedSchool) : batches;
   const sorted = useMemo(() => [...visibleBatches].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)) || String(a.school_id).localeCompare(String(b.school_id))), [visibleBatches]);
+  const syncText = queue.length ? `${queue.length} menunggu kirim` : online ? "Tersinkron" : "Tanpa sinyal";
 
   return (
     <div className="phone">
-      <div className="statusbar"><Clock compact /><LangSwitch /></div>
       <ConnectivityBanner online={online} />
-      <div className="app-head">
-        <div><strong>Link Sekolah</strong><br /><span className="hint">{lockedSchoolName || lockedSchool || "Pilih sekolah dulu"}</span></div>
-        <button className="chip" onClick={() => setTab("antrean")}>
-          {queue.length ? `${queue.length} menunggu kirim` : "✓ Tersinkron"}
+      <header className="app-head">
+        <div className="app-head-main">
+          <h1 className="app-title">{TITLES[tab] || "Beranda"}</h1>
+          <span className="app-sub">{lockedSchoolName || lockedSchool || "Pilih sekolah dulu"}</span>
+        </div>
+        <button type="button" className={`sync-chip${queue.length ? " pending" : ""}`} onClick={() => setQueueOpen(true)} aria-label={`Antrean: ${syncText}`}>
+          {queue.length ? <RefreshCw size={16} aria-hidden /> : <span className="dot" aria-hidden />}
+          <span>{syncText}</span>
         </button>
-      </div>
-      <nav className="bottomnav" aria-label="Menu utama">
-        {[["beranda", "Beranda", "⌂"], ["foto", "Foto", "📷"], ["harga", "Harga", "💰"], ["riwayat", "Riwayat", "🕘"], ["lainnya", "Lainnya", "⋯"]].map(([id, label, icon]) => (
-          <button key={id} className={`btn${navTab === id ? " on" : ""}`} aria-current={navTab === id ? "page" : undefined} onClick={() => goTab(id === "lainnya" ? "lainnya" : id)}>{`${icon} ${label}`}</button>
-        ))}
-      </nav>
-      <div className="phone-body">
+      </header>
+      <main className="phone-body">
+        {NEEDS_BATCH.includes(tab) && (lockedSchool || tab !== "beranda") && (
+          <label className="ctx" htmlFor="batch-pick">
+            <span className="ctx-label">Kiriman</span>
+            <select id="batch-pick" value={batchId} onChange={(e) => { setBatchId(e.target.value); setJumlah(""); setMsg(null); }}>
+              <option value="">Pilih kiriman</option>
+              {sorted.map((b) => <option key={b.batch_id} value={b.batch_id}>{batchLabel(b)}</option>)}
+            </select>
+            {!visibleBatches.length && (
+              <span className="hint">{lockedSchool ? `Belum ada kiriman untuk ${lockedSchool}.` : "Belum ada kiriman. Daftar muncul setelah dapur memberangkatkan makanan."}</span>
+            )}
+            {batch && (
+              <span className="ctx-meta">{batch.porsi} ompreng · <StatusChip status={batch.status} />{sopirArrived && batch.status === "dikirim" ? <span className="badge info">Sopir sudah tiba</span> : null}</span>
+            )}
+          </label>
+        )}
         {tab === "beranda" && (
           <>
-            <h1>Beranda</h1>
             {!lockedSchool ? (
               <>
                 <h2>Sekolah saya</h2>
                 <p className="hint">Cari sekolah lalu pilih — tanpa mengetik ID. Semua tab ikut sekolah yang dipilih.</p>
-                <label className="field"><span>Cari nama sekolah</span>
-                  <input type="text" placeholder="cth: SDN 05" value={schoolQuery} onChange={(e) => void searchSchools(e.target.value)} autoComplete="off" />
+                <label className="field" htmlFor="school-search"><span>Cari nama sekolah</span>
+                  <input id="school-search" name="school-search" type="search" placeholder="cth: SDN 05" value={schoolQuery} onChange={(e) => void searchSchools(e.target.value)} autoComplete="off" />
                 </label>
                 {schoolBusy && <p className="hint">Mencari…</p>}
                 {!schoolBusy && schoolQuery.trim().length >= 2 && !schoolOptions.length && (
@@ -519,33 +553,19 @@ export default function App() {
               </>
             ) : (
               <>
-                <p className="msg ok">{`Dipakai: ${lockedSchoolName || lockedSchool}`} · {visibleBatches.length} kiriman · {siswaTotal || "…"} siswa</p>
-                <button className="btn" onClick={unlockSchool}>Ganti sekolah</button>
-                <h2>Kiriman hari ini</h2>
-                {!batch ? (
-                  <>
-                    <label className="field"><span>Kiriman</span>
-                      <select value={batchId} onChange={(e) => { setBatchId(e.target.value); setMsg(null); }}>
-                        <option value="">Pilih kiriman</option>
-                        {sorted.map((b) => (
-                          <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""} · ${(STATUS[b.status] || [b.status])[0]} · ${short(b.batch_id)}`}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <p className="hint">Pilih kiriman, lalu pakai tombol di bawah — tanpa mengetik ID.</p>
-                  </>
-                ) : (
-                  <p className="hint">{`${batch.porsi} ompreng · `}<StatusChip status={batch.status} /></p>
-                )}
-                <div className="sheet-actions">
-                  <button className="btn primary" disabled={!batch} onClick={() => goTab("terima")}>Terima kiriman</button>
-                  <button className="btn" disabled={!batch} onClick={() => goTab("hitung")}>Hitung sisa</button>
-                  <button className="btn" disabled={!batch} onClick={() => goTab("foto")}>Foto QC</button>
+                <div className="summary">
+                  <span className="summary-school">{lockedSchoolName || lockedSchool}</span>
+                  <span className="summary-meta">{`${visibleBatches.length} kiriman · ${siswaTotal} siswa`}</span>
+                  <button className="chip" onClick={unlockSchool}>Ganti sekolah</button>
                 </div>
-                <h2>Status kirim</h2>
-                <div className="offline" role="status">
-                  <span>{queue.length ? `${queue.length} data menunggu dikirim` : "Semua data sudah terkirim."}</span>
-                  <button className="btn" onClick={() => void sync()} disabled={!queue.length}>Kirim ulang</button>
+                <h2>Kiriman hari ini</h2>
+                {!batch
+                  ? <p className="hint">Pilih kiriman di atas, lalu pakai tombol tugas.</p>
+                  : <p className="hint">{`${batch.porsi} ompreng · `}<StatusChip status={batch.status} /></p>}
+                <div className="task-grid">
+                  <button className="btn primary" disabled={!batch} onClick={() => goTab("terima")}><PackageCheck size={18} aria-hidden /> Terima</button>
+                  <button className="btn" disabled={!batch} onClick={() => goTab("hitung")}><PieChart size={18} aria-hidden /> Hitung sisa</button>
+                  <button className="btn" disabled={!batch} onClick={() => goTab("foto")}><Camera size={18} aria-hidden /> Foto QC</button>
                 </div>
               </>
             )}
@@ -553,12 +573,12 @@ export default function App() {
         )}
         {tab === "riwayat" && (
           <>
-            <h1>Riwayat</h1>
             <p className="hint">Antrean kirim + sinyal kiriman terpilih.</p>
             <div className="offline" role="status">
               <span>{queue.length ? `${queue.length} data menunggu dikirim` : "Semua data sudah terkirim."}</span>
               <button className="btn" onClick={() => void sync()} disabled={!queue.length}>Kirim ulang</button>
             </div>
+            {!queue.length && <p className="hint">Tidak ada data menunggu. Data baru masuk antrean hanya saat sinyal hilang.</p>}
             <ul className="queue">
               {queue.map((q) => (
                 <li key={q.id}>{`${TYPE_LABEL[q.type] || "Data"} · ${fmt(q.created_at)}${q.attempts ? ` · dicoba ${q.attempts}x` : ""}`}</li>
@@ -579,52 +599,35 @@ export default function App() {
 
         {tab === "siswa" && (
           <>
-            <h1>Siswa {lockedSchool || ""}</h1>
             {!lockedSchool
-              ? <p className="hint">Kunci sekolah dulu di tab Sekolah.</p>
+              ? <p className="hint">Kunci sekolah dulu di Beranda.</p>
               : (
                 <>
                   <p className="hint">Tanpa nama asli — identitas = kode siswa. Foto wajah tidak disimpan.</p>
-                  <label className="field"><span>Kode siswa baru</span><input type="text" placeholder="AB12" maxLength={6} value={regRef} onChange={(e) => setRegRef(e.target.value.toUpperCase())} /></label>
-                  <label className="field"><span>Kelas</span><input type="text" placeholder="3A" maxLength={32} value={regKelas} onChange={(e) => setRegKelas(e.target.value)} /></label>
-                  <label className="field"><span>Alergi (opsional)</span><input type="text" placeholder="kacang" maxLength={200} value={regAlergi} onChange={(e) => setRegAlergi(e.target.value)} /></label>
+                  <label className="field" htmlFor="reg-ref"><span>Kode siswa baru</span><input id="reg-ref" name="reg-ref" type="text" placeholder="AB12" maxLength={6} autoCapitalize="characters" value={regRef} onChange={(e) => setRegRef(e.target.value.toUpperCase())} /></label>
+                  <label className="field" htmlFor="reg-kelas"><span>Kelas</span><input id="reg-kelas" name="reg-kelas" type="text" placeholder="3A" maxLength={32} value={regKelas} onChange={(e) => setRegKelas(e.target.value)} /></label>
+                  <label className="field" htmlFor="reg-alergi"><span>Alergi (opsional)</span><input id="reg-alergi" name="reg-alergi" type="text" placeholder="kacang" maxLength={200} value={regAlergi} onChange={(e) => setRegAlergi(e.target.value)} /></label>
+                  <label className="check"><input type="checkbox" checked={consentOrtu} onChange={() => setConsentOrtu((v) => !v)} /> Izin ortu untuk wajah (wajib sebelum daftar wajah)</label>
                   <button className="btn primary" onClick={() => void doRegisterSiswa()}>Daftarkan siswa</button>
                   <h2>Daftar ({siswaTotal} siswa)</h2>
                   <button className="btn" onClick={() => void loadSiswaList()}>Muat daftar</button>
                   <ul className="queue">
                     {siswaList.map((s) => (
-                      <li key={s.siswa_ref}>{`${s.siswa_ref} · ${s.kelas || "-"} · ${s.face_enrolled ? "wajah ✓" : "wajah ✗"}`}
+                      <li key={s.siswa_ref} className="row">
+                        <span>{`${s.siswa_ref} · ${s.kelas || "-"} · ${s.face_enrolled ? "wajah ✓" : "wajah ✗"}`}</span>
                         {!s.face_enrolled && (
-                          <button className="chip" onClick={() => void doEnrollFace(s.siswa_ref, consentOrtu)}>Daftar wajah</button>
+                          <button className="chip tap" onClick={() => void doEnrollFace(s.siswa_ref, consentOrtu)}>Daftar wajah</button>
                         )}
                       </li>
                     ))}
                   </ul>
-                  <label className="check"><input type="checkbox" checked={consentOrtu} onChange={() => setConsentOrtu((v) => !v)} /> Izin ortu untuk wajah (wajib)</label>
                 </>
               )}
           </>
         )}
 
-        {tab !== "sekolah" && tab !== "siswa" && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && tab !== "foto" && (
-          <label className="field">
-            <span>Kiriman</span>
-            <select value={batchId} onChange={(e) => { setBatchId(e.target.value); setJumlah(""); setMsg(null); }}>
-              <option value="">Pilih kiriman</option>
-              {sorted.map((b) => (
-                <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""} · ${(STATUS[b.status] || [b.status])[0]} · ${short(b.batch_id)}`}</option>
-              ))}
-            </select>
-            {!visibleBatches.length && <span className="hint">{lockedSchool ? `Belum ada kiriman untuk ${lockedSchool}.` : "Belum ada kiriman. Daftar muncul setelah dapur memberangkatkan makanan."}</span>}
-          </label>
-        )}
-        {batch && tab !== "sekolah" && tab !== "siswa" && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && tab !== "foto" && (
-          <p className="hint">{`${batch.porsi} ompreng · `}<StatusChip status={batch.status} />{sopirArrived && batch.status === "dikirim" ? <span className="badge info">Sopir sudah tiba</span> : null}</p>
-        )}
-
         {tab === "terima" && (
           <>
-            <h1>Terima kiriman</h1>
             <p className="hint">Urutan: terima kiriman, hitung sisa, lalu sopir menjemput ompreng.</p>
             {batch?.status === "dikirim" ? (
               <>
@@ -652,12 +655,11 @@ export default function App() {
 
         {tab === "hitung" && (
           <>
-            <h1>Hitung sisa Q1-Q4</h1>
             <p className="hint">Isi sisa per kuadran dalam persen. Sisa tinggi diteruskan ke owner sebagai sinyal, bukan vonis selera.</p>
             <div className="qgrid">
               {Object.entries(waste).map(([k, v]) => (
-                <label key={k} className="field"><span>{`${k} (%)`}</span>
-                  <input type="number" inputMode="numeric" min="0" max="100" value={v} onChange={(e) => setWaste({ ...waste, [k]: e.target.value })} />
+                <label key={k} className="field" htmlFor={`waste-${k}`}><span>{`${k} (%)`}</span>
+                  <input id={`waste-${k}`} name={`waste-${k}`} type="number" inputMode="numeric" min="0" max="100" value={v} onChange={(e) => setWaste({ ...waste, [k]: e.target.value })} />
                 </label>
               ))}
             </div>
@@ -668,25 +670,14 @@ export default function App() {
 
         {tab === "foto" && (
           <>
-            <h1>Foto QC</h1>
             <p className="hint">Foto porsi sebagai bukti kiriman. Foto disimpan offline bila sinyal lemah, dikirim otomatis saat online.</p>
-            <label className="field">
-              <span>Kiriman</span>
-              <select value={batchId} onChange={(e) => { setBatchId(e.target.value); setMsg(null); }}>
-                <option value="">Pilih kiriman</option>
-                {sorted.map((b) => (
-                  <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""} · ${(STATUS[b.status] || [b.status])[0]} · ${short(b.batch_id)}`}</option>
-                ))}
-              </select>
-              {!visibleBatches.length && <span className="hint">{lockedSchool ? `Belum ada kiriman untuk ${lockedSchool}.` : "Belum ada kiriman. Daftar muncul setelah dapur memberangkatkan makanan."}</span>}
-            </label>
             {!batch
               ? <p className="hint">Pilih kiriman dulu di atas.</p>
               : (
                 <>
-                  <p className="hint">{`${batch.school_id} · ${batch.tanggal || ""} · ${batch.porsi} ompreng`}</p>
+                  <p className="hint">{`${batch.school_id} · ${fmtDay(batch.tanggal)} · ${batch.porsi} ompreng`}</p>
                   {!fotoPreview ? (
-                    <button className="btn primary" onClick={() => fotoRef.current?.click()}>📷 Ambil foto</button>
+                    <button className="btn primary" onClick={() => fotoRef.current?.click()}><Camera size={18} aria-hidden /> Ambil foto</button>
                   ) : (
                     <>
                       <img src={fotoPreview} alt="Pratinjau foto QC" style={{ width: "100%", borderRadius: 12 }} />
@@ -704,18 +695,17 @@ export default function App() {
 
         {tab === "harga" && (
           <>
-            <h1>Cek harga bahan</h1>
             {!lockedSchool ? (
               <p className="hint">Pilih sekolah dulu di Beranda.</p>
             ) : !priceBahan ? (
               <>
                 <p className="hint">Pilih bahan, lalu nilai harga — tanpa mengetik ID. Pemasok opsional.</p>
-                <label className="field"><span>Cari bahan</span>
-                  <input type="text" placeholder="cth: beras" value={priceQuery} onChange={(e) => void searchBahan(e.target.value)} autoComplete="off" />
+                <label className="field" htmlFor="bahan-search"><span>Cari bahan</span>
+                  <input id="bahan-search" name="bahan-search" type="search" placeholder="cth: beras" value={priceQuery} onChange={(e) => void searchBahan(e.target.value)} autoComplete="off" />
                 </label>
                 {priceBusy && <p className="hint">Mencari…</p>}
                 {!priceBusy && priceQuery.trim().length >= 2 && !priceOptions.length && (
-                  <p className="hint">Tidak ketemu di katalog. Hubungi dapur untuk menambah bahan.</p>
+                  <p className="hint">Katalog bahan belum berisi kata itu. Minta dapur menambah bahan, lalu coba lagi.</p>
                 )}
                 {!!priceOptions.length && (
                   <ul className="queue">
@@ -737,7 +727,7 @@ export default function App() {
                 </div>
                 <div className="stepper">
                   <button type="button" className="btn ghost" onClick={() => stepPrice(-1000)} aria-label="Kurangi seribu">−1rb</button>
-                  <input inputMode="numeric" value={priceNilai} onChange={(e) => setPriceNilai(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Harga per satuan (rupiah)" placeholder="cth: 42000" />
+                  <input id="price-value" name="price-value" inputMode="numeric" value={priceNilai} onChange={(e) => setPriceNilai(e.target.value.replace(/[^0-9]/g, ""))} aria-label="Harga per satuan (rupiah)" placeholder="cth: 42000" />
                   <button type="button" className="btn ghost" onClick={() => stepPrice(1000)} aria-label="Tambah seribu">+1rb</button>
                 </div>
                 {priceNilai && !/^[1-9][0-9]*$/.test(priceNilai) && <p className="msg warn">Isi harga dalam rupiah, angka saja.</p>}
@@ -745,7 +735,7 @@ export default function App() {
                 {priceResult && (
                   <div className="card" role="status">
                     {priceResult.verdict === "tidak_ada_acuan" ? (
-                      <><h2>Belum ada pembanding</h2><p className="hint">Belum cukup data pembanding (butuh {config_MIN_SAMPEL} nota). Harga tercatat tanpa verdict.</p></>
+                      <><h2>Belum ada pembanding</h2><p className="hint">Harga tercatat. Butuh {config_MIN_SAMPEL} nota pembanding sebelum sistem bisa menilai wajar atau tidak.</p></>
                     ) : (
                       <><h2>{priceResult.verdict === "wajar" ? "Harga wajar" : priceResult.verdict === "di_atas_batas" ? "Di atas acuan" : "Di bawah acuan"}</h2>
                       <dl className="facts">
@@ -765,13 +755,12 @@ export default function App() {
 
         {tab === "pindai" && (
           <>
-            <h1>Pindai QR sekolah</h1>
             <p className="hint">Arahkan kamera ke QR dari papan sekolah atau layar dapur. Kode terisi otomatis, tanpa mengetik.</p>
             {!qrPreview ? (
               <>
                 <button className="btn primary" onClick={() => qrRef.current?.click()}>Pindai QR (buka kamera)</button>
-                <label className="field"><span>Kode manual (bila kamera tak bisa membaca)</span>
-                  <input type="text" placeholder="Tempel kode dari papan sekolah" value={qrCode} onChange={(e) => setQrCode(e.target.value.trim())} autoComplete="off" />
+                <label className="field" htmlFor="qr-manual"><span>Kode manual (bila kamera tak bisa membaca)</span>
+                  <input id="qr-manual" name="qr-manual" type="text" placeholder="Tempel kode dari papan sekolah" value={qrCode} onChange={(e) => setQrCode(e.target.value.trim())} autoComplete="off" />
                 </label>
                 <button className="btn" disabled={!qrCode.trim() || spinner} onClick={() => void redeemQr()}>Gunakan kode ini</button>
               </>
@@ -780,8 +769,8 @@ export default function App() {
                 <img src={qrPreview} alt="Pratinjau QR" style={{ width: "100%", borderRadius: 12 }} />
                 <p className="hint">Kode: {qrCode || "tidak terbaca"}</p>
                 {!qrCode && (
-                  <label className="field"><span>Kode manual</span>
-                    <input type="text" placeholder="Ketik kode dari papan sekolah" value={qrCode} onChange={(e) => setQrCode(e.target.value.trim())} autoComplete="off" />
+                  <label className="field" htmlFor="qr-manual-2"><span>Kode manual</span>
+                    <input id="qr-manual-2" name="qr-manual-2" type="text" placeholder="Ketik kode dari papan sekolah" value={qrCode} onChange={(e) => setQrCode(e.target.value.trim())} autoComplete="off" />
                   </label>
                 )}
                 <div className="sheet-actions">
@@ -796,36 +785,46 @@ export default function App() {
 
         {tab === "tentang" && (
           <>
-            <h1>Tentang</h1>
             <p className="hint">Meal QC · QC makanan dan ketertelusuran bahan MBG.</p>
             <ul className="queue">
               <li>Data observasi, bukan vonis: foto bukan bukti gizi, sisa bukan bukti selera.</li>
               <li>Antrean offline: data disimpan di HP, dikirim otomatis saat online.</li>
-              <li>Bahasa: ganti EN/ID dari bilah atas kapan saja.</li>
+              <li>Bahasa: aplikasi ini berbahasa Indonesia; pilihan EN tersedia untuk staf pendamping.</li>
             </ul>
+            <h2>Bahasa</h2>
+            <LangSwitch />
             <AppFooter />
           </>
         )}
 
         {tab === "lainnya" && (
-          <>
-            <h1>Lainnya</h1>
-            <ul className="queue">
-              {MORE_TABS.filter(([id]) => id !== "tentang").map(([id, label]) => (
-                <li key={id}><button className="btn wide" onClick={() => goTab(id)}>{label}</button></li>
-              ))}
-            </ul>
-          </>
+          <div className="groups">
+            {MORE_GROUPS.map(([group, items]) => (
+              <section key={group} className="group" aria-labelledby={`g-${group}`}>
+                <h2 id={`g-${group}`} className="group-title">{group}</h2>
+                <ul className="group-list">
+                  {items.map(([Icon, id, label, desc]) => (
+                    <li key={id}>
+                      <button className="row-btn" onClick={() => goTab(id)}>
+                        <Icon size={20} aria-hidden className="row-ico" />
+                        <span className="row-text"><strong>{label}</strong><small>{desc}</small></span>
+                        <ChevronRight size={18} aria-hidden className="row-chev" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
         )}
 
         {tab === "pantangan" && (
           <>
-            <h1>Pantangan siswa</h1>
             <p className="hint">Pakai kode siswa (4-6 huruf/angka). Tanpa nama asli, demi privasi.{lockedSchool ? ` Sekolah: ${lockedSchool}.` : ""}</p>
-            {!lockedSchool && <p className="msg warn">Kunci sekolah dulu di tab Sekolah agar pantangan tercatat untuk sekolah yang benar.</p>}
-            <label className="field"><span>Kode siswa</span><input type="text" placeholder="AB12" maxLength={6} value={siswaRef} onChange={(e) => setSiswaRef(e.target.value.toUpperCase())} /></label>
-            <label className="field"><span>Kategori</span>
-              <select value={kategori} onChange={(e) => setKategori(e.target.value)}>{KATEGORI.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            {!lockedSchool && <p className="msg warn">Kunci sekolah dulu di Beranda agar pantangan tercatat untuk sekolah yang benar.</p>}
+            <label className="field" htmlFor="pantangan-ref"><span>Kode siswa</span><input id="pantangan-ref" name="pantangan-ref" type="text" placeholder="AB12" maxLength={6} autoCapitalize="characters" value={siswaRef} onChange={(e) => setSiswaRef(e.target.value.toUpperCase())} /></label>
+            <label className="field" htmlFor="pantangan-kategori"><span>Kategori</span>
+              <select id="pantangan-kategori" name="pantangan-kategori" value={kategori} onChange={(e) => setKategori(e.target.value)}>{KATEGORI.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
             </label>
             {kategori === "alergi" && <p className="msg warn">Alergi wajib dicek sebelum makanan dibagikan.</p>}
             <button className="btn primary" onClick={() => void savePantangan()}>Simpan pantangan</button>
@@ -838,7 +837,6 @@ export default function App() {
 
         {tab === "pesan-suara" && (
           <>
-            <h1>Pesan suara (voice_note)</h1>
             <p className="hint">Rekam laporan suara ke dapur. Audio di-queue ke perangkat bila offline; STT tetap di server.</p>
             {VoiceMod ? <VoiceMod.AudioRecorder /> : (
               <button className="btn primary" onClick={() => void lazyImportVoice().then(setVoiceMod)}>Buka perekam suara</button>
@@ -848,25 +846,28 @@ export default function App() {
 
         {tab === "tanya-sop" && (
           <>
-            <h1>Tanya SOP dapur</h1>
-            <p className="hint">Jawaban bersitasi atau jujur bila korpus belum ada (D3 OPEN).</p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 320, overflowY: "auto" }}>
+            <p className="hint">Jawaban bersitasi dari SOP dapur. Bila korpus belum ada, sistem mengatakannya terus terang.</p>
+            <div className="chat" role="log" aria-live="polite">
               {chatMsgs.map((m, i) => (
-                <div key={i} style={{ alignSelf: m.from === "user" ? "flex-end" : "flex-start", maxWidth: "85%", padding: "8px 12px", borderRadius: 12, background: m.from === "user" ? "var(--primary,#2563EB)" : "#f1f5f9", color: m.from === "user" ? "#fff" : "inherit", fontSize: 14 }}>
+                <div key={i} className={`bubble ${m.from}`}>
                   {m.text}
-                  {m.cite ? <div style={{ fontSize: 11, opacity: 0.8, marginTop: 4 }}>Sumber: {m.cite}</div> : null}
+                  {m.cite ? <div className="bubble-cite">Sumber: {m.cite}</div> : null}
                 </div>
               ))}
             </div>
-            <label className="field"><span>Pertanyaan</span>
-              <textarea rows={2} value={chatText} onChange={(e) => setChatText(e.target.value)} placeholder="Contoh: bolehkah menu ini untuk siswa alergi kacang?" />
+            <label className="field" htmlFor="sop-q"><span>Pertanyaan</span>
+              <textarea id="sop-q" name="sop-q" rows={2} value={chatText} onChange={(e) => setChatText(e.target.value)} placeholder="Contoh: bolehkah menu ini untuk siswa alergi kacang?" />
             </label>
             <button className="btn primary" disabled={chatBusy || !chatText.trim()} onClick={async () => {
               const q = chatText.trim(); if (!q) return;
               setChatMsgs((m) => [...m, { from: "user", text: q }]); setChatText(""); setChatBusy(true);
               const { result, error } = await askCopilot(q);
               const j = result || {};
-              const ans = (j && (j.answer || j.text)) || (error ? (error === "db_unavailable" ? "Layanan tanya SOP sementara tidak tersedia — korpus belum ada. Coba lagi nanti." : `Gagal: ${error}`) : "Tidak ada jawaban.");
+              const ans = (j && (j.answer || j.text)) || (error
+                ? (["db_unavailable", "corpus_unavailable"].includes(error)
+                  ? "Jawaban SOP belum tersedia. Minta dapur menambahkan dokumen SOP, lalu tanya lagi."
+                  : "Tidak bisa menghubungi layanan SOP. Coba lagi saat sinyal ada.")
+                : "Tidak ada jawaban.");
               setChatMsgs((m) => [...m, { from: "ai", text: ans, cite: (j.citations || [])[0] }]);
               setChatBusy(false);
             }}>{chatBusy ? "Menunggu jawaban…" : "Kirim"}</button>
@@ -875,25 +876,26 @@ export default function App() {
 
         {tab === "detail" && (
           <>
-            <h1>Detail kiriman</h1>
-            <p className="hint">Pilih kiriman dulu, lalu muat detail. Sekolah hanya membaca kiremannya sendiri.</p>
-            <label className="field"><span>Kiriman</span>
-              <select value={batchId} onChange={(e) => setBatchId(e.target.value)}>
-                <option value="">Pilih kiriman</option>
-                {sorted.map((b) => <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""} · ${short(b.batch_id)}`}</option>)}
-              </select>
-            </label>
+            <p className="hint">Sekolah hanya membaca kiriman miliknya sendiri.</p>
             <button className="btn primary" onClick={() => void doDetail()}>Muat detail</button>
-            {detailOut && <p className="mono">{detailOut}</p>}
+            {detailOut && (
+              <dl className="kv">
+                {[["Kiriman", detailOut.batch_id], ["Dapur (SPPG)", detailOut.sppg_id], ["Sekolah", detailOut.school_id],
+                  ["Tanggal", detailOut.tanggal], ["Porsi dikirim", detailOut.porsi], ["Diterima", detailOut.jumlah_diterima],
+                  ["Dibalikin", detailOut.jumlah_dibalikin], ["Status", (STATUS[detailOut.status] || [detailOut.status])[0]],
+                  ["Dibuat", fmt(detailOut.created_at)]].map(([k, v]) => (
+                  <div key={k}><dt>{k}</dt><dd>{v === null || v === undefined || v === "" ? "—" : String(v)}</dd></div>
+                ))}
+              </dl>
+            )}
           </>
         )}
 
         {tab === "alert" && (
           <>
-            <h1>Alert siswa (sekolah sendiri)</h1>
             <p className="hint">Hanya alert untuk siswa di sekolah ini. Tanpa nama asli.</p>
-            <label className="field"><span>Kode siswa</span><input type="text" value={siswaId} onChange={(e) => setSiswaId(e.target.value.toUpperCase())} /></label>
-            <label className="field"><span>Sekolah (dari kiriman terpilih)</span><input type="text" value={batch?.school_id ?? ""} readOnly /></label>
+            <label className="field" htmlFor="alert-ref"><span>Kode siswa</span><input id="alert-ref" name="alert-ref" type="text" placeholder="AB12" autoCapitalize="characters" value={siswaId} onChange={(e) => setSiswaId(e.target.value.toUpperCase())} /></label>
+            <label className="field" htmlFor="alert-school"><span>Sekolah (dari kiriman terpilih)</span><input id="alert-school" name="alert-school" type="text" value={batch?.school_id ?? ""} readOnly /></label>
             <button className="btn primary" onClick={() => void doSiswaAlerts()}>Muat alert{seenSiswa ? ` (${seenSiswa} baru)` : ""}</button>
             {!siswaAlerts.length ? <p className="hint">Belum ada alert.</p> : siswaAlerts.map((a, i) => <p key={i} className="hint">{String(a.pesan ?? a.text ?? "")} · {fmt(a.created_at)}</p>)}
           </>
@@ -901,11 +903,13 @@ export default function App() {
 
         {tab === "daftar" && (
           <>
-            <h1>Verifikasi sekolah baru</h1>
-            <p className="hint">Empat foto wajib ada. Sekolah: {lockedSchoolName || lockedSchool || "pilih dulu di tab Sekolah"}.</p>
-            {["Bangunan", "Depan sekolah", "Kantin", "Operator MBG"].map((l, i) => (
-              <label key={l} className="check"><input type="checkbox" checked={slots[i]} onChange={() => setSlots(slots.map((s, j) => (j === i ? !s : s)))} /> {`Foto ${l.toLowerCase()}`}</label>
-            ))}
+            <p className="hint">Empat foto wajib ada. Sekolah: {lockedSchoolName || lockedSchool || "pilih dulu di Beranda"}.</p>
+            <fieldset className="slots">
+              <legend className="hint">Centang foto yang sudah ada</legend>
+              {["Bangunan", "Depan sekolah", "Kantin", "Operator MBG"].map((l, i) => (
+                <label key={l} className="check"><input type="checkbox" checked={slots[i]} onChange={() => setSlots(slots.map((s, j) => (j === i ? !s : s)))} /> {`Foto ${l.toLowerCase()}`}</label>
+              ))}
+            </fieldset>
             <button className="btn primary" onClick={() => void verify()}>Periksa kelengkapan</button>
             {verifyResult && (verifyResult.verified
               ? <p className="msg ok">Lengkap ✓ Siap disetujui admin.</p>
@@ -914,14 +918,41 @@ export default function App() {
         )}
 
         {msg && <p className={`msg ${msg.tone}`} role="status">{msg.text}</p>}
-        <p className="hint">Data masuk antrean dulu, aman saat sinyal buruk.</p>
-      </div>
+        <p className="hint foot">Data masuk antrean dulu, aman saat sinyal buruk.</p>
+      </main>
+
+      <nav className="bottomnav" aria-label="Menu utama">
+        {MAIN_TABS.map(([id, label, Icon]) => (
+          <button key={id} type="button" className={`btn${navTab === id ? " on" : ""}`} aria-current={navTab === id ? "page" : undefined} onClick={() => goTab(id)}>
+            <Icon size={20} aria-hidden /><span>{label}</span>
+          </button>
+        ))}
+        <button type="button" className={`btn${navTab === "lainnya" ? " on" : ""}`} aria-current={navTab === "lainnya" ? "page" : undefined} onClick={() => goTab("lainnya")}>
+          <MoreHorizontal size={20} aria-hidden /><span>Lainnya</span>
+        </button>
+      </nav>
+
+      {queueOpen && (
+        <div className="sheet-backdrop" role="presentation" onClick={() => setQueueOpen(false)}>
+          <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="q-title" onClick={(e) => e.stopPropagation()}>
+            <h2 id="q-title">Antrean kirim</h2>
+            <p className="hint">{queue.length ? `${queue.length} data menunggu dikirim.` : "Semua data sudah terkirim."}</p>
+            {!!queue.length && (
+              <ul className="queue">{queue.map((q) => <li key={q.id}>{`${TYPE_LABEL[q.type] || "Data"} · ${fmt(q.created_at)}`}</li>)}</ul>
+            )}
+            <div className="sheet-actions">
+              <button className="btn" onClick={() => setQueueOpen(false)}>Tutup</button>
+              <button className="btn primary" onClick={() => void sync()} disabled={!queue.length}>Kirim ulang</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {wasteReview && (
         <div className="sheet-backdrop" role="presentation" onClick={() => setWasteReview(null)}>
           <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="w-title" onClick={(e) => e.stopPropagation()}>
             <h2 id="w-title">Simpan hitungan sisa?</h2>
-            <p className="hint">{batch ? `${batch.school_id} · ${batch.tanggal || ""}` : ""}</p>
+            <p className="hint">{batch ? `${batch.school_id} · ${fmtDay(batch.tanggal)}` : ""}</p>
             <dl className="facts">{Object.entries(wasteReview).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{`${v}%`}</dd></div>)}</dl>
             <p className="hint">Setelah disimpan, perubahan tercatat di jejak audit.</p>
             <div className="sheet-actions">

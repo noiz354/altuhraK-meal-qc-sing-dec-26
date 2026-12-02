@@ -7,6 +7,10 @@ export function useBatchEvents(batchId: string, apiKey?: string, onStatus?: (sta
   const [connected, setConnected] = useState(false);
   const esRef = useRef<EventSource | null>(null);
   const retryRef = useRef<number>(0);
+  // Callback disimpan di ref: pemanggil biasanya mengirim arrow baru tiap render,
+  // dan memasukkannya ke deps membuat koneksi dibongkar-pasang terus (banyak tiket).
+  const cbRef = useRef(onStatus);
+  cbRef.current = onStatus;
 
   useEffect(() => {
     if (!batchId) return;
@@ -14,6 +18,8 @@ export function useBatchEvents(batchId: string, apiKey?: string, onStatus?: (sta
     async function connect() {
       // ambil tiket sekali-pakai
       const tr = await fetch("/v1/sse/tickets", { method: "POST", headers: { "X-Api-Key": apiKey || "" } }).catch(() => null);
+      // 401/403 = kunci salah; retry tidak akan berhasil (dulu loop 401 tanpa akhir).
+      if (tr && (tr.status === 401 || tr.status === 403)) { setConnected(false); return; }
       const ticket = tr?.ok ? ((await tr.json()) as { ticket?: string }).ticket : null;
       if (closed) return;
       const url = `/v1/batches/${encodeURIComponent(batchId)}/events${ticket ? `?ticket=${encodeURIComponent(ticket)}` : ""}`;
@@ -23,7 +29,7 @@ export function useBatchEvents(batchId: string, apiKey?: string, onStatus?: (sta
       es.onmessage = (ev) => {
         try {
           const d = JSON.parse(ev.data) as { status?: string };
-          if (d.status) onStatus?.(d.status);
+          if (d.status) cbRef.current?.(d.status);
         } catch { /* heartbeat ping */ }
       };
       es.onerror = () => {
@@ -37,7 +43,7 @@ export function useBatchEvents(batchId: string, apiKey?: string, onStatus?: (sta
     }
     void connect();
     return () => { closed = true; esRef.current?.close(); };
-  }, [batchId, apiKey, onStatus]);
+  }, [batchId, apiKey]);
 
   return { connected };
 }
