@@ -137,3 +137,39 @@ tanpa mengubah `.env` dan tanpa menulis secret ke dokumen.
 | Triase batch tak dikenal | `test_triage_batch.py::test_triage_unknown_batch_still_404` | 500 menggantikan 404; UI tidak bisa membedakan "tidak ada" vs "server rusak" |
 | Simpan hasil QC + rantai audit | `test_store.py::test_chain_verifies_after_two_saves` | `qc_records`/`audit_logs` tidak konsisten |
 | RAG tanya & ingest | `docs/work/2026-11-30-at-10-rag-sop-halal-router.md` (live HTTP 200) | ingest 503 `provider_unavailable`, tanya 503 `corpus_unavailable` |
+
+## 3a. Verifikasi live (2026-12-02, backend 8012 + DB `mealqc_live`)
+
+Backend dijalankan dengan korpus + provider dari sesi AT-10:
+
+```bash
+ORK=$(sed -n 's/^export OPENROUTER_KEY=//p' ~/.bashrc | tr -d '"' | head -1)
+ENV=LOCAL KC_ENV=dev QC_API_KEY=dev-admin-token F22_WASTE_PREDICTOR_ENABLED=1 \
+DATABASE_URL=postgresql://…@127.0.0.1:5433/mealqc_live OPENROUTER_KEY="$ORK" \
+  .venv/bin/python -m uvicorn app.api:create_app --factory --host 127.0.0.1 --port 8012
+```
+
+| Uji | Perintah | Hasil eksak |
+|---|---|---|
+| health | `GET /v1/health` | **200** |
+| provider terdaftar | `GET /v1/providers` | **200**, 1 item `openrouter-AT10` (embed `perplexity/pplx-embed-v1-0.6b`) |
+| triase (dulu 500) | `GET /v1/triage/{batch}` | **200** `{"category":null,"evidence":[],"gate":"needs_review","note":"Tanpa evidence — perlu ditinjau manual"}` |
+| RAG tanya (endpoint hidup) | `POST /v1/copilot/ask` `{"question":"standar gizi makan bergizi gratis"}` | **200** `status=ok`, `citations=5`, `gate=auto`, model `pgvector-hybrid` |
+| RAG endpoint legacy | `POST /v1/rag/ask` | 503 `corpus_unavailable` — endpoint ini tidak membaca `sop_chunks`; UI admin sudah dipindah ke `/v1/copilot/ask` |
+| prediksi waste | `POST /v1/predictors/waste` | **200** `{"prediksi":null,"alasan_prediksi_null":"prediktor_belum_terdaftar"}` (flag ON; `WASTE_PREDICTOR_ID` kosong) |
+| ingest (sebelum alias env) | `POST /v1/copilot/ingest` | 503 `provider_unavailable` / `EmbedError LocalProtocolError` karena `OPENROUTER_KEY` kosong di shell non-interaktif |
+| ingest/embed (sesudah alias) | `Embedder.embed([...])` | **OK**, dim 1024 |
+
+Bukti UI (Chrome DevTools MCP, `http://127.0.0.1:5178/#/ai`, batch `854d90e9…`):
+
+- Triase: `NEEDS_REVIEW`, "Kategori: belum ada", "Tanpa bukti — perlu ditinjau manual".
+- Tanya korpus: `AUTO`, keyakinan **0.85**, **5 sitasi** dengan
+  `doc_title_readable` "Peraturan Badan Gizi Nasional Nomor 5 Tahun 2026 …" + `hal. 1`.
+
+### Catatan lingkungan (dua jebakan yang terukur)
+
+1. `.env` memuat `QC_API_KEY=` **kosong**; backend yang `source .env` akan menolak
+   `dev-admin-token` (401). Jalankan dengan `QC_API_KEY=dev-admin-token` eksplisit.
+2. `OPENROUTER_KEY` ada di `~/.bashrc`, tidak tersedia di shell non-interaktif.
+   Tanpa alias, embed gagal `LocalProtocolError` → ingest 503. Ambil nilainya dari
+   `~/.bashrc` saat menjalankan proses, jangan menyalin secret ke file.
