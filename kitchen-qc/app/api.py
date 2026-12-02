@@ -3488,7 +3488,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
 
     # --- F01/F03 + F11 mode monitoring (frame dari HP, bukan bukti QC) ---
     @app.post("/v1/qc/photos")
-    async def qc_photo(file: UploadFile = File(...), mode: str = Form(default="qc"),
+    async def qc_photo(request: Request, file: UploadFile = File(...), mode: str = Form(default="qc"),
                         camera_id: str | None = Form(default=None),
                         rung: str | None = Form(default=None),
                         idempotency_key: str | None = Header(default=None),
@@ -3529,6 +3529,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             if seen:
                 return json.loads(seen[0])
             # Batas frekuensi per kamera: <5 dtk -> 429 + Retry-After (sisa detik).
+            # Logger bukti 429: siapa (IP+referer) + jeda sejak frame terakhir.
             if camera_id:
                 now_s = time.time()
                 try:
@@ -3548,6 +3549,11 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                         last_ts = now_s
                     elapsed = now_s - last_ts
                     if elapsed < 5:
+                        log.warning(json.dumps({"event": "frame_429", "camera": camera_id,
+                            "elapsed_s": round(elapsed, 2), "sisa_s": max(1, int(5 - elapsed)),
+                            "ip": request.client.host if request.client else "?",
+                            "referer": (request.headers.get("referer") or "")[:80],
+                            "bytes": len(data)}, separators=(",", ":")))
                         return JSONResponse(status_code=429, content={"detail": "too_frequent"},
                                             headers={"Retry-After": str(max(1, int(5 - elapsed)))})
             frame_id = __import__("uuid").uuid4().hex
