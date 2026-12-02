@@ -54,8 +54,8 @@ Tidak ada linter/typecheck/CI. Jangan menambah `ruff`/`alembic`/`pytest-cov` tan
 ## 3. Batasan keras
 
 - **ENV={LOCAL,DOCKER,CLOUD} (default LOCAL)** — satu env var memilih target semua koneksi di `config.py`. **LOCAL**: host `127.0.0.1` (DB port host **5433**, Valkey `localhost:6379`); **DOCKER**: nama service compose (`postgres:5432`, `valkey:6379`, port internal); **CLOUD**: managed cloud — `DATABASE_URL` (dan `VALKEY_HOST` bila dipakai) wajib eksplisit, tanpa default lokal, secret `dev-*` ditolak fail-closed. `KC_ENV=dev|production` tetap ada untuk fail-closed secret; `ENV` ≠ `KC_ENV`. **DB host 5433 (LOCAL) sudah vector-ready**: `mealqc` superuser, extension `vector`+`pgcrypto` terpasang (`CREATE EXTENSION` lulus, smoke `[1,2,3]::vector` ok). **Port 5433 dilarang hanya untuk DB host lama** sebelum migrasi 2026-11-29 (tanpa `vector`). Host→container mapping Docker tetap `5434:5432` (`docker-compose.yml:31`) karena host postgres 16 mengikat 5432; DB host 5433 ≠ container 5434. Panduan lengkap: `docs/DATABASE-ACCESS.md`. **`.env` = LOCAL** (di-`.gitignore`, jangan commit).
-- **P1 — registry provider, tanpa vendor lock-in:** semua inferensi (chat, vision, STT, embedding, TTS, rerank, router) lewat provider yang didaftarkan di `/v1/providers` dengan API **kompatibel-OpenAI**. Google memakai endpoint kompatibel-OpenAI resminya; provider lain memakai `base_url` bebas. Registry menyimpan hanya nama env secret (`api_key_env`), bukan nilai key. Orkestrasi agen/tool-calling memakai **Google ADK** (`google-adk`) di atas gateway yang sama. **Model lokal (mis. YOLOv11, Whisper lokal, ONNX) BOLEH dipakai bila owner menyetujui** — approval dicatat di work log + `03-ARCHITECTURE-SPEC.md`; yang dilarang hanya memanggil model secara langsung dari `app/` di luar adapter registry (tetap wajib lewat adapter agar tidak vendor lock-in dan tetap advisory `AiResult`).
-  **Kemampuan per modalitas bergantung vendor yang dikonfigurasi** — periksa `GET /v1/models` pada `base_url` aktif sebelum mengklaim fitur bisa jalan. Fitur yang modalitasnya belum tersedia (mis. embedding/rerank/TTS/router pada konfigurasi saat ini: F02, F03 FR-2, F10) ditandai **terbatas konfigurasi**, bukan diblokir permanen; boleh dialihkan ke model lokal yang sudah disetujui owner.
+- **P1 — registry provider, tanpa vendor lock-in:** semua inferensi (chat, vision, STT, embedding, TTS, rerank, router) lewat provider yang didaftarkan di `/v1/providers` dengan API **kompatibel-OpenAI**. Google memakai endpoint kompatibel-OpenAI resminya; provider lain memakai `base_url` bebas. Registry menyimpan hanya nama env secret (`api_key_env`), bukan nilai key. Orkestrasi agen/tool-calling memakai **Google ADK** (`google-adk`) di atas gateway yang sama. **Model lokal (mis. YOLOv11, Whisper lokal, ONNX) BOLEH dipakai** — dicatat di work log + `03-ARCHITECTURE-SPEC.md`; yang dilarang hanya memanggil model secara langsung dari `app/` di luar adapter registry (tetap wajib lewat adapter agar tidak vendor lock-in dan tetap advisory `AiResult`). MediaMTX/RTSP/HLS untuk CCTV diizinkan sebagai transpor frame.
+  **Kemampuan per modalitas bergantung vendor yang dikonfigurasi** — periksa `GET /v1/models` pada `base_url` aktif sebelum mengklaim fitur bisa jalan. Fitur yang modalitasnya belum tersedia (mis. embedding/rerank/TTS/router pada konfigurasi saat ini: F02, F03 FR-2, F10) ditandai **terbatas konfigurasi**, bukan diblokir permanen; boleh dialihkan ke model lokal.
 - **P2 — secret hanya dari env.** `.env` tidak ada di folder ini; mulai dari `.env.example`. `KC_ENV=production` membuat `import config` gagal bila secret kosong/lemah (fail-closed).
 - **P3 — webhook wajib HMAC + anti-replay** (`security.verify()`, toleransi 300 dtk). Jangan bikin jalur webhook tanpa `verify()`.
 - **P4/A1–A5 — output AI advisory.** Setiap hasil memakai `AiResult` (confidence + evidence + model + prompt_version); tanpa `evidence` → `needs_review`.
@@ -95,7 +95,7 @@ Aturan:
    bukti: test lulus, atau tangkapan layar + perintah yang bisa diulang. Data simulasi harus
    dilabeli sebagai simulasi di UI (budaya P4 tetap: observasi ≠ kesimpulan).
 3. **P1 berlaku untuk semua kategori.** VAD lokal, Whisper lokal, pose/face lokal, ffmpeg.wasm
-   dengan model lokal **boleh bila owner menyetujui** (dicatat di work log + ADR). Inferensi
+   dengan model lokal **diizinkan** (dicatat di work log + ADR). Inferensi
    tetap lewat adapter registry (`app/adapters/`); audio/video diproses di klien hanya untuk
    format/ukuran, inferensi berat di server/adapter bila memungkinkan.
 4. **Tidak ada klaim “sudah dibangun”.** Status hanya naik lewat `05-TRACEABILITY.md` dengan
@@ -150,7 +150,7 @@ Dua lokasi, keduanya sudah ada di folder ini:
 | Publikasi | `linkedin-posts` | copy LinkedIn post (feed, engagement) | dipasang setelah Medium terbit; format 1080×1080 |
 | Publikasi | `banner-design` | thumbnail/banner sosial (Medium 1200×630, LinkedIn 1080×1080) | platform LinkedIn/Medium; gaya bold typography |
 
-**Jangan pakai untuk proyek ini:** semua `aws-*`, `amazon-bedrock`, `cloudflare-*`, `vercel-*` (deploy). Model lokal/`ollama` **boleh bila owner menyetujui** (P1 baru) — dicatat di work log + ADR; tetap wajib lewat adapter registry.
+**Jangan pakai untuk proyek ini:** semua `aws-*`, `amazon-bedrock`, `cloudflare-*`, `vercel-*` (deploy). Model lokal/`ollama` **diizinkan** (P1 baru) — dicatat di work log + ADR; tetap wajib lewat adapter registry.
 
 ## 5. Peta folder
 

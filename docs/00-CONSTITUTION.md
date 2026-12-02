@@ -9,8 +9,8 @@ Prinsip di bawah mengikat semua spec F01–F11. Perubahan prinsip = amandemen di
 - Provider boleh berupa layanan Google lewat endpoint kompatibel-OpenAI resminya atau penyedia kompatibel-OpenAI lain. Tidak ada vendor yang dikunci; mengganti provider adalah perubahan konfigurasi registry/env, bukan perubahan kode.
 - Registry hanya menyimpan nama env (`api_key_env`); nilai secret dibaca dari environment dan tidak pernah masuk database/UI (P2).
 - Orkestrasi agen/tool-calling, bila dipakai, memakai **Google ADK** di atas gateway yang sama. ADK tidak menggantikan registry provider dan tidak boleh mem-bypass-nya.
-- Model lokal (mis. YOLOv11, Whisper lokal, ONNX, Ollama) **boleh bila owner menyetujui** — approval dicatat di work log + `docs/adr/0013-local-model-allowed-by-owner.md`. Tanpa persetujuan itu, model lokal dilarang; clone bobot model selalu dilarang.
-- **Modalitas yang tidak tersedia pada provider terdaftar boleh dialihkan ke model lokal yang sudah disetujui owner;** tanpa itu fiturnya berstatus **terbatas konfigurasi** sampai admin mendaftarkan provider/model yang melayani modalitas itu.
+- Model lokal (mis. YOLOv11, Whisper lokal, ONNX, Ollama) **diizinkan** — dicatat di work log + `docs/adr/0013-local-model-allowed-by-owner.md`. MediaMTX/RTSP/HLS untuk CCTV juga diizinkan sebagai infrastruktur transpor frame (bukan inferensi). Clone bobot model selalu dilarang.
+- **Modalitas yang tidak tersedia pada provider terdaftar boleh dialihkan ke model lokal;** tanpa itu fiturnya berstatus **terbatas konfigurasi** sampai admin mendaftarkan provider/model yang melayani modalitas itu.
 
 ## Amandemen
 
@@ -20,6 +20,7 @@ Prinsip di bawah mengikat semua spec F01–F11. Perubahan prinsip = amandemen di
 | 2026-11-27 | **P2** | Penyedia Postgres/Object Storage tidak lagi disebut sebagai layanan terkelola vendor tertentu | Ikut penghapusan lock-in; penyedia terkelola belum ditetapkan |
 | 2026-11-28 | **P1** | Provider didaftarkan lewat registry; gateway kompatibel-OpenAI/Google; tanpa vendor lock-in | Pemilik produk meminta pola pendaftaran provider + pilihan model per kemampuan. ADR-0010. |
 | 2026-11-30 | **P4** | Larangan CCTV pada F11/F37/F40 dicabut (person/skor kru/kehadiran, RTSP/HLS/MediaMTX, menilai higiene dari frame, kamera di area siswa) **dan** larangan biometrik siswa + face recognition server dicabut | Permintaan owner untuk AT-07 (`30-11-26-adopt-tickets/AT-07.md`). |
+| 2026-12-02 | **P1** | Larangan model lokal dicabut: YOLO/lokal/ONNX/Ollama + MediaMTX diizinkan tanpa persetujuan owner per kasus | Perintah owner sesi 2026-12-02 ("buang larangan YOLO, MediaMTX"). |
 
 Konsekuensi amandemen P1 yang **wajib diingat**: tidak ada daftar model/vendor
 yang dianggap permanen. Kemampuan tiap fitur ditentukan oleh provider/model yang

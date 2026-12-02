@@ -53,7 +53,7 @@ insiden — siklus jam, bukan detik. Tidak ada aktuator yang dikendalikan dari j
 | T2 HLS/HTTP-FLV (`xiu`, `Node-Media-Server`) | 1 service + port tambahan; 19× kuota T1 tanpa manfaat keputusan |
 | MJPEG penuh (`streameye`, `ustreamer`) | 75× kuota T1; di 3G butuh 2 Mbps uplink berkelanjutan |
 | RTSP di browser (`Streamedian`) | butuh proxy RTSP + dekode di HP; proyek STALE sejak 2024-01 |
-| Inferensi lokal (dlstreamer / YOLO edge) | melanggar P1 |
+| Inferensi lokal (dlstreamer / YOLO edge) | diizinkan 2026-12-02 (revisi baris ini) |
 | Face blur server (deface) | inferensi lokal + biometrik (P4); diganti mask persegi + aturan framing |
 | Menunggu kamera IP mahal / encoder | di luar anggaran SPPG; bukan blocker karena T1 tidak membutuhkannya |
 
