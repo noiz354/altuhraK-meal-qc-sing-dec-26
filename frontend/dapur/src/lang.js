@@ -108,6 +108,7 @@ export const DICT = {
   "Tampilkan kamera": "Show cameras",
   "Tidak tersambung. Bukti disimpan di HP dan dikirim saat sinyal kembali.": "Not connected. The evidence is saved on the phone and sent when the signal returns.",
   "Tidak tersambung. Nota disimpan di HP.": "Not connected. The receipt is saved on the phone.",
+  "Lacak": "Track",
 }
 
 export const RULES = [

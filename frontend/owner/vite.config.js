@@ -39,13 +39,21 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/v1': process.env.VITE_API_TARGET || 'http://localhost:8017',
-      '/hls': process.env.VITE_HLS_TARGET || 'http://localhost:8888',
+      '/hls': {
+        target: process.env.VITE_HLS_TARGET || 'http://localhost:19888',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/hls/, ''),
+      },
     },
   },
   preview: {
     proxy: {
       '/v1': process.env.VITE_API_TARGET || 'http://localhost:8017',
-      '/hls': process.env.VITE_HLS_TARGET || 'http://localhost:8888',
+      '/hls': {
+        target: process.env.VITE_HLS_TARGET || 'http://localhost:19888',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/hls/, ''),
+      },
     },
   },
 })

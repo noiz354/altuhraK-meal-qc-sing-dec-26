@@ -33,6 +33,15 @@ export const HlsPlayer = forwardRef<HTMLVideoElement, HlsPlayerProps & { childre
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<{ destroy(): void } | null>(null);
 
+  // srcObject = stream lokal; src hanya untuk HLS (MediaMTX). Opsi: ulang-play
+  // bila mediaLoadedMetadata tanpa autoplay (Safari memblokir autoplay muted).
+  function requestPlay(video: HTMLVideoElement | null) {
+    if (!video) return;
+    const tryPlay = () => { void video.play().catch(() => undefined); };
+    if (video.readyState >= 2 && !video.paused) return;
+    tryPlay();
+  }
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -57,12 +66,15 @@ export const HlsPlayer = forwardRef<HTMLVideoElement, HlsPlayerProps & { childre
             }
             onError?.(data);
           });
+          requestPlay(video);
         } else {
           video.src = playerSrc;
+          requestPlay(video);
         }
       } catch (e) {
         if (!cancelled) {
           video.src = playerSrc;
+          requestPlay(video);
           onError?.(e);
         }
       }
@@ -73,7 +85,7 @@ export const HlsPlayer = forwardRef<HTMLVideoElement, HlsPlayerProps & { childre
       hlsRef.current?.destroy();
       hlsRef.current = null;
     };
-  }, [playerSrc, hlsConfig, onError]);
+  }, [playerSrc]);
 
   return (
     <div className={className} style={{ background: "var(--card)", color: "var(--fg)", borderRadius: 8, overflow: "hidden" }}>

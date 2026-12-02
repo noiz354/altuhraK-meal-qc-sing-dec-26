@@ -62,3 +62,11 @@ curl -s -H "X-Api-Key: dev-admin-token" http://127.0.0.1:8017/v1/cameras/discove
 | Fitur | Test | Dampak bila rusak |
 |---|---|---|
 | Live preview dapur | `test_dapur_live_preview.py` (2 passed) | Tab live pecah (TS2304) / owner tak dapat frame |
+
+## 9. Siaran persisten lintas tab (2026-12-02 sore)
+
+Masalah: `LivePreviewDapur` dirender di dalam `{tab === "live"}` → pindah tab = unmount = stream mati + interval berhenti.
+
+Perbaikan: state/stream/interval diangkat ke hook `useLiveBroadcast` di level App (tidak ikut unmount); `LivePreviewDapur` jadi presenter murni terima `broadcast`. Tab Kamera tampilkan status `Siaran jalan · N frame` + ID form dipakai sebagai camera_id.
+
+Bukti: tsc bersih, 5 passed (preview 3 + nav 2).
