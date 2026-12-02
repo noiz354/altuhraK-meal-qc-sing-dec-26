@@ -34,7 +34,7 @@ export function Ai({ batchId }: { batchId: string }) {
 
   const rag = useAction();
   const [ragQ, setRagQ] = useState("");
-  const [ragOut, setRagOut] = useState<{ answer?: string; citations?: unknown[]; gate?: string; confidence?: number } | null>(null);
+  const [ragOut, setRagOut] = useState<{ status?: string; answer?: string; citations?: Array<{ doc_title_readable?: string; doc_title?: string; page?: number; quote?: string }>; gate?: string; confidence?: number } | null>(null);
 
   const ingest = useAction();
   const [doc, setDoc] = useState({ doc_title: "", content: "" });
@@ -236,8 +236,21 @@ export function Ai({ batchId }: { batchId: string }) {
             <p style={{ margin: 0 }}>{ragOut.answer}</p>
             <div className="row">
               <Tag tone={ragOut.gate === "auto" ? "ok" : "warn"}>{ragOut.gate ?? "needs_review"}</Tag>
-              <span className="hint" style={{ margin: 0 }}>keyakinan {ragOut.confidence == null ? "—" : ragOut.confidence.toFixed(2)} · {ragOut.citations?.length ?? 0} sitasi</span>
+              <span className="hint" style={{ margin: 0 }}>
+                {ragOut.status === "no_evidence" ? "tidak ada bukti" : `keyakinan ${ragOut.confidence == null ? "—" : ragOut.confidence.toFixed(2)}`} · {ragOut.citations?.length ?? 0} sitasi
+              </span>
             </div>
+            {(ragOut.citations?.length ?? 0) > 0 && (
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {ragOut.citations?.map((c, i) => (
+                  <li key={i} className="hint">
+                    <strong>{c.doc_title_readable ?? c.doc_title ?? "dokumen"}</strong>
+                    {c.page != null && ` · hal. ${c.page}`}
+                    {c.quote && <div className="mono" style={{ fontSize: 11.5 }}>{c.quote.slice(0, 160)}…</div>}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 

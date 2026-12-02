@@ -52,7 +52,7 @@ export const listSppg = () => req("GET", "/v1/sppg");
 export const createSppg = (body: unknown) => req("POST", "/v1/sppg", body);
 export const listLocations = (kind: string) => req("GET", `/v1/locations/${kind}`);
 export const putLocation = (kind: string, refId: string, body: unknown) => req("PUT", `/v1/locations/${kind}/${refId}`, body);
-export const askRag = (question: string, sppgId?: string) => req("POST", "/v1/rag/ask", { question, sppg_id: sppgId });
+export const askRag = (question: string, sppgId?: string) => req("POST", "/v1/copilot/ask", { question, sppg_id: sppgId });
 export const ingestCopilot = (body: unknown) => req("POST", "/v1/copilot/ingest", body);
 export const getPanelO01 = (batchId?: string) => req("GET", `/v1/panels/o01${batchId ? `?batch_id=${batchId}` : ""}`);
 export const predictWaste = (history: unknown[]) => req("POST", "/v1/predictors/waste", { history });
