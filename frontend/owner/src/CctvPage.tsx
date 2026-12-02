@@ -1,17 +1,18 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Bell, Camera, CameraOff, Ear, Image as ImageIcon, LayoutGrid, Radio, RefreshCw, Scissors, Video, VideoOff } from "lucide-react";
 import { EmptyState, LoadingState, ErrorState } from "@shared/states/index";
 import { normalizeDetection, dapurAlert } from "@shared/cctv/detector";
 import { playWhep } from "@shared/cctv/whep";
 import { cctvLog } from "@shared/cctv/debugLog";
+import { HlsPlayer } from "@shared/camera/HlsPlayer";
 import { SegmentGallery } from "@shared/cctv/SegmentGallery";
 import { coalesceMealAlerts, isMealAlertGroup } from "@shared/timeline";
 import { timeAgo } from "@shared/time";
 
 // AT-07: flag live_monitor OFF = 0 byte; komponen dimuat lazy
-// (LiveTile mengimpor HlsPlayer -> hls.js hanya bila halaman dibuka).
-import { hlsUrlFor, snapshotUrlFor, liveEventsUrlFor } from "@shared/cctv/LiveTile";
+// (HlsPlayer mengimpor hls.js hanya bila halaman dibuka).
+import { snapshotUrlFor, liveEventsUrlFor } from "@shared/cctv/LiveTile";
 
-const LiveTile = lazy(() => import("@shared/cctv/LiveTile").then((m) => ({ default: m.LiveTile })));
 const LiveGallery = lazy(() => import("@shared/cctv/LiveTile").then((m) => ({ default: m.LiveGallery })));
 const LiveAlertForm = lazy(() => import("@shared/cctv/LiveTile").then((m) => ({ default: m.LiveAlertForm })));
 
@@ -20,9 +21,41 @@ const apiKey = () =>
   localStorage.getItem("mealqc.apiKey") ||
   "dev-admin-token";
 
+// Strip 5 frame terakhir (fade-in per frame baru) — bukti gerak.
+function StripTerakhir({ cameraId, apiKey, frames }: { cameraId: string; apiKey: string; frames: { id: string }[] }) {
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let closed = false;
+    const ctl = new AbortController();
+    void (async () => {
+      const next: Record<string, string> = {};
+      for (const f of frames.slice(0, 5)) {
+        if (urls[f.id]) { next[f.id] = urls[f.id]; continue; }
+        try {
+          const r = await fetch(`/v1/qc/live/frames/${encodeURIComponent(f.id)}.jpg`, { headers: { "X-Api-Key": apiKey }, signal: ctl.signal });
+          if (!r.ok) continue;
+          next[f.id] = URL.createObjectURL(await r.blob());
+        } catch { /* abaikan per frame */ }
+      }
+      if (!closed) setUrls((u) => ({ ...u, ...next }));
+    })();
+    return () => { closed = true; ctl.abort(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraId, frames.map((f) => f.id).join(",")]);
+  const ada = frames.filter((f) => urls[f.id]);
+  if (!ada.length) return null;
+  return (
+    <div className="card cctv-strip" aria-label="Frame terakhir">
+      {ada.map((f) => (
+        <img key={f.id} src={urls[f.id]} alt="" aria-hidden="true" />
+      ))}
+      <style>{`.cctv-strip{display:flex;gap:6px;overflow:hidden}.cctv-strip img{width:96px;height:54px;object-fit:cover;border-radius:8px}`}</style>
+    </div>
+  );
+}
+
 // Degradasi jujur: snapshot terakhir + label waktu (BUKAN live).
-function SnapshotDegradasi({ cameraId, apiKey, onStamped }: { cameraId: string; apiKey: string; onStamped: (s: string) => void }) {
-  const [src, setSrc] = useState<string | null>(null);
+function SnapshotDegradasi({ cameraId, apiKey, onStamped }: { cameraId: string; apiKey: string; onStamped: (s: string) => void }) {  const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let closed = false;
     const ctl = new AbortController();
@@ -49,6 +82,7 @@ export function CctvPage() {
   const [camId, setCamId] = useState<string | null>(null);
   const [camHls, setCamHls] = useState<string | null>(null);
   const [show, setShow] = useState(false);
+  const [tab, setTab] = useState<"galeri" | "segmen" | "alert">("galeri");
   const [frames, setFrames] = useState<{ id: string; captured_at?: string; camera_id?: string }[]>([]);
   const [yolo, setYolo] = useState<Array<{ eventId: string; class?: string; type: string; confidence: number; alert?: string | null; occurredAt?: string }>>([]);
   const [yoloErr, setYoloErr] = useState<string | null>(null);
@@ -220,9 +254,9 @@ export function CctvPage() {
           <ul className="inv-list">
             {cams.map((c) => (
               <li key={c.id}>
-                <button type="button" className="inv-row" onClick={() => joinCam(c.id, c.hls_url)}>
+                <button type="button" className="inv-row cctv-row" onClick={() => joinCam(c.id, c.hls_url)}>
                   <span className="inv-main"><strong>{c.name || c.id}</strong><small>{`${c.zone ?? ""} · ${c.captured_at ?? "belum pernah"}`}</small></span>
-                  <span className={`badge ${c.status === "live" ? "ok" : "warn"}`}>{c.status === "live" ? "Live" : c.status === "usang" ? "Usang" : "Belum"}</span>
+                  <span className={`badge ${c.status === "live" ? "ok" : "warn"}`}>{c.status === "live" ? (<><Camera data-icon="inline-start" /> Live</>) : c.status === "usang" ? "Usang" : (<><CameraOff data-icon="inline-start" /> Belum</>)}</span>
                 </button>
               </li>
             ))}
@@ -235,62 +269,88 @@ export function CctvPage() {
     <section>
       <p><button className="btn" onClick={backToList}>← Daftar kamera</button></p>
       <h2>Kamera dapur</h2>
-      <div className="card">
+      <div className="card cctv-watch">
         <h3>Stream kamera</h3>
-        <p className="hint">Urutan: WebRTC (bila HP siaran) → HLS (bila ada) → Snapshot nyata dari frame terakhir.</p>
-        <p className="hint" role="status">Mode: {mode === "webrtc" ? "WebRTC" : mode === "hls" ? "HLS" : "Snapshot"}{snapAt ? ` · ${snapAt}` : ""}</p>
-        {mode === "webrtc" && camWhep ? (
-          <video ref={whepVideoRef} muted playsInline autoPlay style={{ width: "100%", marginTop: 8 }} aria-label={`WebRTC ${camId ?? ""}`} />
-        ) : mode === "snapshot" ? (
-          <SnapshotDegradasi cameraId={camId ?? "cctv"} apiKey={apiKey()} onStamped={setSnapAt} />
-        ) : (
-          <p className="hint">Menyiapkan HLS di bawah… (WebRTC dicoba otomatis dulu; gagal = jatuh ke HLS dengan catatan.)</p>
-        )}
-        <p style={{ marginTop: 8 }}>
-          <button className="btn" onClick={() => void startEvents()} disabled={eventsLive}>{eventsLive ? "Mendengarkan…" : "Dengarkan event kamera"}</button>
+        {/* Satu slot video 16:9 — sumber berganti, posisi tetap. */}
+        <div className="cctv-slot" aria-busy={mode === "hls" && !camHls}>
+          <span className={`cctv-badge ${mode === "webrtc" ? "ok" : mode === "hls" ? "warn" : ""}`} role="status">
+            {mode === "webrtc" ? (<><Radio data-icon="inline-start" /> WebRTC <span className="cctv-pulse" aria-hidden="true" /></>) : mode === "hls" ? (<><Video data-icon="inline-start" /> HLS</>) : (<><ImageIcon data-icon="inline-start" /> Snapshot</>)}
+            {snapAt ? ` · ${snapAt}` : ""}
+          </span>
+          {mode === "webrtc" && camWhep ? (
+            <video ref={whepVideoRef} muted playsInline autoPlay className="cctv-video" aria-label={`WebRTC ${camId ?? ""}`} />
+          ) : mode === "snapshot" ? (
+            <SnapshotDegradasi cameraId={camId ?? "cctv"} apiKey={apiKey()} onStamped={setSnapAt} />
+          ) : camHls ? (
+            <HlsPlayer playerSrc={camHls} onError={(e) => { const m = String(e); cctvLog("owner", "hls-gagal-fallback-snapshot", { err: m }); setMode("snapshot"); }} />
+          ) : (
+            <div className="cctv-skeleton" role="img" aria-label="Menyiapkan stream" />
+          )}
+        </div>
+        <p className="hint cctv-order">WebRTC → HLS → Snapshot nyata dari frame terakhir.</p>
+        <p style={{ marginTop: 8 }} className="cctv-actions">
+          <button className="btn" onClick={() => { setMode("hls"); setWhepErr(null); cctvLog("owner", "whep-coba-ulang", { camId }); }}><RefreshCw data-icon="inline-start" /> Coba WHEP ulang</button>{" "}
+          <button className="btn" onClick={() => void startEvents()} disabled={eventsLive}>{eventsLive ? "Mendengarkan…" : (<><Ear data-icon="inline-start" /> Dengarkan event kamera</>)}</button>
         </p>
-        {whepErr && <p className="hint" role="alert">{whepErr}</p>}
+        {whepErr && <p className="hint cctv-err" role="alert">{whepErr}</p>}
         {events.length > 0 && <ul>{events.map((e, i) => <li key={i} className="mono">{e.slice(0, 200)}</li>)}</ul>}
       </div>
-      <Suspense fallback={<LoadingState label="Memuat kamera…" />}>
-        <LiveTile
-          cameraId={camId ?? "cctv"}
-          hlsUrl={camHls ?? undefined}
-          jpgUrl={snapshotUrlFor(camId ?? "cctv")}
-          apiKey={apiKey()}
-        />
-        <LiveAlertForm cameraId={camId ?? "cctv"} apiKey={apiKey()} />
-        {frames.length === 0 ? (
-          <p className="hint">Belum ada frame untuk kamera ini</p>
-        ) : (
-          <LiveGallery items={frames} apiKey={apiKey()} />
-        )}
-      </Suspense>
-      <section className="card" aria-label="Alert YOLO">
-        <h2>Alert YOLO</h2>
-        <p className="hint">Deteksi worker (person/PPE). Advisory, bukan vonis.</p>
-        {yoloErr && <p className="hint" role="alert">{yoloErr}</p>}
-        {yolo.length === 0 && !yoloErr ? (
-          <p className="hint">Belum ada alert. Nyalakan worker CCTV bila kamera aktif.</p>
-        ) : (
-          <ul className="feed">
-            {yoloFeed.slice(0, 10).map((a) => (
-              <li key={a.id}>
-                <span className="dot warn" aria-hidden="true" />
-                <div>
-                  <strong>
-                    {isMealAlertGroup(a) ? `${a.label} ×${a.occurrences}` : (a.label || "")} · {timeAgo(isMealAlertGroup(a) ? a.latest.occurredAt : a.occurredAt, { locale: "id" })}
-                  </strong>
-                  <p>{isMealAlertGroup(a) ? `${a.occurrences} kejadian dalam 10 menit terakhir di ${a.cameraId}.` : (a.cameraId || "")}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <Suspense fallback={<LoadingState label="Memuat galeri segmen…" />}>
-        <SegmentGallery videoId={undefined} />
-      </Suspense>
+      {/* 5. Strip 10 dtk terakhir: bukti gambar bergerak walau video buffering. */}
+      {frames.length > 0 && (
+        <StripTerakhir cameraId={camId ?? "cctv"} apiKey={apiKey()} frames={frames.slice(0, 5)} />
+      )}
+      {/* Tab detail: 1 render aktif (gallery / segmen / alert). */}
+      <div className="card cctv-tabs" role="tablist" aria-label="Detail kamera">
+        {(["galeri", "segmen", "alert"] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={`cctv-tab${tab === t ? " aktif" : ""}`} onClick={() => setTab(t)}>
+            {t === "galeri" ? <LayoutGrid data-icon="inline-start" /> : t === "segmen" ? <Scissors data-icon="inline-start" /> : <Bell data-icon="inline-start" />}
+            {t === "galeri" ? "Galeri" : t === "segmen" ? "Segmen + VLM" : `Alert${yoloFeed.length ? ` (${yoloFeed.length})` : ""}`}
+          </button>
+        ))}
+      </div>
+      {tab === "galeri" && (
+        <Suspense fallback={<LoadingState label="Memuat galeri…" />}>
+          {frames.length === 0 ? (
+            <p className="hint"><VideoOff data-icon="inline-start" /> Belum ada frame untuk kamera ini</p>
+          ) : (
+            <LiveGallery items={frames} apiKey={apiKey()} />
+          )}
+        </Suspense>
+      )}
+      {tab === "segmen" && (
+        <Suspense fallback={<LoadingState label="Memuat galeri segmen…" />}>
+          <SegmentGallery videoId={undefined} />
+        </Suspense>
+      )}
+      {tab === "alert" && (
+        <>
+          <Suspense fallback={<LoadingState label="Memuat form…" />}>
+            <LiveAlertForm cameraId={camId ?? "cctv"} apiKey={apiKey()} />
+          </Suspense>
+          <section className="card" aria-label="Alert YOLO">
+            <h2>Alert YOLO</h2>
+            <p className="hint">Deteksi worker (person/PPE). Advisory, bukan vonis.</p>
+            {yoloErr && <p className="hint" role="alert">{yoloErr}</p>}
+            {yolo.length === 0 && !yoloErr ? (
+              <p className="hint"><CameraOff data-icon="inline-start" /> Belum ada alert. Nyalakan worker CCTV bila kamera aktif.</p>
+            ) : (
+              <ul className="feed">
+                {yoloFeed.slice(0, 10).map((a) => (
+                  <li key={a.id}>
+                    <span className="dot warn" aria-hidden="true" />
+                    <div>
+                      <strong>
+                        {isMealAlertGroup(a) ? `${a.label} ×${a.occurrences}` : (a.label || "")} · {timeAgo(isMealAlertGroup(a) ? a.latest.occurredAt : a.occurredAt, { locale: "id" })}
+                      </strong>
+                      <p>{isMealAlertGroup(a) ? `${a.occurrences} kejadian dalam 10 menit terakhir di ${a.cameraId}.` : (a.cameraId || "")}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
     </section>
   );
 }

@@ -275,3 +275,32 @@ nav { flex-wrap: wrap; align-items: center; }
 @media print {
   header, nav, .kelola-steps, .sheet-backdrop { display: none; }
 }
+
+/* CCTV tonton: 1 slot video + tab + 7 micro-interaction (token design-system). */
+/* 1. Slot 16:9 tetap — sumber berganti, posisi tidak. */
+.cctv-slot { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--muted); }
+.cctv-video, .cctv-slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 3. Skeleton shimmer seukuran slot (nol lompatan saat konten mendarat). */
+.cctv-skeleton { position: absolute; inset: 0; background: linear-gradient(100deg, var(--muted) 40%, var(--card) 50%, var(--muted) 60%); background-size: 200% 100%; animation: cctv-shimmer 1.2s linear infinite; }
+@keyframes cctv-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .cctv-skeleton { animation: none; } .cctv-pulse { animation: none; } }
+/* 2. Badge status + pulse live. */
+.cctv-badge { position: absolute; top: 8px; left: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--card); color: var(--muted-fg); border: 1px solid var(--border); }
+.cctv-badge.ok { background: var(--pass-bg); color: var(--pass-fg); }
+.cctv-badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.cctv-pulse { width: 8px; height: 8px; border-radius: 999px; background: currentColor; animation: cctv-pulse 1.5s ease-in-out infinite; }
+@keyframes cctv-pulse { 50% { opacity: .35; } }
+.cctv-order { margin-top: 8px; }
+.cctv-actions .btn:active { transform: scale(.97); } /* 6. press-state */
+.cctv-err { color: var(--fail-fg); }
+/* Tab detail: underline slide. (4) */
+.cctv-tabs { display: flex; gap: 4px; padding: 6px; }
+.cctv-tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; color: var(--muted-fg); font: inherit; font-size: 14px; padding: 10px 8px; cursor: pointer; border-bottom: 2px solid transparent; min-height: 48px; }
+.cctv-tab.aktif { color: var(--fg); font-weight: 700; border-bottom-color: var(--primary); }
+/* 1+7. Card hover-lift + strip snapshot fade-in + count-up hook. */
+.cctv-watch { transition: box-shadow .18s ease, transform .18s ease; }
+.cctv-watch:hover { box-shadow: 0 8px 24px rgba(11, 93, 69, .12); transform: translateY(-2px); }
+.cctv-row { transition: box-shadow .18s ease, transform .18s ease; }
+.cctv-row:hover { box-shadow: 0 6px 18px rgba(11, 93, 69, .12); transform: translateY(-2px); }
+.cctv-strip img { animation: cctv-fade .4s ease; }
+@keyframes cctv-fade { from { opacity: 0; } }
