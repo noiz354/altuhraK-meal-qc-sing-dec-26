@@ -2084,6 +2084,125 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/siswa:
+    post:
+      tags: [Siswa]
+      operationId: registerSiswa
+      summary: Daftarkan siswa per sekolah (tanpa nama asli, P4)
+      x-status: implemented
+      description: |
+        F46: identitas = siswa_ref pseudonim (4-6 huruf/angka). Duplikat ref di
+        sekolah lain -> 409; ref buruk -> 422; sekolah tidak ada -> 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [siswa_ref, school_id]
+              properties:
+                siswa_ref: { type: string, pattern: "^[A-Z0-9]{4,6}$" }
+                school_id: { type: string, maxLength: 64 }
+                nama_samaran: { type: string, maxLength: 64 }
+                kelas: { type: string, maxLength: 32 }
+                alergi: { type: string, maxLength: 200 }
+                pola_makan: { type: string, maxLength: 32 }
+      responses:
+        "201":
+          description: Terdaftar
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Siswa]
+      operationId: listSiswa
+      summary: Daftar siswa satu sekolah (tanpa nama asli)
+      x-status: implemented
+      parameters:
+        - { name: school_id, in: query, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SiswaRecord" }
+                  total: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/siswa/{siswa_ref}:
+    parameters:
+      - { name: siswa_ref, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Siswa]
+      operationId: getSiswa
+      summary: Detail satu siswa (tanpa nama asli)
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/siswa/{siswa_ref}/enroll-face:
+    parameters:
+      - { name: siswa_ref, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Siswa]
+      operationId: enrollSiswaFace
+      summary: Tandai hasil enroll wajah (status saja, foto tidak disimpan)
+      x-status: implemented
+      description: |
+        F46 (pola EnrollmentResponse face-attend-repos, tanpa ML-nya):
+        tanpa consent_ortu=true maka 422 (ADR-0008 fail-closed).
+        Respons tanpa face_template — foto/template tidak keluar dari server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                face_enrolled: { type: boolean }
+                enroll_status: { type: string, maxLength: 64 }
+                consent_ortu: { type: boolean }
+                evidence: { type: string, maxLength: 128 }
+      responses:
+        "201":
+          description: Enroll tercatat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  siswa_ref: { type: string }
+                  school_id: { type: string }
+                  nama_samaran: { type: string }
+                  kelas: { type: string }
+                  alergi: { type: string }
+                  pola_makan: { type: string }
+                  face_enrolled: { type: boolean }
+                  enroll_status: { type: string }
+                  evidence: { type: string, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
   /v1/invoices:
     post:
       tags: [Evidence]
@@ -3620,6 +3739,22 @@ components:
         sppg_id: { type: string }
         kuota_porsi_per_hari: { type: integer }
         status: { type: string, const: terdaftar }
+
+    SiswaRecord:
+      type: object
+      required: [siswa_ref, school_id, face_enrolled, enroll_status, consent_ortu]
+      description: F46 — tanpa nama asli (P4); foto wajah tidak disimpan.
+      properties:
+        siswa_ref: { type: string, pattern: "^[A-Z0-9]{4,6}$" }
+        school_id: { type: string }
+        nama_samaran: { type: string }
+        kelas: { type: string }
+        alergi: { type: string }
+        pola_makan: { type: string }
+        kontak_ortu: { type: string, nullable: true }
+        face_enrolled: { type: boolean }
+        enroll_status: { type: string }
+        consent_ortu: { type: boolean }
 
     SchoolTargetsInput:
       type: object

@@ -8,6 +8,7 @@ import { LangSwitch } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending, markAttempt, markSynced, saveDraftDb, loadDraftDb, clearDraftDb } from "./db.js";
 import { transition, putWaste, listBatches, createPantangan, verifyOnboarding, listSignals, createSignal, askCopilot, getBatch, listSiswaAlerts } from "./api.js";
+import { registerSiswa, listSiswa, enrollSiswaFace } from "./api-siswa.js";
 import { useBatchEvents } from "@shared/networking/useBatchEvents";
 import { BatchListSchema } from "@shared/schemas";
 import { WasteFormSchema, KategoriPantanganSchema } from "@shared/forms";
@@ -35,7 +36,7 @@ function StatusChip({ status }) {
 }
 
 export default function App() {
-  const [tab, setTab] = useState("terima");
+  const [tab, setTab] = useState("sekolah");
   const [VoiceMod, setVoiceMod] = useState(null);
   const [batchId, setBatchId] = useState("");
   const [batches, setBatches] = useState([]);
@@ -64,6 +65,18 @@ export default function App() {
   const [detailOut, setDetailOut] = useState("");
   const [siswaId, setSiswaId] = useState("");
   const [siswaAlerts, setSiswaAlerts] = useState([]);
+  // Kunci sekolah: id sekolah wajib dipilih sekali, tersimpan di HP.
+  // Semua tab (kecuali daftar) terkunci ke sekolah ini — daftar kiriman,
+  // antrean, pantangan, alert, dan pendaftaran siswa difilter per sekolah.
+  const [lockedSchool, setLockedSchool] = useState(() => {
+    try { return localStorage.getItem("mealqc.sekolah.locked") || ""; } catch { return ""; }
+  });
+  const [siswaList, setSiswaList] = useState([]);
+  const [siswaTotal, setSiswaTotal] = useState(0);
+  const [regRef, setRegRef] = useState("");
+  const [regKelas, setRegKelas] = useState("");
+  const [regAlergi, setRegAlergi] = useState("");
+  const [consentOrtu, setConsentOrtu] = useState(false);
   const idemRef = useRef(null);
   const wasteIdemRef = useRef(null);
   const syncing = useRef(false);
@@ -124,7 +137,6 @@ export default function App() {
 
   const lack = batch && jumlah !== "" ? Math.max(0, Number(batch.porsi || 0) - Number(jumlah)) : 0;
   const sopirArrived = signals.find((s) => s.source === "sopir" && String(s.text || "").startsWith("Tiba"));
-  const sorted = useMemo(() => [...batches].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)) || String(a.school_id).localeCompare(String(b.school_id))), [batches]);
 
   // Kirim satu entri antrean ke server. true = selesai (terkirim atau ditolak permanen).
   async function sendEntry(e) {
@@ -275,7 +287,54 @@ export default function App() {
     setSiswaAlerts(result?.items ?? []);
   }
 
-  const TABS = [["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["detail", "Detail"], ["alert", "Alert siswa"], ["daftar", "Daftar"], ["pesan-suara", "Suara"], ["tanya-sop", "Tanya SOP"]];
+  function lockSchool(id) {
+    const v = id.trim();
+    if (v.length < 3) { say("warn", "Isi ID sekolah dulu (min 3 huruf)."); return; }
+    setLockedSchool(v);
+    try { localStorage.setItem("mealqc.sekolah.locked", v); } catch { /* abaikan */ }
+    setBatchId(""); setSiswaList([]); setSiswaTotal(0);
+    say("ok", `Terkunci ke sekolah ${v}. Daftar kiriman dan siswa difilter sekolah ini.`);
+  }
+  function unlockSchool() {
+    setLockedSchool("");
+    try { localStorage.removeItem("mealqc.sekolah.locked"); } catch { /* abaikan */ }
+    setBatchId(""); setSiswaList([]); setSiswaTotal(0);
+  }
+
+  async function loadSiswaList() {
+    if (!lockedSchool) { say("warn", "Kunci sekolah dulu di tab Sekolah."); return; }
+    const { result, error, offline } = await listSiswa(lockedSchool);
+    if (offline) { say("warn", "Tidak tersambung. Coba lagi saat ada sinyal."); return; }
+    if (error) { say("fail", `Gagal memuat siswa: ${error}`); return; }
+    setSiswaList(result?.items ?? []);
+    setSiswaTotal(result?.total ?? 0);
+  }
+
+  async function doRegisterSiswa() {
+    if (!lockedSchool) { say("warn", "Kunci sekolah dulu di tab Sekolah."); return; }
+    const ref = regRef.trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,6}$/.test(ref)) { say("warn", "Kode siswa 4-6 huruf/angka, tanpa nama asli."); return; }
+    const out = await registerSiswa(ref, lockedSchool, { kelas: regKelas.trim(), alergi: regAlergi.trim() });
+    if (out.offline) { say("warn", "Tidak tersambung. Coba lagi saat ada sinyal."); return; }
+    if (out.error) { say("fail", out.status === 409 ? "Kode siswa sudah terdaftar." : `Gagal mendaftar: ${out.error}`); return; }
+    setRegRef(""); setRegKelas(""); setRegAlergi("");
+    say("ok", `Siswa ${ref} terdaftar di ${lockedSchool}.`);
+    void loadSiswaList();
+  }
+
+  async function doEnrollFace(siswaRef, withConsent) {
+    const out = await enrollSiswaFace(siswaRef, { faceEnrolled: true, consentOrtu: withConsent, evidence: "face:sha256" });
+    if (out.offline) { say("warn", "Tidak tersambung. Coba lagi saat ada sinyal."); return; }
+    if (out.error) { say("fail", withConsent ? `Gagal enroll: ${out.error}` : "Butuh izin ortu dulu (centang izin)."); return; }
+    say("ok", `Wajah ${siswaRef} terdaftar (status saja, foto tidak disimpan).`);
+    void loadSiswaList();
+  }
+
+  const TABS = [["sekolah", "Sekolah"], ["siswa", "Siswa"], ["terima", "Terima"], ["hitung", "Hitung"], ["antrean", "Antrean"], ["pantangan", "Pantangan"], ["detail", "Detail"], ["alert", "Alert siswa"], ["daftar", "Daftar"], ["pesan-suara", "Suara"], ["tanya-sop", "Tanya SOP"]];
+
+  // Daftar kiriman selalu difilter ke sekolah yang dikunci (bila sudah dikunci).
+  const visibleBatches = lockedSchool ? batches.filter((b) => b.school_id === lockedSchool) : batches;
+  const sorted = useMemo(() => [...visibleBatches].sort((a, b) => String(b.tanggal).localeCompare(String(a.tanggal)) || String(a.school_id).localeCompare(String(b.school_id))), [visibleBatches]);
 
   return (
     <div className="phone">
@@ -291,7 +350,53 @@ export default function App() {
         ))}
       </nav>
       <div className="phone-body">
-        {tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && (
+        {tab === "sekolah" && (
+          <>
+            <h1>Sekolah saya</h1>
+            <p className="hint">Kunci satu ID sekolah di HP ini. Semua tab terkunci ke sekolah tersebut.</p>
+            {!lockedSchool ? (
+              <label className="field"><span>ID sekolah (mis. SCH-SEED-001)</span>
+                <input type="text" placeholder="SCH-SEED-001" value={schoolId} onChange={(e) => setSchoolId(e.target.value.toUpperCase())} />
+              </label>
+            ) : (
+              <p className="msg ok">Terkunci: {lockedSchool} · {visibleBatches.length} kiriman · {siswaTotal || "…"} siswa</p>
+            )}
+            {!lockedSchool
+              ? <button className="btn primary" onClick={() => lockSchool(schoolId)}>Kunci sekolah ini</button>
+              : <button className="btn" onClick={unlockSchool}>Ganti sekolah</button>}
+          </>
+        )}
+
+        {tab === "siswa" && (
+          <>
+            <h1>Siswa {lockedSchool || ""}</h1>
+            {!lockedSchool
+              ? <p className="hint">Kunci sekolah dulu di tab Sekolah.</p>
+              : (
+                <>
+                  <p className="hint">Tanpa nama asli — identitas = kode siswa. Foto wajah tidak disimpan.</p>
+                  <label className="field"><span>Kode siswa baru</span><input type="text" placeholder="AB12" maxLength={6} value={regRef} onChange={(e) => setRegRef(e.target.value.toUpperCase())} /></label>
+                  <label className="field"><span>Kelas</span><input type="text" placeholder="3A" maxLength={32} value={regKelas} onChange={(e) => setRegKelas(e.target.value)} /></label>
+                  <label className="field"><span>Alergi (opsional)</span><input type="text" placeholder="kacang" maxLength={200} value={regAlergi} onChange={(e) => setRegAlergi(e.target.value)} /></label>
+                  <button className="btn primary" onClick={() => void doRegisterSiswa()}>Daftarkan siswa</button>
+                  <h2>Daftar ({siswaTotal} siswa)</h2>
+                  <button className="btn" onClick={() => void loadSiswaList()}>Muat daftar</button>
+                  <ul className="queue">
+                    {siswaList.map((s) => (
+                      <li key={s.siswa_ref}>{`${s.siswa_ref} · ${s.kelas || "-"} · ${s.face_enrolled ? "wajah ✓" : "wajah ✗"}`}
+                        {!s.face_enrolled && (
+                          <button className="chip" onClick={() => void doEnrollFace(s.siswa_ref, consentOrtu)}>Daftar wajah</button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <label className="check"><input type="checkbox" checked={consentOrtu} onChange={() => setConsentOrtu((v) => !v)} /> Izin ortu untuk wajah (wajib)</label>
+                </>
+              )}
+          </>
+        )}
+
+        {tab !== "sekolah" && tab !== "siswa" && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && (
           <label className="field">
             <span>Kiriman</span>
             <select value={batchId} onChange={(e) => { setBatchId(e.target.value); setJumlah(""); setMsg(null); }}>
@@ -300,10 +405,10 @@ export default function App() {
                 <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""} · ${(STATUS[b.status] || [b.status])[0]} · ${short(b.batch_id)}`}</option>
               ))}
             </select>
-            {!batches.length && <span className="hint">Belum ada kiriman. Daftar muncul setelah dapur memberangkatkan makanan.</span>}
+            {!visibleBatches.length && <span className="hint">{lockedSchool ? `Belum ada kiriman untuk ${lockedSchool}.` : "Belum ada kiriman. Daftar muncul setelah dapur memberangkatkan makanan."}</span>}
           </label>
         )}
-        {batch && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && (
+        {batch && tab !== "sekolah" && tab !== "siswa" && tab !== "pantangan" && tab !== "daftar" && tab !== "alert" && tab !== "detail" && (
           <p className="hint">{`${batch.porsi} ompreng · `}<StatusChip status={batch.status} />{sopirArrived && batch.status === "dikirim" ? <span className="badge info">Sopir sudah tiba</span> : null}</p>
         )}
 
@@ -392,7 +497,8 @@ export default function App() {
         {tab === "pantangan" && (
           <>
             <h1>Pantangan siswa</h1>
-            <p className="hint">Pakai kode siswa (4-6 huruf/angka). Tanpa nama asli, demi privasi.</p>
+            <p className="hint">Pakai kode siswa (4-6 huruf/angka). Tanpa nama asli, demi privasi.{lockedSchool ? ` Sekolah: ${lockedSchool}.` : ""}</p>
+            {!lockedSchool && <p className="msg warn">Kunci sekolah dulu di tab Sekolah agar pantangan tercatat untuk sekolah yang benar.</p>}
             <label className="field"><span>Kode siswa</span><input type="text" placeholder="AB12" maxLength={6} value={siswaRef} onChange={(e) => setSiswaRef(e.target.value.toUpperCase())} /></label>
             <label className="field"><span>Kategori</span>
               <select value={kategori} onChange={(e) => setKategori(e.target.value)}>{KATEGORI.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>

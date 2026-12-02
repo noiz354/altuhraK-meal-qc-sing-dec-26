@@ -995,7 +995,12 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         except KeyError:
             raise HTTPException(status_code=404, detail="school_not_found")
         except ValueError as e:
-            raise HTTPException(status_code=422 if "siswa_ref" in str(e) else 409, detail=str(e))
+            msg = str(e)
+            if msg in ("school_not_found",):
+                raise HTTPException(status_code=404, detail=msg)
+            if "sudah terdaftar" in msg:
+                raise HTTPException(status_code=409, detail=msg)
+            raise HTTPException(status_code=422, detail=msg)
         return row
 
     @app.get("/v1/siswa", tags=["Siswa"])
