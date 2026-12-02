@@ -1,6 +1,6 @@
 // Gallery segmen video + analisa VLM lintas peran (owner/admin/medis).
 // Sumber: LiveGallery (frame grid) + digest dapur. Pola ditulis ulang.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export interface Segmen { segmen: number; mulai_s: number; akhir_s: number }
 export interface SegmenHasil {
@@ -23,11 +23,15 @@ function snapUrl(snap: string | undefined, videoId: string, seg: number): string
 export function SegmentGallery({ videoId, api }: { videoId?: string; api?: string }) {
   const key = api ?? apiKey();
   const [vid, setVid] = useState(videoId ?? "");
+  // Bila prop videoId tiba belakangan (mis. klip terbaru kamera ter-join),
+  // pakai sebagai default — tanpa menimpa ketikan user.
+  useEffect(() => { if (videoId && !vid) setVid(videoId); }, [videoId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [segs, setSegs] = useState<Segmen[]>([]);
   const [hasil, setHasil] = useState<SegmenHasil[]>([]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const [vlm, setVlm] = useState<Array<{ segmen?: number; verdict?: string; confidence?: number; status?: string }>>([]);
+  const [calls, setCalls] = useState(0); // jumlah panggilan vision (≤ segmen)
+  const [vlm, setVlm] = useState<Array<{ segmen?: number; verdict?: string; confidence?: number; evidence?: string[]; model?: string; status?: string }>>([]);
 
   async function muat() {
     if (!vid) { setMsg("Isi Video ID dulu."); return; }
@@ -68,6 +72,8 @@ export function SegmentGallery({ videoId, api }: { videoId?: string; api?: strin
     if (!r.ok) { setMsg("Gagal analisa VLM."); return; }
     const j = (await r.json()) as { hasil?: typeof vlm };
     setVlm(j.hasil ?? []);
+    // 1 panggilan analyze per klik (backend: maks 1 vision per segmen).
+    setCalls((n) => n + 1);
     setMsg(`${j.hasil?.length ?? 0} segmen dianalisa VLM.`);
   }
 
@@ -80,6 +86,7 @@ export function SegmentGallery({ videoId, api }: { videoId?: string; api?: strin
       <button className="btn" disabled={busy} onClick={() => void potong()}>{busy ? "Memproses…" : "Potong per 10 dtk"}</button>{" "}
       <button className="btn primary" disabled={busy} onClick={() => void analisa()}>{busy ? "Menganalisa…" : "Analisa VLM"}</button>
       {msg && <p className="hint" role="status">{msg}</p>}
+      {calls > 0 && <p className="hint">Panggilan vision: {calls} (maks 1 per segmen, bukan per frame).</p>}
       {segs.length > 0 && <p className="hint">{segs.length} segmen: {segs.map((s) => `#${s.segmen} ${s.mulai_s}-${s.akhir_s} dtk`).join(" · ").slice(0, 200)}</p>}
       <div className="live-gallery-grid">
         {hasil.filter((h) => h.snapshot).map((h, i) => (
@@ -96,7 +103,7 @@ export function SegmentGallery({ videoId, api }: { videoId?: string; api?: strin
               <span className={`dot ${v.verdict === "PASS" ? "ok" : v.verdict === "FAIL" ? "danger" : "warn"}`} aria-hidden="true" />
               <div>
                 <strong>Segmen {v.segmen}: {v.verdict ?? v.status}</strong>
-                <p>{v.confidence !== undefined ? `keyakinan ${Math.round(v.confidence * 100)}%` : ""}</p>
+                <p>{v.confidence !== undefined ? `keyakinan ${Math.round(v.confidence * 100)}%` : ""}{v.evidence?.length ? ` · ${v.evidence[0]}` : ""}{v.model ? ` · ${v.model}` : ""}</p>
               </div>
             </li>
           ))}

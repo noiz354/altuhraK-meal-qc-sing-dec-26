@@ -1,14 +1,15 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, LoadingState, ErrorState } from "@shared/states/index";
 import { normalizeDetection, dapurAlert } from "@shared/cctv/detector";
-import { streamUrls, validCameraId } from "@shared/cctv/camera";
+import { playWhep } from "@shared/cctv/whep";
+import { cctvLog } from "@shared/cctv/debugLog";
 import { SegmentGallery } from "@shared/cctv/SegmentGallery";
 import { coalesceMealAlerts, isMealAlertGroup } from "@shared/timeline";
 import { timeAgo } from "@shared/time";
 
 // AT-07: flag live_monitor OFF = 0 byte; komponen dimuat lazy
 // (LiveTile mengimpor HlsPlayer -> hls.js hanya bila halaman dibuka).
-import { hlsUrlFor, snapshotUrlFor, mjpegUrlFor, liveEventsUrlFor } from "@shared/cctv/LiveTile";
+import { hlsUrlFor, snapshotUrlFor, liveEventsUrlFor } from "@shared/cctv/LiveTile";
 
 const LiveTile = lazy(() => import("@shared/cctv/LiveTile").then((m) => ({ default: m.LiveTile })));
 const LiveGallery = lazy(() => import("@shared/cctv/LiveTile").then((m) => ({ default: m.LiveGallery })));
@@ -19,18 +20,54 @@ const apiKey = () =>
   localStorage.getItem("mealqc.apiKey") ||
   "dev-admin-token";
 
+// Degradasi jujur: snapshot terakhir + label waktu (BUKAN live).
+function SnapshotDegradasi({ cameraId, apiKey, onStamped }: { cameraId: string; apiKey: string; onStamped: (s: string) => void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let closed = false;
+    const ctl = new AbortController();
+    fetch(snapshotUrlFor(cameraId), { headers: { "X-Api-Key": apiKey }, signal: ctl.signal })
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((b) => {
+        if (closed) return;
+        setSrc(URL.createObjectURL(b));
+        const stamp = `Snapshot · diperbarui ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+        onStamped(stamp);
+        cctvLog("owner", "snapshot-degradasi", { cameraId });
+      })
+      .catch(() => { if (!closed) onStamped(""); });
+    return () => { closed = true; ctl.abort(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraId]);
+  if (!src) return <p className="hint">Belum ada frame untuk kamera ini</p>;
+  return <img src={src} alt="snapshot terakhir kamera" style={{ width: "100%", marginTop: 8 }} />;
+}
+
 export function CctvPage() {
-  const [cams, setCams] = useState<Array<{ id: string; name?: string; zone?: string; status?: string; captured_at?: string; hls_url?: string }>>([]);
+  const [cams, setCams] = useState<Array<{ id: string; name?: string; zone?: string; status?: string; captured_at?: string; hls_url?: string | null }>>([]);
   const [camErr, setCamErr] = useState<string | null>(null);
   const [camId, setCamId] = useState<string | null>(null);
+  const [camHls, setCamHls] = useState<string | null>(null);
   const [show, setShow] = useState(false);
   const [frames, setFrames] = useState<{ id: string; captured_at?: string; camera_id?: string }[]>([]);
   const [yolo, setYolo] = useState<Array<{ eventId: string; class?: string; type: string; confidence: number; alert?: string | null; occurredAt?: string }>>([]);
   const [yoloErr, setYoloErr] = useState<string | null>(null);
-  // SSE + mjpeg ikut kamera yang di-join (camId), bukan hardcode.
+  // SSE ikut kamera yang di-join (camId), bukan hardcode.
   const [events, setEvents] = useState<string[]>([]);
-  const [useMjpeg, setUseMjpeg] = useState(false);
   const [eventsLive, setEventsLive] = useState(false);
+  // WebRTC play dari MediaMTX (HP siaran via WHIP): backend hanya memberi URL.
+  const [camWhep, setCamWhep] = useState<string | null>(null);
+  const [whepErr, setWhepErr] = useState<string | null>(null);
+  // Mode tonton: satu-satunya sumber kebenaran tampilan.
+  // "webrtc" = video WHEP jalan; "hls" = HLS via LiveTile; "snapshot" =
+  // degradasi jujur (BUKAN live) bila keduanya gagal.
+  const [mode, setMode] = useState<"webrtc" | "hls" | "snapshot">("webrtc");
+  const [snapAt, setSnapAt] = useState<string>("");
+  const whepVideoRef = useRef<HTMLVideoElement | null>(null);
+  const whepAbort = useRef<AbortController | null>(null);
+
+  // Auto-coba WHEP: effect di bawah berjalan sekali saat URL publish tiba
+  // (dipicu perubahan camWhep). Tidak ada tombol manual — satu pola otomatis.
 
   async function startEvents() {
     setEvents(["Membuka stream …"]);
@@ -49,14 +86,50 @@ export function CctvPage() {
 
   async function loadCams() {
     setCamErr(null);
-    const r = await fetch("/v1/cameras/discover", { headers: { "X-Api-Key": apiKey() } }).catch(() => null);
+    cctvLog("owner", "discover-mulai", {});
+    const t0 = Date.now();
+    const r = await fetch("/v1/cameras/discover", { headers: { "X-Api-Key": apiKey() } }).catch((e) => {
+      cctvLog("owner", "discover-jaringan-gagal", { err: String(e) });
+      return null;
+    });
+    if (!r) { setCamErr("Gagal memuat daftar kamera."); return; }
+    cctvLog("owner", "discover-respons", { http: r.status, ms: Date.now() - t0 });
     if (!r?.ok) { setCamErr("Gagal memuat daftar kamera."); return; }
     const j = (await r.json()) as { items?: typeof cams };
+    cctvLog("owner", "discover-hasil", { n: j.items?.length ?? 0, live: j.items?.filter((c) => c.status === "live").length ?? 0 });
     setCams(j.items ?? []);
   }
 
-  function joinCam(id: string) {
-    setCamId(id); setShow(true);
+  function joinCam(id: string, hls?: string | null) {
+    cctvLog("owner", "join", { id, hlsDariDiscover: hls });
+    setCamId(id);
+    // Hanya HLS beneran (index.m3u8); bila discover tidak bawa URL,
+    // fallback ke /publish (backend tahu pola MediaMTX).
+    const hlsOk = hls && hls.includes("/index.m3u8") ? hls : null;
+    setCamHls(hlsOk); setShow(true);
+    setMode("hls");
+    setSnapAt("");
+    if (!hlsOk) {
+      fetch(`/v1/cameras/${encodeURIComponent(id)}/publish`, { headers: { "X-Api-Key": apiKey() } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => { const u = (j as { hls_url?: string } | null)?.hls_url; cctvLog("owner", "publish-fallback", { hls: u }); if (u && u.includes("/index.m3u8")) setCamHls(u); })
+        .catch((e) => cctvLog("owner", "publish-gagal", { err: String(e) }));
+    } else {
+      cctvLog("owner", "hls-dari-discover", { hls: hlsOk });
+    }
+    // Ambil URL publish/tonton dari backend (tanpa proxy media).
+    setCamWhep(null); setWhepErr(null);
+    try { whepAbort.current?.abort(); } catch { /* abaikan */ }
+    // Ambil URL publish/tonton dari backend (tanpa proxy media).
+    // Urutan: WHEP dulu bila ada URL-nya; HLS tetap dimuat LiveTile di bawah.
+    fetch(`/v1/cameras/${encodeURIComponent(id)}/publish`, { headers: { "X-Api-Key": apiKey() } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        const w = (j as { whep_url?: string } | null)?.whep_url;
+        cctvLog("owner", "publish-whep", { whep: w });
+        if (w) { setCamWhep(w); }
+      })
+      .catch(() => {});
     fetch(`/v1/qc/live/frames?camera_id=${encodeURIComponent(id)}`, { headers: { "X-Api-Key": apiKey() } })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => j && setFrames(Array.isArray(j.items) ? j.items : []))
@@ -72,6 +145,55 @@ export function CctvPage() {
       })
       .catch(() => setYoloErr("Gagal memuat alert YOLO."));
   }
+  // Gallery terikat kamera ter-join: refresh berkala selama halaman tonton
+  // terbuka. Gambar tiap frame dimuat via fetch+header (pola konsisten dgn
+  // snapshot di LiveTile); kosong = pesan jujur di LiveGallery.
+  useEffect(() => {
+    if (!show || !camId) return;
+    const t = setInterval(() => {
+      fetch(`/v1/qc/live/frames?camera_id=${encodeURIComponent(camId)}`, { headers: { "X-Api-Key": apiKey() } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => j && setFrames(Array.isArray(j.items) ? j.items : []))
+        .catch(() => {});
+    }, 15000);
+    return () => clearInterval(t);
+  }, [show, camId]);
+
+  // Auto-coba WHEP sekali setelah URL publish tiba (urutan: WHEP → HLS).
+  // Gagal = catat error lalu jatuh ke HLS; tidak diam-diam.
+  useEffect(() => {
+    if (!show || !camId || !camWhep || mode !== "hls") return;
+    let cancelled = false;
+    const ctl = new AbortController();
+    whepAbort.current = ctl;
+    setWhepErr(null);
+    setMode("webrtc");
+    cctvLog("owner", "whep-otomatis-coba", { camId, whep: camWhep });
+    (async () => {
+      const v = whepVideoRef.current;
+      if (!v) { if (!cancelled) setMode(camHls ? "hls" : "snapshot"); return; }
+      try {
+        await playWhep(v, camWhep, ctl.signal);
+        if (!cancelled) cctvLog("owner", "whep-otomatis-ok", { camId });
+      } catch (e) {
+        if (cancelled || ctl.signal.aborted) return;
+        const msg = String(e);
+        setWhepErr(`WebRTC gagal: ${msg}. Jatuh ke HLS.`);
+        cctvLog("owner", "whep-gagal-fallback-hls", { err: msg });
+        setMode(camHls ? "hls" : "snapshot");
+      }
+    })();
+    return () => { cancelled = true; ctl.abort(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, camId, camWhep]);
+
+  function backToList() {
+    setShow(false); setCamId(null); setCamHls(null);
+    setCamWhep(null); setMode("hls"); setWhepErr(null);
+    try { whepAbort.current?.abort(); } catch { /* abaikan */ }
+    setFrames([]); setYolo([]); setEvents([]);
+    setEventsLive(false);
+  }
   if (!show) {
     return (
       <section className="card" aria-label="Daftar kamera live">
@@ -85,7 +207,7 @@ export function CctvPage() {
           <ul className="inv-list">
             {cams.map((c) => (
               <li key={c.id}>
-                <button type="button" className="inv-row" onClick={() => joinCam(c.id)}>
+                <button type="button" className="inv-row" onClick={() => joinCam(c.id, c.hls_url)}>
                   <span className="inv-main"><strong>{c.name || c.id}</strong><small>{`${c.zone ?? ""} · ${c.captured_at ?? "belum pernah"}`}</small></span>
                   <span className={`badge ${c.status === "live" ? "ok" : "warn"}`}>{c.status === "live" ? "Live" : c.status === "usang" ? "Usang" : "Belum"}</span>
                 </button>
@@ -98,23 +220,38 @@ export function CctvPage() {
   }
   return (
     <section>
+      <p><button className="btn" onClick={backToList}>← Daftar kamera</button></p>
       <h2>Kamera dapur</h2>
       <div className="card">
-        <h3>Stream mjpeg & event kamera</h3>
-        <button className="btn" onClick={() => setUseMjpeg((v) => !v)}>{useMjpeg ? "Sembunyikan mjpeg" : "Tampilkan mjpeg"}</button>{" "}
-        <button className="btn" onClick={() => void startEvents()} disabled={eventsLive}>{eventsLive ? "Mendengarkan…" : "Dengarkan event kamera"}</button>
-        {useMjpeg && <img src={mjpegUrlFor(camId ?? "cctv")} alt="stream dapur mjpeg" style={{ width: "100%", marginTop: 8 }} />}
+        <h3>Stream kamera</h3>
+        <p className="hint">Urutan: WebRTC (bila HP siaran) → HLS (bila ada) → Snapshot nyata dari frame terakhir.</p>
+        <p className="hint" role="status">Mode: {mode === "webrtc" ? "WebRTC" : mode === "hls" ? "HLS" : "Snapshot"}{snapAt ? ` · ${snapAt}` : ""}</p>
+        {mode === "webrtc" && camWhep ? (
+          <video ref={whepVideoRef} muted playsInline autoPlay style={{ width: "100%", marginTop: 8 }} aria-label={`WebRTC ${camId ?? ""}`} />
+        ) : mode === "snapshot" ? (
+          <SnapshotDegradasi cameraId={camId ?? "cctv"} apiKey={apiKey()} onStamped={setSnapAt} />
+        ) : (
+          <p className="hint">Menyiapkan HLS di bawah… (WebRTC dicoba otomatis dulu; gagal = jatuh ke HLS dengan catatan.)</p>
+        )}
+        <p style={{ marginTop: 8 }}>
+          <button className="btn" onClick={() => void startEvents()} disabled={eventsLive}>{eventsLive ? "Mendengarkan…" : "Dengarkan event kamera"}</button>
+        </p>
+        {whepErr && <p className="hint" role="alert">{whepErr}</p>}
         {events.length > 0 && <ul>{events.map((e, i) => <li key={i} className="mono">{e.slice(0, 200)}</li>)}</ul>}
       </div>
       <Suspense fallback={<LoadingState label="Memuat kamera…" />}>
         <LiveTile
           cameraId={camId ?? "cctv"}
-          hlsUrl={hlsUrlFor(camId ?? "cctv")}
+          hlsUrl={camHls ?? undefined}
           jpgUrl={snapshotUrlFor(camId ?? "cctv")}
           apiKey={apiKey()}
         />
         <LiveAlertForm cameraId={camId ?? "cctv"} apiKey={apiKey()} />
-        <LiveGallery items={frames} />
+        {frames.length === 0 ? (
+          <p className="hint">Belum ada frame untuk kamera ini</p>
+        ) : (
+          <LiveGallery items={frames} apiKey={apiKey()} />
+        )}
       </Suspense>
       <section className="card" aria-label="Alert YOLO">
         <h2>Alert YOLO</h2>
@@ -139,7 +276,7 @@ export function CctvPage() {
         )}
       </section>
       <Suspense fallback={<LoadingState label="Memuat galeri segmen…" />}>
-        <SegmentGallery />
+        <SegmentGallery videoId={undefined} />
       </Suspense>
     </section>
   );

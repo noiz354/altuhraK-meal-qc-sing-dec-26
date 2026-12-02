@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState } from "react";
-import { hlsUrlFor, snapshotUrlFor, mjpegUrlFor, liveEventsUrlFor } from "@shared/cctv/LiveTile";
+import { hlsUrlFor, snapshotUrlFor, liveEventsUrlFor } from "@shared/cctv/LiveTile";
 import { streamUrls, validCameraId } from "@shared/cctv/camera";
 import { alertPayload, dedupKey } from "@shared/cctv/database";
 
@@ -14,7 +14,6 @@ const apiKey = () =>
 
 export function DapurLiveCctv({ dapurId }: { dapurId?: string }) {
   const [show, setShow] = useState(false);
-  const [useMjpeg, setUseMjpeg] = useState(false);
   const [events, setEvents] = useState<string[]>([]);
   const [eventsLive, setEventsLive] = useState(false);
   const camId = dapurId ?? "cctv1";
@@ -48,15 +47,13 @@ export function DapurLiveCctv({ dapurId }: { dapurId?: string }) {
       <h2>Kamera dapur</h2>
       {!camOk && <p className="hint" role="alert">ID kamera tidak valid.</p>}
       <div className="card">
-        <p className="hint">Stream mjpeg + event kamera (dapur melihat kameranya sendiri).</p>
-        <button className="btn" onClick={() => setUseMjpeg((v) => !v)}>{useMjpeg ? "Sembunyikan mjpeg" : "Tampilkan mjpeg"}</button>{" "}
+        <p className="hint">Pratinjau HLS + event kamera (dapur melihat kameranya sendiri). Siaran video via tab Pantau (Mulai siaran).</p>
         <button className="btn" onClick={() => void startEvents()} disabled={eventsLive}>{eventsLive ? "Mendengarkan…" : "Dengarkan event"}</button>
-        {useMjpeg && <img src={mjpegUrlFor(camId)} alt="stream dapur" style={{ width: "100%", marginTop: 8 }} />}
         {events.length > 0 && <ul>{events.map((e, i) => <li key={i} className="mono">{e.slice(0, 200)}</li>)}</ul>}
       </div>
       <Suspense fallback={<p className="hint">Memuat…</p>}>
-        <LiveTile cameraId={dapurId ?? "cctv1"} hlsUrl={hlsUrlFor(dapurId ?? "cctv1")} jpgUrl={snapshotUrlFor(dapurId ?? "cctv1")} apiKey={key} />
-        <LiveAlertForm cameraId={dapurId ?? "cctv1"} apiKey={key} />
+        <LiveTile cameraId={camId} hlsUrl={hlsUrlFor(camId)} jpgUrl={snapshotUrlFor(camId)} apiKey={key} />
+        <LiveAlertForm cameraId={camId} apiKey={key} />
       </Suspense>
     </section>
   );
