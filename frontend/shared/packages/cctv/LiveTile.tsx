@@ -237,23 +237,24 @@ export function LiveAlertForm({ cameraId, apiKey, onSent }: { cameraId: string; 
   };
 
   return (
-    <form onSubmit={submit} className="live-alert" aria-label={`Alert manual ${cameraId}`}>
-      <label>
-        Alert manual — {cameraId}
+    <form onSubmit={submit} className="card" aria-label={`Alert manual ${cameraId}`}>
+      <h2>Alert manual — {cameraId}</h2>
+      <label className="field"><span>Temuan</span>
         <textarea
           value={teks}
           onChange={(e) => setTeks(e.target.value)}
           required
           maxLength={500}
+          rows={3}
+          style={{ width: "100%", font: "inherit", borderRadius: 8, padding: 10 }}
           placeholder="Contoh: daging di sink air — SOP cuci daging"
         />
       </label>
-      <label>
-        Catatan (opsional)
+      <label className="field"><span>Catatan (opsional)</span>
         <input value={catatan} onChange={(e) => setCatatan(e.target.value)} maxLength={1000} />
       </label>
-      <div className="live-alert-actions">
-        <button type="submit" className="btn small">
+      <div>
+        <button type="submit" className="btn primary">
           Kirim alert
         </button>
       </div>

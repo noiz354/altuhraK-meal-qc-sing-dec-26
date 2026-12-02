@@ -332,7 +332,7 @@ export function CctvPage() {
             <p className="hint">Deteksi worker (person/PPE). Advisory, bukan vonis.</p>
             {yoloErr && <p className="hint" role="alert">{yoloErr}</p>}
             {yolo.length === 0 && !yoloErr ? (
-              <p className="hint"><CameraOff data-icon="inline-start" /> Belum ada alert. Nyalakan worker CCTV bila kamera aktif.</p>
+              <p className="hint">Belum ada alert. Nyalakan worker CCTV bila kamera aktif.</p>
             ) : (
               <ul className="feed">
                 {yoloFeed.slice(0, 10).map((a) => (
