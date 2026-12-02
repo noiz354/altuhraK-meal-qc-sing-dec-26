@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS qc_records (
   evidence JSONB NOT NULL,
   model TEXT NOT NULL,
   prompt_version TEXT NOT NULL,
-  gate TEXT NOT NULL
+  gate TEXT NOT NULL,
+  batch_id TEXT
 );
 CREATE TABLE IF NOT EXISTS photo_uploads (
   id TEXT PRIMARY KEY,
@@ -526,6 +527,12 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
             # tambahkan bila belum ada (idempoten).
             cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+            # Triase batch (F08/AI triage): qc_records harus tahu batch asalnya.
+            # DB lama belum punya kolom ini -> endpoint /v1/triage/{batch_id} 500.
+            # Nullable: baris lama tidak punya batch; ADD COLUMN tanpa default = metadata-only.
+            cur.execute("ALTER TABLE qc_records ADD COLUMN IF NOT EXISTS batch_id TEXT")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_qc_records_batch "
+                        "ON qc_records(batch_id, created_at DESC)")
             # CCTV-02: kolom alert YOLO untuk DB lama (tabel alerts sesi paralel tanpa kolom ini).
             cur.execute("ALTER TABLE alerts ADD COLUMN IF NOT EXISTS alert TEXT")
             # VLM segmen: kolom hasil JSON untuk DB lama sesi paralel (skema verdict terpisah).
@@ -673,13 +680,16 @@ def append_audit(conn, record_id: str, event: str) -> str:
             (record_id, event, prev, row_hash, created_at))
     return row_hash
 
-def save_result(conn, *, verdict, confidence, evidence, model, prompt_version, gate):
+def save_result(conn, *, verdict, confidence, evidence, model, prompt_version, gate, batch_id=None):
     record_id = uuid.uuid4().hex
     with conn.cursor() as cur:
+        # Kolom eksplisit: urutan fisik berbeda antara DB baru (CREATE TABLE) dan
+        # DB lama (batch_id ditambahkan via ALTER di akhir).
         cur.execute(
-            "INSERT INTO qc_records VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO qc_records(id, created_at, verdict, confidence, evidence, model, "
+            "prompt_version, gate, batch_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (record_id, _now(), verdict, confidence, json.dumps(list(evidence)),
-             model, prompt_version, gate))
+             model, prompt_version, gate, batch_id))
     append_audit(conn, record_id, "qc_result_created")
     conn.commit()
     return record_id

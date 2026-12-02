@@ -1125,7 +1125,16 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         if not row or not row[2]:
             return {"batch_id": batch_id, "category": None, "confidence": None, "evidence": [],
                     "gate": "needs_review", "note": "Tanpa evidence — perlu ditinjau manual"}
-        return {"batch_id": batch_id, "category": row[0], "confidence": row[1], "evidence": row[2],
+        # evidence tersimpan sebagai JSONB -> driver mengembalikan string JSON;
+        # UI mengharapkan array (P4: evidence harus bisa dibaca per butir).
+        evidence = row[2]
+        if isinstance(evidence, str):
+            try:
+                evidence = json.loads(evidence)
+            except ValueError:
+                evidence = [evidence]
+        return {"batch_id": batch_id, "category": row[0], "confidence": row[1],
+                "evidence": evidence if isinstance(evidence, list) else [evidence],
                 "gate": "auto" if float(row[1] or 0) >= 0.8 else "needs_review"}
 
     @app.get("/v1/jobs", tags=["Platform"])
@@ -3655,7 +3664,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         gate = result.gate()
         record_id = store.save_result(conn, verdict=result.verdict, confidence=result.confidence,
                                       evidence=result.evidence, model=result.model,
-                                      prompt_version=result.prompt_version, gate=gate)
+                                      prompt_version=result.prompt_version, gate=gate,
+                                      batch_id=batch_id)
         log.info(json.dumps({"event": "qc_photo", "record_id": record_id, "verdict": result.verdict,
                              "gate": gate, "model": result.model, "prompt_version": result.prompt_version,
                              "confidence": result.confidence, "evidence": len(result.evidence),

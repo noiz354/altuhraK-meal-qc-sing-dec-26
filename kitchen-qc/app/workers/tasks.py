@@ -32,6 +32,7 @@ async def vision_job(ctx, image_bytes: bytes | str, prompt_version: str = "f01-v
             model=result.model,
             prompt_version=result.prompt_version,
             gate=gate,
+            batch_id=batch_id,
         )
         if job_id:
             store.update_job(conn, job_id, status="succeeded", result={"record_id": record_id, "verdict": result.verdict, "gate": gate})
