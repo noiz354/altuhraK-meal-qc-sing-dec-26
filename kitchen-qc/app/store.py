@@ -482,6 +482,13 @@ def _run_migrations(cur) -> None:
 
     mig_dir = Path(os.environ.get("MIGRATIONS_DIR", "kitchen-qc/migrations"))
     if not mig_dir.is_dir():
+        # Server dev dijalankan dari kitchen-qc/ (AGENTS.md §2), jadi path relatif
+        # di atas tidak ketemu dan migrasi dilewati diam-diam. Fallback: folder
+        # migrations di sebelah app/ (kitchen-qc/migrations).
+        alt = Path(__file__).resolve().parents[1] / "migrations"
+        if alt.is_dir():
+            mig_dir = alt
+    if not mig_dir.is_dir():
         return
     cur.execute(
         "CREATE TABLE IF NOT EXISTS schema_migrations ("
@@ -1237,6 +1244,29 @@ def list_schedules(conn, sppg_id, date_from, date_to):
     return [{"sppg_id": r[0], "tanggal": r[1], "menu": r[2], "porsi": r[3]} for r in rows]
 
 
+def get_supplier(conn, supplier_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT supplier_id, nama, sppg_id, kontak, aktif FROM suppliers WHERE supplier_id=%s",
+                    (supplier_id,))
+        r = cur.fetchone()
+    if not r:
+        return None
+    return {"supplier_id": r[0], "nama": r[1], "sppg_id": r[2], "kontak": r[3], "aktif": bool(r[4])}
+
+def ensure_supplier(conn, supplier_id: str, nama: str = "", sppg_id: str | None = None) -> dict:
+    """Daftarkan pemasok bila belum ada (idempoten, tidak menimpa nama lama).
+
+    Dipakai POST /v1/suppliers/{id}/evals: eval pertama untuk nama baru tetap
+    boleh, tanpa perlu endpoint pendaftaran terpisah (OQ-11).
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO suppliers(supplier_id, nama, sppg_id) VALUES (%s,%s,%s) "
+            "ON CONFLICT (supplier_id) DO NOTHING",
+            (supplier_id, (nama or supplier_id).strip() or supplier_id, sppg_id))
+    conn.commit()
+    return get_supplier(conn, supplier_id) or {}
+
 def add_supplier_eval(conn, supplier_id, hasil, catatan=""):
     eid = uuid.uuid4().hex
     with conn.cursor() as cur:
@@ -1875,17 +1905,34 @@ def update_sync(conn, sid: str, *, status: str):
         cur.execute("UPDATE sync_queue SET status=%s, updated_at=%s WHERE id=%s", (status, _now(), sid))
     conn.commit()
 
-def create_alert(conn, *, batch_id: str, school_id: str, pesan: str, incident_id: str | None = None, status: str = "jangan_makan") -> str:
+def create_alert(conn, *, batch_id: str, school_id: str, pesan: str, incident_id: str | None = None,
+                 status: str = "jangan_makan", siswa_id: str | None = None) -> str:
     aid = uuid.uuid4().hex
     with conn.cursor() as cur:
-        cur.execute("INSERT INTO siswa_alerts(id, batch_id, school_id, status, pesan, incident_id, issued_at) VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                    (aid, batch_id, school_id, status, pesan or "", incident_id, _now()))
+        cur.execute("INSERT INTO siswa_alerts(id, batch_id, school_id, status, pesan, incident_id, siswa_id, issued_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (aid, batch_id, school_id, status, pesan or "", incident_id, siswa_id, _now()))
     append_audit(conn, aid, f"siswa_alert:{status}:{batch_id}")
     conn.commit()
     return aid
 
-def list_alerts(conn, *, school_id: str | None = None, batch_id: str | None = None, limit: int = 50):
+def list_alerts(conn, *, school_id: str | None = None, batch_id: str | None = None,
+                siswa_id: str | None = None, limit: int = 50):
+    """Alert yang berlaku untuk satu siswa = alert siswa itu + broadcast sekolah
+    (siswa_id NULL). Tanpa siswa_id -> perilaku lama (per sekolah/batch)."""
+    cols = "id, batch_id, school_id, status, pesan, incident_id, siswa_id, issued_at"
     with conn.cursor() as cur:
+        if siswa_id:
+            if school_id:
+                cur.execute(f"SELECT {cols} FROM siswa_alerts WHERE school_id=%s "
+                            "AND (siswa_id=%s OR siswa_id IS NULL) ORDER BY issued_at DESC LIMIT %s",
+                            (school_id, siswa_id, min(200, max(1, limit))))
+            else:
+                cur.execute(f"SELECT {cols} FROM siswa_alerts "
+                            "WHERE siswa_id=%s OR siswa_id IS NULL ORDER BY issued_at DESC LIMIT %s",
+                            (siswa_id, min(200, max(1, limit))))
+            return [{"id": r[0], "batch_id": r[1], "school_id": r[2], "status": r[3], "pesan": r[4],
+                     "incident_id": r[5], "siswa_id": r[6], "issued_at": str(r[7])} for r in cur.fetchall()]
         if batch_id:
             cur.execute("SELECT id, batch_id, school_id, status, pesan, incident_id, issued_at FROM siswa_alerts WHERE batch_id=%s ORDER BY issued_at DESC LIMIT %s", (batch_id, min(200, max(1, limit))))
         elif school_id:

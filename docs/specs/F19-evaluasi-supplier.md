@@ -2,7 +2,7 @@
 
 > **Feature ID** F19 · **Spec** v0.2 · **Spec status** Review · **Impl** BUILD
 > **Owner** TBD · **Diperbarui** 2026-12-01 (sinkron AT-12) · **Layar** #screen-23 · Admin
-> **Endpoint** `POST /v1/suppliers/{id}/evals` + `GET ...` · **Modul** `app/store.py` (supplier_evals)
+> **Endpoint** `POST /v1/suppliers/{id}/evals` + `GET ...` · **Modul** `app/store.py` (`suppliers` + `supplier_evals`, migrasi `0008-suppliers-and-alert-siswa.sql`)
 > **Test** `test_api_f14_f15_f19_f21.py::test_f19_*` + `test_golden_f12_f30.py::test_golden_f19_*` · **Golden set** `tests/golden/f19_supplier_evals.jsonl` (5 kasus enum)
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
 > Ticket: `30-11-26-adopt-tickets/AT-12.md` (skor XGBoost learning-to-rank sebagai observasi, bukan vonis; `basis: observasi`; `insufficient_data` untuk data < ambang). Status tidak berubah.
@@ -22,6 +22,10 @@ Lihat `docs/fitur-layar/` layar terkait + `docs/api/openapi.yaml` (bila ada endp
 
 ## 5. Antarmuka
 - `POST` hasil enum bersih|perlu_dicek|tidak_layak (422 bila di luar enum — observasi, bukan vonis) + `GET` riwayat DESC.
+- Entitas master `suppliers` (migrasi 0008, 2026-12-02): `supplier_id` kini punya baris master (`nama`, `sppg_id`, `kontak`, `aktif`).
+  `POST` eval untuk `supplier_id` yang belum terdaftar **mendaftarkannya otomatis** (eval pertama tetap diterima, tanpa endpoint pendaftaran terpisah).
+  `GET .../evals` untuk `supplier_id` yang belum pernah terdaftar → **404 `{"detail":"supplier_not_found"}`** (sebelumnya 200 `items:[]`).
+  Bentuk `supplier_id` salah → **422 `{"detail":"invalid_id"}`**.
 
 ## 6. Pemetaan provider gateway (ADR-0010)
 Inferensi hanya provider gateway; bila fitur ini butuh embedding/rerank/TTS/router maka TERBLOKIR penyedia — jangan dialihkan ke model lokal.

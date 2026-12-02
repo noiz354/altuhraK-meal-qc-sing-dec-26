@@ -522,6 +522,8 @@ class SiswaAlertCreate(BaseModel):
     school_id: str = Field(min_length=1, max_length=64)
     pesan: str = Field(default="", max_length=500)
     incident_id: str | None = Field(default=None, max_length=64)
+    # NULL = alert untuk seluruh sekolah (broadcast); terisi = alert satu siswa.
+    siswa_id: str | None = Field(default=None, max_length=64)
 
 class SiswaCreate(BaseModel):
     """Pendaftaran siswa per sekolah (pola facial-attendance-system StudentCreate).
@@ -989,9 +991,10 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         _valid_id(siswa_id)
         if store.get_siswa(conn, siswa_id) is None:
             raise HTTPException(status_code=404, detail="siswa_not_found")
-        alerts = store.list_alerts(conn, school_id=school_id, limit=50)
+        alerts = store.list_alerts(conn, school_id=school_id, siswa_id=siswa_id, limit=50)
         return {"alerts": [{"batch_id": a["batch_id"], "status": a["status"], "pesan": a["pesan"],
-                            "issued_at": a["issued_at"], "incident_id": a["incident_id"]} for a in alerts], "next": None}
+                            "issued_at": a["issued_at"], "incident_id": a["incident_id"],
+                            "siswa_id": a.get("siswa_id")} for a in alerts], "next": None}
 
     @app.get("/v1/siswa/alerts/events", tags=["Siswa"])
     async def siswa_alerts_events(ticket: str | None = None, siswa_id: str | None = None,
@@ -1044,8 +1047,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.post("/v1/siswa/alerts/broadcast", tags=["Siswa"])
     async def siswa_alert_broadcast(body: SiswaAlertCreate, x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
+        if body.siswa_id:
+            _valid_id(body.siswa_id)
+            if store.get_siswa(conn, body.siswa_id) is None:
+                raise HTTPException(status_code=404, detail="siswa_not_found")
         aid = store.create_alert(conn, batch_id=body.batch_id, school_id=body.school_id,
-                                 pesan=body.pesan, incident_id=body.incident_id)
+                                 pesan=body.pesan, incident_id=body.incident_id,
+                                 siswa_id=body.siswa_id)
         return {"alert_id": aid, "batch_id": body.batch_id, "status": "jangan_makan", "issued_at": store._now()}
 
     # --- Pendaftaran siswa per sekolah (2026-12-02, pola StudentCreate face-attend) ---
@@ -3088,6 +3096,9 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         _valid_id(supplier_id)
         if body.supplier_id != supplier_id:
             raise HTTPException(status_code=422, detail="supplier_mismatch")
+        # OQ-11: pemasok baru didaftarkan otomatis di sini, jadi eval pertama
+        # untuk nama yang baru diketik owner tetap diterima (tanpa endpoint daftar).
+        store.ensure_supplier(conn, supplier_id, nama=body.supplier_id)
         try:
             saved = store.add_supplier_eval(conn, supplier_id, body.hasil, body.catatan)
             evals = store.list_supplier_evals(conn, supplier_id)
@@ -3108,6 +3119,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         _valid_id(supplier_id)
         if not _supplier_role_ok(x_role):
             raise HTTPException(status_code=403, detail="forbidden")
+        if store.get_supplier(conn, supplier_id) is None:
+            raise HTTPException(status_code=404, detail="supplier_not_found")
         try:
             evals = store.list_supplier_evals(conn, supplier_id)
         except Exception:

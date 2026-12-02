@@ -2,7 +2,7 @@
 
 > **Feature ID** F46 · **Spec** v0.1 · **Spec status** Draft · **Impl** BUILD
 > **Owner** TBD · **Diperbarui** 2026-12-02 · **Layar** Sekolah (tab Sekolah/Siswa)
-> **Endpoint** `POST /v1/siswa` · `GET /v1/siswa?school_id=` · `GET /v1/siswa/{ref}` · `POST /v1/siswa/{ref}/enroll-face` · **Modul** `app/api.py` + `app/store.py` (tabel `siswa`, migrasi `0005`)
+> **Endpoint** `POST /v1/siswa` · `GET /v1/siswa?school_id=` · `GET /v1/siswa/{ref}` · `POST /v1/siswa/{ref}/enroll-face` · **Modul** `app/api.py` + `app/store.py` (tabel `siswa`, migrasi `0005`; alert per siswa: `siswa_alerts.siswa_id`, migrasi `0008`)
 > **Test** `test_siswa_register.py` (2 test) · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
 
@@ -30,11 +30,20 @@ sha256, foto TIDAK disimpan (ADR-0008: tanpa `consent_ortu=true` maka 422 fail-c
 pola_makan, kontak_ortu, face_enrolled, enroll_status, face_template NULL,
 consent_ortu, created_at)` — migrasi `kitchen-qc/migrations/0005-siswa.sql`.
 
+Alert siswa: `siswa_alerts(id PK, batch_id, school_id, status, pesan,
+incident_id, siswa_id NULL, issued_at)` — kolom `siswa_id` ditambahkan migrasi
+`0008-suppliers-and-alert-siswa.sql` (2026-12-02). **`siswa_id` NULL = alert
+untuk seluruh sekolah (broadcast)**; terisi = alert satu siswa.
+`GET /v1/siswa/alerts?siswa_id=` mengembalikan alert siswa itu **plus**
+broadcast sekolahnya (bukan hanya milik siswa).
+
 ## 5. Antarmuka
 - `POST /v1/siswa` (201; `SiswaCreate`, `extra=forbid`, tanpa nama asli)
 - `GET /v1/siswa?school_id=&limit=&offset=` → `{items, total}`
 - `GET /v1/siswa/{siswa_ref}` → baris siswa
 - `POST /v1/siswa/{siswa_ref}/enroll-face` (`SiswaFaceEnroll`: foto tidak dikirim)
+- `GET /v1/siswa/alerts?siswa_id=&school_id=` → `{alerts, next}`; `siswa_id` tidak terdaftar → **404 `siswa_not_found`**
+- `POST /v1/siswa/alerts/broadcast` — `siswa_id` opsional (kosong = broadcast sekolah); `siswa_id` tidak terdaftar → **404 `siswa_not_found`**
 
 ## 6. Pemetaan provider gateway (ADR-0010)
 Inferensi hanya provider gateway; bila fitur ini butuh embedding/rerank/TTS/router maka TERBLOKIR penyedia — jangan dialihkan ke model lokal.
