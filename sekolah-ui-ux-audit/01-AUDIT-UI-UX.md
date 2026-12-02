@@ -7,7 +7,7 @@ Frontend: `frontend/sekolah` (React 19 + Vite + Tailwind v4), port 5180 (worktre
 Tanggal: 2026-12-02. Semua angka di bawah hasil pengukuran, bukan perkiraan.
 
 Lighthouse mobile: **a11y 98 · best-practices 96 · SEO 82 · agentic-browsing 49**
-(43 audit lulus, 7 gagal). Bukti: `bukti/lighthouse/report.html`.
+(43 audit lulus, 7 gagal). Bukti: `bukti/lighthouse/report.json`.
 
 ---
 

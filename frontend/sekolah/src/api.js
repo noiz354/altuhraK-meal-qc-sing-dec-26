@@ -1,4 +1,5 @@
 const API_KEY = import.meta.env.VITE_API_KEY || 'dev-admin-token'
+export { API_KEY }
 
 // Hasil: { result } | { error, status } | { offline: true }.
 // offline = tidak sampai ke server (antre); status=409 = ditolak permanen (buang).
