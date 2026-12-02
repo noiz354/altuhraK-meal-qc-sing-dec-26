@@ -1935,6 +1935,16 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         from app import live as _live
         if not _live.valid_camera_id(camera_id):
             raise HTTPException(status_code=422, detail="invalid_camera_id")
+        # Auto-register: tanya URL publish = niat siaran → daftarkan pasif.
+        try:
+            if store.ensure_camera(conn, camera_id):
+                log.warning(json.dumps({"event": "cctv_auto_register",
+                    "camera": camera_id}, separators=(",", ":")))
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
         whip = f"{config.MTX_WHIP_URL.rstrip('/')}/{camera_id}/whip"
         hls = f"{config.MTX_HLS_URL.rstrip('/')}/{camera_id}/index.m3u8"
         whep = f"{config.MTX_WHIP_URL.rstrip('/')}/{camera_id}/whep"
@@ -3527,6 +3537,8 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 raise HTTPException(status_code=413, detail="frame_too_large")
             if not _live.is_jpeg(data):
                 raise HTTPException(status_code=415, detail="camera_not_jpeg")
+            if camera_id and not _live.valid_camera_id(camera_id):
+                raise HTTPException(status_code=422, detail="invalid_camera_id")
             width = height = masked = 0
             try:
                 data, width, height = _live.apply_mask(data, camera_id or "")
@@ -3548,6 +3560,19 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 seen = None
             if seen:
                 return json.loads(seen[0])
+            # Auto-register: siaran pertama mendaftarkan kameranya sendiri
+            # (pemilik pertama menang; ID tetap, tanggal+pemulai di metadata).
+            if camera_id:
+                try:
+                    baru = store.ensure_camera(conn, camera_id)
+                    if baru:
+                        log.warning(json.dumps({"event": "cctv_auto_register",
+                            "camera": camera_id}, separators=(",", ":")))
+                except Exception:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
             # Batas frekuensi per kamera: <5 dtk -> 429 + Retry-After (sisa detik).
             # Logger bukti 429: siapa (IP+referer) + jeda sejak frame terakhir.
             if camera_id:
@@ -4146,6 +4171,30 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "evidence": list(result.evidence), "model": result.model,
                 "prompt_version": result.prompt_version, "latency_ms": result.latency_ms,
                 "stt_ms": stt_ms, "duration_checked": seconds is not None}
+
+    @app.post("/v1/kitchen-logs/temperature", status_code=201, tags=["Evidence"])
+    async def kitchen_log_temperature(body: ColdchainBody, x_api_key: str | None = Header(default=None)):
+        """Catat suhu manual dari HP dapur (bukan sensor).
+
+        Webhook /v1/webhooks/coldchain wajib HMAC (P3) sehingga mustahil dipanggil
+        browser tanpa membocorkan secret. Endpoint ini jalur manusia: `_authed`,
+        sumber ditandai `manual` di log agar tidak tertukar dengan bacaan sensor.
+        """
+        _authed(x_api_key)
+        if not body.batch_id.strip():
+            raise HTTPException(status_code=422, detail="batch_id_required")
+        if not -40 <= body.suhu_c <= 120:
+            raise HTTPException(status_code=422, detail="suhu_di_luar_rentang")
+        try:
+            rid, viol = store.save_reading(conn, body.batch_id.strip(), body.suhu_c, body.ts)
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        log.info(json.dumps({"event": "coldchain_reading_manual", "record_id": rid,
+                             "batch_id": body.batch_id, "suhu_c": body.suhu_c,
+                             "pelanggaran": viol}, separators=(",", ":")))
+        return {"id": rid, "batch_id": body.batch_id, "suhu_c": body.suhu_c,
+                "ts": body.ts, "pelanggaran": bool(viol), "sumber": "manual"}
 
     @app.post("/v1/kitchen-logs/tts", tags=["Evidence"])
     async def kitchen_log_tts(body: TtsBody, x_api_key: str | None = Header(default=None),

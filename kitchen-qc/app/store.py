@@ -1283,6 +1283,32 @@ def list_cameras(conn):
              "hls_url": r[4], "webrtc_url": r[5], "zone": r[6], "enabled": bool(r[7])} for r in rows]
 
 
+def ensure_camera(conn, camera_id: str, *, dapur_id: str = "SPPG-01",
+                  zone: str = "dapur", started_by: str | None = None):
+    """Auto-register pasif: siaran (frame/publish) mendaftarkan kameranya
+    sendiri. Pemilik pertama menang — baris ada tidak ditimpa. ID tetap
+    id kamera (path MediaMTX/FK); tanggal+pemulai di kolom metadata."""
+    from app import live as _live
+    if not _live.valid_camera_id(camera_id):
+        return None
+    import datetime as _dt
+    now = _dt.datetime.now(_dt.timezone.utc)
+    rtsp = f"rtsp://127.0.0.1:18554/{camera_id}"
+    hls = f"http://127.0.0.1:19888/{camera_id}/index.m3u8"
+    whep = f"http://127.0.0.1:19889/{camera_id}/whep"
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO cameras(id,dapur_id,name,rtsp_url,hls_url,webrtc_url,"
+            "zone,enabled,desired_state,runtime_state,created_at,started_by,started_at) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,1,'stopped','stopped',%s,%s,%s) "
+            "ON CONFLICT (id) DO NOTHING RETURNING id",
+            (camera_id, dapur_id, camera_id, rtsp, hls, whep, zone, now,
+             started_by, now))
+        row = cur.fetchone()
+    conn.commit()
+    return row[0] if row else camera_id
+
+
 def save_cctv_snapshot(conn, *, camera_id, frame_id, captured_at=None):
     """Snapshot terakhir per kamera untuk status live (discovery tanpa ketik ID)."""
     with conn.cursor() as cur:

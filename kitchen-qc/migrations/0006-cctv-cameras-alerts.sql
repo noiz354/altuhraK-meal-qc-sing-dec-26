@@ -17,3 +17,7 @@ CREATE TABLE IF NOT EXISTS alerts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_alerts_camera_created ON alerts(camera_id, created_at DESC);
+
+-- 2026-12-02: auto-register siaran — siapa mulai + kapan (tanpa ubah ID kamera).
+ALTER TABLE cameras ADD COLUMN IF NOT EXISTS started_by TEXT;
+ALTER TABLE cameras ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ;
