@@ -3529,6 +3529,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.post("/v1/qc/photos")
     async def qc_photo(request: Request, file: UploadFile = File(...), mode: str = Form(default="qc"),
                         camera_id: str | None = Form(default=None),
+                        batch_id: str | None = Form(default=None),
                         rung: str | None = Form(default=None),
                         idempotency_key: str | None = Header(default=None),
                         x_api_key: str | None = Header(default=None)):
