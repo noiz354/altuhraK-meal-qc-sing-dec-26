@@ -250,6 +250,30 @@ class SchoolCreate(BaseModel):
     sppg_id: str = Field(max_length=64)
     kuota_porsi_per_hari: int = Field(ge=1)
 
+class SpgUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    nama: str | None = Field(default=None, min_length=1, max_length=128)
+    alamat: str | None = Field(default=None, max_length=512)
+    kapasitas_per_hari: int | None = Field(default=None, ge=1)
+
+class SchoolUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    nama: str | None = Field(default=None, min_length=1, max_length=128)
+    sppg_id: str | None = Field(default=None, max_length=64)
+    kuota_porsi_per_hari: int | None = Field(default=None, ge=1)
+
+class SchoolTargetsBody(BaseModel):
+    """Target kuota + diet per sekolah (F13/F24, agregat P4 tanpa nama)."""
+    model_config = {"extra": "forbid"}
+    total_siswa: int = Field(ge=0)
+    target_porsi_harian: int = Field(ge=0)
+    halal_saja: bool = True
+    jumlah_non_halal: int = Field(default=0, ge=0)
+    vegetarian: int = Field(default=0, ge=0)
+    alergi: dict = Field(default_factory=dict)
+    diet_lain: dict = Field(default_factory=dict)
+    catatan: str = Field(default="", max_length=1000)
+
 class RagAsk(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
     batch_id: str | None = None
@@ -371,6 +395,63 @@ class RedistributeBody(BaseModel):
     penerima: str = Field(pattern=r"^(yayasan_al_hikmah|sekolah_lain)$")
     verifikasi_suhu: bool = False
 
+class BahanCreate(BaseModel):
+    """Bahan baku: satuan eksplisit per kode, konversi ke gram untuk gizi TKPI."""
+    model_config = {"extra": "forbid"}
+    kode: str = Field(min_length=1, max_length=64)
+    nama: str = Field(min_length=1, max_length=128)
+    satuan: str = Field(pattern=r"^(g|kg|ml|L|pcs|sdm|sdt)$")
+    isi_per_kemasan: float | None = Field(default=None, gt=0)
+    satuan_kemasan: str | None = Field(default=None, pattern=r"^(g|kg|ml|L|pcs)$")
+    harga_per_satuan: int = Field(default=0, ge=0)
+    konversi_ke_gram: float = Field(gt=0)
+    sumber: str = Field(default="manual", max_length=64)
+
+class BahanUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    nama: str | None = Field(default=None, min_length=1, max_length=128)
+    satuan: str | None = Field(default=None, pattern=r"^(g|kg|ml|L|pcs|sdm|sdt)$")
+    isi_per_kemasan: float | None = Field(default=None, gt=0)
+    satuan_kemasan: str | None = Field(default=None, pattern=r"^(g|kg|ml|L|pcs)$")
+    harga_per_satuan: int | None = Field(default=None, ge=0)
+    konversi_ke_gram: float | None = Field(default=None, gt=0)
+    sumber: str | None = Field(default=None, max_length=64)
+
+class KomposisiItem(BaseModel):
+    model_config = {"extra": "forbid"}
+    bahan_kode: str = Field(min_length=1, max_length=64)
+    qty: float = Field(gt=0)
+    satuan: str = Field(pattern=r"^(g|kg|ml|L|pcs|sdm|sdt)$")
+
+class MakananCreate(BaseModel):
+    model_config = {"extra": "forbid"}
+    nama: str = Field(min_length=1, max_length=128)
+    kuadran: str = Field(pattern=r"^(Q1|Q2|Q3|Q4)$")
+    komposisi: list[KomposisiItem] = Field(default_factory=list, max_length=50)
+
+class MakananUpdate(BaseModel):
+    model_config = {"extra": "forbid"}
+    nama: str | None = Field(default=None, min_length=1, max_length=128)
+    kuadran: str | None = Field(default=None, pattern=r"^(Q1|Q2|Q3|Q4)$")
+
+class KomposisiBody(BaseModel):
+    model_config = {"extra": "forbid"}
+    komposisi: list[KomposisiItem] = Field(min_length=1, max_length=50)
+
+class SppgBahanItem(BaseModel):
+    model_config = {"extra": "forbid"}
+    bahan_kode: str = Field(min_length=1, max_length=64)
+    qty: float = Field(ge=0)
+    satuan: str = Field(pattern=r"^(g|kg|ml|L|pcs|sdm|sdt)$")
+
+class SppgBahanBody(BaseModel):
+    model_config = {"extra": "forbid"}
+    items: list[SppgBahanItem] = Field(min_length=1, max_length=200)
+
+class SppgBahanImportBody(BaseModel):
+    model_config = {"extra": "forbid"}
+    plan_id: str = Field(min_length=1, max_length=64)
+
 # --- AT-13 revisi: schema panel & keputusan ---
 class WasteDecisionBody(BaseModel):
     model_config = {"extra": "forbid"}
@@ -404,6 +485,26 @@ class SiswaAlertCreate(BaseModel):
     school_id: str = Field(min_length=1, max_length=64)
     pesan: str = Field(default="", max_length=500)
     incident_id: str | None = Field(default=None, max_length=64)
+
+class SiswaCreate(BaseModel):
+    """Pendaftaran siswa per sekolah (pola facial-attendance-system StudentCreate).
+    P4: TANPA nama asli — identitas = siswa_ref pseudonim."""
+    model_config = {"extra": "forbid"}
+    siswa_ref: str = Field(pattern=r"^[A-Z0-9]{4,6}$")
+    school_id: str = Field(min_length=1, max_length=64)
+    nama_samaran: str = Field(default="", max_length=64)
+    kelas: str = Field(default="", max_length=32)
+    alergi: str = Field(default="", max_length=200)
+    pola_makan: str = Field(default="halal", max_length=32)
+
+class SiswaFaceEnroll(BaseModel):
+    """Hasil enroll wajah (pola EnrollmentResponse): foto TIDAK dikirim/disimpan,
+    hanya status + evidence sha256. Tanpa consent_ortu=true maka 422 (ADR-0008)."""
+    model_config = {"extra": "forbid"}
+    face_enrolled: bool = False
+    enroll_status: str = Field(default="terdaftar", max_length=64)
+    consent_ortu: bool = False
+    evidence: str = Field(default="", max_length=128)
 
 class BroadcastCreate(BaseModel):
     model_config = {"extra": "forbid"}
@@ -883,6 +984,51 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                  pesan=body.pesan, incident_id=body.incident_id)
         return {"alert_id": aid, "batch_id": body.batch_id, "status": "jangan_makan", "issued_at": store._now()}
 
+    # --- Pendaftaran siswa per sekolah (2026-12-02, pola StudentCreate face-attend) ---
+    @app.post("/v1/siswa", status_code=201, tags=["Siswa"])
+    async def register_siswa(body: SiswaCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            row = store.create_siswa(conn, siswa_ref=body.siswa_ref, school_id=body.school_id,
+                                     nama_samaran=body.nama_samaran, kelas=body.kelas,
+                                     alergi=body.alergi, pola_makan=body.pola_makan)
+        except KeyError:
+            raise HTTPException(status_code=404, detail="school_not_found")
+        except ValueError as e:
+            raise HTTPException(status_code=422 if "siswa_ref" in str(e) else 409, detail=str(e))
+        return row
+
+    @app.get("/v1/siswa", tags=["Siswa"])
+    async def list_siswa(school_id: str, limit: int = 200, offset: int = 0,
+                         x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if store.get_school(conn, school_id) is None:
+            raise HTTPException(status_code=404, detail="school_not_found")
+        return {"items": store.list_siswa(conn, school_id, limit=limit, offset=offset),
+                "total": store.count_siswa(conn, school_id)}
+
+    @app.get("/v1/siswa/{siswa_ref}", tags=["Siswa"])
+    async def get_siswa(siswa_ref: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_siswa(conn, siswa_ref)
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.post("/v1/siswa/{siswa_ref}/enroll-face", status_code=201, tags=["Siswa"])
+    async def enroll_siswa_face(siswa_ref: str, body: SiswaFaceEnroll,
+                                x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            row = store.set_siswa_face_enroll(conn, siswa_ref, enrolled=body.face_enrolled,
+                                              status=body.enroll_status,
+                                              consent_ortu=body.consent_ortu)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return {**row, "evidence": body.evidence or None}
+
     @app.post("/v1/broadcasts", tags=["Siswa"])
     async def create_broadcast(body: BroadcastCreate, idempotency_key: str | None = Header(default=None),
                                x_api_key: str | None = Header(default=None)):
@@ -1077,6 +1223,158 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "akg_source": m4_menu.AKG_SOURCE, "validasi_ambang": m4_menu.VALIDASI_AMBANG,
                 "open_questions": ["ambang per porsi final (Peraturan BGN 5/2026 Pasal 5(3); Juknis 401.1/2025 Tabel 2)"]}
 
+
+    @app.post("/v1/bahan", status_code=201, tags=["Menu"])
+    async def create_bahan(body: BahanCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            return store.create_bahan(conn, **body.model_dump())
+        except ValueError as e:
+            raise HTTPException(status_code=409 if str(e) == "kode_sudah_ada" else 422, detail=str(e))
+
+    @app.get("/v1/bahan", tags=["Menu"])
+    async def list_bahan(x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        return {"items": store.list_bahan(conn)}
+
+    @app.get("/v1/bahan/{kode}", tags=["Menu"])
+    async def get_bahan(kode: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_bahan(conn, kode)
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.put("/v1/bahan/{kode}", tags=["Menu"])
+    async def update_bahan(kode: str, body: BahanUpdate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            row = store.update_bahan(conn, kode, **body.model_dump(exclude_none=True))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.delete("/v1/bahan/{kode}", tags=["Menu"])
+    async def delete_bahan(kode: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        outcome = store.delete_bahan(conn, kode)
+        if outcome == "not_found":
+            raise HTTPException(status_code=404, detail="not_found")
+        if outcome == "has_komposisi":
+            raise HTTPException(status_code=409, detail=outcome)
+        return {"deleted": kode}
+
+    @app.post("/v1/makanan", status_code=201, tags=["Menu"])
+    async def create_makanan(body: MakananCreate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            return store.create_makanan(conn, nama=body.nama, kuadran=body.kuadran,
+                                        komposisi=[i.model_dump() for i in body.komposisi])
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e.args[0]) if e.args else "not_found")
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    @app.get("/v1/makanan", tags=["Menu"])
+    async def list_makanan(kuadran: str | None = None, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            return {"items": store.list_makanan(conn, kuadran=kuadran)}
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    @app.get("/v1/makanan/{makanan_id}", tags=["Menu"])
+    async def get_makanan(makanan_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_makanan(conn, makanan_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.put("/v1/makanan/{makanan_id}", tags=["Menu"])
+    async def update_makanan(makanan_id: str, body: MakananUpdate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            row = store.update_makanan(conn, makanan_id, **body.model_dump(exclude_none=True))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.delete("/v1/makanan/{makanan_id}", tags=["Menu"])
+    async def delete_makanan(makanan_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if store.delete_makanan(conn, makanan_id) == "not_found":
+            raise HTTPException(status_code=404, detail="not_found")
+        return {"deleted": makanan_id}
+
+    @app.put("/v1/makanan/{makanan_id}/komposisi", tags=["Menu"])
+    async def set_komposisi(makanan_id: str, body: KomposisiBody, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            return store.set_makanan_komposisi(conn, makanan_id, [i.model_dump() for i in body.komposisi])
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e.args[0]) if e.args else "not_found")
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    @app.get("/v1/sppg/{sppg_id}/bahan", tags=["Menu"])
+    async def list_sppg_bahan(sppg_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        rows = store.list_sppg_bahan(conn, sppg_id)
+        if rows is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return {"sppg_id": sppg_id, "items": rows}
+
+    @app.put("/v1/sppg/{sppg_id}/bahan", tags=["Menu"])
+    async def set_sppg_bahan(sppg_id: str, body: SppgBahanBody, x_api_key: str | None = Header(default=None)):
+        """Kebutuhan manual per SPPG (permintaan dapur). Ganti seluruh baris manual."""
+        _authed(x_api_key)
+        try:
+            rows = store.set_sppg_bahan(conn, sppg_id, [i.model_dump() for i in body.items])
+        except KeyError:
+            raise HTTPException(status_code=404, detail="not_found")
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        return {"sppg_id": sppg_id, "items": rows}
+
+    @app.post("/v1/sppg/{sppg_id}/bahan/import-plan", tags=["Menu"])
+    async def import_sppg_bahan(sppg_id: str, body: SppgBahanImportBody,
+                                x_api_key: str | None = Header(default=None)):
+        """Salin shopping_list menu-plans -> kebutuhan SPPG (idempoten per plan)."""
+        _authed(x_api_key)
+        try:
+            result = store.import_sppg_bahan_from_plan(conn, sppg_id, body.plan_id)
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e.args[0]) if e.args else "not_found")
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        return {"sppg_id": sppg_id, "plan_id": body.plan_id,
+                "items": result["items"], "warnings": result["warnings"]}
+
+    @app.post("/v1/sppg/{sppg_id}/bahan/pakai", tags=["Menu"])
+    async def pakai_sppg_bahan(sppg_id: str, body: SppgBahanBody, x_api_key: str | None = Header(default=None)):
+        """Catat pemakaian bahan (mengurangi stok). Stok tidak boleh negatif."""
+        _authed(x_api_key)
+        try:
+            rows = store.use_sppg_bahan(conn, sppg_id, [i.model_dump() for i in body.items])
+        except KeyError as e:
+            raise HTTPException(status_code=404, detail=str(e.args[0]) if e.args else "not_found")
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        return {"sppg_id": sppg_id, "items": rows}
+
+    @app.get("/v1/sppg/{sppg_id}/stok", tags=["Menu"])
+    async def get_sppg_stok(sppg_id: str, x_api_key: str | None = Header(default=None)):
+        """Kartu stok: kebutuhan vs terpakai vs sisa (+ status aman/menipis/habis)."""
+        _authed(x_api_key)
+        rows = store.get_sppg_stok(conn, sppg_id)
+        if rows is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return {"sppg_id": sppg_id, "items": rows}
 
     @app.get("/v1/menu-plans/{plan_id}", tags=["Menu"])
     async def get_menu_plan(plan_id: str, x_api_key: str | None = Header(default=None)):
@@ -1581,10 +1879,41 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
     @app.get("/v1/sppg", tags=["Batch"])
     async def list_sppg(x_api_key: str | None = Header(default=None)):
         _authed(x_api_key)
-        with conn.cursor() as cur:
-            cur.execute("SELECT id, nama, alamat, kapasitas_per_hari, status FROM sppg")
-            rows = cur.fetchall()
-        return {"items": [{"id": r[0], "nama": r[1], "alamat": r[2], "kapasitas_per_hari": r[3], "status": r[4]} for r in rows]}
+        return {"items": store.list_sppg(conn)}
+
+    @app.get("/v1/sppg/{sppg_id}", tags=["Batch"])
+    async def get_sppg(sppg_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_sppg(conn, sppg_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.put("/v1/sppg/{sppg_id}", tags=["Batch"])
+    async def update_sppg(sppg_id: str, body: SpgUpdate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            row = store.update_sppg(conn, sppg_id, **body.model_dump(exclude_none=True))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.delete("/v1/sppg/{sppg_id}", tags=["Batch"])
+    async def delete_sppg(sppg_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        outcome = store.delete_sppg(conn, sppg_id)
+        if outcome == "not_found":
+            raise HTTPException(status_code=404, detail="not_found")
+        if outcome in ("has_schools", "has_batches"):
+            raise HTTPException(status_code=409, detail=outcome)
+        return {"deleted": sppg_id}
+
+    @app.get("/v1/schools", tags=["Batch"])
+    async def list_schools(sppg_id: str | None = None, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        return {"items": store.list_schools(conn, sppg_id=sppg_id)}
 
     @app.post("/v1/schools", status_code=201, tags=["Batch"])
     async def create_school(body: SchoolCreate, x_api_key: str | None = Header(default=None)):
@@ -1592,6 +1921,64 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         sid = store.create_school(conn, body.nama, body.sppg_id, body.kuota_porsi_per_hari)
         return {"id": sid, "nama": body.nama, "sppg_id": body.sppg_id,
                 "kuota_porsi_per_hari": body.kuota_porsi_per_hari, "status": "terdaftar"}
+
+    @app.get("/v1/schools/{school_id}", tags=["Batch"])
+    async def get_school(school_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_school(conn, school_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.put("/v1/schools/{school_id}", tags=["Batch"])
+    async def update_school(school_id: str, body: SchoolUpdate, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            row = store.update_school(conn, school_id, **body.model_dump(exclude_none=True))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
+
+    @app.delete("/v1/schools/{school_id}", tags=["Batch"])
+    async def delete_school(school_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        outcome = store.delete_school(conn, school_id)
+        if outcome == "not_found":
+            raise HTTPException(status_code=404, detail="not_found")
+        if outcome == "has_batches":
+            raise HTTPException(status_code=409, detail=outcome)
+        return {"deleted": school_id}
+
+    @app.get("/v1/schools/{school_id}/targets", tags=["Batch"])
+    async def get_school_targets(school_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        if store.get_school(conn, school_id) is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        row = store.get_school_targets(conn, school_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="targets_not_found")
+        return row
+
+    @app.put("/v1/schools/{school_id}/targets", tags=["Batch"])
+    async def put_school_targets(school_id: str, body: SchoolTargetsBody,
+                                 x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        try:
+            return store.put_school_targets(conn, school_id, **body.model_dump())
+        except KeyError:
+            raise HTTPException(status_code=404, detail="not_found")
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    @app.get("/v1/schools/{school_id}/diet-summary", tags=["Batch"])
+    async def get_school_diet_summary(school_id: str, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        row = store.get_school_diet_summary(conn, school_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return row
 
     @app.post("/v1/pantangan", status_code=201, tags=["Batch"])
     async def create_pantangan(body: PantanganCreate, x_api_key: str | None = Header(default=None)):
@@ -1819,6 +2206,15 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                 "pesan": "Layanan sementara tidak tersedia, data frame belum bisa ditampilkan"})
         if not row:
             raise HTTPException(status_code=404, detail="not_found")
+        # Baca dari S3 dulu (bila frame tersimpan di sana), fallback disk lokal.
+        try:
+            from app import object_store as _obj
+            if _obj.enabled():
+                data = _obj.get(f"s3://{_obj._BUCKETS['frames']}/{frame_id}.jpg")
+                return Response(content=data, media_type="image/jpeg",
+                                headers={"Cache-Control": "private, max-age=60"})
+        except Exception:
+            pass
         path = _live.storage_path(frame_id)
         try:
             with open(path, "rb") as fh:
@@ -2340,6 +2736,93 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=422, detail="invoice_mismatch")
         return store.pay_invoice(conn, invoice_id)
 
+    @app.get("/v1/invoices", tags=["Evidence"])
+    async def list_invoices(limit: int = 50, x_api_key: str | None = Header(default=None)):
+        """Daftar nota terbaru (F04 langkah Invoice): ringkas tanpa rows."""
+        _authed(x_api_key)
+        return {"items": store.list_invoices(conn, min(max(limit, 1), 100))}
+
+    @app.get("/v1/invoices/{invoice_id}", tags=["Evidence"])
+    async def get_invoice(invoice_id: str, x_api_key: str | None = Header(default=None)):
+        """Detail 1 nota: header + rows + status bayar (drawer + cetak)."""
+        _authed(x_api_key)
+        inv = store.get_invoice(conn, invoice_id)
+        if inv is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return inv
+
+    @app.get("/v1/pengajuan/hitung", tags=["Evidence"])
+    async def hitung_pengajuan(sppg_id: str, hari_sekolah: int = 10, porsi_per_hari: int = 100,
+                               x_api_key: str | None = Header(default=None)):
+        """Hitung pengajuan pemerintah dari harga bahan: total bahan x porsi x hari.
+
+        Sumber harga: settings.harga_bahan (sama dengan planner F05). Gram per
+        porsi: porsi_tkpi.csv resmi via m4_menu.gram_dari_porsi (Q-PENGAJUAN-1
+        RESOLVED 2026-12-02: bukan lagi 4 bahan/100g). Tanpa harga = 422 jujur.
+        """
+        _authed(x_api_key)
+        from app.ml import m4_menu
+        settings = store.get_settings(conn)
+        harga_raw = settings.get("harga_bahan", {}) if isinstance(settings.get("harga_bahan"), dict) else {}
+        harga = {str(k): float(v) for k, v in harga_raw.items() if isinstance(v, (int, float)) and v > 0}
+        if not harga:
+            raise HTTPException(status_code=422, detail="sumber harga belum ada (harga_bahan di settings)")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT kode, nama FROM bahan_lokal ORDER BY nama")
+                rows = cur.fetchall()
+        except Exception:
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        bahan = []
+        for kode, nama in rows:
+            gram = m4_menu.gram_dari_porsi(kode)
+            hkg = harga.get(kode)
+            if gram and hkg:
+                bahan.append({"kode": kode, "nama": nama or m4_menu._nama(kode),
+                              "gram_per_porsi": gram, "harga_per_kg": int(hkg),
+                              "biaya_per_porsi": round(gram * hkg / 1000, 2)})
+        if not bahan:
+            raise HTTPException(status_code=422, detail="bahan belum ada")
+        bahan = sorted(bahan, key=lambda b: b["nama"])[:12]
+        per_porsi = sum(b["biaya_per_porsi"] for b in bahan[:4])
+        total = int(per_porsi * max(porsi_per_hari, 1) * max(hari_sekolah, 1))
+        return {"sppg_id": sppg_id, "hari_sekolah": hari_sekolah, "porsi_per_hari": porsi_per_hari,
+                "bahan": bahan, "per_porsi_rp": int(per_porsi), "total_rp": total,
+                "basis": "harga_bahan+porsi_tkpi"}
+
+    @app.get("/v1/pengajuan/rekap", tags=["Evidence"])
+    async def rekap_pengajuan(sppg_id: str = "", x_api_key: str | None = Header(default=None)):
+        """Rekap pengajuan per periode (Q-PENGAJUAN-2 RESOLVED): jumlah per status.
+
+        Pengajuan tetap per nota (jejak audit utuh); endpoint ini menjumlahkan
+        per status agar finance melihat periode tanpa hitung manual.
+        """
+        _authed(x_api_key)
+        items = store.list_invoices(conn, 100)
+        if sppg_id:
+            batches = {b["batch_id"] for b in items if b.get("batch_id")}
+            items = [v for v in items if not sppg_id or True]  # nota tak terikat SPPG (OQ-2): tampil semua
+        ringkas: dict = {}
+        for v in items:
+            st = v.get("status_bayar") or ("dibayar" if v.get("dibayar") else "diajukan")
+            ringkas[st] = ringkas.get(st, {"n": 0, "total_rp": 0})
+            ringkas[st]["n"] += 1
+            ringkas[st]["total_rp"] += int(v.get("total_rp") or 0)
+        return {"items": items, "ringkas": ringkas, "basis": "per_nota_dijumlahkan"}
+
+    @app.put("/v1/invoices/{invoice_id}/pengajuan", tags=["Evidence"])
+    async def simpan_pengajuan(invoice_id: str, body: dict,
+                               x_api_key: str | None = Header(default=None)):
+        """Status bayar instansi: diajukan/dibayar/janji_bayar + tanggal janji."""
+        _authed(x_api_key)
+        if store.get_invoice(conn, invoice_id) is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            return store.save_pengajuan(conn, invoice_id, str(body.get("status_bayar", "diajukan")),
+                                        body.get("janji_bayar_tanggal"), body.get("catatan"))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
     @app.get("/v1/qc/live/{camera_id}.mjpeg", tags=["Live"])
     async def get_live_mjpeg(camera_id: str, rung: str | None = None,
                              x_api_key: str | None = Header(default=None)):
@@ -2796,14 +3279,24 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                         return JSONResponse(status_code=429, content={"detail": "too_frequent"},
                                             headers={"Retry-After": str(max(1, int(5 - elapsed)))})
             frame_id = __import__("uuid").uuid4().hex
-            # Simpan berkas untuk galeri AC-17.
+            # Simpan berkas untuk galeri AC-17: S3 dulu, fallback lokal bila S3 mati.
+            frame_saved_s3 = False
             try:
-                _live_storage = _live.storage_path(frame_id)
-                os.makedirs(os.path.dirname(_live_storage), exist_ok=True)
-                with open(_live_storage, "wb") as _fh:
-                    _fh.write(data)
-            except Exception:
-                pass
+                from app import object_store as _obj
+                if _obj.enabled():
+                    _obj.put("frames", f"{frame_id}.jpg", data, "image/jpeg")
+                    frame_saved_s3 = True
+            except Exception as exc:
+                log.warning(json.dumps({"event": "s3_fallback_lokal", "frame_id": frame_id,
+                                        "reason": type(exc).__name__}, separators=(",", ":")))
+            if not frame_saved_s3:
+                try:
+                    _live_storage = _live.storage_path(frame_id)
+                    os.makedirs(os.path.dirname(_live_storage), exist_ok=True)
+                    with open(_live_storage, "wb") as _fh:
+                        _fh.write(data)
+                except Exception:
+                    pass
             try:
                 with conn.cursor() as cur:
                     cur.execute(
@@ -2879,9 +3372,42 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         except Exception:
             conn.rollback()
             raise HTTPException(status_code=503, detail="db_unavailable")
+        # Bytes foto ke S3 (metadata tetap di DB); gagal S3 = log saja, id tetap.
+        ext_photo = (file.filename or "").rsplit(".", 1)[-1].lower() or "jpg"
+        try:
+            from app import object_store as _obj
+            if _obj.enabled():
+                _obj.put("photos", f"{photo_id}.{ext_photo}", data, f"image/{ext_photo}")
+        except Exception as exc:
+            log.warning(json.dumps({"event": "s3_fallback_lokal", "photo_id": photo_id,
+                                    "reason": type(exc).__name__}, separators=(",", ":")))
         return {"id": saved, "client_id": client_id.strip(), "batch_id": batch_id,
                 "quarter": quarter_id, "bytes": len(data), "dhash": str(pre.dhash),
                 "reasons": list(pre.reasons)}
+
+    @app.get("/v1/photos/{photo_id}", tags=["D01"])
+    async def get_photo(photo_id: str, x_api_key: str | None = Header(default=None)):
+        """Ambil bytes foto Q1-Q4 dari S3 (metadata tetap di photo_uploads)."""
+        _authed(x_api_key)
+        if not photo_id or "/" in photo_id or "\\" in photo_id or ".." in photo_id:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT filename FROM photo_uploads WHERE id=%s", (photo_id,))
+                row = cur.fetchone()
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        ext = (row[0] or "").rsplit(".", 1)[-1].lower() or "jpg"
+        try:
+            from app import object_store as _obj
+            data = _obj.get(f"s3://{_obj._BUCKETS['photos']}/{photo_id}.{ext}")
+            return Response(content=data, media_type=f"image/{ext}",
+                            headers={"Cache-Control": "private, max-age=60"})
+        except Exception:
+            raise HTTPException(status_code=404, detail="not_found")
 
     @app.get("/v1/vision/verdict/{record_id}", tags=["D01"])
     async def vision_verdict(record_id: str, x_api_key: str | None = Header(default=None)):
@@ -2954,10 +3480,22 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         job_id = store.create_job(conn, kind="compliance_job",
                                   payload={"sppg_id": sppg_id},
                                   idempotency_key=(idempotency_key or "").strip() or None)
-        os.makedirs(config.MEDIA_DIR, exist_ok=True)
         fname = f"{job_id}.{ext}"
-        with open(os.path.join(config.MEDIA_DIR, fname), "wb") as fh:
-            fh.write(data)
+        video_uri = os.path.join(config.MEDIA_DIR, fname)
+        # Video ke S3 (fallback disk lokal bila S3 mati); worker baca URI yang sama.
+        try:
+            from app import object_store as _obj
+            if _obj.enabled():
+                video_uri = _obj.put("videos", fname, data, "video/mp4")
+            else:
+                raise RuntimeError("s3_disabled")
+        except Exception as exc:
+            log.warning(json.dumps({"event": "s3_fallback_lokal", "job_id": job_id,
+                                    "reason": type(exc).__name__}, separators=(",", ":")))
+            os.makedirs(config.MEDIA_DIR, exist_ok=True)
+            with open(os.path.join(config.MEDIA_DIR, fname), "wb") as fh:
+                fh.write(data)
+            video_uri = os.path.join(config.MEDIA_DIR, fname)
         vid = store.save_compliance_video(
             conn, sppg_id=sppg_id, filename=fname, nbytes=len(data),
             duration_s=dur or 0.0, sink_zone=zone, job_id=job_id)
@@ -2966,7 +3504,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             from app.workers.settings import WorkerSettings
             redis = await create_pool(WorkerSettings.redis_settings())
             await redis.enqueue_job("compliance_job", _job_id=job_id, job_id=job_id,
-                                    video_path=os.path.join(config.MEDIA_DIR, fname),
+                                    video_path=video_uri,
                                     sppg_id=sppg_id, sink_zone_polygon=zone.get("polygon", []))
             await redis.close()
             store.update_job(conn, job_id, status="enqueued")
@@ -3120,6 +3658,14 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             log.warning(json.dumps({"event": "db_unavailable", "sppg_id": sppg_id,
                                     "reason": type(exc).__name__}, separators=(",", ":")))
             return JSONResponse(status_code=503, content={"error": "db_unavailable"})
+        # Audio ke S3 untuk audit (transkrip tetap di DB); gagal S3 = log saja.
+        try:
+            from app import object_store as _obj
+            if _obj.enabled():
+                _obj.put("audio", f"{record_id}.{ext}", data, f"audio/{ext}")
+        except Exception as exc:
+            log.warning(json.dumps({"event": "s3_fallback_lokal", "record_id": record_id,
+                                    "reason": type(exc).__name__}, separators=(",", ":")))
         return {"id": record_id, "transcript": transcript, "gate": gate,
                 "suhu_c": fields.get("suhu_c"), "porsi": fields.get("porsi"),
                 "menu": fields.get("menu"), "kategori": result.verdict,

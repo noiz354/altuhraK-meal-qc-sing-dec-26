@@ -155,6 +155,12 @@ CREATE TABLE IF NOT EXISTS invoice_payments (
   invoice_id TEXT PRIMARY KEY, status TEXT NOT NULL,
   paid_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL
 );
+-- F04 pengajuan pemerintah: status bayar instansi + janji bayar (aditif).
+CREATE TABLE IF NOT EXISTS invoice_pengajuan (
+  invoice_id TEXT PRIMARY KEY, status_bayar TEXT NOT NULL DEFAULT 'diajukan',
+  janji_bayar_tanggal TEXT, catatan TEXT,
+  diajukan_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL
+);
 -- CCTV-03: kamera dapur + alert YOLO (dedup 30 dtk per camera+zone via dedup_key).
 CREATE TABLE IF NOT EXISTS cameras (
   id TEXT PRIMARY KEY, dapur_id TEXT NOT NULL, name TEXT NOT NULL,
@@ -864,6 +870,56 @@ def create_sppg(conn, nama, alamat, kapasitas_per_hari):
     conn.commit()
     return sid
 
+def _sppg_row(r) -> dict:
+    return {"id": r[0], "nama": r[1], "alamat": r[2],
+            "kapasitas_per_hari": r[3], "status": r[4]}
+
+def list_sppg(conn) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, nama, alamat, kapasitas_per_hari, status FROM sppg ORDER BY nama")
+        return [_sppg_row(r) for r in cur.fetchall()]
+
+def get_sppg(conn, sppg_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, nama, alamat, kapasitas_per_hari, status FROM sppg WHERE id=%s", (sppg_id,))
+        r = cur.fetchone()
+        return _sppg_row(r) if r else None
+
+def update_sppg(conn, sppg_id: str, **fields) -> dict | None:
+    allowed = {"nama", "alamat", "kapasitas_per_hari"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed or v is None:
+            continue
+        sets.append(f"{k}=%s")
+        vals.append(v)
+    if not sets:
+        return get_sppg(conn, sppg_id)
+    if "kapasitas_per_hari" in fields and fields["kapasitas_per_hari"] is not None:
+        if int(fields["kapasitas_per_hari"]) < 1:
+            raise ValueError("kapasitas_per_hari minimal 1")
+    with conn.cursor() as cur:
+        cur.execute(f"UPDATE sppg SET {', '.join(sets)} WHERE id=%s", (*vals, sppg_id))
+        gone = cur.rowcount == 0
+    conn.commit()
+    return None if gone else get_sppg(conn, sppg_id)
+
+def delete_sppg(conn, sppg_id: str) -> str:
+    """Hapus SPPG. Return 'deleted' | 'not_found' | 'has_schools' | 'has_batches'."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM sppg WHERE id=%s", (sppg_id,))
+        if not cur.fetchone():
+            return "not_found"
+        cur.execute("SELECT 1 FROM schools WHERE sppg_id=%s LIMIT 1", (sppg_id,))
+        if cur.fetchone():
+            return "has_schools"
+        cur.execute("SELECT 1 FROM batches WHERE sppg_id=%s LIMIT 1", (sppg_id,))
+        if cur.fetchone():
+            return "has_batches"
+        cur.execute("DELETE FROM sppg WHERE id=%s", (sppg_id,))
+    conn.commit()
+    return "deleted"
+
 def create_school(conn, nama, sppg_id, kuota_porsi_per_hari):
     sid = "SCH-" + uuid.uuid4().hex[:6].upper()
     with conn.cursor() as cur:
@@ -874,8 +930,156 @@ def create_school(conn, nama, sppg_id, kuota_porsi_per_hari):
 
 def list_school_ids(conn) -> list[str]:
     with conn.cursor() as cur:
-        cur.execute("SELECT school_id FROM schools")
+        cur.execute("SELECT id FROM schools")
         return [r[0] for r in cur.fetchall()]
+
+def list_schools(conn, sppg_id: str | None = None) -> list[dict]:
+    with conn.cursor() as cur:
+        if sppg_id:
+            cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools "
+                        "WHERE sppg_id=%s ORDER BY nama", (sppg_id,))
+        else:
+            cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools ORDER BY nama")
+        return [{"id": r[0], "nama": r[1], "sppg_id": r[2],
+                 "kuota_porsi_per_hari": r[3], "status": r[4]} for r in cur.fetchall()]
+
+def get_school(conn, school_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools WHERE id=%s", (school_id,))
+        r = cur.fetchone()
+        if not r:
+            return None
+        return {"id": r[0], "nama": r[1], "sppg_id": r[2],
+                "kuota_porsi_per_hari": r[3], "status": r[4]}
+
+def update_school(conn, school_id: str, **fields) -> dict | None:
+    allowed = {"nama", "sppg_id", "kuota_porsi_per_hari"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed or v is None:
+            continue
+        sets.append(f"{k}=%s")
+        vals.append(v)
+    if not sets:
+        return get_school(conn, school_id)
+    if "kuota_porsi_per_hari" in fields and fields["kuota_porsi_per_hari"] is not None:
+        if int(fields["kuota_porsi_per_hari"]) < 1:
+            raise ValueError("kuota_porsi_per_hari minimal 1")
+    with conn.cursor() as cur:
+        cur.execute(f"UPDATE schools SET {', '.join(sets)} WHERE id=%s", (*vals, school_id))
+        gone = cur.rowcount == 0
+    conn.commit()
+    return None if gone else get_school(conn, school_id)
+
+def delete_school(conn, school_id: str) -> str:
+    """Hapus sekolah. Return 'deleted' | 'not_found' | 'has_batches'."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM schools WHERE id=%s", (school_id,))
+        if not cur.fetchone():
+            return "not_found"
+        cur.execute("SELECT 1 FROM batches WHERE school_id=%s LIMIT 1", (school_id,))
+        if cur.fetchone():
+            return "has_batches"
+        cur.execute("DELETE FROM schools WHERE id=%s", (school_id,))
+    conn.commit()
+    return "deleted"
+
+# --- Target kuota + diet per sekolah (F13/F24, agregat P4 tanpa nama) ---
+DIET_ALERGI_KEYS = ("kacang", "susu_sapi", "telur", "gluten", "seafood", "kedelai")
+
+def _diet_row(r) -> dict:
+    alergi = r[5] if isinstance(r[5], dict) else (json.loads(r[5] or "{}") if r[5] else {})
+    diet_lain = r[6] if isinstance(r[6], dict) else (json.loads(r[6] or "{}") if r[6] else {})
+    return {"school_id": r[0], "total_siswa": r[1], "target_porsi_harian": r[2],
+            "halal_saja": bool(r[3]), "jumlah_non_halal": r[4],
+            "vegetarian": r[7] if len(r) > 7 else 0,
+            "alergi": alergi, "diet_lain": diet_lain,
+            "catatan": r[8] if len(r) > 8 else "",
+            "updated_at": r[9] if len(r) > 9 else r[7] if len(r) > 7 else None}
+
+def _validate_diet_targets(school: dict | None, total_siswa: int, target_porsi: int,
+                           halal_saja: bool, jumlah_non_halal: int,
+                           alergi: dict, catatan: str) -> None:
+    if school and target_porsi > int(school.get("kuota_porsi_per_hari") or 0):
+        raise ValueError("target_porsi_harian melebihi kuota_porsi_per_hari")
+    if halal_saja and jumlah_non_halal != 0:
+        raise ValueError("halal_saja=true maka jumlah_non_halal harus 0")
+    if not halal_saja and jumlah_non_halal > total_siswa:
+        raise ValueError("jumlah_non_halal melebihi total_siswa")
+    for k, v in (alergi or {}).items():
+        if k not in DIET_ALERGI_KEYS:
+            raise ValueError(f"alergi tidak dikenal: {k}")
+        if int(v) < 0 or int(v) > total_siswa:
+            raise ValueError(f"alergi {k} di luar 0..total_siswa")
+    if not halal_saja and not (catatan or "").strip():
+        raise ValueError("catatan wajib bila halal_saja=false")
+
+def get_school_targets(conn, school_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT school_id, total_siswa, target_porsi_harian, halal_saja, "
+                        "jumlah_non_halal, alergi, diet_lain, vegetarian, catatan, updated_at "
+                        "FROM school_diet_targets WHERE school_id=%s", (school_id,))
+        except Exception:
+            conn.rollback()
+            return None
+        r = cur.fetchone()
+        return _diet_row(r) if r else None
+
+def put_school_targets(conn, school_id: str, *, total_siswa: int, target_porsi_harian: int,
+                       halal_saja: bool = True, jumlah_non_halal: int = 0,
+                       vegetarian: int = 0, alergi: dict | None = None,
+                       diet_lain: dict | None = None, catatan: str = "") -> dict:
+    school = get_school(conn, school_id)
+    if school is None:
+        raise KeyError("not_found")
+    alergi = dict(alergi or {})
+    diet_lain = dict(diet_lain or {})
+    _validate_diet_targets(school, int(total_siswa), int(target_porsi_harian),
+                           bool(halal_saja), int(jumlah_non_halal), alergi, catatan or "")
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO school_diet_targets(school_id, total_siswa, target_porsi_harian, halal_saja, "
+            "jumlah_non_halal, alergi, diet_lain, vegetarian, catatan, updated_at) "
+            "VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s,%s) "
+            "ON CONFLICT (school_id) DO UPDATE SET total_siswa=EXCLUDED.total_siswa, "
+            "target_porsi_harian=EXCLUDED.target_porsi_harian, halal_saja=EXCLUDED.halal_saja, "
+            "jumlah_non_halal=EXCLUDED.jumlah_non_halal, alergi=EXCLUDED.alergi, "
+            "diet_lain=EXCLUDED.diet_lain, vegetarian=EXCLUDED.vegetarian, "
+            "catatan=EXCLUDED.catatan, updated_at=EXCLUDED.updated_at",
+            (school_id, int(total_siswa), int(target_porsi_harian), bool(halal_saja),
+             int(jumlah_non_halal), json.dumps(alergi, ensure_ascii=False),
+             json.dumps(diet_lain, ensure_ascii=False), int(vegetarian), catatan or "", _now()))
+    conn.commit()
+    return get_school_targets(conn, school_id)
+
+def get_school_diet_summary(conn, school_id: str) -> dict | None:
+    school = get_school(conn, school_id)
+    if school is None:
+        return None
+    targets = get_school_targets(conn, school_id)
+    pantangan: dict[str, int] = {}
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT kategori, COUNT(*) FROM pantangan WHERE school_id=%s GROUP BY kategori", (school_id,))
+            for k, n in cur.fetchall():
+                pantangan[str(k)] = int(n)
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        pantangan = {}
+    selisih, warnings = {}, []
+    if targets:
+        for k, v in (targets.get("alergi") or {}).items():
+            s = int(v or 0) - int(pantangan.get(k, 0))
+            selisih[k] = s
+            if s > 0:
+                warnings.append(f"pantangan {k} tercatat {pantangan.get(k, 0)} < target {v} — cek input F24")
+    gate = "needs_review" if warnings or targets is None else "auto"
+    return {"school_id": school_id, "targets": targets, "pantangan_tercatat": pantangan,
+            "selisih_vs_target": selisih, "warning": warnings, "gate": gate}
 
 # --- F14/F15/F19/F21: rute, jadwal, evaluasi supplier, pembayaran ---
 def upsert_route(conn, sppg_id, supplier, sekolah_ids, suppliers=None):
@@ -1002,6 +1206,76 @@ def pay_invoice(conn, invoice_id):
     return {"invoice_id": invoice_id, "status": "dibayar"}
 
 
+def list_invoices(conn, limit: int = 50) -> list[dict]:
+    """Daftar nota terbaru untuk langkah Invoice (F04): ringkas, tanpa rows."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, batch_id, supplier_teks, total_rp, basis, status_total, revisi, created_at "
+                    "FROM invoices ORDER BY created_at DESC LIMIT %s", (limit,))
+        rows = cur.fetchall()
+    out = []
+    for r in rows:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM invoice_payments WHERE invoice_id=%s", (r[0],))
+            paid = cur.fetchone() is not None
+        with conn.cursor() as cur:
+            cur.execute("SELECT status_bayar, janji_bayar_tanggal, catatan FROM invoice_pengajuan WHERE invoice_id=%s", (r[0],))
+            pj = cur.fetchone()
+        out.append({"id": r[0], "batch_id": r[1], "supplier_teks": r[2], "total_rp": r[3],
+                    "basis": r[4], "status_total": r[5], "revisi": r[6],
+                    "created_at": r[7].isoformat() if r[7] else None, "dibayar": paid,
+                    "status_bayar": (pj[0] if pj else ("dibayar" if paid else "diajukan")),
+                    "janji_bayar_tanggal": pj[1] if pj else None,
+                    "catatan": pj[2] if pj else None})
+    return out
+
+
+def get_invoice(conn, invoice_id: str) -> dict | None:
+    """Detail 1 nota: header + rows + status bayar (untuk drawer + cetak)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, batch_id, photo_uri, rows, total_rp, basis, supplier_teks, "
+                    "total_diketahui, status_total, revisi, created_at FROM invoices WHERE id=%s", (invoice_id,))
+        r = cur.fetchone()
+    if not r:
+        return None
+    import json as _json
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM invoice_payments WHERE invoice_id=%s", (invoice_id,))
+        paid = cur.fetchone() is not None
+    with conn.cursor() as cur:
+        cur.execute("SELECT status_bayar, janji_bayar_tanggal, catatan FROM invoice_pengajuan WHERE invoice_id=%s", (invoice_id,))
+        pj = cur.fetchone()
+    return {"id": r[0], "batch_id": r[1], "photo_uri": r[2],
+            "rows": r[3] if isinstance(r[3], list) else _json.loads(r[3] or "[]"),
+            "total_rp": r[4], "basis": r[5], "supplier_teks": r[6],
+            "total_diketahui": r[7], "status_total": r[8], "revisi": r[9],
+            "created_at": r[10].isoformat() if r[10] else None, "dibayar": paid,
+            "status_bayar": (pj[0] if pj else ("dibayar" if paid else "diajukan")),
+            "janji_bayar_tanggal": pj[1] if pj else None,
+            "catatan": pj[2] if pj else None}
+
+
+def save_pengajuan(conn, invoice_id: str, status_bayar: str, janji_bayar_tanggal: str | None = None, catatan: str | None = None) -> dict:
+    """Simpan status pengajuan pemerintah: diajukan/dibayar/janji_bayar + tanggal janji."""
+    if status_bayar not in ("diajukan", "dibayar", "janji_bayar"):
+        raise ValueError("status_bayar tidak dikenal")
+    if status_bayar == "janji_bayar" and not (janji_bayar_tanggal or "").strip():
+        raise ValueError("janji_bayar wajib ada tanggal")
+    now = _now()
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO invoice_pengajuan(invoice_id, status_bayar, janji_bayar_tanggal, catatan, diajukan_at, updated_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s) "
+                    "ON CONFLICT(invoice_id) DO UPDATE SET status_bayar=EXCLUDED.status_bayar, "
+                    "janji_bayar_tanggal=EXCLUDED.janji_bayar_tanggal, catatan=EXCLUDED.catatan, updated_at=EXCLUDED.updated_at",
+                    (invoice_id, status_bayar, (janji_bayar_tanggal or None), (catatan or None), now, now))
+    if status_bayar == "dibayar":
+        pay_invoice(conn, invoice_id)  # sinkron: status instansi dibayar = lunas internal
+    conn.commit()
+    append_audit(conn, invoice_id, f"pengajuan:{status_bayar}")
+    conn.commit()
+    return {"invoice_id": invoice_id, "status_bayar": status_bayar,
+            "janji_bayar_tanggal": janji_bayar_tanggal or None, "catatan": catatan or None}
+
+
 # --- Pantangan (P4) ---
 def create_pantangan(conn, siswa_ref, kategori):
     pid = uuid.uuid4().hex
@@ -1009,6 +1283,76 @@ def create_pantangan(conn, siswa_ref, kategori):
         cur.execute("INSERT INTO pantangan VALUES (%s,%s,%s,%s)", (pid, siswa_ref, kategori, _now()))
     conn.commit()
     return pid
+
+# --- Siswa per sekolah (2026-12-02, adaptasi pola registrasi face-attend-repos).
+# P4: identitas = siswa_ref pseudonim; TANPA nama asli. Foto wajah TIDAK disimpan
+# (hanya face_enrolled + enroll_status + evidence sha256 di luar tabel ini).
+SISWA_REF_RE = r"^[A-Z0-9]{4,6}$"
+
+def _siswa_row(r) -> dict:
+    return {"siswa_ref": r[0], "school_id": r[1], "nama_samaran": r[2], "kelas": r[3],
+            "alergi": r[4], "pola_makan": r[5], "kontak_ortu": r[6],
+            "face_enrolled": bool(r[7]), "enroll_status": r[8],
+            "consent_ortu": bool(r[9])}
+
+def create_siswa(conn, *, siswa_ref: str, school_id: str, nama_samaran: str = "",
+                 kelas: str = "", alergi: str = "", pola_makan: str = "halal",
+                 kontak_ortu: str | None = None) -> dict:
+    import re as _re
+    ref = (siswa_ref or "").upper()
+    if not _re.match(SISWA_REF_RE, ref):
+        raise ValueError("siswa_ref harus 4-6 huruf/angka (pseudonim, tanpa nama asli)")
+    if get_school(conn, school_id) is None:
+        raise KeyError("school_not_found")
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO siswa(siswa_ref, school_id, nama_samaran, kelas, alergi, "
+                    "pola_makan, kontak_ortu, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+                    "ON CONFLICT (siswa_ref) DO NOTHING",
+                    (ref, school_id, nama_samaran or "", kelas or "", alergi or "",
+                     pola_makan or "halal", kontak_ortu, _now()))
+    conn.commit()
+    row = get_siswa(conn, ref)
+    if row is None:
+        raise ValueError("siswa_ref sudah terdaftar di sekolah lain")
+    if row["school_id"] != school_id:
+        raise ValueError("siswa_ref sudah terdaftar di sekolah lain")
+    return row
+
+def get_siswa(conn, siswa_ref: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT siswa_ref, school_id, nama_samaran, kelas, alergi, pola_makan, "
+                    "kontak_ortu, face_enrolled, enroll_status, consent_ortu "
+                    "FROM siswa WHERE siswa_ref=%s", ((siswa_ref or "").upper(),))
+        r = cur.fetchone()
+        return _siswa_row(r) if r else None
+
+def list_siswa(conn, school_id: str, *, limit: int = 200, offset: int = 0) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT siswa_ref, school_id, nama_samaran, kelas, alergi, pola_makan, "
+                    "kontak_ortu, face_enrolled, enroll_status, consent_ortu FROM siswa "
+                    "WHERE school_id=%s ORDER BY siswa_ref LIMIT %s OFFSET %s",
+                    (school_id, min(500, max(1, limit)), max(0, offset)))
+        return [_siswa_row(r) for r in cur.fetchall()]
+
+def count_siswa(conn, school_id: str) -> int:
+    with conn.cursor() as cur:
+        cur.execute("SELECT COUNT(*) FROM siswa WHERE school_id=%s", (school_id,))
+        return int(cur.fetchone()[0] or 0)
+
+def set_siswa_face_enroll(conn, siswa_ref: str, *, enrolled: bool, status: str = "terdaftar",
+                          consent_ortu: bool = True) -> dict | None:
+    """Tandai hasil enroll wajah (advisory): foto TIDAK disimpan, hanya status.
+    Syarat ADR-0008 (DPIA + consent) dicatat via consent_ortu; tanpa consent
+    maka enrolled wajib False (fail-closed)."""
+    if enrolled and not consent_ortu:
+        raise ValueError("consent_ortu wajib sebelum face_enrolled=true (ADR-0008)")
+    with conn.cursor() as cur:
+        cur.execute("UPDATE siswa SET face_enrolled=%s, enroll_status=%s, consent_ortu=%s "
+                    "WHERE siswa_ref=%s", (bool(enrolled), status, bool(consent_ortu),
+                                           (siswa_ref or "").upper()))
+        gone = cur.rowcount == 0
+    conn.commit()
+    return None if gone else get_siswa(conn, siswa_ref)
 
 # --- Live F11: retensi frame (FR-6) ---
 def purge_live_frames(conn, days: int = 30, now=None, delete_file=None) -> int:
@@ -1442,6 +1786,350 @@ def get_menu_plan(conn, plan_id: str) -> dict | None:
     return {"id": r[0], "sppg_id": r[1], "created_at": r[2],
             "constraints": r[3], "menu_plan": r[4], "shopping_list": r[5],
             "basis": r[6], "gate": r[7]}
+
+# --- Bahan baku + makanan + komposisi per kuadran (F05 lanjutan) ---
+BAHAN_SATUAN = ("g", "kg", "ml", "L", "pcs", "sdm", "sdt")
+MAKANAN_KUADRAN = ("Q1", "Q2", "Q3", "Q4")
+
+def _bahan_row(r) -> dict:
+    return {"kode": r[0], "nama": r[1], "satuan": r[2],
+            "isi_per_kemasan": float(r[3]) if r[3] is not None else None,
+            "satuan_kemasan": r[4], "harga_per_satuan": r[5],
+            "konversi_ke_gram": float(r[6]), "sumber": r[7]}
+
+def list_bahan(conn) -> list[dict]:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT kode, nama, satuan, isi_per_kemasan, satuan_kemasan, "
+                        "harga_per_satuan, konversi_ke_gram, sumber FROM bahan_baku ORDER BY nama")
+        except Exception:
+            conn.rollback()
+            return []
+        return [_bahan_row(r) for r in cur.fetchall()]
+
+def get_bahan(conn, kode: str) -> dict | None:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT kode, nama, satuan, isi_per_kemasan, satuan_kemasan, "
+                        "harga_per_satuan, konversi_ke_gram, sumber FROM bahan_baku WHERE kode=%s", (kode,))
+        except Exception:
+            conn.rollback()
+            return None
+        r = cur.fetchone()
+        return _bahan_row(r) if r else None
+
+def create_bahan(conn, *, kode: str, nama: str, satuan: str,
+                 isi_per_kemasan=None, satuan_kemasan=None,
+                 harga_per_satuan: int = 0, konversi_ke_gram: float,
+                 sumber: str = "manual") -> dict:
+    if satuan not in BAHAN_SATUAN:
+        raise ValueError(f"satuan tidak dikenal: {satuan}")
+    if satuan_kemasan is not None and satuan_kemasan not in BAHAN_SATUAN:
+        raise ValueError(f"satuan_kemasan tidak dikenal: {satuan_kemasan}")
+    if float(konversi_ke_gram) <= 0:
+        raise ValueError("konversi_ke_gram harus > 0")
+    if int(harga_per_satuan) < 0:
+        raise ValueError("harga_per_satuan minimal 0")
+    with conn.cursor() as cur:
+        try:
+            cur.execute(
+                "INSERT INTO bahan_baku(kode, nama, satuan, isi_per_kemasan, satuan_kemasan, "
+                "harga_per_satuan, konversi_ke_gram, sumber, created_at, updated_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (kode, nama, satuan, isi_per_kemasan, satuan_kemasan,
+                 int(harga_per_satuan), float(konversi_ke_gram), sumber, _now(), _now()))
+        except Exception as e:
+            conn.rollback()
+            if "already exists" in str(e) or "duplicate" in str(e).lower():
+                raise ValueError("kode_sudah_ada")
+            raise
+    conn.commit()
+    return get_bahan(conn, kode)
+
+def update_bahan(conn, kode: str, **fields) -> dict | None:
+    allowed = {"nama", "satuan", "isi_per_kemasan", "satuan_kemasan",
+               "harga_per_satuan", "konversi_ke_gram", "sumber"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed or v is None:
+            continue
+        if k in ("satuan", "satuan_kemasan") and v not in BAHAN_SATUAN:
+            raise ValueError(f"satuan tidak dikenal: {v}")
+        if k == "konversi_ke_gram" and float(v) <= 0:
+            raise ValueError("konversi_ke_gram harus > 0")
+        if k == "harga_per_satuan" and int(v) < 0:
+            raise ValueError("harga_per_satuan minimal 0")
+        sets.append(f"{k}=%s")
+        vals.append(v)
+    if not sets:
+        return get_bahan(conn, kode)
+    with conn.cursor() as cur:
+        try:
+            cur.execute(f"UPDATE bahan_baku SET {', '.join(sets)}, updated_at=%s WHERE kode=%s",
+                        (*vals, _now(), kode))
+            gone = cur.rowcount == 0
+        except Exception:
+            conn.rollback()
+            raise
+    conn.commit()
+    return None if gone else get_bahan(conn, kode)
+
+def delete_bahan(conn, kode: str) -> str:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT 1 FROM bahan_baku WHERE kode=%s", (kode,))
+            if not cur.fetchone():
+                return "not_found"
+            cur.execute("SELECT 1 FROM makanan_komposisi WHERE bahan_kode=%s LIMIT 1", (kode,))
+            if cur.fetchone():
+                return "has_komposisi"
+            cur.execute("DELETE FROM bahan_baku WHERE kode=%s", (kode,))
+        except Exception:
+            conn.rollback()
+            return "not_found"
+    conn.commit()
+    return "deleted"
+
+def _komposisi_rows(conn, makanan_id: str) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT bahan_kode, qty, satuan FROM makanan_komposisi WHERE makanan_id=%s", (makanan_id,))
+        return [{"bahan_kode": r[0], "qty": float(r[1]), "satuan": r[2]} for r in cur.fetchall()]
+
+def _makanan_row(conn, r) -> dict:
+    return {"id": r[0], "nama": r[1], "kuadran": r[2],
+            "komposisi": _komposisi_rows(conn, r[0])}
+
+def list_makanan(conn, kuadran: str | None = None) -> list[dict]:
+    with conn.cursor() as cur:
+        try:
+            if kuadran:
+                if kuadran not in MAKANAN_KUADRAN:
+                    raise ValueError(f"kuadran tidak dikenal: {kuadran}")
+                cur.execute("SELECT id, nama, kuadran FROM makanan WHERE kuadran=%s ORDER BY nama", (kuadran,))
+            else:
+                cur.execute("SELECT id, nama, kuadran FROM makanan ORDER BY nama")
+        except ValueError:
+            raise
+        except Exception:
+            conn.rollback()
+            return []
+        return [_makanan_row(conn, r) for r in cur.fetchall()]
+
+def get_makanan(conn, makanan_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT id, nama, kuadran FROM makanan WHERE id=%s", (makanan_id,))
+        except Exception:
+            conn.rollback()
+            return None
+        r = cur.fetchone()
+        return _makanan_row(conn, r) if r else None
+
+def create_makanan(conn, *, nama: str, kuadran: str,
+                   komposisi: list[dict] | None = None) -> dict:
+    if kuadran not in MAKANAN_KUADRAN:
+        raise ValueError(f"kuadran tidak dikenal: {kuadran}")
+    mid = "MKN-" + uuid.uuid4().hex[:6].upper()
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO makanan(id, nama, kuadran, created_at, updated_at) VALUES (%s,%s,%s,%s,%s)",
+                    (mid, nama, kuadran, _now(), _now()))
+    conn.commit()
+    if komposisi:
+        _set_komposisi(conn, mid, komposisi)
+    return get_makanan(conn, mid)
+
+def update_makanan(conn, makanan_id: str, **fields) -> dict | None:
+    allowed = {"nama", "kuadran"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed or v is None:
+            continue
+        if k == "kuadran" and v not in MAKANAN_KUADRAN:
+            raise ValueError(f"kuadran tidak dikenal: {v}")
+        sets.append(f"{k}=%s")
+        vals.append(v)
+    if not sets:
+        return get_makanan(conn, makanan_id)
+    with conn.cursor() as cur:
+        cur.execute(f"UPDATE makanan SET {', '.join(sets)}, updated_at=%s WHERE id=%s",
+                    (*vals, _now(), makanan_id))
+        gone = cur.rowcount == 0
+    conn.commit()
+    return None if gone else get_makanan(conn, makanan_id)
+
+def delete_makanan(conn, makanan_id: str) -> str:
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM makanan WHERE id=%s", (makanan_id,))
+        if not cur.fetchone():
+            return "not_found"
+        cur.execute("DELETE FROM makanan WHERE id=%s", (makanan_id,))
+    conn.commit()
+    return "deleted"
+
+def _set_komposisi(conn, makanan_id: str, komposisi: list[dict]) -> None:
+    if get_makanan(conn, makanan_id) is None:
+        raise KeyError("not_found")
+    if len(komposisi) > 50:
+        raise ValueError("komposisi maksimal 50 baris")
+    seen = set()
+    for item in komposisi:
+        kode = item.get("bahan_kode")
+        if kode in seen:
+            raise ValueError(f"bahan ganda: {kode}")
+        seen.add(kode)
+        if item.get("satuan") not in BAHAN_SATUAN:
+            raise ValueError(f"satuan tidak dikenal: {item.get('satuan')}")
+        if float(item.get("qty") or 0) <= 0:
+            raise ValueError("qty harus > 0")
+        if get_bahan(conn, kode) is None:
+            raise KeyError(f"bahan_not_found:{kode}")
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM makanan_komposisi WHERE makanan_id=%s", (makanan_id,))
+        for item in komposisi:
+            cur.execute("INSERT INTO makanan_komposisi(makanan_id, bahan_kode, qty, satuan, created_at) "
+                        "VALUES (%s,%s,%s,%s,%s)",
+                        (makanan_id, item["bahan_kode"], float(item["qty"]), item["satuan"], _now()))
+    conn.commit()
+
+def set_makanan_komposisi(conn, makanan_id: str, komposisi: list[dict]) -> dict:
+    _set_komposisi(conn, makanan_id, komposisi)
+    return get_makanan(conn, makanan_id)
+
+# --- Kebutuhan bahan per SPPG (F05 lanjutan + F12) ---
+def _sppg_bahan_row(r) -> dict:
+    return {"sppg_id": r[0], "bahan_kode": r[1], "qty": float(r[2]), "satuan": r[3],
+            "sumber": r[4], "plan_id": r[5]}
+
+def list_sppg_bahan(conn, sppg_id: str) -> list[dict] | None:
+    if get_sppg(conn, sppg_id) is None:
+        return None
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT sppg_id, bahan_kode, qty, satuan, sumber, plan_id "
+                        "FROM sppg_bahan WHERE sppg_id=%s ORDER BY bahan_kode", (sppg_id,))
+        except Exception:
+            conn.rollback()
+            return []
+        return [_sppg_bahan_row(r) for r in cur.fetchall()]
+
+def set_sppg_bahan(conn, sppg_id: str, items: list[dict], *,
+                   sumber: str = "manual", plan_id: str | None = None) -> list[dict]:
+    """Ganti seluruh kebutuhan bahan SPPG (sumber manual atau salinan plan)."""
+    if get_sppg(conn, sppg_id) is None:
+        raise KeyError("not_found")
+    if len(items) > 200:
+        raise ValueError("items maksimal 200 baris")
+    seen = set()
+    for it in items:
+        kode = it.get("bahan_kode")
+        if kode in seen:
+            raise ValueError(f"bahan ganda: {kode}")
+        seen.add(kode)
+        if it.get("satuan") not in BAHAN_SATUAN:
+            raise ValueError(f"satuan tidak dikenal: {it.get('satuan')}")
+        if float(it.get("qty") or 0) < 0:
+            raise ValueError("qty minimal 0")
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM sppg_bahan WHERE sppg_id=%s AND sumber=%s",
+                    (sppg_id, sumber if sumber == "manual" else f"plan:{plan_id}"))
+        for it in items:
+            cur.execute("INSERT INTO sppg_bahan(sppg_id, bahan_kode, qty, satuan, sumber, plan_id, updated_at) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                        (sppg_id, it["bahan_kode"], float(it["qty"]), it["satuan"], sumber, plan_id, _now()))
+    conn.commit()
+    return list_sppg_bahan(conn, sppg_id)
+
+def import_sppg_bahan_from_plan(conn, sppg_id: str, plan_id: str) -> list[dict]:
+    """Salin shopping_list menu-plans -> kebutuhan SPPG (sumber plan:<id>).
+
+    Konversi: kode TKPI dicari di bahan_baku; bila ketemu, total_g dijadikan
+    satuan bahan (total_g / konversi_ke_gram); bila tidak, disimpan gram.
+    Idempoten: lari ulang dengan plan sama menimpa baris sumber itu saja
+    (baris manual tidak tersentuh).
+    """
+    if get_sppg(conn, sppg_id) is None:
+        raise KeyError("sppg_not_found")
+    plan = get_menu_plan(conn, plan_id)
+    if plan is None:
+        raise KeyError("plan_not_found")
+    if plan.get("sppg_id") != sppg_id:
+        raise ValueError("plan_beda_sppg")
+    items = []
+    unregistered = []
+    for b in plan.get("shopping_list") or []:
+        kode = b.get("kode")
+        total_g = float(b.get("total_g") or 0)
+        bahan = get_bahan(conn, kode) if kode else None
+        if bahan and float(bahan.get("konversi_ke_gram") or 0) > 0 and bahan.get("satuan") != "g":
+            qty = total_g / float(bahan["konversi_ke_gram"])
+            satuan = bahan["satuan"]
+        else:
+            qty, satuan = total_g, "g"
+            if kode and bahan is None:
+                unregistered.append(kode)
+        items.append({"bahan_kode": kode, "qty": round(qty, 2), "satuan": satuan})
+    rows = set_sppg_bahan(conn, sppg_id, items, sumber=f"plan:{plan_id}", plan_id=plan_id)
+    warnings = [f"{k} belum terdaftar di bahan_baku — qty dalam gram" for k in sorted(set(unregistered))]
+    return {"items": rows, "warnings": warnings}
+
+# --- Kartu stok per SPPG: kebutuhan vs pemakaian (F05 lanjutan) ---
+STOK_BATAS_MENIPIS = 0.2  # sisa < 20% kebutuhan -> menipis
+
+def get_sppg_stok(conn, sppg_id: str) -> list[dict] | None:
+    """Agregat per bahan: butuh (manual+plan) vs pakai -> sisa + status.
+
+    Satuan berbeda tidak dikonversi lintas satuan: agregasi per (kode, satuan).
+    Status: habis (sisa<=0) | menipis (sisa<20% butuh) | aman.
+    """
+    rows = list_sppg_bahan(conn, sppg_id)
+    if rows is None:
+        return None
+    pakai: dict[tuple[str, str], float] = {}
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT bahan_kode, satuan, SUM(qty) FROM sppg_pemakaian "
+                        "WHERE sppg_id=%s GROUP BY bahan_kode, satuan", (sppg_id,))
+            for kode, satuan, total in cur.fetchall():
+                pakai[(kode, satuan)] = float(total or 0)
+        except Exception:
+            conn.rollback()
+    butuh: dict[tuple[str, str], float] = {}
+    for r in rows:
+        butuh[(r["bahan_kode"], r["satuan"])] = butuh.get((r["bahan_kode"], r["satuan"]), 0.0) + float(r["qty"])
+    out = []
+    for (kode, satuan), need in sorted(butuh.items()):
+        used = pakai.get((kode, satuan), 0.0)
+        sisa = round(need - used, 2)
+        status = "habis" if sisa <= 0 else ("menipis" if need > 0 and sisa < need * STOK_BATAS_MENIPIS else "aman")
+        out.append({"bahan_kode": kode, "satuan": satuan, "butuh": round(need, 2),
+                    "terpakai": round(used, 2), "sisa": sisa, "status": status})
+    return out
+
+def use_sppg_bahan(conn, sppg_id: str, items: list[dict]) -> list[dict]:
+    """Catat pemakaian; stok (butuh-pakai) tidak boleh negatif per (kode, satuan)."""
+    if get_sppg(conn, sppg_id) is None:
+        raise KeyError("not_found")
+    if len(items) > 200:
+        raise ValueError("items maksimal 200 baris")
+    stok = {(r["bahan_kode"], r["satuan"]): (r["butuh"], r["terpakai"], r["sisa"])
+            for r in (get_sppg_stok(conn, sppg_id) or [])}
+    for it in items:
+        if it.get("satuan") not in BAHAN_SATUAN:
+            raise ValueError(f"satuan tidak dikenal: {it.get('satuan')}")
+        if float(it.get("qty") or 0) <= 0:
+            raise ValueError("qty harus > 0")
+        key = (it.get("bahan_kode"), it.get("satuan"))
+        sisa = stok.get(key, (0.0, 0.0, 0.0))[2]
+        if float(it["qty"]) > sisa + 1e-9:
+            raise ValueError(f"stok tidak cukup: {it.get('bahan_kode')} sisa {sisa} {it.get('satuan')}")
+    with conn.cursor() as cur:
+        for it in items:
+            cur.execute("INSERT INTO sppg_pemakaian(id, sppg_id, bahan_kode, qty, satuan, created_at) "
+                        "VALUES (%s,%s,%s,%s,%s,%s)",
+                        (__import__("uuid").uuid4().hex, sppg_id, it["bahan_kode"],
+                         float(it["qty"]), it["satuan"], _now()))
+    conn.commit()
+    return get_sppg_stok(conn, sppg_id)
 
 def update_outbox(conn, oid: str, *, status: str, last_error: str | None = None, attempts: int | None = None):
     with conn.cursor() as cur:
