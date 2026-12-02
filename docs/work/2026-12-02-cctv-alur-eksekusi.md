@@ -24,6 +24,7 @@ Hasil perintah verifikasi prompt (4 file test), manual curl, dan gerbang uji liv
 ## 5. Open question
 
 - `Q-CCTV-PROMPT-1` (warisan prompt): pola auth gambar — fetch+header lalu object URL (pola yang sudah dipakai `LiveTile`/`LiveGallery`) vs URL bertiket. Keputusan sementara: pertahankan fetch+header (sudah konsisten di halaman ini).
+- `Q-CCTV-SEGMEN-1` (next feature, 2026-12-02): segmen/VLM dari siaran live. Sekarang segmen+VLM hanya untuk klip unggahan (`POST /v1/qc/videos` → `compliance_job` → `segments` → `analyze`); siaran live (WHIP/WHEP/HLS/frame) hanya mengisi `live_frames`. Bila mau segmen/VLM berjalan tiap streaming, butuh perekam potongan siaran jadi klip `compliance_videos` dulu — di luar cakupan tugas ini.
 
 ## 6. Yang dilewati (wajib bila ada)
 
