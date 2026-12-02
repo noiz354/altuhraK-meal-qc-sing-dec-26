@@ -167,3 +167,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* @source: paket shared di luar root Vite owner (../shared/packages) tidak
+   terdeteksi otomatis Tailwind v4 -> utilitas shadcn tidak pernah dibuat.
+   Tanpa baris ini semua Card/Badge/Table @shared tampil tanpa radius/padding. */
+@source "../../shared/packages";
