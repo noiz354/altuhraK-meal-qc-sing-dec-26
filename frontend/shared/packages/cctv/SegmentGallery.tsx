@@ -81,7 +81,7 @@ export function SegmentGallery({ videoId, api }: { videoId?: string; api?: strin
     <section className="card" aria-label="Galeri segmen video">
       <h2>Galeri segmen + analisa VLM</h2>
       <p className="hint">Tiap segmen tersimpan + snapshot. Advisory VLM, bukan vonis.</p>
-      <label className="field"><span>Video ID</span><input value={vid} onChange={(e) => setVid(e.target.value)} placeholder="isi dari tab video dapur" /></label>
+      <label className="field" htmlFor="seg-video-id"><span>Video ID</span><input id="seg-video-id" value={vid} onChange={(e) => setVid(e.target.value)} placeholder="isi dari tab video dapur" /></label>
       <button className="btn" disabled={busy} onClick={() => void muat()}>Muat galeri</button>{" "}
       <button className="btn" disabled={busy} onClick={() => void potong()}>{busy ? "Memproses…" : "Potong per 10 dtk"}</button>{" "}
       <button className="btn primary" disabled={busy} onClick={() => void analisa()}>{busy ? "Menganalisa…" : "Analisa VLM"}</button>
