@@ -166,17 +166,25 @@ export function CctvPage() {
 
   // Auto-coba WHEP sekali setelah URL publish tiba (urutan: WHEP → HLS).
   // Gagal = catat error lalu jatuh ke HLS; tidak diam-diam.
+  // Catatan race: <video ref> baru ada setelah render mode "webrtc",
+  // jadi naikkan mode dulu, negosiasi di effect terpisah.
   useEffect(() => {
     if (!show || !camId || !camWhep || mode !== "hls") return;
-    let cancelled = false;
-    const ctl = new AbortController();
-    whepAbort.current = ctl;
     setWhepErr(null);
     setMode("webrtc");
     cctvLog("owner", "whep-otomatis-coba", { camId, whep: camWhep });
-    (async () => {
-      const v = whepVideoRef.current;
-      if (!v) { if (!cancelled) setMode(camHls ? "hls" : "snapshot"); return; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, camId, camWhep]);
+
+  useEffect(() => {
+    if (!show || !camId || !camWhep || mode !== "webrtc") return;
+    const v = whepVideoRef.current;
+    if (!v) { cctvLog("owner", "whep-tanpa-elemen-video", { camId }); return; }
+    let cancelled = false;
+    const ctl = new AbortController();
+    whepAbort.current = ctl;
+    cctvLog("owner", "whep-nego-mulai", { camId, whep: camWhep });
+    void (async () => {
       try {
         await playWhep(v, camWhep, ctl.signal);
         if (!cancelled) cctvLog("owner", "whep-otomatis-ok", { camId });
@@ -190,7 +198,7 @@ export function CctvPage() {
     })();
     return () => { cancelled = true; ctl.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [show, camId, camWhep]);
+  }, [show, camId, camWhep, mode]);
 
   function backToList() {
     setShow(false); setCamId(null); setCamHls(null);

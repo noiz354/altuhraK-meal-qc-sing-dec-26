@@ -68,6 +68,7 @@ export function LiveTile({ cameraId, hlsUrl, jpgUrl, apiKey }: Props) {
     cctvLog("tile", "mulai-poll-snapshot", { cameraId, jpgUrl });
     let closed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopPoll = false; // 404 = berhenti total, bukan retry
     const poll = async () => {
       const t0 = Date.now();
       try {
@@ -90,12 +91,14 @@ export function LiveTile({ cameraId, hlsUrl, jpgUrl, apiKey }: Props) {
         if (String(e).includes("HTTP 404")) {
           cctvLog("tile", "snapshot-kosong-belum-siaran", { cameraId });
           setFails(0);
+          stopPoll = true;
           return;
         }
         setFails((f) => f + 1);
         cctvLog("tile", "snapshot-gagal", { cameraId, err: String(e), ms: Date.now() - t0 });
       } finally {
-        if (!closed) timer = setTimeout(poll, REFRESH_S * 1000);
+        // 404 sudah set stopPoll (tidak dijadwalkan ulang).
+        if (!closed && !stopPoll) timer = setTimeout(poll, REFRESH_S * 1000);
       }
     };
     void poll();
