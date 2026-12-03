@@ -662,9 +662,8 @@ export default function App() {
           <>
             <p className="hint"><span className="chip">Data simulasi</span> MBG-2026-11-27-A · SDN 05</p>
             <h1>Unggah bukti</h1>
-            <p>Tangan basah? Tombol besar, tanpa mengetik.</p>
             <label className="field" htmlFor="d01-batch">
-              <span>Kiriman (agar triase terisi)</span>
+              <span>Kiriman</span>
               <Select
                 id="d01-batch"
                 value={uploadBatchId}
@@ -679,7 +678,7 @@ export default function App() {
                 ))}
               </Select>
             </label>
-            <p className="hint" id="d01-batch-hint">Pilih kiriman supaya foto masuk triase batch itu. Tanpa pilihan, foto tersimpan tapi triase tetap kosong.</p>
+            <p className="hint" id="d01-batch-hint">Pilih agar triase terisi.</p>
             <QuarterStepper
               statuses={Object.fromEntries(["Q1","Q2","Q3","Q4"].map((q) => [q, q === kuartal ? "active" : verdict && q === kuartal ? "done" : "pending"] as const)) as Record<Quarter, "done"|"active"|"pending">}
               selected={kuartal as Quarter}
@@ -731,17 +730,18 @@ export default function App() {
             )}
             <label className="field mt-3">
               <span className="hint">Catatan (opsional)</span>
-              <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Contoh: lauk terasa asin, nasi sisa banyak" />
+              <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} aria-describedby="d01-note-hint" />
+              <p className="hint" id="d01-note-hint">Contoh: lauk asin, nasi sisa banyak.</p>
             </label>
             <label className="field mt-3">
-              <span className="hint">Suhu makanan °C (opsional, dicatat, tidak menyimpulkan)</span>
+              <span className="hint">Suhu °C (opsional)</span>
               <input inputMode="decimal" value={suhu} onChange={(e) => setSuhu(e.target.value.replace(/[^0-9.,-]/g, ""))} placeholder="48" />
             </label>
             {verdict && <LegacyVerdictCard verdict={verdict} onPhotoAgain={() => document.getElementById("photo-file")?.click()} />}
             <AiTriageCard triage={verdict ? { category: String((verdict as unknown as { verdict?: string }).verdict || "Q4"), confidence: Number((verdict as unknown as { confidence?: number }).confidence || 0), evidence: Array.isArray((verdict as unknown as { evidence?: unknown }).evidence) ? ((verdict as unknown as { evidence: string[] }).evidence) : [] } : null} />
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
             <button className="btn primary" onClick={() => { if (!file) { setPhotoErr("Foto ompreng belum ada. Ambil foto dulu, ini bukti utama."); return; } setReviewOpen(true); }} disabled={sending}>{sending ? "Mengirim…" : "Kirim bukti"}</button>
-            <p className="hint">Bukti masuk antrean dulu, aman saat sinyal buruk. Foto bukan bukti gizi, keracunan, atau kecurangan.</p>
+            <p className="hint">Foto bukan bukti gizi, keracunan, atau kecurangan.</p>
             <D01OutboxSection quarter={kuartal as Quarter} file={file} recordId={recordId} batchId={uploadBatchId} onRecordId={setRecordId} />
             <OfflinePill online={online} pendingCount={queueCount} />
             {reviewOpen && (
