@@ -17,6 +17,9 @@ import { t } from "./i18n.js";
 
 export type OwnerPage = string;
 
+// Zona tooltip = zona perangkat (badge WIB/WITA/WIT dihitung shell.js dari zona yang sama).
+const DEVICE_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } })();
+
 const NAV: Array<{
   id: string; label: string; tip: string; Icon: typeof Settings;
 }> = [
@@ -51,7 +54,7 @@ export function Topbar({ page, setPage }: { page: OwnerPage; setPage: (p: string
         </Tooltip>
 
         {/* Nav: ikon + label + underline tab aktif */}
-        <nav aria-label="Utama" className="ml-auto flex items-center gap-1">
+        <nav aria-label="Utama" className="owner-nav ml-auto flex items-center gap-1">
           {NAV.map(({ id, label, tip, Icon }) => {
             const active = page === id;
             return (
@@ -83,7 +86,7 @@ export function Topbar({ page, setPage }: { page: OwnerPage; setPage: (p: string
           {/* Jam live: ikon + titik hijau pulse + badge zona */}
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="ml-2 inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-[13px]">
+              <span className="owner-clock ml-2 inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-[13px]">
                 <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
@@ -92,11 +95,11 @@ export function Topbar({ page, setPage }: { page: OwnerPage; setPage: (p: string
                 <Clock />
               </span>
             </TooltipTrigger>
-            <TooltipContent side="bottom">Waktu Indonesia Barat (Asia/Jakarta, UTC+7)</TooltipContent>
+            <TooltipContent side="bottom">{t("Jam perangkat")} · {DEVICE_TZ || "UTC"}</TooltipContent>
           </Tooltip>
 
           {/* Bahasa: pill presisi, tanpa border bertabrakan */}
-          <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--muted)]/50 p-1">
+          <span className="owner-lang ml-2 inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--muted)]/50 p-1">
             <Globe size={14} aria-hidden="true" className="ml-1 shrink-0 text-[var(--muted-fg)]" />
             <LangButtons />
           </span>

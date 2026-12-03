@@ -62,10 +62,13 @@ type MenuPlan = {
   signals_count?: number; _fetchError?: string;
 };
 
-export function useBatchList(): { data: BatchList | null; loading: boolean; error: string | null } {
+export function useBatchList(): { data: BatchList | null; loading: boolean; error: string | null; reload: () => void } {
   const [data, setData] = useState<BatchList | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // nonce: tombol "Coba lagi" memicu fetch ulang tanpa reload halaman.
+  const [nonce, setNonce] = useState(0);
+  const reload = () => { setLoading(true); setError(null); setNonce((n) => n + 1); };
   useEffect(() => {
     let alive = true;
     fetch("/v1/batches", { headers: headers() })
@@ -76,8 +79,8 @@ export function useBatchList(): { data: BatchList | null; loading: boolean; erro
       .then((j) => { if (alive) { setData(j); setLoading(false); } })
       .catch((e: Error) => { if (alive) { setError(e.message); setLoading(false); } });
     return () => { alive = false; };
-  }, []);
-  return { data, loading, error };
+  }, [nonce]);
+  return { data, loading, error, reload };
 }
 
 export function useSettings(): {
@@ -623,4 +626,42 @@ export function useWasteAggregation(): { items: AggRow[]; loading: boolean; erro
     return () => { alive = false; };
   }, []);
   return { items, loading, error };
+}
+
+// --- Kelola per tab (2026-12-04): wrapper baca yang dulu belum ada di owner ---
+export interface ScheduleRow { sppg_id: string; tanggal: string; menu: string; porsi: number }
+export async function listSchedules(sppgId: string, dateFrom = "", dateTo = ""): Promise<{ items: ScheduleRow[] }> {
+  const qs = new URLSearchParams();
+  if (dateFrom) qs.set("date_from", dateFrom);
+  if (dateTo) qs.set("date_to", dateTo);
+  const r = await fetch(`/v1/schedules/${encodeURIComponent(sppgId)}${qs.toString() ? `?${qs}` : ""}`, { headers: headers() });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+export interface BahanCatalogRow { kode: string; nama: string; satuan: string; harga_per_satuan?: number }
+export async function listBahanCatalog(q?: string): Promise<{ items: BahanCatalogRow[] }> {
+  const r = await fetch(`/v1/bahan${q ? `?q=${encodeURIComponent(q)}` : ""}`, { headers: headers() });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+export interface LocationRow { id: string; lat: number; lon: number; jam_makan?: string | null }
+export async function listLocations(kind: "sppg" | "school"): Promise<{ items: LocationRow[] }> {
+  const r = await fetch(`/v1/locations/${kind}`, { headers: headers() });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+export interface RouteRow { sppg_id: string; supplier: string; sekolah_ids: string[] }
+export interface RoutePlanStop { urutan: number; id: string; tiba: string; batas: string | null; terlambat: boolean; muatan: number; jarak_dari_sebelumnya_km: number; batch_id?: string | null }
+export interface RoutePlan {
+  routes: Array<{ kendaraan: number; trip: number; berangkat: string; kembali: string; jarak_km: number; muatan: number; stops: RoutePlanStop[] }>;
+  tidak_terlayani: Array<{ id: string; alasan: string; batch_id?: string | null }>;
+  ringkasan: { jumlah_sekolah: number; kendaraan_dipakai: number; jumlah_trip: number; armada_kurang: boolean; total_jarak_km: number; terlambat: number; baseline_jarak_km: number; hemat_persen: number };
+  advisory?: string; tanggal?: string; mode?: string;
+}
+export interface IncidentRow { incident_id: string; nama_unit?: string | null; sensor_id: string; kondisi: string; pengakuan: string; suhu_puncak: number; batas_ambang?: number | null; tingkat_eskalasi: number; terdeteksi_pada: string }
+export interface BatchRow { batch_id: string; sppg_id: string; school_id: string; tanggal: string; porsi: number; status: string }
+export async function listBatches(): Promise<{ items: BatchRow[] }> {
+  const r = await fetch("/v1/batches", { headers: headers() });
+  if (!r.ok) throw await readError(r);
+  return r.json();
 }

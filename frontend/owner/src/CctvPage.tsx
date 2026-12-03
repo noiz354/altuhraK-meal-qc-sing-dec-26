@@ -79,6 +79,7 @@ function SnapshotDegradasi({ cameraId, apiKey, onStamped }: { cameraId: string; 
 export function CctvPage() {
   const [cams, setCams] = useState<Array<{ id: string; name?: string; zone?: string; status?: string; captured_at?: string; hls_url?: string | null }>>([]);
   const [camErr, setCamErr] = useState<string | null>(null);
+  const [camsLoading, setCamsLoading] = useState(true);
   const [camId, setCamId] = useState<string | null>(null);
   const [camHls, setCamHls] = useState<string | null>(null);
   const [show, setShow] = useState(false);
@@ -120,6 +121,13 @@ export function CctvPage() {
 
   async function loadCams() {
     setCamErr(null);
+    setCamsLoading(true);
+    try { await loadCamsInner(); } finally { setCamsLoading(false); }
+  }
+  // Daftar kamera dimuat otomatis saat halaman dibuka (tadinya wajib tekan tombol dulu).
+  useEffect(() => { void loadCams(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function loadCamsInner() {
     cctvLog("owner", "discover-mulai", {});
     const t0 = Date.now();
     const r = await fetch("/v1/cameras/discover", { headers: { "X-Api-Key": apiKey() } }).catch((e) => {
@@ -246,10 +254,12 @@ export function CctvPage() {
       <section className="card" aria-label="Daftar kamera live">
         <h2>Kamera dapur</h2>
         <p>Pemantauan — bukan bukti QC. Pilih kamera yang live untuk join, tanpa ketik ID.</p>
-        <button className="btn" onClick={() => void loadCams()}>Muat kamera</button>
+        <button className="btn" onClick={() => void loadCams()} disabled={camsLoading}>{camsLoading ? "Memuat…" : "Muat kamera"}</button>
         {camErr && <p className="hint" role="alert">{camErr}</p>}
-        {cams.length === 0 ? (
-          <p className="hint">Belum ada kamera. Tekan Muat kamera dulu.</p>
+        {camsLoading && cams.length === 0 ? (
+          <p className="hint" role="status">Mencari kamera dapur…</p>
+        ) : cams.length === 0 ? (
+          <p className="hint">{camErr ? "Daftar kamera belum bisa dimuat." : "Belum ada kamera terdaftar untuk dapur ini."}</p>
         ) : (
           <ul className="inv-list">
             {cams.map((c) => (
