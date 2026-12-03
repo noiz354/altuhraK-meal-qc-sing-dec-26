@@ -1011,7 +1011,7 @@ export default function App() {
         {tab === "tanya" && (
           <>
             <h1>Tanya SOP dapur</h1>
-            <p className="hint">Jawaban bersitasi atau jujur bila korpus belum ada (D3 OPEN).</p>
+            <p className="hint">Jawaban disertai sumber, atau jujur bila tidak ada dokumen yang cocok.</p>
             <SoraChat apiKey={(import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_KEY || "dev-admin-token"} sppgId="SPPG-01" />
           </>
         )}

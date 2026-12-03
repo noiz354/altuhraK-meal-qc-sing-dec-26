@@ -19,7 +19,7 @@ frontend/admin/src/Providers.tsx 9
 frontend/owner/src/App.tsx 1
 frontend/admin/src/pages/Sidak.tsx 8
 frontend/shared/packages/ui/PageHeader.tsx 0
-frontend/shared/packages/ui/SoraChat.tsx 6
+frontend/shared/packages/ui/SoraChat.tsx 0
 frontend/shared/packages/ui/BatchTimeline.tsx 5
 frontend/admin/src/pages/Ringkasan.tsx 6
 frontend/shared/packages/audio/VoiceWaveform.tsx 5
