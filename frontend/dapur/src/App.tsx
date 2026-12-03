@@ -11,7 +11,11 @@ import { PinSchema } from "@shared/forms";
 import { useReactMediaRecorder } from "@shared/audio/useAudioRecorder";
 import { VoiceWaveform } from "@shared/audio/VoiceWaveform";
 import { useConnectivity } from "@shared/networking/useConnectivity";
-import { Select } from "@shared/ui/shadcn/input";
+import { Select, Input, Textarea } from "@shared/ui/shadcn/input";
+import { Button } from "@shared/ui/shadcn/button";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter, Badge } from "@shared/ui/shadcn/card";
+import { Alert, AlertTitle, AlertDescription } from "@shared/ui/shadcn/feedback";
+import { Dialog, DialogTitle, DialogDescription, DialogActions } from "@shared/ui/shadcn/data";
 import { EmptyState, ErrorState, SuccessState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, SESSION_TTL_MS, SESSION_KEY, isSessionExpired, touchSession } from "@shared/flowGuard";
 import { assessCapture, inspectImage } from "@shared/vision/captureQuality.ts";
@@ -184,10 +188,41 @@ export default function App() {
   const [photoErr, setPhotoErr] = useState("");
   const [photoWarn, setPhotoWarn] = useState<string[]>([]);
   // Pola DeliveryPicker owner: foto dikaitkan ke batch agar qc_records terkait
-  // → triase per-batch terisi. Tanpa batch = foto tanpa kaitan (triase tetap kosong).
+  // → triase per-batch terisi. Batch WAJIB (ADR-0006): bukti tanpa batch
+  // tidak bisa diaudit; tombol lanjut/kirim terkunci sampai batch dipilih.
   const [uploadBatchId, setUploadBatchId] = useState("");
   const [batchOpts, setBatchOpts] = useState<Array<{ batch_id: string; school_id?: string; tanggal?: string; status?: string }>>([]);
   const [batchLoading, setBatchLoading] = useState(false);
+  // Wizard unggah 2 langkah (revisi 2026-12-04, pola flow-forms):
+  // Langkah 1 = perkiraan sisa (anti-bias, sebelum AI menilai);
+  // Langkah 2 = foto & kirim. Foto boleh dipilih duluan — yang dikunci
+  // hanya tombol kirim (syarat: batch + estimasi tersimpan + foto).
+  const [step, setStep] = useState<1 | 2>(1);
+  const [estimasiOk, setEstimasiOk] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const bisaLanjut = uploadBatchId !== "" && estimasiOk;
+  const bisaKirim = uploadBatchId !== "" && estimasiOk && file !== null;
+  const adaProgres = estimasiOk || file !== null || note.trim() !== "" || suhu.trim() !== "" || audioBlob !== null;
+
+  function resetWizard() {
+    setStep(1);
+    setEstimasiOk(false);
+    setFile(null);
+    setPreview(null);
+    setVerdict(null);
+    setNote("");
+    setSuhu("");
+    setAudioBlob(null);
+    setConfirmText("");
+    setPhotoErr("");
+    setPhotoWarn([]);
+    clearDraft("mealqc.dapur.draft");
+  }
+
+  function tekanTutup() {
+    if (adaProgres) { setConfirmReset(true); return; }
+    resetWizard();
+  }
 
   const [apd, setApd] = useState({ kepala: false, mask: false, ceram: false });
   const [labsOn, setLabsOn] = useState(false);
@@ -503,10 +538,42 @@ export default function App() {
         result?: { items?: Array<{ batch_id: string; school_id?: string; tanggal?: string; status?: string }> }; error?: string;
       };
       if (!error && result?.items) setBatchOpts(result.items.slice(0, 60));
-    } catch { /* abaikan: dropdown kosong, foto tetap bisa dikirim tanpa batch */ }
+    } catch { /* abaikan: dropdown kosong, dialog tambah batch memberi jalan keluar */ }
     finally { setBatchLoading(false); }
   }
   useEffect(() => { if (tab === "unggah") void loadBatchOpts(); }, [tab]);
+
+  // Dialog "Kiriman baru": kru buat batch langsung tanpa lewat owner.
+  // SPPG tetap "SPPG-01" (satu dapur), tanggal default hari ini.
+  const [batchDialog, setBatchDialog] = useState(false);
+  const [batchSchool, setBatchSchool] = useState("");
+  const [batchTanggal, setBatchTanggal] = useState(() => new Date().toISOString().slice(0, 10));
+  const [batchPorsi, setBatchPorsi] = useState("100");
+  const [batchSaving, setBatchSaving] = useState(false);
+  const [batchErr, setBatchErr] = useState("");
+
+  async function simpanBatchBaru() {
+    const school = batchSchool.trim().toUpperCase();
+    const porsi = Number(batchPorsi);
+    if (!school) { setBatchErr("Isi kode sekolah dulu (mis. SDN 05)."); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(batchTanggal)) { setBatchErr("Tanggal harus format YYYY-MM-DD."); return; }
+    if (!Number.isInteger(porsi) || porsi < 1 || porsi > 5000) { setBatchErr("Porsi 1–5000."); return; }
+    setBatchSaving(true);
+    setBatchErr("");
+    try {
+      const { result, error } = await import("./api.js").then((m) => m.createBatch(school, batchTanggal, porsi)) as {
+        result?: { batch_id: string }; error?: string;
+      };
+      if (error || !result?.batch_id) { setBatchErr(error || "Gagal membuat kiriman."); return; }
+      setBatchDialog(false);
+      setBatchSchool("");
+      await loadBatchOpts();
+      setUploadBatchId(result.batch_id);
+      setApiStatus("Kiriman baru tercatat dan langsung terpilih.");
+    } finally {
+      setBatchSaving(false);
+    }
+  }
 
   async function submit() {
     if (!file) { setPhotoErr("Foto ompreng belum ada. Ambil foto dulu, ini bukti utama."); setReviewOpen(false); return; }
@@ -656,95 +723,195 @@ export default function App() {
       </div>
       <main className="phone-body" id="konten">
         {tab === "unggah" && (
-          <>
-            <p className="hint"><span className="chip">Data simulasi</span> MBG-2026-11-27-A · SDN 05</p>
-            <h1>Unggah bukti</h1>
-            <label className="field" htmlFor="d01-batch">
-              <span>Kiriman</span>
-              <Select
-                id="d01-batch"
-                value={uploadBatchId}
-                onChange={(e) => setUploadBatchId(e.target.value)}
-                aria-describedby="d01-batch-hint"
-              >
-                <option value="">{batchLoading ? "Memuat kiriman…" : "— tanpa kaitan batch —"}</option>
-                {batchOpts.map((b) => (
-                  <option key={b.batch_id} value={b.batch_id}>
-                    {`${b.school_id ?? ""} · ${b.tanggal ?? ""} · ${b.batch_id.slice(-6)}`}
-                  </option>
-                ))}
-              </Select>
-            </label>
-            <p className="hint" id="d01-batch-hint">Pilih agar triase terisi.</p>
-            <QuarterStepper
-              statuses={Object.fromEntries(["Q1","Q2","Q3","Q4"].map((q) => [q, q === kuartal ? "active" : verdict && q === kuartal ? "done" : "pending"] as const)) as Record<Quarter, "done"|"active"|"pending">}
-              selected={kuartal as Quarter}
-              onSelect={(q) => setKuartal(q)}
-            />
-            <CameraCapture quarter={kuartal as Quarter} templateSrc="/ghost-wadah.webp" onBlob={(blob) => {
-              const file = new File([blob], `d01-${kuartal}.jpg`, { type: blob.type || "image/jpeg" });
-              setFile(file);
-              setPreview(URL.createObjectURL(file));
-              setVerdict(null);
-            }} onPickGallery={() => document.getElementById("photo-gallery")?.click()} />
-            <HumanEstimateInput inspectionId={`d01-${kuartal}`} quarter={kuartal} />
-            {preview && <img src={preview} alt="Foto ompreng" className="mt-2 w-full rounded-lg" />}
-            {/* dua input: kamera (capture) untuk "Foto ulang", galeri tanpa capture untuk "Ambil dari galeri" */}
-            <input id="photo-file" type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
-            <input id="photo-gallery" type="file" accept="image/*" hidden onChange={onPhoto} />
-            {photoErr && <p className="msg fail" role="alert">{photoErr}</p>}
-            {photoWarn.length > 0 && <p className="msg" role="status">Foto bisa diperbaiki: {photoWarn.join(" ")}</p>}
-            <button className="voice" onClick={() => (voiceState === "rec" ? recorder.stopRecording() : void recorder.startRecording())} aria-pressed={voiceState === "rec"}>
-              <span>{voiceState === "rec" ? "● Merekam… klik untuk berhenti" : voiceState === "done" ? "✓ Rekaman siap" : "Rekam pesan suara"}</span>
-            </button>
-            {voiceState === "rec" && <VoiceWaveform />}
-            {confirmText && (
-              <div className="verdict" role="status">
-                <strong>{confirmText}</strong>
-                <p className="hint">Konfirmasi suara: dengarkan, atau tekan putar bila otomatis diblokir.</p>
-                {confirmPesan && <p className="hint">{confirmPesan}</p>}
-                {confirmAudio && (
-                  <audio controls src={confirmAudio} className="min-h-12 w-full">
-                    Putar konfirmasi suara
-                  </audio>
-                )}
+          <Card aria-label="Wizard unggah bukti">
+            <CardHeader>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <CardTitle>Langkah {step} dari 2 · {step === 1 ? "Perkiraan sisa" : "Foto & kirim"}</CardTitle>
+                <CardDescription>
+                  {step === 1
+                    ? "Pilih kiriman, tebak sisa menurut Anda, simpan."
+                    : "Ambil foto ompreng, lalu kirim bukti ke owner."}
+                </CardDescription>
               </div>
-            )}
-            <label className="field mt-3">
-              <span className="hint">Catatan (opsional)</span>
-              <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} aria-describedby="d01-note-hint" />
-              <p className="hint" id="d01-note-hint">Contoh: lauk asin, nasi sisa banyak.</p>
-            </label>
-            <label className="field mt-3">
-              <span className="hint">Suhu °C (opsional)</span>
-              <input inputMode="decimal" value={suhu} onChange={(e) => setSuhu(e.target.value.replace(/[^0-9.,-]/g, ""))} placeholder="48" />
-            </label>
-            {verdict && <LegacyVerdictCard verdict={verdict} onPhotoAgain={() => document.getElementById("photo-file")?.click()} />}
-            <AiTriageCard triage={verdict ? { category: String((verdict as unknown as { verdict?: string }).verdict || "Q4"), confidence: Number((verdict as unknown as { confidence?: number }).confidence || 0), evidence: Array.isArray((verdict as unknown as { evidence?: unknown }).evidence) ? ((verdict as unknown as { evidence: string[] }).evidence) : [] } : null} />
-            {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
-            <button className="btn primary" onClick={() => { if (!file) { setPhotoErr("Foto ompreng belum ada. Ambil foto dulu, ini bukti utama."); return; } setReviewOpen(true); }} disabled={sending}>{sending ? "Mengirim…" : "Kirim bukti"}</button>
-            <p className="hint">Foto bukan bukti gizi, keracunan, atau kecurangan.</p>
-            <D01OutboxSection quarter={kuartal as Quarter} file={file} recordId={recordId} batchId={uploadBatchId} onRecordId={setRecordId} />
-            <OfflinePill online={online} pendingCount={queueCount} />
-            {reviewOpen && (
-              <div className="sheet-backdrop" role="presentation" onClick={() => setReviewOpen(false)}>
-                <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="kirim-title" onClick={(e) => e.stopPropagation()}>
-                  <h2 id="kirim-title">Kirim bukti ke owner?</h2>
-                  <dl className="facts">
-                    <div><dt>Foto</dt><dd>{file ? "Ada" : "Belum ada"}</dd></div>
-                    <div><dt>Kuartal sisa terbanyak</dt><dd>{kuartal}</dd></div>
-                    <div><dt>Suara</dt><dd>{audioBlob ? "Ada" : "Tidak ada"}</dd></div>
-                    <div><dt>Catatan</dt><dd>{note.trim() || "Tidak ada"}</dd></div>
-                    <div><dt>Suhu makanan</dt><dd>{suhu ? `${suhu} °C` : "Tidak dicatat"}</dd></div>
-                  </dl>
-                  <div className="sheet-actions">
-                    <button className="btn" onClick={() => setReviewOpen(false)}>Periksa lagi</button>
-                    <button className="btn primary" onClick={() => void submit()} disabled={sending}>Kirim sekarang</button>
-                  </div>
+              <Button type="button" variant="ghost" size="sm" aria-label="Tutup wizard, kembali ke awal" onClick={tekanTutup}>×</Button>
+            </CardHeader>
+            <CardContent>
+              {step === 1 ? (
+                <>
+                  <label className="flex flex-col gap-1" htmlFor="d01-batch">
+                    <span className="text-sm font-semibold">Kiriman (wajib)</span>
+                    <Select
+                      id="d01-batch"
+                      value={uploadBatchId}
+                      onChange={(e) => setUploadBatchId(e.target.value)}
+                      aria-describedby="d01-batch-hint"
+                    >
+                      <option value="">{batchLoading ? "Memuat kiriman…" : "— pilih kiriman —"}</option>
+                      {batchOpts.map((b) => (
+                        <option key={b.batch_id} value={b.batch_id}>
+                          {`${b.school_id ?? ""} · ${b.tanggal ?? ""} · ${b.batch_id.slice(-6)}`}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                  <p className="hint" id="d01-batch-hint">Wajib: tanpa kiriman, bukti tidak masuk hitungan triase.</p>
+                  <Button type="button" variant="outline" className="w-full" onClick={() => { setBatchErr(""); setBatchDialog(true); }}>
+                    + Kiriman baru
+                  </Button>
+                  <QuarterStepper
+                    statuses={Object.fromEntries(["Q1","Q2","Q3","Q4"].map((q) => [q, q === kuartal ? "active" : verdict && q === kuartal ? "done" : "pending"] as const)) as Record<Quarter, "done"|"active"|"pending">}
+                    selected={kuartal as Quarter}
+                    onSelect={(q) => setKuartal(q)}
+                  />
+                  <HumanEstimateInput
+                    inspectionId={`d01-${kuartal}`}
+                    quarter={kuartal}
+                    batchId={uploadBatchId}
+                    saved={estimasiOk}
+                    onSaved={() => setEstimasiOk(true)}
+                  />
+                </>
+              ) : (
+                <>
+                  {preview && <img src={preview} alt="Foto ompreng" className="w-full rounded-lg" />}
+                  {/* dua input: kamera (capture) untuk "Foto ulang", galeri tanpa capture untuk "Ambil dari galeri" */}
+                  <input id="photo-file" type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
+                  <input id="photo-gallery" type="file" accept="image/*" hidden onChange={onPhoto} />
+                  {photoErr && <Alert variant="destructive"><AlertTitle>Gagal</AlertTitle><AlertDescription>{photoErr}</AlertDescription></Alert>}
+                  {photoWarn.length > 0 && <Alert><AlertTitle>ⓘ Foto bisa diperbaiki</AlertTitle><AlertDescription>Tetap bisa dikirim. {photoWarn.join(" ")}</AlertDescription></Alert>}
+                  <CameraCapture quarter={kuartal as Quarter} templateSrc="/ghost-wadah.webp" onBlob={(blob) => {
+                    const file = new File([blob], `d01-${kuartal}.jpg`, { type: blob.type || "image/jpeg" });
+                    setFile(file);
+                    setPreview(URL.createObjectURL(file));
+                    setVerdict(null);
+                  }} onPickGallery={() => document.getElementById("photo-gallery")?.click()} />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => (voiceState === "rec" ? recorder.stopRecording() : void recorder.startRecording())}
+                    aria-pressed={voiceState === "rec"}
+                  >
+                    <span>{voiceState === "rec" ? "● Merekam… klik untuk berhenti" : voiceState === "done" ? "✓ Rekaman siap" : "Rekam pesan suara (opsional)"}</span>
+                  </Button>
+                  {voiceState === "rec" && <VoiceWaveform />}
+                  {confirmText && (
+                    <div className="verdict" role="status">
+                      <strong>{confirmText}</strong>
+                      <p className="hint">Konfirmasi suara: dengarkan, atau tekan putar bila otomatis diblokir.</p>
+                      {confirmPesan && <p className="hint">{confirmPesan}</p>}
+                      {confirmAudio && (
+                        <audio controls src={confirmAudio} className="min-h-12 w-full">
+                          Putar konfirmasi suara
+                        </audio>
+                      )}
+                    </div>
+                  )}
+                  <label className="flex flex-col gap-1">
+                    <span className="hint">Catatan (opsional)</span>
+                    <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} aria-describedby="d01-note-hint" />
+                    <p className="hint" id="d01-note-hint">Contoh: lauk asin, nasi sisa banyak.</p>
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="hint">Suhu °C (opsional)</span>
+                    <Input inputMode="decimal" value={suhu} onChange={(e) => setSuhu(e.target.value.replace(/[^0-9.,-]/g, ""))} placeholder="48" />
+                  </label>
+                  {verdict && <LegacyVerdictCard verdict={verdict} onPhotoAgain={() => document.getElementById("photo-file")?.click()} />}
+                  <AiTriageCard triage={verdict ? { category: String((verdict as unknown as { verdict?: string }).verdict || "Q4"), confidence: Number((verdict as unknown as { confidence?: number }).confidence || 0), evidence: Array.isArray((verdict as unknown as { evidence?: unknown }).evidence) ? ((verdict as unknown as { evidence: string[] }).evidence) : [] } : null} />
+                  {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
+                  <p className="hint">Foto bukan bukti gizi, keracunan, atau kecurangan.</p>
+                  <D01OutboxSection quarter={kuartal as Quarter} file={file} recordId={recordId} batchId={uploadBatchId} onRecordId={setRecordId} />
+                  <OfflinePill online={online} pendingCount={queueCount} />
+                </>
+              )}
+            </CardContent>
+            <CardFooter className="justify-between">
+              {step === 2 ? (
+                <Button type="button" variant="outline" onClick={() => setStep(1)}>← Kembali</Button>
+              ) : <span />}
+              {step === 1 ? (
+                <div className="flex flex-col items-end gap-1">
+                  <Button type="button" disabled={!bisaLanjut || sending} onClick={() => setStep(2)}>Lanjut ke foto</Button>
+                  {!bisaLanjut && <span className="hint">{uploadBatchId === "" ? "Pilih kiriman dulu." : "Simpan perkiraan dulu."}</span>}
                 </div>
-              </div>
+              ) : (
+                <div className="flex flex-col items-end gap-1">
+                  <Button
+                    type="button"
+                    disabled={!bisaKirim || sending}
+                    onClick={() => {
+                      if (!file) { setPhotoErr("Foto ompreng belum ada. Ambil foto dulu, ini bukti utama."); return; }
+                      setReviewOpen(true);
+                    }}
+                  >{sending ? "Mengirim…" : "Kirim bukti"}</Button>
+                  {!bisaKirim && <span className="hint">{!file ? "Ambil foto dulu." : "Lengkapi langkah 1 dulu."}</span>}
+                </div>
+              )}
+            </CardFooter>
+          </Card>
+        )}
+        {tab === "unggah" && (
+          <p className="hint">
+            {batchLoading ? (
+              "Memuat kiriman…"
+            ) : uploadBatchId ? (
+              <>Kiriman: <strong>{batchOpts.find((b) => b.batch_id === uploadBatchId)?.school_id ?? ""} · {batchOpts.find((b) => b.batch_id === uploadBatchId)?.tanggal ?? ""}</strong></>
+            ) : batchOpts.length > 0 ? (
+              <>Pilih kiriman di Langkah 1 — {batchOpts.length} kiriman tersedia.</>
+            ) : (
+              <>Belum ada kiriman. Buat dulu lewat owner atau API.</>
             )}
-          </>
+          </p>
+        )}
+        {tab === "unggah" && reviewOpen && (
+          <Dialog open={reviewOpen} onClose={() => setReviewOpen(false)} label="Kirim bukti ke owner?">
+            <DialogTitle>Kirim bukti ke owner?</DialogTitle>
+            <DialogDescription>Kiriman {batchOpts.find((b) => b.batch_id === uploadBatchId)?.school_id ?? ""} · kuartal {kuartal}. Foto dinilai AI setelah terkirim.</DialogDescription>
+            <dl className="facts">
+              <div><dt>Foto</dt><dd>{file ? "Ada" : "Belum ada"}</dd></div>
+              <div><dt>Kuartal sisa terbanyak</dt><dd>{kuartal}</dd></div>
+              <div><dt>Suara</dt><dd>{audioBlob ? "Ada" : "Tidak ada"}</dd></div>
+              <div><dt>Catatan</dt><dd>{note.trim() || "Tidak ada"}</dd></div>
+              <div><dt>Suhu makanan</dt><dd>{suhu ? `${suhu} °C` : "Tidak dicatat"}</dd></div>
+            </dl>
+            <DialogActions>
+              <Button variant="outline" onClick={() => setReviewOpen(false)}>Periksa lagi</Button>
+              <Button onClick={() => void submit()} disabled={sending}>Kirim sekarang</Button>
+            </DialogActions>
+          </Dialog>
+        )}
+        {tab === "unggah" && confirmReset && (
+          <Dialog open={confirmReset} onClose={() => setConfirmReset(false)} label="Buang progres?">
+            <DialogTitle>Buang progres dan mulai dari awal?</DialogTitle>
+            <DialogDescription>Perkiraan tersimpan, foto, catatan, dan suhu akan dihapus dari layar ini. Data yang sudah terkirim ke owner tidak ikut terhapus.</DialogDescription>
+            <DialogActions>
+              <Button variant="outline" onClick={() => setConfirmReset(false)}>Lanjutkan</Button>
+              <Button variant="default" onClick={() => { setConfirmReset(false); resetWizard(); }}>Ya, mulai dari awal</Button>
+            </DialogActions>
+          </Dialog>
+        )}
+        {tab === "unggah" && batchDialog && (
+          <Dialog open={batchDialog} onClose={() => setBatchDialog(false)} label="Kiriman baru">
+            <DialogTitle>Kiriman baru</DialogTitle>
+            <DialogDescription>Dapur SPPG-01. Batch langsung terpilih setelah tersimpan.</DialogDescription>
+            <label className="flex flex-col gap-1">
+              <span className="text-sm font-semibold">Kode sekolah (mis. SDN 05)</span>
+              <Input value={batchSchool} onChange={(e) => setBatchSchool(e.target.value.toUpperCase())} placeholder="SDN 05" maxLength={64} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-sm font-semibold">Tanggal</span>
+              <Input type="date" value={batchTanggal} onChange={(e) => setBatchTanggal(e.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-sm font-semibold">Porsi</span>
+              <Input inputMode="numeric" value={batchPorsi} onChange={(e) => setBatchPorsi(e.target.value.replace(/[^0-9]/g, ""))} placeholder="100" />
+            </label>
+            {batchErr && <p className="hint" role="alert">{batchErr}</p>}
+            <DialogActions>
+              <Button variant="outline" onClick={() => setBatchDialog(false)}>Batal</Button>
+              <Button onClick={() => void simpanBatchBaru()} disabled={batchSaving}>{batchSaving ? "Menyimpan…" : "Simpan kiriman"}</Button>
+            </DialogActions>
+          </Dialog>
         )}
         {tab === "tanya" && (
           <>
@@ -756,7 +923,7 @@ export default function App() {
         {tab === "lacak" && (
           <>
             <h1>Lacak batch</h1>
-            <BatchConfirm batchId={recordId || "MBG-2026-1201-0042"} onTrack={() => setTab("live")} />
+            <BatchConfirm batchId={uploadBatchId || recordId || ""} onTrack={() => setTab("live")} />
             <BatchTimeline steps={[{ t: "06.30", label: "Dimasak", actor: "Dapur" }, { t: "08.50", label: "Dikirim", actor: "Sopir" }, { t: "09.12", label: "Diterima", actor: "Sekolah" }, { t: "09.15", label: "Dinilai", actor: "Dapur" }]} />
           </>
         )}

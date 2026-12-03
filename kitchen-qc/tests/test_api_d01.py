@@ -77,10 +77,15 @@ def test_verdict_not_found():
 
 
 def test_estimate_saves_human_band():
+    from app import store
     c = _client()
     h = {"X-API-Key": config.QC_API_KEY}
-    r = c.post("/v1/inspections/insp-1/estimate", headers=h,
-               json={"human_band": "sedang", "quarter_id": "Q2", "batch_id": "b-1", "human_note": "nasi banyak"})
+    # Batch sungguhan: validasi FK menolak batch hantu (batch_not_found).
+    with c:
+        bid = store.create_batch(c.app.state.conn, sppg_id="SPPG-01",
+                                school_id="SCH-01", tanggal="2026-12-04", porsi=100)
+        r = c.post("/v1/inspections/insp-1/estimate", headers=h,
+                   json={"human_band": "sedang", "quarter_id": "Q2", "batch_id": bid, "human_note": "nasi banyak"})
     assert r.status_code == 201
     assert r.json()["human_band"] == "sedang"
 
@@ -90,3 +95,18 @@ def test_estimate_rejects_bad_band():
     r = c.post("/v1/inspections/insp-1/estimate", headers={"X-API-Key": config.QC_API_KEY},
                json={"human_band": "banyak-banget"})
     assert r.status_code == 422
+
+
+def test_estimate_rejects_empty_batch():
+    """Regresi 2026-12-04 (wizard dapur): batch wajib (ADR-0006).
+
+    Bukti tanpa batch tidak bisa diaudit; UI mengunci tombol sampai batch
+    dipilih, backend menolak bila ada klien yang menerobos.
+    """
+    c = _client()
+    for body in ({"human_band": "sedang", "quarter_id": "Q2", "batch_id": ""},
+                 {"human_band": "sedang", "quarter_id": "Q2"}):
+        r = c.post("/v1/inspections/insp-1/estimate", headers={"X-API-Key": config.QC_API_KEY},
+                   json=body)
+        assert r.status_code == 422, r.text
+        assert r.json()["detail"] == "batch_required", r.text

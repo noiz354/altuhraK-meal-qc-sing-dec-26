@@ -24,6 +24,18 @@ export async function listBatches() {
   return { result: body };
 }
 
+export async function createBatch(schoolId: string, tanggal: string, porsi: number, sppgId = "SPPG-01") {
+  const res = await fetch("/v1/batches", {
+    method: "POST",
+    headers: headersAuth({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ sppg_id: sppgId, school_id: schoolId, tanggal, porsi }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { batch_id?: string; detail?: string };
+  if (!res.ok) return { error: body.detail || `HTTP ${res.status}` };
+  if (!body.batch_id) return { error: "batch tidak terbaca" };
+  return { result: body };
+}
+
 export async function uploadVoice(blob: Blob, sppgId: string, idem?: string) {
   const fd = new FormData();
   fd.append("audio", blob, blob.type?.includes("wav") ? "log.wav" : "log.ogg");

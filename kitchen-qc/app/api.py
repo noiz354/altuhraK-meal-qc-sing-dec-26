@@ -4026,6 +4026,12 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=422, detail="human_band_invalid")
         if quarter and quarter not in ("Q1", "Q2", "Q3", "Q4"):
             raise HTTPException(status_code=422, detail="quarter_invalid")
+        # ADR-0006: batch_id wajib di semua resource anak — bukti tanpa batch
+        # tidak bisa diaudit (wizard dapur mengunci tombol sampai batch dipilih;
+        # ini menolak klien yang menerobos). Validasi FK hanya bila terisi
+        # (get_batch None = belum ada baris batch tersebut).
+        if not str(batch_id or "").strip():
+            raise HTTPException(status_code=422, detail="batch_required")
         # inspection_id di sini adalah KUNCI DRAFT KLIEN (mis. "d01-Q4" dari
         # frontend/dapur), bukan entitas yang dibuat lewat POST /v1/inspection.
         # Jadi estimasi boleh membuat barisnya (upsert) — kalau tidak, "Simpan
