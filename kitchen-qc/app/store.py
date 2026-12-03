@@ -1488,9 +1488,19 @@ def list_invoices(conn, limit: int = 50) -> list[dict]:
         with conn.cursor() as cur:
             cur.execute("SELECT status_bayar, janji_bayar_tanggal, catatan FROM invoice_pengajuan WHERE invoice_id=%s", (r[0],))
             pj = cur.fetchone()
+        # Pelunasan ke supplier (terpisah dari "dibayar" instansi): dipakai
+        # pratinjau Bayar supplier di owner agar nota lunas tidak muncul lagi.
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1 FROM supplier_payments WHERE invoice_id=%s", (r[0],))
+                supplier_lunas = cur.fetchone() is not None
+        except Exception:
+            conn.rollback()
+            supplier_lunas = False
         out.append({"id": r[0], "batch_id": r[1], "supplier_teks": r[2], "supplier_id": r[3], "total_rp": r[4],
                     "basis": r[5], "status_total": r[6], "revisi": r[7],
                     "created_at": r[8].isoformat() if r[8] else None, "dibayar": paid,
+                    "supplier_lunas": supplier_lunas,
                     "status_bayar": (pj[0] if pj else ("dibayar" if paid else "diajukan")),
                     "janji_bayar_tanggal": pj[1] if pj else None,
                     "catatan": pj[2] if pj else None})

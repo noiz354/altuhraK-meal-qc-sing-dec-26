@@ -70,6 +70,20 @@ def test_sup1_ikat_dan_bayar_supplier_idempoten():
     assert b2.json()["status"] == "lunas"
 
 
+def test_sup1_daftar_nota_tandai_supplier_lunas():
+    """Pratinjau Bayar supplier (owner Kelola): GET /v1/invoices memberi
+    supplier_lunas agar nota yang sudah dilunasi tidak ditawarkan lagi."""
+    c = TestClient(_app())
+    c.post("/v1/suppliers", headers=_c(c), json={"supplier_id": "SUP-01", "nama": "Tani Makmur"})
+    iid = _seed_invoice(c)
+    c.put(f"/v1/invoices/{iid}/supplier", headers=_c(c), json={"supplier_id": "SUP-01"})
+    before = {v["id"]: v for v in c.get("/v1/invoices", headers=_c(c)).json()["items"]}
+    assert before[iid]["supplier_lunas"] is False
+    c.post(f"/v1/invoices/{iid}/bayar-supplier", headers=_c(c), json={"invoice_id": iid, "metode": "transfer"})
+    after = {v["id"]: v for v in c.get("/v1/invoices", headers=_c(c)).json()["items"]}
+    assert after[iid]["supplier_lunas"] is True
+
+
 def test_sup1_susut_terima_pakai_sisa():
     """susut = terima − pakai − sisa_opname; trace per supplier+bahan."""
     import time as _t

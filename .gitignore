@@ -1,6 +1,8 @@
 # Secret — jangan pernah di-commit (P2)
 .env
 *.env
+.env.local
+.env.*.local
 !.env.example
 !infra/terraform/gcp/config.example.env
 infra/terraform/gcp/terraform.tfvars
