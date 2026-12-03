@@ -36,6 +36,11 @@ kurang. Klarifikasi user: "dibuat per card" = kartu di dalam halaman Kelola yang
 | `kitchen-qc/app/store.py` | `list_invoices` menambah `supplier_lunas` (ada baris di `supplier_payments`) agar tab Bayar tahu nota yang sudah lunas ke supplier |
 | `kitchen-qc/tests/test_supplier_trace.py` | test `test_sup1_daftar_nota_tandai_supplier_lunas` |
 | `kitchen-qc/tests/test_owner_kelola_hub.py` (baru) | 7 test kontrak Kelola kartu |
+| `frontend/owner/src/demo/mockApi.ts` (baru) | **Mode demo**: semua `/v1/*` dijawab data simulasi di browser (dapur, sekolah, kiriman, nota, supplier, jadwal, rute, stok, insiden, sisa, prediksi, menu). Tulis (buat kiriman, bayar supplier, jadwal) mengubah state di memori. Label tetap "Mode demo · data simulasi, bukan data nyata" (P4) |
+| `frontend/owner/src/main.tsx` | `import()` dinamis `demo/mockApi.ts` hanya bila `MODE=demo`; build biasa tidak membawa modul mock |
+| `frontend/owner/package.json` | skrip `dev:demo`, `build:demo` (keluaran `dist-demo/`), `preview:demo` (port 4180) |
+| `frontend/linktree/` (baru) | Halaman linktree (sebelumnya hanya ada di Cloud Run, sumbernya tidak di repo): logo + "Team altuhraK", judul `Meal QC · Linktree` (titik tengah, bukan "—"), pilih bahasa ID/EN (disimpan di `localStorage`), footer sama dengan aplikasi (Team altuhraK, Google Cloud AI Builder Cup 2026, Indonesia) tanpa baris "Region asia-southeast2 · Proyek …". Ikon jadi SVG inline (dulu `unpkg.com/lucide@latest`, skrip pihak ketiga tanpa versi). Typo "pantau menus" diperbaiki |
+| `.gitignore` | `dist-demo/` |
 | `frontend/owner/src/CctvPage.tsx` | Daftar kamera dimuat otomatis saat halaman dibuka + state memuat/kosong/gagal yang jujur (dulu wajib tekan "Muat kamera") |
 | `frontend/owner/src/Topbar.tsx` | Kelas `owner-nav/owner-clock/owner-lang` untuk responsif; tooltip jam mengikuti zona perangkat (dulu selalu "WIB" padahal badge WITA) |
 | `frontend/owner/src/index.css` | Gaya `kl-*` (kartu hub, kartu langkah, segmen, QR + cetak, kalender, rute, stat) desktop + HP; `.owner-topbar { overflow-x: clip }` ≤768px (tooltip nav melebarkan halaman HP ke 503px). Footer menempel di dasar (`#root` flex kolom); gaya kartu error; header HP 2 baris (nav geser horizontal, jam disembunyikan ≤768px); gaya sub-tab Kelola |
@@ -81,6 +86,8 @@ Browser (Vite 5173, data contoh di-mock lewat `fetch` di konsol karena prototipe
 - Jadwal: kalender 14 hari, hari terisi menampilkan menu + porsi, Sabtu/Minggu "Libur".
 - Sistem: insiden "Kulkas daging 2 · 9.4°C batas 5°C · Belum direspons"; form lokasi Sekolah/Dapur.
 - Tanpa key (401): ke-9 kartu menampilkan "Kunci akses aplikasi ditolak server. Hubungi admin. Coba lagi"; tidak ada layar putih.
+- Mode demo: `npm run build:demo` -> `dist-demo/` (exit 0); `npm run preview:demo` -> http://localhost:4180 tanpa backend/key.
+- Linktree (http.server 4190): judul `Meal QC · Linktree`, logo termuat, tombol EN mengganti `lang=en` + semua teks termasuk footer; footer tanpa Region/Proyek.
 - HP 375px: `scrollWidth` 503 -> 375 setelah `overflow-x: clip` di header (hub, Jadwal, Keputusan).
 
 ## 4. Keputusan
@@ -88,6 +95,8 @@ Browser (Vite 5173, data contoh di-mock lewat `fetch` di konsol karena prototipe
 - Kelola memakai pola **kartu -> alur** (bukan tab navbar) sesuai klarifikasi user; tiap kartu satu komponen di `owner/src/kelola/` yang memuat datanya sendiri, sehingga App.tsx turun 1.940 -> ~1.600 baris.
 - QR digambar di klien dengan `qrcode` (MIT) lewat `import()` dinamis; isi QR = `VITE_SEKOLAH_URL/?kode=...` bila di-set, kalau tidak kode mentah (aplikasi Sekolah menerima keduanya).
 - Pelunasan supplier tetap 1 panggilan `POST /v1/invoices/{id}/bayar-supplier` per nota (tanpa endpoint batch baru); hasil per nota dilaporkan.
+- Mode demo = mock `fetch` di klien (bukan backend palsu kedua), aktif hanya lewat `--mode demo`; tidak ada secret/API key prototipe yang diambil.
+- Linktree belum di-deploy ulang ke Cloud Run (aksi ke luar, menunggu persetujuan user).
 - `--noconftest` dipakai karena `conftest.py` autouse membuka koneksi DB (5434 mati); test yang dijalankan hanya kontrak file.
 - API key prototipe **tidak** diambil dari bundle JS deploy; user mengisi `VITE_API_KEY` sendiri di `frontend/owner/.env.local` (P2: secret hanya dari env).
 - Default bahasa EN di `i18n.js` tidak diubah (file bersama, dikunci `test_pwa_shared_modules_in_sync`).
@@ -108,6 +117,8 @@ Browser (Vite 5173, data contoh di-mock lewat `fetch` di konsol karena prototipe
 - Aplikasi lain (dapur, sekolah, admin, sopir, medis, public) belum disentuh.
 - Kelola belum dilihat dengan data asli prototipe (butuh `VITE_API_KEY`); verifikasi memakai data contoh mock di konsol.
 - Hasil "Susun urutan" rute dan pembayaran sungguhan (klik Catat lunas) tidak diklik di browser; bentuk data dicek lewat tipe TS.
+- Linktree baru belum di-deploy; layanan `mealqc-linktree` di Cloud Run masih versi lama.
+- Mode demo hanya untuk aplikasi owner; dapur/sekolah/sopir/dll. belum punya mode demo.
 - `test_supplier_trace.py::test_sup1_daftar_nota_tandai_supplier_lunas` belum dijalankan (butuh PostgreSQL; 5434 mati).
 - Teks Kelola baru belum ada di kamus EN (`lang.js`), mode EN akan campur ID (lihat OQ-UI-1).
 

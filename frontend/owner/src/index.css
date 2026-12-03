@@ -462,3 +462,9 @@ thead th { font-size: 12px; font-weight: 600; }
   .kl-qr-box { position: absolute; left: 0; top: 0; border: 0; }
   .kl-qr-box button { display: none; }
 }
+
+/* Mode demo: label wajib data simulasi (P4), selalu terlihat. */
+.demo-badge { position: fixed; left: 12px; bottom: 12px; z-index: 60; padding: 6px 12px; border-radius: 999px;
+  background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-fg); font-size: 13px; font-weight: 600;
+  box-shadow: 0 2px 8px rgb(0 0 0 / .12); pointer-events: none; }
+@media print { .demo-badge { display: none; } }

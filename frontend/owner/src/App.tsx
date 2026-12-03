@@ -909,7 +909,7 @@ export default function App() {
   if (firstBatchId) {
     const plan = menuState.data as (MenuPlan & { evidence_ui?: EvidenceUi[] }) | null;
     if (plan) {
-      const opt = plan.options[0];
+      const opt = plan.options?.[0];
       const avg7 = plan.sisa_rata7h?.Q4 ?? opt?.sisa_rata7h ?? null;
       const nB = plan.sisa_rata7h?.n_batches ?? null;
       const latest = waste?.Q4 ?? null;
@@ -1557,7 +1557,7 @@ export default function App() {
                       </tbody>
                     </table>
                   )}
-                  <p className="hint">{`Keluhan: ${menuState.data?.signals_count ?? signalsState.items.length} sinyal · Biaya/porsi: ${menuState.data?.options[0]?.biaya_per_porsi ?? "-"}`}</p>
+                  <p className="hint">{`Keluhan: ${menuState.data?.signals_count ?? signalsState.items.length} sinyal · Biaya/porsi: ${menuState.data?.options?.[0]?.biaya_per_porsi ?? "-"}`}</p>
                 </section>
 
                 <section className="card">
