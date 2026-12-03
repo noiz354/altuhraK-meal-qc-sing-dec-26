@@ -45,6 +45,7 @@ function D01OutcomeSection({ recordId }: { recordId: string | null }) {
   const [fbBusy, setFbBusy] = useState(false);
   const [koreksiNote, setKoreksiNote] = useState("");
   const [koreksiOpen, setKoreksiOpen] = useState(false);
+  const [fbDone, setFbDone] = useState<"setuju" | "koreksi" | null>(null);
   if (!recordId) return null;
   if (loading) return <p className="mt-2 text-sm text-on-surface-variant">Menilai foto…</p>;
   if (error) return <p className="mt-2 text-sm text-status-error" role="alert">Gagal mengambil verdict. <button type="button" className="underline" onClick={() => refresh()}>Coba lagi</button></p>;
@@ -61,11 +62,29 @@ function D01OutcomeSection({ recordId }: { recordId: string | null }) {
       const { sendVerdictFeedback } = await import("./api");
       const r = await sendVerdictFeedback(recordId as string, keputusan, koreksiNote.trim()) as { error?: string };
       if (r.error) { setFbMsg(r.error); return; }
+      setFbDone(keputusan);
       setFbMsg(keputusan === "setuju" ? "✓ Disetujui. Terima kasih." : "✓ Koreksi tercatat. Terima kasih.");
       setKoreksiOpen(false);
     } finally {
       setFbBusy(false);
     }
+  }
+
+  // Sudah memberi feedback: kartu diganti status selesai (tombol tidak aktif).
+  // Micro-interaction: fade+sukses pop — hormat motion-reduce.
+  if (fbDone) {
+    return (
+      <div
+        className="motion-safe:animate-[sheet-fade_.25s_ease-out] motion-reduce:animate-none mt-2 rounded-xl border border-[var(--border)] p-3"
+        role="status"
+      >
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <span className="motion-safe:animate-[sheet-up_.25s_cubic-bezier(0.16,1,0.3,1)] motion-reduce:animate-none inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--primary)] text-[var(--on-primary)]" aria-hidden="true">✓</span>
+          {fbDone === "setuju" ? "Anda setuju dengan penilaian ini." : "Koreksi Anda tercatat."}
+        </p>
+        <p className="hint">Foto ini selesai dinilai. Lanjut ke kiriman berikutnya bila ada.</p>
+      </div>
+    );
   }
 
   return (
@@ -135,15 +154,6 @@ function D01OutboxSection({ quarter, file, recordId, batchId, onRecordId, onPend
         <div className="mt-2 text-sm text-status-error">
           ✗ Gagal unggah — <button type="button" className="underline" onClick={() => void outbox.flush()}>Coba lagi</button>
         </div>
-      )}
-      {pendingCount > 0 && (
-        <button
-          type="button"
-          className="mt-2 w-full min-h-12 rounded-xl bg-[var(--warn-bg)] font-semibold text-[var(--warn-fg)]"
-          onClick={() => void outbox.flush()}
-        >
-          Coba kirim {pendingCount} bukti antrean
-        </button>
       )}
     </section>
   );

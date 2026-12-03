@@ -53,7 +53,10 @@ export function VerdictCard({ verdict, onAgree, onCorrect, onRetake }: Props) {
         aria-expanded={expanded}
         className="mt-3 flex min-h-[48px] w-full items-center gap-2 text-sm text-on-surface-variant"
       >
-        {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />} Detail evidence
+        <span className={`inline-flex transition-transform duration-200 motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`} aria-hidden="true">
+          {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </span>
+        Detail evidence
       </button>
       {expanded && (
         <dl className="mt-2 space-y-1 text-sm text-on-surface-variant">
@@ -70,16 +73,30 @@ export function VerdictCard({ verdict, onAgree, onCorrect, onRetake }: Props) {
           <AlertTriangle size={16} /><span>Perlu ditinjau — evidence tidak tersedia</span>
         </div>
       )}
-      <div className="mt-4 flex gap-2">
-        <button type="button" onClick={onAgree} className="flex-1 min-h-[48px] rounded-lg bg-primary text-on-primary font-semibold flex items-center gap-2 px-4">
+      <div className="mt-4 flex flex-col gap-2">
+        <button
+          type="button"
+          onClick={onAgree}
+          className="min-h-[48px] rounded-lg bg-primary font-semibold text-on-primary flex items-center justify-center gap-2 px-4 transition-transform duration-100 ease-out active:scale-[.98] motion-reduce:transition-none motion-reduce:active:scale-100"
+        >
           <Check size={16} /> Setuju
         </button>
-        <button type="button" onClick={onCorrect} className="flex-1 min-h-[48px] rounded-lg border border-outline-variant text-on-surface flex items-center gap-2 px-4">
-          <Pencil size={16} /> Koreksi
-        </button>
-        <button type="button" onClick={onRetake} className="min-h-[48px] rounded-lg px-4 text-on-surface-variant flex items-center gap-2">
-          <RotateCcw size={16} /> Ulang Foto
-        </button>
+        <div className="flex gap-4">
+          <button
+            type="button"
+            onClick={onCorrect}
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-sm text-on-surface transition-colors hover:bg-[var(--muted)] motion-reduce:transition-none"
+          >
+            <Pencil size={14} /> Koreksi
+          </button>
+          <button
+            type="button"
+            onClick={onRetake}
+            className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-sm text-on-surface-variant transition-colors hover:bg-[var(--muted)] motion-reduce:transition-none"
+          >
+            <RotateCcw size={14} /> Ulang Foto
+          </button>
+        </div>
       </div>
     </div>
   );
