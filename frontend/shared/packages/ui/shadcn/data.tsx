@@ -55,6 +55,7 @@ export function Sheet({
   children,
   snap = "half",
   onSnap,
+  side,
 }: {
   open: boolean;
   onClose: () => void;
@@ -62,6 +63,7 @@ export function Sheet({
   children: React.ReactNode;
   snap?: "half" | "full";
   onSnap?: (s: "half" | "full") => void;
+  side?: "bottom" | "right";
 }) {
   if (!open) return null;
   return (
@@ -77,6 +79,7 @@ export function Sheet({
         aria-label={label}
         onClick={(e) => e.stopPropagation()}
         data-snap={snap}
+        data-side={side ?? "bottom"}
       >
         {/* Pola 3 — drag handle: ketuk untuk tukar half/full (visual affordance tarik-tutup) */}
         <button

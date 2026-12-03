@@ -812,6 +812,13 @@
       "source": "product-on-purpose/pm-skills",
       "sourceType": "github"
     },
+    "ui-ux-pro-max": {
+      "commit": "5b57a764fbbe0314fadfc33834c4e4df62b764a4",
+      "computedHash": "ad0fde209f1830bdf4f212eb8c32f03a860b989e6e4af4b1f334be83f7bb97bc",
+      "skillPath": "cli-tool/components/skills/creative-design/ui-ux-pro-max/SKILL.md",
+      "source": "davila7/claude-code-templates",
+      "sourceType": "github"
+    },
     "user-flow-mapping": {
       "commit": "75865a5d037a4cdaa7f409a4ec14ab9b0292920b",
       "computedHash": "57593767bac965def5767650c50bf85ae4b4b6d3baab1361f9c36f0524172634",

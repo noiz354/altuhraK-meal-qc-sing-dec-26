@@ -110,3 +110,32 @@ def test_estimate_rejects_empty_batch():
                    json=body)
         assert r.status_code == 422, r.text
         assert r.json()["detail"] == "batch_required", r.text
+
+
+def test_verdict_feedback_agree_and_correct():
+    """Regresi 2026-12-04: tombol Setuju/Koreksi kartu verdict mati.
+
+    onAgree/onCorrect cuma menutup kartu tanpa menyimpan apa pun.
+    Endpoint ini mencatat feedback ke audit log (setuju/koreksi + catatan).
+    """
+    c = _client()
+    h = {"X-API-Key": config.QC_API_KEY}
+    up = c.post("/v1/qc/photos", headers=h, files={"file": ("a.png", _png_ok())})
+    assert up.status_code == 200, up.text
+    rid = up.json()["id"]
+    # Setuju tanpa catatan
+    r = c.post(f"/v1/vision/verdict/{rid}/feedback", headers=h,
+               json={"keputusan": "setuju"})
+    assert r.status_code == 201, r.text
+    assert r.json()["keputusan"] == "setuju"
+    # Koreksi wajib ada catatan
+    r = c.post(f"/v1/vision/verdict/{rid}/feedback", headers=h,
+               json={"keputusan": "koreksi"})
+    assert r.status_code == 422, r.text
+    r = c.post(f"/v1/vision/verdict/{rid}/feedback", headers=h,
+               json={"keputusan": "koreksi", "catatan": "nasi sebenarnya habis"})
+    assert r.status_code == 201, r.text
+    # record hantu
+    r = c.post("/v1/vision/verdict/tidak-ada/feedback", headers=h,
+               json={"keputusan": "setuju"})
+    assert r.status_code == 404, r.text

@@ -73,6 +73,21 @@ class GatewayVision:
                     break
                 response.raise_for_status()
                 content = response.json()["choices"][0]["message"]["content"]
+                if not isinstance(content, str):
+                    # Sebagian provider mengembalikan content sebagai list blok
+                    # (mis. [{"type":"text","text":"..."}]) — gabungkan teksnya.
+                    try:
+                        content = "".join(
+                            str(b.get("text", "")) for b in content
+                            if isinstance(b, dict))
+                    except TypeError:
+                        content = str(content)
+                # Gemini/OpenRouter kadang membungkus JSON dalam blok kode
+                # markdown (```json ... ```) — kupas dulu sebelum json.loads.
+                import re as _re
+                _m = _re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", content)
+                if _m:
+                    content = _m.group(1)
                 parsed = json.loads(content)
                 return AiResult(verdict=str(parsed["verdict"]),
                                 confidence=float(parsed["confidence"]),
@@ -80,7 +95,11 @@ class GatewayVision:
                                 model=self.model, prompt_version=prompt_version,
                                 latency_ms=int((time.monotonic() - started) * 1000))
             except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
-                last_error = type(exc).__name__
+                # Sertakan potongan pesan asli (max 120 char): nama tipe saja
+                # tidak bisa didiagnosis (mis. TypeError dari confidence:null
+                # vs content:list vs evidence:str — semua "TypeError").
+                detail = f"{type(exc).__name__}:{exc}".strip()
+                last_error = detail[:120] if len(detail) > 120 else detail
                 break
         raise GatewayError(f"vision_gagal:{last_error or 'unknown'}")
 

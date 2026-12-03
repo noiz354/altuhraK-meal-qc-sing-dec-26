@@ -122,3 +122,8 @@ export const sendColdchain = (body: unknown) => reqJson("POST", "/v1/kitchen-log
 export const listZones = (batchId?: string) => reqJson("GET", `/v1/qc/zones${batchId ? `?batch_id=${batchId}` : ""}`);
 export const listAkg = () => reqJson("GET", "/v1/nutrition/akg");
 export const listLocations = (kind: string) => reqJson("GET", `/v1/locations/${kind}`);
+
+/** Feedback kru atas verdict AI (setuju/koreksi). Koreksi wajib ada catatan. */
+export async function sendVerdictFeedback(recordId: string, keputusan: "setuju" | "koreksi", catatan = "") {
+  return reqJson("POST", `/v1/vision/verdict/${encodeURIComponent(recordId)}/feedback`, { keputusan, catatan });
+}

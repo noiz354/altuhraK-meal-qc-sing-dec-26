@@ -4012,6 +4012,39 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=404, detail="not_found")
         return row
 
+    @app.post("/v1/vision/verdict/{record_id}/feedback", status_code=201, tags=["D01"])
+    async def vision_feedback(record_id: str, body: dict,
+                              x_api_key: str | None = Header(default=None)):
+        """Feedback kru atas verdict AI (setuju/koreksi). Dicatat di audit log.
+
+        Regresi 2026-12-04: tombol Setuju/Koreksi di kartu verdict dapur mati
+        (cuma menutup kartu). Sekarang kedua aksi menyimpan ke server.
+        Koreksi wajib menyertakan catatan agar bisa ditindaklanjuti.
+        """
+        _authed(x_api_key)
+        _valid_id(record_id)
+        putusan = body.get("keputusan") if isinstance(body, dict) else None
+        catatan = (body.get("catatan") or "") if isinstance(body, dict) else ""
+        if putusan not in ("setuju", "koreksi"):
+            raise HTTPException(status_code=422, detail="keputusan_invalid")
+        if putusan == "koreksi" and not str(catatan).strip():
+            raise HTTPException(status_code=422, detail="catatan_wajib_untuk_koreksi")
+        try:
+            row = store.get_qc_verdict(conn, record_id)
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        if not row:
+            raise HTTPException(status_code=404, detail="not_found")
+        try:
+            store.append_audit(conn, record_id, f"verdict_feedback:{putusan}:{str(catatan).strip()[:200]}")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        return {"record_id": record_id, "keputusan": putusan,
+                "catatan": str(catatan).strip()}
+
     @app.post("/v1/inspections/{inspection_id}/estimate", status_code=201, tags=["D01"])
     async def inspection_estimate(inspection_id: str, body: dict,
                                   x_api_key: str | None = Header(default=None)):

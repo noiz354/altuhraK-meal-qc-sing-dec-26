@@ -3,6 +3,7 @@ import { t } from "./i18n.js";
 import { LangSwitch } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import { Topbar } from "./Topbar.tsx";
+import { OwnerSidebar, OwnerCommandPalette, CommandButton, ownerNavGroups, type OwnerRoute, type CommandHit } from "./OwnerSidebar.tsx";
 import {
   useBatchList, useWaste, useSettings, useSignals, useMenuPlan,
   followUpSignal, redistribute, createIncident,
@@ -10,7 +11,7 @@ import {
   useBatchAudit, useWasteAggregation,
   payInvoice, correctInvoice, uploadInvoice, listInvoices, getInvoice, hitungPengajuan, simpanPengajuan, createMenuPlans,
   exportMenuPlan, listSppg, createSppg,
-  listSuppliers, setInvoiceSupplier,
+  listSuppliers, setInvoiceSupplier, createSupplier, paySupplier, addSusut, listSusut,
 } from "./api.ts";
 import type { ColdchainPanel, InvoiceSummary, InvoiceDetail, Supplier } from "./api.ts";
 import { errText, kodePendek, rupiah, Stat, tanggalPanjang, useMaster } from "./kelola/ui.tsx";
@@ -23,6 +24,7 @@ import { StokTab } from "./kelola/StokTab.tsx";
 import { SupplierTab } from "./kelola/SupplierTab.tsx";
 import { SistemTab } from "./kelola/SistemTab.tsx";
 import { EmptyState } from "@shared/states/index";
+import { Collapsible } from "@shared/ui/shadcn/data";
 import { Sheet, SheetTitle, SheetDescription } from "@shared/ui/shadcn/data";
 import { Dialog, DialogTitle, DialogDescription, DialogActions } from "@shared/ui/shadcn/data";
 import { Input, Select } from "@shared/ui/shadcn/input";
@@ -537,6 +539,149 @@ function InvoiceSupplierBind({ invoiceId, onBound }: { invoiceId: string; onBoun
   );
 }
 
+function SupplierPanel() {
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supErr, setSupErr] = useState<string | null>(null);
+  const [form, setForm] = useState({ id: "", nama: "", kontak: "" });
+  const [saving, setSaving] = useState(false);
+  const [payId, setPayId] = useState("");
+  const [payMsg, setPayMsg] = useState<string | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const [susForm, setSusForm] = useState({ supplier_id: "", bahan_kode: "", satuan: "kg", terima: "", pakai: "", sisa: "" });
+  const [susOut, setSusOut] = useState<string | null>(null);
+  const [susBusy, setSusBusy] = useState(false);
+  const [susRows, setSusRows] = useState<Array<{ bahan_kode: string; satuan: string; terima: number; pakai: number; sisa_opname: number; susut: number }>>([]);
+
+  async function refresh() {
+    setSupErr(null);
+    try { setSuppliers((await listSuppliers()).items ?? []); }
+    catch (e) { setSupErr((e as Error).message || "Gagal memuat supplier."); }
+  }
+  useEffect(() => { void refresh(); }, []);
+
+  async function onAdd() {
+    if (!form.id.trim() || !form.nama.trim()) { setSupErr("Isi ID dan nama supplier."); return; }
+    setSaving(true); setSupErr(null);
+    try {
+      await createSupplier({ supplier_id: form.id.trim(), nama: form.nama.trim(), kontak: form.kontak.trim() });
+      setForm({ id: "", nama: "", kontak: "" });
+      await refresh();
+    } catch (e) { setSupErr((e as Error).message || "Gagal menambah supplier."); }
+    finally { setSaving(false); }
+  }
+  async function onPay() {
+    if (!payId) return;
+    setPayBusy(true); setPayMsg(null);
+    try {
+      const r = await paySupplier(payId, "transfer");
+      setPayMsg(`Lunas ke ${r.supplier_id}. Tercatat.`);
+      await refresh();
+    } catch (e) { setPayMsg((e as Error).message || "Gagal bayar."); }
+    finally { setPayBusy(false); }
+  }
+  async function onSusut() {
+    const t = Number(susForm.terima), p = Number(susForm.pakai), s = Number(susForm.sisa);
+    if (!susForm.supplier_id || !susForm.bahan_kode.trim() || !(t >= 0) || !(p >= 0) || !(s >= 0)) {
+      setSusOut("Isi supplier, bahan, dan 3 angka (≥ 0)."); return;
+    }
+    setSusBusy(true); setSusOut(null);
+    try {
+      const r = await addSusut(susForm.supplier_id, {
+        bahan_kode: susForm.bahan_kode.trim(), satuan: susForm.satuan,
+        terima: t, pakai: p, sisa_opname: s,
+      });
+      setSusOut(`Susut tercatat: ${r.susut} ${susForm.satuan}.`);
+      const q = await listSusut(susForm.supplier_id, susForm.bahan_kode.trim());
+      setSusRows(q.items ?? []);
+    } catch (e) { setSusOut((e as Error).message || "Gagal catat susut."); }
+    finally { setSusBusy(false); }
+  }
+
+  return (
+    <section className="card" aria-label="Supplier dan susut bahan">
+      <h2>Supplier & susut bahan</h2>
+      <p className="hint">
+        1 nota = 1 supplier. Bayar ke supplier terpisah dari lunas internal. Susut = terima − pakai − sisa opname.{" "}
+        <Badge variant="outline">Aturan kaitan</Badge>
+      </p>
+      {suppliers.length === 0 && !supErr ? (
+        <EmptyState
+          title="Belum ada supplier"
+          body="Tambah supplier di bawah — nota otomatis terkait setelah dikaitkan."
+        />
+      ) : null}
+      {supErr && <p className="hint" role="alert">{supErr}</p>}
+      <h3>Tambah supplier</h3>
+      <div className="field-row">
+        <label className="field"><span>ID</span><Input value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} placeholder="cth: SUP-02" aria-invalid={!!supErr} /></label>
+        <label className="field"><span>Nama</span><Input value={form.nama} onChange={(e) => setForm({ ...form, nama: e.target.value })} placeholder="cth: Tani Makmur" hint="Nama warung/toko pemasok" aria-invalid={!!supErr} /></label>
+        <label className="field"><span>Kontak</span><Input value={form.kontak} onChange={(e) => setForm({ ...form, kontak: e.target.value })} placeholder="cth: 0812-…" /></label>
+      </div>
+      <Button onClick={() => void onAdd()} disabled={saving}>{saving ? "Menyimpan…" : "Tambah supplier"}</Button>
+      {suppliers.length > 0 && (
+        <Table>
+          <TableHeader><TableRow><TableHead>ID</TableHead><TableHead>Nama</TableHead><TableHead>Kontak</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {suppliers.map((s) => (
+              <TableRow key={s.supplier_id}>
+                <TableCell className="tnum">{s.supplier_id}</TableCell>
+                <TableCell>{s.nama}</TableCell>
+                <TableCell>{s.kontak || "-"}</TableCell>
+                <TableCell>{s.aktif === false ? <Badge variant="destructive">Nonaktif</Badge> : <Badge variant="secondary">Aktif</Badge>}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <h3>Bayar supplier (per nota)</h3>
+      <div className="field-row">
+        <label className="field"><span>ID nota</span><Input value={payId} onChange={(e) => setPayId(e.target.value)} placeholder="cth: kode dari daftar nota" /></label>
+      </div>
+      <Button variant="secondary" onClick={() => void onPay()} disabled={payBusy || !payId}>{payBusy ? "Membayar…" : "Bayar lunas ke supplier"}</Button>
+      {payMsg && <p className="hint" role="status">{payMsg}</p>}
+      <h3>Susut bahan per supplier</h3>
+      <div className="field-row">
+        <label className="field"><span>Supplier</span>
+          <Select value={susForm.supplier_id} onChange={(e) => setSusForm({ ...susForm, supplier_id: e.target.value })}>
+            <option value="">Pilih…</option>
+            {suppliers.map((s) => <option key={s.supplier_id} value={s.supplier_id}>{s.nama} · {s.supplier_id}</option>)}
+          </Select>
+        </label>
+        <label className="field"><span>Bahan</span><Input value={susForm.bahan_kode} onChange={(e) => setSusForm({ ...susForm, bahan_kode: e.target.value })} placeholder="cth: BERAS" /></label>
+        <label className="field"><span>Satuan</span>
+          <Select value={susForm.satuan} onChange={(e) => setSusForm({ ...susForm, satuan: e.target.value })}>
+            {["g", "kg", "ml", "L", "pcs", "sdm", "sdt"].map((u) => <option key={u} value={u}>{u}</option>)}
+          </Select>
+        </label>
+      </div>
+      <div className="field-row">
+        <label className="field"><span>Terima</span><Input type="number" min={0} value={susForm.terima} onChange={(e) => setSusForm({ ...susForm, terima: e.target.value })} placeholder="cth: 100" /></label>
+        <label className="field"><span>Pakai</span><Input type="number" min={0} value={susForm.pakai} onChange={(e) => setSusForm({ ...susForm, pakai: e.target.value })} placeholder="cth: 92" /></label>
+        <label className="field"><span>Sisa opname</span><Input type="number" min={0} value={susForm.sisa} onChange={(e) => setSusForm({ ...susForm, sisa: e.target.value })} placeholder="cth: 5" /></label>
+      </div>
+      <Button variant="secondary" onClick={() => void onSusut()} disabled={susBusy}>{susBusy ? "Mencatat…" : "Catat susut"}</Button>
+      {susBusy && <Skeleton className="h-8 w-full" aria-label="Mencatat susut" />}
+      {susOut && <p className="hint" role="status">{susOut}</p>}
+      {susRows.length > 0 && (
+        <Table>
+          <TableHeader><TableRow><TableHead>Bahan</TableHead><TableHead>Terima</TableHead><TableHead>Pakai</TableHead><TableHead>Sisa</TableHead><TableHead>Susut</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {susRows.map((r, i) => (
+              <TableRow key={i}>
+                <TableCell>{r.bahan_kode} · {r.satuan}</TableCell>
+                <TableCell className="tnum">{r.terima}</TableCell>
+                <TableCell className="tnum">{r.pakai}</TableCell>
+                <TableCell className="tnum">{r.sisa_opname}</TableCell>
+                <TableCell className="tnum"><Badge variant={r.susut > 0 ? "destructive" : "secondary"}>{r.susut}</Badge></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
+  );
+}
+
 function ControlRoomPanel() {
   const { data, loading, error, refresh } = useColdchainPanel() as {
     data: ColdchainPanel | null; loading: boolean; error: string | null; refresh: () => void;
@@ -820,6 +965,8 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [page, setPage] = useState("keputusan"); // keputusan | controlroom | settings | cctv | kelola
   const [detailOpen, setDetailOpen] = useState(false); // Pola 9 — dialog detail batch
+  const [navOpen, setNavOpen] = useState(false); // drawer navigasi HP
+  const [cmdOpen, setCmdOpen] = useState(false); // command palette global
   const [review, setReview] = useState<Decision | null>(null);
   const [reviewChoice, setReviewChoice] = useState<string>("terima");
   const [sending, setSending] = useState(false);
@@ -1036,6 +1183,24 @@ export default function App() {
     }
   };
 
+  // Command hits: batch + supplier + nota (pola Command shadcn: grouping).
+  const cmdHits: CommandHit[] = useMemo(() => [
+    ...items.slice(0, 60).map((b) => ({
+      id: `batch-${b.batch_id}`, group: "Kiriman",
+      label: `${b.school_id ?? ""} · ${b.tanggal ?? ""} · ${b.batch_id.slice(-6)}`,
+      hint: STATUS_LABEL[b.status || ""] || b.status,
+      route: { section: "batch", batchId: b.batch_id } as OwnerRoute,
+    })),
+  ], [items]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setCmdOpen((v) => !v); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const kpiQ4 = q4 !== null && q4 !== undefined ? `${q4}%` : "-";
 
   const aggItems = (aggState as { items: Array<{ school_id: string; sppg_id: string; batches: number; avg_q1: number | null; avg_q2: number | null; avg_q3: number | null; avg_q4: number | null; avg_total_persen: number | null; total_porsi: number }> }).items || [];
@@ -1048,11 +1213,28 @@ export default function App() {
   return (
     <>
       <style>{dashboardCss}</style>
-      <Topbar page={page} setPage={setPage} />
+      <Topbar
+        page={page}
+        setPage={setPage}
+        onMenu={() => setNavOpen(true)}
+        commandButton={<CommandButton onClick={() => setCmdOpen(true)} />}
+      />
+      <OwnerSidebar
+        groups={ownerNavGroups({ pendingCount: Math.max(0, decisions.length - confirmCount), batchCount: items.length, invoiceCount: invList.length })}
+        route={page === "kelola" || page === "keputusan" || page === "settings" || page === "cctv" ? { section: page } : { section: "keputusan" }}
+        onNavigate={(r) => setPage(r.section)}
+        open={navOpen}
+        onClose={() => setNavOpen(false)}
+      />
+      <OwnerCommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} hits={cmdHits} onPick={(h) => {
+        if (h.route.section === "batch") { setSelected(h.route.batchId); setPage("kelola"); }
+        else setPage(h.route.section);
+      }} />
       {/* Kontrak test file-based: <LangSwitch + <Clock wajib di App.tsx. Render
           nyata di Topbar; alias tersembunyi ini menjaga kontrak tanpa visual ganda. */}
       <span className="hidden" aria-hidden="true"><Clock /><LangSwitch /></span>
-      <main>
+      <div className="flex min-h-0 flex-1">
+        <main className="min-w-0 flex-1">
         {page === "cctv" ? (
           <>
             <h1>Pantau dapur</h1>
@@ -1593,7 +1775,8 @@ export default function App() {
             )}
         </>
       )}
-      </main>
+        </main>
+      </div>
       <AppFooter />
     </>
   );

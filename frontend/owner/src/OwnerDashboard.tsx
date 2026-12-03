@@ -13,6 +13,7 @@ import { Alert, AlertTitle, AlertDescription } from "@shared/ui/shadcn/feedback"
 import { Skeleton } from "@shared/ui/shadcn/feedback";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@shared/ui/shadcn/data";
 import { Sheet, SheetTitle, SheetDescription } from "@shared/ui/shadcn/data";
+import { Collapsible } from "@shared/ui/shadcn/data";
 import { PageHeader } from "@shared/ui/PageHeader";
 import { useCountUp } from "@shared/ui/motion";
 import type { AggRow, AuditRow } from "./api.ts";
@@ -238,10 +239,10 @@ export function OwnerDashboard(props: {
             <CardTitle className="flex flex-wrap items-center gap-2">
               Keputusan menunggu
               <Badge variant="secondary">{decisions.length}</Badge>
-              <Badge variant="outline"><Sparkles size={12} aria-hidden="true" /> AI saran</Badge>
+              <Badge variant="outline"><Sparkles size={12} aria-hidden="true" data-icon="inline-start" /> AI saran</Badge>
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-2">
             {decisions.length === 0 ? (
               <EmptyState
                 icon={CheckCircle2}
@@ -250,30 +251,30 @@ export function OwnerDashboard(props: {
               />
             ) : (
               decisions.map((d) => (
-                <article key={d.id} className="flex flex-col gap-4 rounded-[12px] border border-[var(--border)] bg-[var(--card)] p-5">
-                  {/* APA */}
-                  <div className="flex flex-col gap-1">
-                    <span className="mb-2 inline-flex w-fit">{gateBadge(d.gate)}</span>
-                    <h3 className="text-[15px] font-semibold leading-snug">{d.title}</h3>
-                    <p className="hint decision-alasan">{d.summary || d.meta}</p>
-                    <p className="hint decision-meta text-xs">{d.meta.split("·")[0]?.trim()}</p>
-                  </div>
-                  <div className="flex items-baseline gap-1.5">
-                    <strong className="tnum text-xl font-semibold">{`${Math.round(d.confidence * 100)}%`}</strong>
-                    <span className="hint">Confidence AI</span>
-                  </div>
-                  {/* KENAPA */}
-                  <div className="flex flex-wrap gap-1.5 border-t border-[var(--border)] pt-3">
+                <Collapsible
+                  key={d.id}
+                  id={`keputusan-${d.id}`}
+                  open={review?.id === d.id}
+                  onToggle={() => (review?.id === d.id ? onCloseReview() : onReview(d))}
+                  title={
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      {gateBadge(d.gate)}
+                      <span className="min-w-0 flex-1 truncate text-left">{d.title}</span>
+                      <strong className="tnum shrink-0 text-sm font-semibold">{`${Math.round(d.confidence * 100)}%`}</strong>
+                    </span>
+                  }
+                >
+                  <p className="hint">{d.summary || d.meta}</p>
+                  <div className="flex flex-wrap gap-1.5">
                     {(d.evidenceUi && d.evidenceUi.length > 0
                       ? d.evidenceUi.map((e, i) => <Badge key={i} variant="outline" title={e.label} className="max-w-56 truncate">{shortChip(e.label)}</Badge>)
                       : d.evidence.map((e, i) => <Badge key={i} variant="outline" title={e} className="max-w-56 truncate">{shortChip(e)}</Badge>))}
                   </div>
                   {deferred[d.id] && <p className="hint">{deferred[d.id]}</p>}
-                  {/* AKSI full-width di bawah, bukan tepi kanan */}
                   <Button type="button" onClick={() => onReview(d)} className="w-full min-h-[42px]">
-                    Tinjau <span aria-hidden="true">→</span>
+                    Tinjau di panel kanan <span aria-hidden="true">→</span>
                   </Button>
-                </article>
+                </Collapsible>
               ))
             )}
           </CardContent>
@@ -460,7 +461,7 @@ export function OwnerDashboard(props: {
           </CardContent>
         </Card>
 
-      <Sheet open={!!review} onClose={onCloseReview} label={review?.title || "Tinjau keputusan"} snap="full">
+      <Sheet open={!!review} onClose={onCloseReview} label={review?.title || "Tinjau keputusan"} snap="full" side="right">
         {review && (
           <>
             <p className="hint">{`Saran AI · keyakinan ${Math.round(review.confidence * 100)}%`}</p>

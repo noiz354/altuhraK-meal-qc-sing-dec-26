@@ -5,7 +5,7 @@
 import { Loader2, WifiOff } from "lucide-react";
 import { cn } from "../lib/utils";
 
-export function OfflinePill({ online, pendingCount }: { online: boolean; pendingCount: number }) {
+export function OfflinePill({ online, pendingCount, onRetry }: { online: boolean; pendingCount: number; onRetry?: () => void }) {
   if (online && pendingCount === 0) return null;
   return (
     <div
@@ -18,6 +18,10 @@ export function OfflinePill({ online, pendingCount }: { online: boolean; pending
     >
       {!online ? (
         <><WifiOff size={16} aria-hidden="true" /><span>{`Tanpa sinyal · ${pendingCount} bukti menunggu dikirim`}</span></>
+      ) : onRetry ? (
+        <button type="button" onClick={onRetry} className="flex min-h-11 items-center gap-2" aria-label={`Coba kirim ${pendingCount} bukti antrean sekarang`}>
+          <Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /><span>{`Mengirim ${pendingCount} bukti… ketuk untuk coba lagi`}</span>
+        </button>
       ) : (
         <><Loader2 size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /><span>{`Mengirim ${pendingCount} bukti…`}</span></>
       )}

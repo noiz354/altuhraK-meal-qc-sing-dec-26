@@ -59,3 +59,49 @@ def test_vlm_foto_tajam_dinilai_deepseek():
     j = r.json()
     assert j["model"] == "deepseek/deepseek-v4.1-flash"
     assert j["verdict"] in ("PASS", "WARN", "FAIL")
+
+
+def _mock_vision(content: str, status: int = 200):
+    """GatewayVision dengan transport mock — tanpa jaringan."""
+    import httpx
+    from app.adapters.llm_vision import GatewayVision
+
+    def handler(request):
+        return httpx.Response(status, json={
+            "choices": [{"message": {"content": content}}]})
+    return GatewayVision(api_key="k", base_url="https://mock.test/v1",
+                         model="mock-vision", transport=httpx.MockTransport(handler),
+                         sleep=lambda *_: None)
+
+
+def test_gateway_error_menyebut_detail_bukan_hanya_tipe():
+    """Regresi 2026-12-04: `vision_gagal:TypeError` tanpa detail tidak bisa didiagnosis.
+
+    Respons `confidence: null` wajib menghasilkan pesan yang menyebut field
+    penyebabnya (potongan pesan asli), bukan cuma nama tipe exception.
+    """
+    import json
+    from app.adapters.llm_vision import GatewayError
+    gv = _mock_vision(json.dumps({"verdict": "PASS", "confidence": None, "evidence": []}))
+    try:
+        gv.classify(b"fake-bytes", "f01-v0")
+        raise AssertionError("harusnya GatewayError")
+    except GatewayError as exc:
+        msg = str(exc)
+        assert msg.startswith("vision_gagal:"), msg
+        assert msg != "vision_gagal:TypeError", msg  # merah: detail hilang
+        assert "confidence" in msg.lower() or "none" in msg.lower(), msg
+
+
+def test_gemini_markdown_fence_terkupas():
+    """Regresi 2026-12-04: Gemini membungkus JSON dalam ```json ... ```.
+
+    Tanpa kupasan, json.loads gagal -> failover sia-sia ke DeepSeek (+27 detik).
+    """
+    from app.adapters.llm_vision import GatewayVision
+    raw = '```json\n{"verdict":"PASS","confidence":0.95,"evidence":["kompor: wajan di atas api"]}\n```'
+    gv = _mock_vision(raw)
+    out = gv.classify(b"fake-bytes", "f01-v0")
+    assert out.verdict == "PASS" and out.confidence == 0.95, out
+    assert list(out.evidence) == ["kompor: wajan di atas api"]
+    assert gv.model == "mock-vision"

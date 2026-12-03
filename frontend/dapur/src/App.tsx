@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LangSwitch, t } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import { enqueue, listPending } from "./db.js";
-import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice, uploadVideo, getVideoResult, getVideoDigest, classifyPlate, createCamera, listCameras, listCameraAlerts, ingestCameraAlert, listLiveAlerts, sendColdchain, listZones, listAkg, listLocations, type TtsConfirm } from "./api.js";
+import { uploadPhoto, uploadVoice, requestTtsConfirm, uploadInvoice, createBatch, uploadVideo, getVideoResult, getVideoDigest, classifyPlate, createCamera, listCameras, listCameraAlerts, ingestCameraAlert, listLiveAlerts, sendColdchain, listZones, listAkg, listLocations, type TtsConfirm } from "./api";
 import { digestLine, createAnalytics, updateAnalytics } from "@shared/cctv/processor";
 import { plateClassOf, bboxXyxyToYolo } from "@shared/cctv/visualTasks";
 import { ringkasForecast, mockForecast } from "@shared/cctv/mealWaste";
@@ -41,16 +41,62 @@ import { useVisionVerdict } from "./hooks/useVisionVerdict";
 
 function D01OutcomeSection({ recordId }: { recordId: string | null }) {
   const { loading, verdict, error, refresh } = useVisionVerdict(recordId);
+  const [fbMsg, setFbMsg] = useState<string | null>(null);
+  const [fbBusy, setFbBusy] = useState(false);
+  const [koreksiNote, setKoreksiNote] = useState("");
+  const [koreksiOpen, setKoreksiOpen] = useState(false);
   if (!recordId) return null;
   if (loading) return <p className="mt-2 text-sm text-on-surface-variant">Menilai foto…</p>;
   if (error) return <p className="mt-2 text-sm text-status-error" role="alert">Gagal mengambil verdict. <button type="button" className="underline" onClick={() => refresh()}>Coba lagi</button></p>;
   if (!verdict) return null;
-  return <D01VerdictCard verdict={verdict} onAgree={() => {}} onCorrect={() => {}} onRetake={() => document.getElementById("photo-file")?.click()} />;
+
+  async function kirimFeedback(keputusan: "setuju" | "koreksi") {
+    if (keputusan === "koreksi" && !koreksiNote.trim()) {
+      setFbMsg("Tulis dulu apa yang salah — koreksi tanpa catatan tidak bisa ditindaklanjuti.");
+      return;
+    }
+    setFbBusy(true);
+    setFbMsg(null);
+    try {
+      const { sendVerdictFeedback } = await import("./api");
+      const r = await sendVerdictFeedback(recordId as string, keputusan, koreksiNote.trim()) as { error?: string };
+      if (r.error) { setFbMsg(r.error); return; }
+      setFbMsg(keputusan === "setuju" ? "✓ Disetujui. Terima kasih." : "✓ Koreksi tercatat. Terima kasih.");
+      setKoreksiOpen(false);
+    } finally {
+      setFbBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <D01VerdictCard
+        verdict={verdict}
+        onAgree={() => void kirimFeedback("setuju")}
+        onCorrect={() => setKoreksiOpen(true)}
+        onRetake={() => document.getElementById("photo-file")?.click()}
+      />
+      {koreksiOpen && (
+        <div className="mt-2 flex flex-col gap-2 rounded-xl border border-[var(--border)] p-3">
+          <label className="flex flex-col gap-1">
+            <span className="text-sm font-semibold">Apa yang salah menurut Anda?</span>
+            <Input value={koreksiNote} onChange={(e) => setKoreksiNote(e.target.value)} placeholder="cth: nasi sebenarnya habis, bukan sisa" maxLength={200} />
+          </label>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={() => setKoreksiOpen(false)}>Batal</Button>
+            <Button type="button" disabled={fbBusy || !koreksiNote.trim()} onClick={() => void kirimFeedback("koreksi")}>
+              {fbBusy ? "Menyimpan…" : "Kirim koreksi"}
+            </Button>
+          </div>
+        </div>
+      )}
+      {fbMsg && <p className="mt-2 text-sm" role="status">{fbMsg}</p>}
+    </>
+  );
 }
 
-function D01OutboxSection({ quarter, file, recordId, batchId, onRecordId }: { quarter: Quarter; file: File | null; recordId: string | null; batchId: string; onRecordId: (id: string | null) => void }) {
+function D01OutboxSection({ quarter, file, recordId, batchId, onRecordId, onPending }: { quarter: Quarter; file: File | null; recordId: string | null; batchId: string; onRecordId: (id: string | null) => void; onPending?: (n: number, retry: () => void) => void }) {
   const outbox = usePhotoOutbox(batchId || undefined);
-  const [lastVerdict, setLastVerdict] = useState<Verdict | null>(null);
 
   useEffect(() => {
     if (!file) return;
@@ -63,22 +109,25 @@ function D01OutboxSection({ quarter, file, recordId, batchId, onRecordId }: { qu
     });
   }, [file]); // eslint-disable-line react-hooks/exhaustive-deps — enqueue stabil per render
 
+  // Flush saat bagian hasil tampil: antrean macet ("Mengirim N bukti…"
+  // selamanya) mendapat kesempatan dikirim tanpa menunggu interval 30 detik.
+  // Jumlah + retry diteruskan ke App agar OfflinePill bisa diklik.
+  useEffect(() => {
+    void outbox.flush();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const last = outbox.photos[outbox.photos.length - 1];
   const status = last?.status;
+  const pendingCount = outbox.photos.filter((p) => p.status !== "synced").length;
+  useEffect(() => {
+    onPending?.(pendingCount, () => void outbox.flush());
+  }, [pendingCount]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section aria-label="Hasil foto" className="mt-3">
       <PhotoReviewGrid photos={outbox.photos} />
       <D01OutcomeSection recordId={recordId} />
-      {lastVerdict && (
-        <D01VerdictCard
-          verdict={lastVerdict}
-          onAgree={() => setLastVerdict(null)}
-          onCorrect={() => setLastVerdict(null)}
-          onRetake={() => document.getElementById("photo-file")?.click()}
-        />
-      )}
-      {!lastVerdict && status === "synced" && (
-        <p className="mt-2 text-sm text-on-surface-variant">✓ Foto tersinkron. Dapatkan verdict via GET /v1/vision/verdict/&#123;record_id&#125;.</p>
+      {status === "synced" && (
+        <p className="mt-2 text-sm text-on-surface-variant">✓ Foto tersimpan.</p>
       )}
       {status === "pending" && <p className="mt-2 text-sm text-on-surface-variant">● Foto menunggu</p>}
       {status === "uploading" && <p className="mt-2 text-sm text-on-surface-variant">↑ Mengunggah…</p>}
@@ -86,6 +135,15 @@ function D01OutboxSection({ quarter, file, recordId, batchId, onRecordId }: { qu
         <div className="mt-2 text-sm text-status-error">
           ✗ Gagal unggah — <button type="button" className="underline" onClick={() => void outbox.flush()}>Coba lagi</button>
         </div>
+      )}
+      {pendingCount > 0 && (
+        <button
+          type="button"
+          className="mt-2 w-full min-h-12 rounded-xl bg-[var(--warn-bg)] font-semibold text-[var(--warn-fg)]"
+          onClick={() => void outbox.flush()}
+        >
+          Coba kirim {pendingCount} bukti antrean
+        </button>
       )}
     </section>
   );
@@ -176,6 +234,9 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [recordId, setRecordId] = useState<string | null>(null);
+  // Antrean foto outbox (untuk OfflinePill yang bisa diklik retry).
+  const [fotoPending, setFotoPending] = useState(0);
+  const fotoRetry = useRef<() => void>(() => {});
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [queueCount, setQueueCount] = useState(0);
   const [apiStatus, setApiStatus] = useState("");
@@ -534,7 +595,7 @@ export default function App() {
   async function loadBatchOpts() {
     setBatchLoading(true);
     try {
-      const { result, error } = await import("./api.js").then((m) => m.listBatches()) as {
+      const { result, error } = await import("./api").then((m) => m.listBatches()) as {
         result?: { items?: Array<{ batch_id: string; school_id?: string; tanggal?: string; status?: string }> }; error?: string;
       };
       if (!error && result?.items) setBatchOpts(result.items.slice(0, 60));
@@ -544,10 +605,17 @@ export default function App() {
   useEffect(() => { if (tab === "unggah") void loadBatchOpts(); }, [tab]);
 
   // Dialog "Kiriman baru": kru buat batch langsung tanpa lewat owner.
-  // SPPG tetap "SPPG-01" (satu dapur), tanggal default hari ini.
+  // SPPG tetap "SPPG-01" (satu dapur), tanggal default minimal H+7.
   const [batchDialog, setBatchDialog] = useState(false);
   const [batchSchool, setBatchSchool] = useState("");
-  const [batchTanggal, setBatchTanggal] = useState(() => new Date().toISOString().slice(0, 10));
+  const [schoolOpts, setSchoolOpts] = useState<string[]>([]);
+  // Minimal minggu depan: kiriman dibuat untuk jadwal masak ke depan, bukan hari ini.
+  const batchMinDate = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().slice(0, 10);
+  })();
+  const [batchTanggal, setBatchTanggal] = useState(batchMinDate);
   const [batchPorsi, setBatchPorsi] = useState("100");
   const [batchSaving, setBatchSaving] = useState(false);
   const [batchErr, setBatchErr] = useState("");
@@ -555,15 +623,14 @@ export default function App() {
   async function simpanBatchBaru() {
     const school = batchSchool.trim().toUpperCase();
     const porsi = Number(batchPorsi);
-    if (!school) { setBatchErr("Isi kode sekolah dulu (mis. SDN 05)."); return; }
+    if (!school) { setBatchErr("Pilih sekolah dulu."); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(batchTanggal)) { setBatchErr("Tanggal harus format YYYY-MM-DD."); return; }
+    if (batchTanggal < batchMinDate) { setBatchErr(`Tanggal minimal ${batchMinDate} (minggu depan).`); return; }
     if (!Number.isInteger(porsi) || porsi < 1 || porsi > 5000) { setBatchErr("Porsi 1–5000."); return; }
     setBatchSaving(true);
     setBatchErr("");
     try {
-      const { result, error } = await import("./api.js").then((m) => m.createBatch(school, batchTanggal, porsi)) as {
-        result?: { batch_id: string }; error?: string;
-      };
+      const { result, error } = await createBatch(school, batchTanggal, porsi);
       if (error || !result?.batch_id) { setBatchErr(error || "Gagal membuat kiriman."); return; }
       setBatchDialog(false);
       setBatchSchool("");
@@ -573,6 +640,22 @@ export default function App() {
     } finally {
       setBatchSaving(false);
     }
+  }
+
+  // Daftar sekolah untuk dropdown kiriman baru: gabungan lokasi terdaftar +
+  // sekolah yang pernah punya batch (DB lokal bisa kosong salah satunya).
+  async function loadSchoolOpts() {
+    const found = new Set<string>();
+    try {
+      const loc = await listLocations("school") as { result?: { items?: Array<{ id?: string }> } };
+      for (const it of loc.result?.items ?? []) {
+        if (it.id) found.add(String(it.id).toUpperCase());
+      }
+    } catch { /* abaikan */ }
+    for (const b of batchOpts) {
+      if (b.school_id) found.add(String(b.school_id).toUpperCase());
+    }
+    setSchoolOpts([...found].sort());
   }
 
   async function submit() {
@@ -755,7 +838,7 @@ export default function App() {
                     </Select>
                   </label>
                   <p className="hint" id="d01-batch-hint">Wajib: tanpa kiriman, bukti tidak masuk hitungan triase.</p>
-                  <Button type="button" variant="outline" className="w-full" onClick={() => { setBatchErr(""); setBatchDialog(true); }}>
+                  <Button type="button" variant="outline" className="w-full" onClick={() => { setBatchErr(""); setBatchTanggal(batchMinDate); setBatchDialog(true); void loadSchoolOpts(); }}>
                     + Kiriman baru
                   </Button>
                   <QuarterStepper
@@ -820,8 +903,8 @@ export default function App() {
                   <AiTriageCard triage={verdict ? { category: String((verdict as unknown as { verdict?: string }).verdict || "Q4"), confidence: Number((verdict as unknown as { confidence?: number }).confidence || 0), evidence: Array.isArray((verdict as unknown as { evidence?: unknown }).evidence) ? ((verdict as unknown as { evidence: string[] }).evidence) : [] } : null} />
                   {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
                   <p className="hint">Foto bukan bukti gizi, keracunan, atau kecurangan.</p>
-                  <D01OutboxSection quarter={kuartal as Quarter} file={file} recordId={recordId} batchId={uploadBatchId} onRecordId={setRecordId} />
-                  <OfflinePill online={online} pendingCount={queueCount} />
+                  <D01OutboxSection quarter={kuartal as Quarter} file={file} recordId={recordId} batchId={uploadBatchId} onRecordId={setRecordId} onPending={(n, retry) => { setFotoPending(n); fotoRetry.current = retry; }} />
+                  <OfflinePill online={online} pendingCount={queueCount + fotoPending} onRetry={() => fotoRetry.current()} />
                 </>
               )}
             </CardContent>
@@ -895,12 +978,24 @@ export default function App() {
             <DialogTitle>Kiriman baru</DialogTitle>
             <DialogDescription>Dapur SPPG-01. Batch langsung terpilih setelah tersimpan.</DialogDescription>
             <label className="flex flex-col gap-1">
-              <span className="text-sm font-semibold">Kode sekolah (mis. SDN 05)</span>
-              <Input value={batchSchool} onChange={(e) => setBatchSchool(e.target.value.toUpperCase())} placeholder="SDN 05" maxLength={64} />
+              <span className="text-sm font-semibold">Sekolah</span>
+              <Select value={batchSchool} onChange={(e) => setBatchSchool(e.target.value)} aria-label="Sekolah">
+                <option value="">— pilih sekolah —</option>
+                {schoolOpts.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </Select>
             </label>
+            {schoolOpts.length === 0 && <p className="hint">Belum ada sekolah terdaftar. Daftarkan lewat owner dulu, atau ketik manual di bawah.</p>}
+            {schoolOpts.length === 0 && (
+              <label className="flex flex-col gap-1">
+                <span className="text-sm font-semibold">Kode sekolah manual</span>
+                <Input value={batchSchool} onChange={(e) => setBatchSchool(e.target.value.toUpperCase())} placeholder="SDN 05" maxLength={64} />
+              </label>
+            )}
             <label className="flex flex-col gap-1">
-              <span className="text-sm font-semibold">Tanggal</span>
-              <Input type="date" value={batchTanggal} onChange={(e) => setBatchTanggal(e.target.value)} />
+              <span className="text-sm font-semibold">Tanggal (minimal minggu depan)</span>
+              <Input type="date" value={batchTanggal} min={batchMinDate} onChange={(e) => setBatchTanggal(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-sm font-semibold">Porsi</span>

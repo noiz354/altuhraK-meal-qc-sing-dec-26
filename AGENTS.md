@@ -35,6 +35,36 @@ env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/
 # server dev LOCAL (terverifikasi: /openapi.json → 200, POST tanpa file → 422)
 cd kitchen-qc && env ENV=LOCAL ../.venv/bin/python -m uvicorn app.api:create_app --factory --port 8000
 
+# seed — WAJIB tiap DB di-recreate/reset (ciri: tabel kosong, mis. providers/batch
+# 0 baris). Tanpa seed, endpoint 404/502 palsu (bukan bug kode). Urutan baku:
+env DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
+  QC_API_KEY=dev-admin-token .venv/bin/python scripts/seed_week_ahead.py \
+  --api http://127.0.0.1:8000
+# lalu lokasi sekolah (dropdown kiriman dapur butuh ini):
+env DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
+  .venv/bin/python - <<'PYEOF'
+import psycopg
+conn = psycopg.connect("postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc")
+conn.execute("""INSERT INTO locations(kind, ref_id, lat, lon, jam_makan, updated_at)
+VALUES ('sppg','SPPG-01',-6.2,106.8,'10:00',NOW()),
+('school','SCH-05',-6.21,106.81,'09:30',NOW()),
+('school','SCH-41',-6.22,106.82,'09:45',NOW()),
+('school','SCH-01',-6.19,106.79,'09:15',NOW()),
+('school','SCH-09',-6.23,106.83,'10:00',NOW()) ON CONFLICT DO NOTHING""")
+conn.commit()
+print("lokasi ok:", conn.execute("SELECT COUNT(*) FROM locations").fetchone()[0])
+PYEOF
+# lalu provider vision (tanpa ini POST /v1/qc/photos -> 502 UnsupportedProtocol):
+curl -s -X POST -H "X-Api-Key: dev-admin-token" -H "Content-Type: application/json" \
+  -d '{"name":"google-gemini","kind":"google","api_key_env":"GOOGLE_API_KEY","models":{"vision":"gemini-flash-lite-latest","chat":"gemini-flash-lite-latest","embed":"gemini-embedding-001"},"is_default":true,"enabled":true}' \
+  http://127.0.0.1:8000/v1/providers
+curl -s -X POST -H "X-Api-Key: dev-admin-token" -H "Content-Type: application/json" \
+  -d '{"name":"openrouter-vision","kind":"openai_compatible","base_url":"https://openrouter.ai/api/v1","api_key_env":"OPENROUTER_KEY","models":{"vision":"deepseek/deepseek-v4.1-flash","chat":"mistralai/mistral-nemo"},"enabled":true}' \
+  http://127.0.0.1:8000/v1/providers
+# cek: providers/batch/locations harus > 0 sebelum klaim "bug 404/502"
+# catatan: data seed adalah DEMO sintetis (P4), jangan dipakai klaim produksi.
+
+
 # server Docker (ENV=DOCKER) — hanya bila butuh compose
 docker compose up -d valkey postgres
 

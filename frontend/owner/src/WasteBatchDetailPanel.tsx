@@ -6,8 +6,9 @@ import { useEffect, useState } from "react";
 import { RefreshCw, TriangleAlert } from "lucide-react";
 import { Badge } from "@shared/ui/shadcn/card";
 import { Button } from "@shared/ui/shadcn/button";
-import { Alert, AlertTitle, AlertDescription } from "@shared/ui/shadcn/feedback";
+import { Alert, AlertTitle, AlertDescription, AlertAction } from "@shared/ui/shadcn/feedback";
 import { Skeleton } from "@shared/ui/shadcn/feedback";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@shared/ui/shadcn/tooltip";
 import { getBatch, getTriage } from "./api.ts";
 import { toUserMessage } from "./wasteDecisions";
 import { locale } from "./i18n.js";
@@ -171,17 +172,23 @@ export function WasteBatchDetailPanel({ batchId, schoolLabel }: Props) {
       <section aria-label="Triase AI" className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">Triase AI</h3>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="size-12 shrink-0 px-0"
-            aria-label="Muat ulang triase"
-            title="Muat ulang triase"
-            onClick={load}
-            disabled={loading}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-          </Button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="size-12 shrink-0 px-0"
+                  aria-label="Muat ulang triase"
+                  onClick={load}
+                  disabled={loading}
+                >
+                  <RefreshCw size={16} aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Muat ulang triase</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
         {triageLoading ? (
           <Skeleton className="h-32 w-full" />
@@ -195,13 +202,16 @@ export function WasteBatchDetailPanel({ batchId, schoolLabel }: Props) {
           </Alert>
         ) : triageError ? (
           <Alert variant="destructive">
-            <AlertTitle>Triase tidak dapat dimuat</AlertTitle>
-            <AlertDescription>
-              {triageError}{" "}
-              <Button variant="ghost" onClick={load}>
-                Coba lagi
-              </Button>
-            </AlertDescription>
+            <TriangleAlert size={16} aria-hidden="true" data-icon="inline-start" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <AlertTitle>Triase tidak dapat dimuat</AlertTitle>
+              <AlertDescription>
+                Batch tidak ditemukan — kemungkinan DB dev baru di-reset. Pilih batch lain atau jalankan seed ulang.
+              </AlertDescription>
+            </div>
+            <AlertAction>
+              <Button variant="ghost" size="sm" onClick={load}>Coba lagi</Button>
+            </AlertAction>
           </Alert>
         ) : triage ? (
           <Alert variant={triage.gate === "auto" ? "default" : "destructive"}>

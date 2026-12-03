@@ -4,7 +4,7 @@
 // ke 4 PWA; kontrak test_pwa_shared_modules_in_sync melarang edit keduanya).
 import { useState } from "react";
 import {
-  ClipboardCheck, CookingPot, Globe, Settings, ShieldCheck, SlidersHorizontal,
+  ClipboardCheck, CookingPot, Globe, Menu, Settings, ShieldCheck, SlidersHorizontal,
 } from "lucide-react";
 import { Badge } from "@shared/ui/shadcn/card";
 import {
@@ -29,7 +29,9 @@ const NAV: Array<{
   { id: "cctv", label: "Pantau dapur", tip: "Pantau operasional dapur secara real-time", Icon: CookingPot },
 ];
 
-export function Topbar({ page, setPage }: { page: OwnerPage; setPage: (p: string) => void }) {
+export function Topbar({ page, setPage, onMenu, commandButton }: {
+  page: OwnerPage; setPage: (p: string) => void; onMenu?: () => void; commandButton?: React.ReactNode;
+}) {
   // Pola 4 — bayangan muncul setelah scroll > 8px (sticky terasa terangkat).
   const scrolled = useScrolled(8);
   return (
@@ -37,6 +39,15 @@ export function Topbar({ page, setPage }: { page: OwnerPage; setPage: (p: string
       {/* Pola 12 — garis progres 2px di atas topbar saat pindah tab (aria-hidden, murni presentasi) */}
       <span aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left scale-x-100 bg-[var(--primary)] transition-transform duration-200 motion-reduce:transition-none" key={page} />
       <header className={`owner-topbar sticky top-0 z-40 flex min-h-16 items-center gap-4 border-b border-[var(--border)] bg-[var(--card)] px-6 backdrop-blur transition-shadow duration-200 motion-reduce:transition-none ${scrolled ? "shadow-[0_8px_24px_-4px_var(--shadow-hud,rgba(8,20,18,0.75))]" : ""}`}>
+        {/* HP: tombol drawer navigasi */}
+        <button
+          type="button"
+          aria-label="Buka navigasi"
+          onClick={onMenu}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-[var(--muted-fg)] hover:bg-[var(--muted)] hover:text-[var(--fg)] lg:hidden"
+        >
+          <Menu size={18} aria-hidden="true" />
+        </button>
         {/* Brand: logo + nama sejajar horizontal */}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -53,8 +64,8 @@ export function Topbar({ page, setPage }: { page: OwnerPage; setPage: (p: string
           <TooltipContent side="bottom">{t("Meal QC Owner Portal - Ringkasan & Keputusan")}</TooltipContent>
         </Tooltip>
 
-        {/* Nav: ikon + label + underline tab aktif */}
-        <nav aria-label="Utama" className="owner-nav ml-auto flex items-center gap-1">
+        {/* Nav: ikon + label + underline tab aktif — desktop saja (HP pakai sidebar drawer) */}
+        <nav aria-label="Utama" className="owner-nav ml-auto hidden items-center gap-1 lg:flex">
           {NAV.map(({ id, label, tip, Icon }) => {
             const active = page === id;
             return (
@@ -99,10 +110,11 @@ export function Topbar({ page, setPage }: { page: OwnerPage; setPage: (p: string
           </Tooltip>
 
           {/* Bahasa: pill presisi, tanpa border bertabrakan */}
-          <span className="owner-lang ml-2 inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--muted)]/50 p-1">
+          <span className="owner-lang ml-2 hidden items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--muted)]/50 p-1 sm:inline-flex">
             <Globe size={14} aria-hidden="true" className="ml-1 shrink-0 text-[var(--muted-fg)]" />
             <LangButtons />
           </span>
+          {commandButton && <span className="ml-2 hidden sm:inline-flex">{commandButton}</span>}
         </nav>
       </header>
     </TooltipProvider>
