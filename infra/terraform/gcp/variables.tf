@@ -66,9 +66,16 @@ variable "llm_base_url" {
 }
 
 variable "llm_api_key" {
-  description = "Kunci Gemini API (Google AI Studio). Disimpan di Secret Manager, tidak di image."
+  description = "Kunci OpenRouter (sk-or-v1-...). Disimpan di Secret Manager, tidak di image. Dipakai registry provider api_key_env=OPENROUTER_KEY (cadangan vision deepseek)."
   type        = string
   sensitive   = true
+}
+
+variable "google_api_key" {
+  description = "Kunci Gemini API (Google AI Studio, AIza...). Disimpan di Secret Manager, tidak di image. Dipakai registry provider api_key_env=GOOGLE_API_KEY (utama vision gemini-flash-lite-latest)."
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "models" {

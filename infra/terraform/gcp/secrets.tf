@@ -35,6 +35,11 @@ locals {
   secrets = {
     DATABASE_URL   = local.database_url
     LLM_API_KEY    = var.llm_api_key
+    # P1: registry provider dibedakan per vendor — OPENROUTER_KEY (cadangan
+    # deepseek) vs GOOGLE_API_KEY (utama gemini-flash-lite-latest).
+    # Keduanya dibaca via providers.api_key_for() dari env, bukan config.py.
+    OPENROUTER_KEY = var.llm_api_key
+    GOOGLE_API_KEY = var.google_api_key
     ADMIN_TOKEN    = random_password.admin_token.result
     QC_API_KEY     = random_password.admin_token.result
     WEBHOOK_SECRET = random_password.webhook_secret.result
