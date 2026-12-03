@@ -27,6 +27,7 @@ media/
 node_modules/
 dist/
 dist/
+dist-demo/
 .next/
 *.tsbuildinfo
 

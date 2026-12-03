@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "dev:demo": "vite --mode demo",
+    "build:demo": "vite build --mode demo --outDir dist-demo",
+    "preview:demo": "vite preview --outDir dist-demo --port 4180",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit --skipLibCheck --declaration false"
   },

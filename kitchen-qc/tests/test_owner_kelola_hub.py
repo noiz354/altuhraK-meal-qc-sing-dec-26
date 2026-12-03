@@ -62,3 +62,22 @@ def test_errors_are_plain_sentences():
     for code in ("invalid_api_key", "db_unavailable", "depot_tanpa_koordinat", "kode_kedaluwarsa_atau_terpakai"):
         assert code in ui
     assert "Coba lagi" in ui
+
+
+def test_demo_mode_is_lazy_and_labelled():
+    main = (SRC / "main.tsx").read_text(encoding="utf-8")
+    assert 'import("./demo/mockApi.ts")' in main and '=== "demo"' in main
+    assert 'from "./demo/mockApi' not in main  # build biasa tidak membawa mock
+    mock = (SRC / "demo" / "mockApi.ts").read_text(encoding="utf-8")
+    assert "data simulasi" in mock  # P4: data simulasi wajib berlabel
+    pkg = (ROOT / "frontend" / "owner" / "package.json").read_text(encoding="utf-8")
+    assert '"build:demo"' in pkg and "--mode demo" in pkg
+
+
+def test_linktree_brand_lang_footer():
+    html = (ROOT / "frontend" / "linktree" / "index.html").read_text(encoding="utf-8")
+    assert "<title>Meal QC · Linktree</title>" in html
+    assert "logo-mark.png" in html and "Team altuhraK" in html
+    assert 'data-lang="id"' in html and 'data-lang="en"' in html
+    assert "asia-southeast2" not in html and "Proyek" not in html
+    assert "unpkg.com" not in html and "—" not in html
