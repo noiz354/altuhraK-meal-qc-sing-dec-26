@@ -1,5 +1,9 @@
 // Kamus EN khusus aplikasi Dapur. Mesin + kamus bersama: ./i18n.js
 export const DICT = {
+  'Buka kamera': 'Open camera',
+  'Ambil dari galeri': 'Choose from gallery',
+  'Coba kamera lagi': 'Try camera again',
+  'Menyiapkan kamera…': 'Starting camera…',
   'Perkiraan sisa': 'Estimated leftovers',
   'Pilih foto dari galeri': 'Choose photo from gallery',
   'Ganti foto dari galeri': 'Change photo from gallery',

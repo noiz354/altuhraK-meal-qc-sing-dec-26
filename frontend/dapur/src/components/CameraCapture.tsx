@@ -10,11 +10,14 @@ export function CameraCapture({
   onBlob,
   templateSrc,
   className,
+  onPickGallery,
 }: {
   quarter?: string;
   onBlob: (blob: Blob) => void;
   templateSrc?: string;
   className?: string;
+  /** Buka pemilih file galeri (input terpisah tanpa `capture`). */
+  onPickGallery?: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -22,12 +25,14 @@ export function CameraCapture({
   const [facing, setFacing] = useState<"user" | "environment">("environment");
   const [error, setError] = useState("");
   const [level, setLevel] = useState<"level" | "tilt">("level");
+  const [starting, setStarting] = useState(false);
 
   // Video element selalu terpasang; stream ditempelkan langsung ke video
   // di start() supaya React tidak me-reset srcObject saat re-render.
 
   const start = useCallback(async () => {
     setError("");
+    setStarting(true);
     try {
       const s = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -39,7 +44,9 @@ export function CameraCapture({
         void videoRef.current.play().catch(() => {});
       }
     } catch {
-      setError("Kamera tidak tersedia. Pakai tombol unggah foto di bawah.");
+      setError("Kamera tidak tersedia. Ambil dari galeri.");
+    } finally {
+      setStarting(false);
     }
   }, [facing]);
 
@@ -99,12 +106,7 @@ export function CameraCapture({
             className="min-h-[48px] min-w-[48px] rounded-lg border border-outline-variant px-3 text-sm flex items-center gap-2">
             <FlipHorizontal2 size={16} /> Ganti
           </button>
-          {!active ? (
-            <button type="button" onClick={() => void start()}
-              className="min-h-[48px] rounded-lg border border-primary text-primary font-semibold px-4 flex items-center gap-2">
-              <Camera size={18} /> Buka kamera
-            </button>
-          ) : (
+          {active && (
             <button type="button" onClick={() => void capture()}
               className="min-h-[48px] rounded-lg bg-status-ok text-black font-semibold px-4 flex items-center gap-2">
               <Camera size={18} /> Ambil foto
@@ -139,10 +141,38 @@ export function CameraCapture({
             </div>
           </>
         ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 text-sm text-on-surface-variant">
-            <Camera size={28} />
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/60 px-4 text-center text-sm text-on-surface-variant">
+            <Camera size={28} aria-hidden="true" />
             <span>Kamera belum dibuka.</span>
             {error && <span className="text-status-error" role="alert">{error}</span>}
+            <div className="flex w-full max-w-[260px] flex-col gap-2">
+              {error ? (
+                <>
+                  {onPickGallery && (
+                    <button type="button" onClick={onPickGallery}
+                      className="min-h-[48px] rounded-lg border border-primary px-4 font-semibold text-on-surface">
+                      Ambil dari galeri
+                    </button>
+                  )}
+                  <button type="button" onClick={() => void start()} disabled={starting}
+                    className="min-h-[44px] text-sm underline">
+                    {starting ? "Menyiapkan kamera…" : "Coba kamera lagi"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" onClick={() => void start()} disabled={starting}
+                    className="min-h-[48px] rounded-lg border border-primary px-4 font-semibold text-on-surface">
+                    {starting ? "Menyiapkan kamera…" : "Buka kamera"}
+                  </button>
+                  {onPickGallery && (
+                    <button type="button" onClick={onPickGallery} className="min-h-[44px] text-sm underline">
+                      Ambil dari galeri
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         )}
       </div>

@@ -686,19 +686,12 @@ export default function App() {
               setFile(file);
               setPreview(URL.createObjectURL(file));
               setVerdict(null);
-            }} />
+            }} onPickGallery={() => document.getElementById("photo-gallery")?.click()} />
             <HumanEstimateInput inspectionId={`d01-${kuartal}`} quarter={kuartal} />
-            <button
-              className="btn w-full"
-              onClick={() => {
-                const el = document.getElementById("photo-file") as HTMLInputElement | null;
-                el?.click();
-              }}
-            >
-              {preview ? "Ganti foto dari galeri" : "Pilih foto dari galeri"}
-            </button>
             {preview && <img src={preview} alt="Foto ompreng" className="mt-2 w-full rounded-lg" />}
+            {/* dua input: kamera (capture) untuk "Foto ulang", galeri tanpa capture untuk "Ambil dari galeri" */}
             <input id="photo-file" type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
+            <input id="photo-gallery" type="file" accept="image/*" hidden onChange={onPhoto} />
             {photoErr && <p className="msg fail" role="alert">{photoErr}</p>}
             {photoWarn.length > 0 && <p className="msg" role="status">Foto bisa diperbaiki: {photoWarn.join(" ")}</p>}
             <button className="voice" onClick={() => (voiceState === "rec" ? recorder.stopRecording() : void recorder.startRecording())} aria-pressed={voiceState === "rec"}>
