@@ -1097,6 +1097,30 @@ def delete_school(conn, school_id: str) -> str:
     conn.commit()
     return "deleted"
 
+
+def delete_batch(conn, batch_id: str) -> str:
+    """Hapus batch + data anak yang menunjuk batch_id (tidak ada FK DB).
+
+    Dipakai untuk membersihkan batch yatim/salah seed (mis. school_id hantu).
+    Return 'deleted' | 'not_found'.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM batches WHERE batch_id=%s", (batch_id,))
+        if not cur.fetchone():
+            return "not_found"
+        # Anak yang menunjuk batch_id (tanpa FK, bersihkan manual).
+        # Daftar tabel dari information_schema (milik DB sendiri, bukan input
+        # user) — identifier dikutip ganda, nilai tetap parameter %s.
+        cur.execute("""SELECT table_name FROM information_schema.columns
+                       WHERE table_schema='public' AND column_name='batch_id'""")
+        for (tbl,) in cur.fetchall():
+            if tbl == "batches":
+                continue
+            cur.execute(f'DELETE FROM "{tbl}" WHERE batch_id=%s', (batch_id,))
+        cur.execute("DELETE FROM batches WHERE batch_id=%s", (batch_id,))
+    conn.commit()
+    return "deleted"
+
 # --- Target kuota + diet per sekolah (F13/F24, agregat P4 tanpa nama) ---
 DIET_ALERGI_KEYS = ("kacang", "susu_sapi", "telur", "gluten", "seafood", "kedelai")
 

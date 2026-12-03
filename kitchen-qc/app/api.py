@@ -1557,6 +1557,29 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             _cache.set_json(f"batch:{batch_id}", result, ttl=config.CACHE_TTL_BATCH_S)
         return result
 
+    @app.delete("/v1/batches/{batch_id}", tags=["Batch"])
+    async def delete_batch(batch_id: str, x_api_key: str | None = Header(default=None)):
+        """Hapus batch + data anak (waste/sinyal/foto/lainnya per batch_id).
+
+        Dipakai membersihkan batch yatim/salah seed. Tanpa ini batch hantu
+        menumpuk dan tidak bisa dibersihkan kecuali langsung ke DB.
+        """
+        _authed(x_api_key)
+        _valid_id(batch_id)
+        try:
+            hasil = store.delete_batch(conn, batch_id)
+        except Exception:
+            conn.rollback()
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        if hasil == "not_found":
+            raise HTTPException(status_code=404, detail="not_found")
+        if config.CACHE_ENABLED:
+            try:
+                _cache._get_client().delete(f"batch:{batch_id}")
+            except Exception:
+                pass
+        return {"deleted": batch_id}
+
     @app.post("/v1/batches/{batch_id}/transitions", tags=["Batch"])
     async def transition(batch_id: str, body: TransitionBody,
                          idempotency_key: str | None = Header(default=None),

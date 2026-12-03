@@ -139,3 +139,35 @@ def test_verdict_feedback_agree_and_correct():
     r = c.post("/v1/vision/verdict/tidak-ada/feedback", headers=h,
                json={"keputusan": "setuju"})
     assert r.status_code == 404, r.text
+
+
+def test_delete_batch_membersihkan_anak():
+    """Regresi 2026-12-04: batch yatim/salah seed menumpuk tanpa endpoint hapus.
+
+    DELETE /v1/batches/{id} menghapus batch + semua baris anak ber-batch_id.
+    """
+    from app import store
+    c = _client()
+    h = {"X-API-Key": config.QC_API_KEY}
+    with c:
+        bid = store.create_batch(c.app.state.conn, sppg_id="SPPG-01",
+                                school_id="SCH-01", tanggal="2026-12-04", porsi=50)
+        # Anak: waste + sinyal menunjuk batch yang sama.
+        c.app.state.conn.execute(
+            "INSERT INTO waste(batch_id, q1, q2, q3, q4, total_persen, kuadran_terisi, updated_at) VALUES (%s,1,2,3,4,10.0,4,NOW())", (bid,))
+        c.app.state.conn.execute(
+            "INSERT INTO signals(signal_id, batch_id, source, text, urgency, created_at) VALUES (%s,%s,'uji','uji', 'rendah', NOW())",
+            (f"sig-{bid[:8]}", bid))
+        c.app.state.conn.commit()
+        assert store.get_batch(c.app.state.conn, bid) is not None
+        r = c.delete(f"/v1/batches/{bid}", headers=h)
+        assert r.status_code == 200, r.text
+        assert r.json()["deleted"] == bid
+        assert store.get_batch(c.app.state.conn, bid) is None
+        cur = c.app.state.conn.execute("SELECT COUNT(*) FROM waste WHERE batch_id=%s", (bid,))
+        assert cur.fetchone()[0] == 0
+        cur = c.app.state.conn.execute("SELECT COUNT(*) FROM signals WHERE batch_id=%s", (bid,))
+        assert cur.fetchone()[0] == 0
+        # Hapus dua kali -> 404
+        r = c.delete(f"/v1/batches/{bid}", headers=h)
+        assert r.status_code == 404, r.text
