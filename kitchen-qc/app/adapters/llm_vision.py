@@ -83,3 +83,28 @@ class GatewayVision:
                 last_error = type(exc).__name__
                 break
         raise GatewayError(f"vision_gagal:{last_error or 'unknown'}")
+
+
+class FailoverVision:
+    """Coba beberapa provider vision berurutan (mis. OpenRouter -> Google Gemini).
+
+    Dipakai supaya satu vendor mati/quota habis tidak mematikan penilaian foto.
+    `classify` hanya menaikkan GatewayError bila SEMUA provider gagal; pesannya
+    menyebut tiap provider + alasan supaya bisa didiagnosis dari respons 502.
+    """
+
+    def __init__(self, clients: list[tuple[str, GatewayVision]]):
+        self._clients = [c for c in clients if c[1] is not None]
+
+    @property
+    def model(self) -> str:
+        return ",".join(f"{name}:{c.model}" for name, c in self._clients)
+
+    def classify(self, image_bytes: bytes, prompt_version: str):
+        errors: list[str] = []
+        for name, client in self._clients:
+            try:
+                return client.classify(image_bytes, prompt_version)
+            except Exception as exc:  # GatewayError, jaringan, skema salah
+                errors.append(f"{name}={type(exc).__name__}:{exc}")
+        raise GatewayError("vision_gagal:" + ("; ".join(errors) or "tidak_ada_provider"))

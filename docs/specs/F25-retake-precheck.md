@@ -1,13 +1,25 @@
 # F25 — Retake precheck tanpa model
 
 > **Feature ID** F25 · **Spec** v0.1 · **Spec status** Draft · **Impl** BUILD
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-10 · Dapur
-> **Endpoint** — (precheck lokal; `vision.calls == 0`) · **Modul** `app/ml/m1*.py` (precheck)
+> **Owner** TBD · **Diperbarui** 2026-12-04 (precheck jadi advisory) · **Layar** #screen-10 · Dapur
+> **Endpoint** `POST /v1/qc/photos` (precheck advisory + VLM) · **Modul** `app/ml/m1_vision_qc.py` + `app/adapters/llm_vision.py`
 > **Test** `test_ml_m1_*` + blur-calibration · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
 
 ## 1. Masalah & sasaran
-Alasan blur/gelap/resolusi + 1 tindakan konkret + Ambil ulang; tanpa panggilan model.
+Alasan blur/gelap/resolusi + 1 tindakan konkret + Ambil ulang.
+
+**Revisi 2026-12-04 (keputusan owner): precheck bukan lagi vonis.** Sebelumnya
+`precheck()` yang gagal langsung menghasilkan `verdict="retake"` dengan
+`model="precheck"` dan **model tidak dipanggil** (`vision.calls == 0`). Akibatnya
+foto low-texture — mis. selfie/wajah dengan latar gelap polos — divonis "foto
+buram" padahal tajam, tanpa pernah dinilai VLM. Sekarang:
+- `precheck()` tetap menghitung `gelap`/`blur` + dhash, tetapi hasilnya **advisory**:
+  dikembalikan di field `reasons` untuk ditampilkan sebagai catatan.
+- Penilaian tetap dilakukan **VLM** lewat registry provider (OpenRouter → Google
+  Gemini sebagai cadangan). Verdict/confidence/evidence berasal dari model.
+- Bila semua provider gagal: **502** `vision_gagal:<provider>=<error>; ...`
+  (bukan verdict palsu, bukan `retake` karangan).
 
 ## 2. Cerita pengguna
 - Sebagai kru dapur, saya memakai layar #screen-10 agar alasan blur/gelap/resolusi + 1 tindakan konkret + ambil ulang.
@@ -20,7 +32,8 @@ Alasan blur/gelap/resolusi + 1 tindakan konkret + Ambil ulang; tanpa panggilan m
 Lihat `docs/fitur-layar/` layar terkait + `docs/api/openapi.yaml` (bila ada endpoint).
 
 ## 5. Antarmuka
-- — (precheck lokal; `vision.calls == 0`) (bila `—` berarti belum ada endpoint: state lokal mockup saja).
+- `POST /v1/qc/photos` → `{id, verdict, confidence, gate, evidence[], model, prompt_version, reasons[], dhash}`.
+  `reasons` = alasan precheck (advisory); `model` = model VLM yang benar-benar menjawab.
 
 ## 6. Pemetaan provider gateway (ADR-0010)
 Inferensi hanya provider gateway; bila fitur ini butuh embedding/rerank/TTS/router maka TERBLOKIR penyedia — jangan dialihkan ke model lokal.

@@ -139,3 +139,46 @@ flowchart TD
   G["suppliers/{id}/evals"] --> H{"master supplier ada?"}
   H -->|"tidak ada tabel master"| I["tetap 200 items:[]<br/>insufficient_data (OQ-11)"]
 ```
+
+---
+
+## Koreksi 2026-12-04 — FR-4d terlalu ketat untuk `POST /v1/inspections/{id}/estimate`
+
+**Gejala (dilaporkan owner):** `POST /v1/inspections/d01-Q4/estimate` dari
+`frontend/dapur/src/components/HumanEstimateInput.tsx:32` → **404** `inspection_not_found`.
+UI menampilkan `Gagal simpan: HTTP 404`.
+
+**Sebab:** FR-4d menambahkan cek `SELECT 1 FROM inspections WHERE id=%s`. Padahal
+`inspection_id` di endpoint ini adalah **kunci draft klien** (`d01-${kuartal}` di
+`frontend/dapur/src/App.tsx:694`), bukan entitas yang dibuat lewat
+`POST /v1/inspection`. Dapur tidak pernah memanggil endpoint pendaftaran itu, jadi
+setiap "Simpan estimasi" pasti 404. Premis audit ("upsert baris untuk id apa pun =
+201 palsu") benar secara teknis, tetapi menutup alur klien yang sah.
+
+**Perbaikan:** cek keberadaan `inspections` **dihapus**; estimasi kembali upsert.
+Induk yang benar-benar FK adalah `batch_id` — itu yang diperiksa, dan hanya bila dikirim:
+
+```python
+if str(batch_id or "").strip() and store.get_batch(conn, str(batch_id)) is None:
+    raise HTTPException(status_code=404, detail="batch_not_found")
+```
+
+`store.create_inspection()` (dipakai `POST /v1/inspection`) tetap ada — tidak berubah.
+
+**Bukti (curl `:8017`):**
+
+| Perintah | Sebelum | Sesudah |
+|---|---|---|
+| `POST /v1/inspections/d01-Q4/estimate` body `{"human_band":"sedang","quarter_id":"Q4","batch_id":"","human_note":""}` | **404** `inspection_not_found` | **201** `{"id":"d01-Q4","batch_id":"","quarter":"Q4","human_band":"sedang",…}` |
+| `…` dengan `batch_id:"zz_unknown_id"` | 404 (karena id inspeksi) | **404** `batch_not_found` |
+| `POST /v1/inspections/!!bad/estimate` | 422 | **422** `invalid_id` (tidak berubah) |
+| `…` `human_band:"banyak-sekali"` | 422 | **422** `human_band_invalid` (tidak berubah) |
+
+**Yang tetap berlaku dari FR-4:** `POST /v1/batches/{id}/incidents`, `…/ack`,
+`PUT /v1/locations/{kind}/{ref}`, `PUT /v1/schedules/{id}/{tanggal}` — keempatnya
+tetap menolak induk yang tidak ada (tidak disentuh koreksi ini).
+
+**Dilewati:** keputusan produk "apakah estimasi tanpa batch boleh disimpan" tidak
+diubah (tetap boleh) — `batch_id` kosong berarti kru belum memilih kiriman, dan
+`HumanEstimateInput` tidak mewajibkannya; baris `inspections` dengan `batch_id=''`
+sudah menjadi bentuk lama yang diterima.

@@ -21,7 +21,7 @@ from psycopg.errors import OperationalError, InterfaceError, InternalError
 from app import providers as providers_mod
 from app.ai_contract import AiResult
 from app.adapters.llm_stt import STTError, GatewaySTT
-from app.adapters.llm_vision import GatewayError, GatewayVision
+from app.adapters.llm_vision import FailoverVision, GatewayError, GatewayVision
 from app.adapters.llm_vision_invoice import (
     GatewayVisionInvoice, InvoiceVisionResult, VisionError,
 )
@@ -709,13 +709,23 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                    if nutrition_enabled is None else nutrition_enabled)
 
     def _vision_now():
+        """Vision aktif: failover berurutan lewat registry (OpenRouter -> Gemini).
+
+        Semua tetap lewat adapters/ (P1). Provider yang api_key_env-nya kosong
+        dilewati di providers.resolve_all(), jadi provider cadangan bisa
+        didaftarkan lebih dulu dan aktif sendiri saat key-nya diisi.
+        """
         if app.state.vision is not None:
             return app.state.vision
         try:
-            return GatewayVision.from_provider(conn)
+            rows = providers_mod.resolve_all(conn, "vision")
         except Exception:
-            # Registry kosong: kembalikan adapter kosong -> classify fail-open needs_review.
+            # Registry kosong: adapter kosong -> classify -> 502 jujur (bukan verdict palsu).
             return GatewayVision(api_key="", base_url="", model="unconfigured")
+        clients = [(str(r.get("name") or "provider"),
+                    GatewayVision(api_key=r["api_key"], base_url=r["base_url"], model=r["model"]))
+                   for r in rows]
+        return FailoverVision(clients) if len(clients) > 1 else clients[0][1]
 
     def _vision_invoice_now():
         # Test bisa inject via create_app(vision_invoice=FakeVisionInvoice(...)).
@@ -3899,14 +3909,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             pre = precheck(data)
         except ValueError as exc:
             raise HTTPException(status_code=_err(str(exc)), detail=str(exc)) from exc
-        if pre.ok:
-            try:
-                result = _vision_now().classify(data, config.VISION_PROMPT_VERSION)
-            except GatewayError as exc:
-                raise HTTPException(status_code=502, detail=str(exc)) from exc
-        else:
-            result = AiResult(verdict="retake", confidence=0.0, evidence=(),
-                              model="precheck", prompt_version=config.VISION_PROMPT_VERSION)
+        # Precheck hanya ADVISORY (kontras/gelap/dhash): keputusan tetap milik VLM.
+        # Foto wajah/latar polos sering "low-texture" dan dulu divonis retake tanpa
+        # pernah dinilai model. Alasan precheck tetap dikembalikan di field `reasons`.
+        try:
+            result = _vision_now().classify(data, config.VISION_PROMPT_VERSION)
+        except GatewayError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
         gate = result.gate()
         record_id = store.save_result(conn, verdict=result.verdict, confidence=result.confidence,
                                       evidence=result.evidence, model=result.model,
@@ -4017,10 +4026,13 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=422, detail="human_band_invalid")
         if quarter and quarter not in ("Q1", "Q2", "Q3", "Q4"):
             raise HTTPException(status_code=422, detail="quarter_invalid")
-        with conn.cursor() as cur:
-            cur.execute("SELECT 1 FROM inspections WHERE id=%s", (inspection_id,))
-            if cur.fetchone() is None:
-                raise HTTPException(status_code=404, detail="inspection_not_found")
+        # inspection_id di sini adalah KUNCI DRAFT KLIEN (mis. "d01-Q4" dari
+        # frontend/dapur), bukan entitas yang dibuat lewat POST /v1/inspection.
+        # Jadi estimasi boleh membuat barisnya (upsert) — kalau tidak, "Simpan
+        # estimasi" di dapur selalu 404. Induk yang benar-benar FK adalah
+        # batch_id; itu yang diperiksa (hanya bila dikirim).
+        if str(batch_id or "").strip() and store.get_batch(conn, str(batch_id)) is None:
+            raise HTTPException(status_code=404, detail="batch_not_found")
         try:
             store.save_inspection_estimate(
                 conn, inspection_id=inspection_id, batch_id=str(batch_id),
