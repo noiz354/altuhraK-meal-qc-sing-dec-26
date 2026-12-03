@@ -131,7 +131,7 @@ export function ConnectivityBanner({ online, delayMs = 2000, children }: { onlin
   // hanya dihitung terkirim setelah konfirmasi server, bukan saat taps.
   return (
     <div style={{ background: "var(--warn-bg, #FEF3C7)", color: "var(--warn-fg, #B45309)", padding: 8 }} role="status">
-      {children ?? "Anda offline. Anda bisa melihat data tersimpan, tetapi pengiriman baru dihitung terkirim setelah server mengonfirmasi."}
+      {children ?? "Offline. Data tersimpan; kirim ditunda sampai server mengonfirmasi."}
     </div>
   );
 }

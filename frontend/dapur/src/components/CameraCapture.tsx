@@ -141,7 +141,7 @@ export function CameraCapture({
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 text-sm text-on-surface-variant">
             <Camera size={28} />
-            <span>Live view belum dibuka. Buka kamera agar ada panduan membidik.</span>
+            <span>Kamera belum dibuka.</span>
             {error && <span className="text-status-error" role="alert">{error}</span>}
           </div>
         )}

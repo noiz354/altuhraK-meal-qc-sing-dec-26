@@ -2,7 +2,7 @@
 // ~45 lines. Tanpa evidence -> needs_review (P4).
 export type Triage = { category: string; confidence: number; evidence?: string[]; gate?: "auto" | "needs_review" };
 export function AiTriageCard({ triage }: { triage?: Triage | null }) {
-  if (!triage) return <div className="card"><p className="hint">Tidak ada saran AI — laporan tetap bisa dikirim manual.</p></div>;
+  if (!triage) return <div className="card"><p className="hint">Tanpa saran AI. Kirim manual tetap bisa.</p></div>;
   const gate = triage.evidence?.length ? triage.gate ?? (triage.confidence >= 0.8 ? "auto" : "needs_review") : "needs_review";
   return (
     <div className="card">
