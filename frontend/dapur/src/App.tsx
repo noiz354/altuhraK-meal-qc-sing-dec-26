@@ -11,7 +11,6 @@ import { PinSchema } from "@shared/forms";
 import { useReactMediaRecorder } from "@shared/audio/useAudioRecorder";
 import { VoiceWaveform } from "@shared/audio/VoiceWaveform";
 import { useConnectivity } from "@shared/networking/useConnectivity";
-import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
 import { Select } from "@shared/ui/shadcn/input";
 import { EmptyState, ErrorState, SuccessState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, SESSION_TTL_MS, SESSION_KEY, isSessionExpired, touchSession } from "@shared/flowGuard";
@@ -612,7 +611,6 @@ export default function App() {
       <div className="phone hud-overlay grid min-h-dvh place-items-center">
         <div className="card w-full max-w-[420px] rounded-2xl p-6 text-center">
           <div className="statusbar"><Clock compact /><LangSwitch /></div>
-          <ConnectivityBanner online={online} />
           <strong className="text-[28px]">D2</strong>
           <h2 className="text-[22px]">Dapur 02</h2>
           <p className="hint">Sesi terkunci · jam WIB · <span className="tnum">{new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span></p>
@@ -651,7 +649,6 @@ export default function App() {
   return (
     <div className="phone">
       <div className="statusbar"><Clock compact /><LangSwitch /></div>
-      <ConnectivityBanner online={online} />
       <div className="app-head">
         <div><strong>Dapur 02</strong><br /><span className="hint">Sesi aktif</span></div>
         <span className="chip">{`Antrean ${queueCount}`}</span>
@@ -692,26 +689,18 @@ export default function App() {
             }} />
             <HumanEstimateInput inspectionId={`d01-${kuartal}`} quarter={kuartal} />
             <button
-              className="shot"
+              className="btn w-full"
               onClick={() => {
                 const el = document.getElementById("photo-file") as HTMLInputElement | null;
                 el?.click();
               }}
             >
-              {preview ? <img src={preview} alt="Foto ompreng" /> : <><strong>Ambil foto ompreng</strong><br /><span className="hint">Cahaya cukup · fokus ke sisa makanan</span></>}
+              {preview ? "Ganti foto dari galeri" : "Pilih foto dari galeri"}
             </button>
+            {preview && <img src={preview} alt="Foto ompreng" className="mt-2 w-full rounded-lg" />}
             <input id="photo-file" type="file" accept="image/*" capture="environment" hidden onChange={onPhoto} />
             {photoErr && <p className="msg fail" role="alert">{photoErr}</p>}
             {photoWarn.length > 0 && <p className="msg" role="status">Foto bisa diperbaiki: {photoWarn.join(" ")}</p>}
-            <fieldset className="quarters">
-              <legend>Kuartal dengan sisa terbanyak</legend>
-              {["Q1", "Q2", "Q3", "Q4"].map((q) => (
-                <label key={q}>
-                  <input type="radio" name="q" value={q} checked={kuartal === q} onChange={() => setKuartal(q)} />
-                  <span>{q}</span>
-                </label>
-              ))}
-            </fieldset>
             <button className="voice" onClick={() => (voiceState === "rec" ? recorder.stopRecording() : void recorder.startRecording())} aria-pressed={voiceState === "rec"}>
               <span>{voiceState === "rec" ? "● Merekam… klik untuk berhenti" : voiceState === "done" ? "✓ Rekaman siap" : "Rekam pesan suara"}</span>
             </button>

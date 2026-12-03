@@ -5,9 +5,9 @@ import { useState } from "react";
 export type HumanBand = "sedikit" | "sedang" | "banyak";
 
 const BANDS: Array<{ value: HumanBand; label: string }> = [
-  { value: "sedikit", label: "Sedikit (<20%)" },
-  { value: "sedang", label: "Sedang (20–40%)" },
-  { value: "banyak", label: "Banyak (>40%)" },
+  { value: "sedikit", label: "Sedikit <20%" },
+  { value: "sedang", label: "Sedang 20–40%" },
+  { value: "banyak", label: "Banyak >40%" },
 ];
 
 const API_KEY = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_KEY || "dev-admin-token";
@@ -46,17 +46,17 @@ export function HumanEstimateInput({ inspectionId, quarter, batchId, onSaved }: 
 
   return (
     <fieldset className="mt-3 rounded-xl border border-outline-variant p-3">
-      <legend className="text-sm font-semibold">Menurut Anda, sisa {quarter}?</legend>
+      <legend className="text-sm font-semibold">Perkiraan sisa</legend>
       <div className="flex gap-2 mt-1">
         {BANDS.map((b) => (
           <label key={b.value} className="flex-1">
             <input type="radio" name={`estimasi-${quarter}`} value={b.value} checked={band === b.value} onChange={() => setBand(b.value)} className="sr-only" />
-            <span className={`block text-center rounded-lg border px-2 py-3 min-h-[48px] text-sm cursor-pointer ${band === b.value ? "bg-primary text-on-primary border-primary" : "border-outline-variant text-on-surface"}`}>{b.label}</span>
+            <span className={`flex items-center justify-center text-center rounded-lg border px-1 py-3 min-h-[48px] text-xs leading-tight whitespace-nowrap cursor-pointer ${band === b.value ? "bg-primary text-on-primary border-primary" : "border-outline-variant text-on-surface"}`}>{b.label}</span>
           </label>
         ))}
       </div>
       <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Catatan opsional" className="mt-3 min-h-[48px] w-full rounded-lg border border-outline-variant bg-transparent px-3 text-sm" />
-      <button type="button" disabled={saving} onClick={() => void save()} className="mt-3 w-full min-h-[48px] rounded-lg bg-primary text-on-primary font-semibold">
+      <button type="button" disabled={saving} onClick={() => void save()} className="mt-3 w-full min-h-[48px] rounded-lg border border-outline-variant font-semibold">
         {saving ? "Menyimpan…" : "Simpan estimasi"}
       </button>
       {msg && <p className="mt-2 text-sm text-on-surface-variant" role="status">{msg}</p>}

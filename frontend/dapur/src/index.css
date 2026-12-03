@@ -50,7 +50,7 @@ body {
 .app-head { display: flex; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .phone-body { padding: 12px; }
 h1 { font-size: 24px; margin: 8px 0; }
-.chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 13px; background: var(--muted); color: var(--muted-fg); white-space: nowrap; }
+.chip { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: var(--muted); color: var(--muted-fg); white-space: nowrap; }
 /* Swiss-dense: 56 px cukup untuk satu tangan; 64 px milik semua tombol = 1 layar penuh.
    Horizontal scroll dihindari lewat flex-wrap, bukan dengan memperkecil target sentuh. */
 .btn { border: 1px solid var(--border); background: var(--muted); color: var(--fg); border-radius: 12px; padding: 10px 16px; font-family: inherit; cursor: pointer; min-height: 56px; font-size: 16px; }
@@ -90,7 +90,7 @@ textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; pad
 .tabel { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tabel caption { text-align: left; padding-bottom: 6px; }
 .tabel th, .tabel td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-.tabel thead th { color: var(--muted-fg); font-weight: 500; font-size: 13px; }
+.tabel thead th { color: var(--muted-fg); font-weight: 500; font-size: 12px; }
 .tabel td { text-align: right; font-family: var(--font-mono); }
 .tnum { font-variant-numeric: tabular-nums; }
 
@@ -147,7 +147,7 @@ textarea { width: 100%; border: 1px solid var(--border); border-radius: 8px; pad
 
 /* Pemilih bahasa EN | ID (src/i18n.js LangSwitch) */
 .lang-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); }
-.lang-switch button { min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted-fg); font: inherit; font-weight: 700; font-size: 13px; letter-spacing: .04em; cursor: pointer; }
+.lang-switch button { min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted-fg); font: inherit; font-weight: 700; font-size: 12px; letter-spacing: .04em; cursor: pointer; }
 .lang-switch button[aria-pressed="true"] { background: var(--brand-800); color: var(--accent); }
 .lang-switch button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .lang-switch.dark { background: rgba(255, 255, 255, .08); border-color: var(--brand-line, #397C5B); }
@@ -162,7 +162,7 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--primary);
 .phone > nav .btn { flex: 1 1 0; min-width: 0; padding: 10px 6px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* flow PDF 03: ringkasan kirim, label hasil AI, galat dekat sumber */
-.tag { display: inline-block; font-weight: 700; font-size: 13px; padding: 2px 8px; border-radius: 999px; margin-right: 6px; }
+.tag { display: inline-block; font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 999px; margin-right: 6px; }
 .tag.ok { background: var(--pass-bg); color: var(--pass-fg); }
 .tag.warn { background: var(--warn-bg); color: var(--warn-fg); }
 .tag.alert { background: var(--fail-bg); color: var(--fail-fg); }
