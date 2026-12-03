@@ -92,8 +92,8 @@ export function CameraCapture({
 
   return (
     <section aria-label="Kamera sisa makanan" className={cn("mt-3 rounded-xl border border-outline-variant bg-surface p-3", className)}>
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">Foto sisa {quarter ?? ""}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="whitespace-nowrap text-base font-semibold">Foto {quarter ?? ""}</h2>
         <div className="flex gap-2">
           <button type="button" onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}
             className="min-h-[48px] min-w-[48px] rounded-lg border border-outline-variant px-3 text-sm flex items-center gap-2">
@@ -101,7 +101,7 @@ export function CameraCapture({
           </button>
           {!active ? (
             <button type="button" onClick={() => void start()}
-              className="min-h-[48px] rounded-lg bg-primary text-on-primary font-semibold px-4 flex items-center gap-2">
+              className="min-h-[48px] rounded-lg border border-primary text-primary font-semibold px-4 flex items-center gap-2">
               <Camera size={18} /> Buka kamera
             </button>
           ) : (
