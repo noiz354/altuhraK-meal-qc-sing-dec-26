@@ -39,17 +39,20 @@ body {
   color: var(--fg);
   line-height: 1.5;
 }
-header {
+header:not(.dashboard-hero) {
   background: var(--card);
   border-bottom: 1px solid var(--border);
   padding: 0 24px;
-  height: 56px;
+  min-height: 56px;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
 }
-header strong { font-size: 16px; }
-nav { display: flex; gap: 8px; align-items: center; height: 56px; }
+header:not(.dashboard-hero) strong { font-size: 16px; }
+.owner-topbar nav { display: flex; gap: 8px; align-items: center; min-height: 56px; flex-wrap: nowrap; }
+@media (max-width: 900px) { .owner-topbar nav { flex-wrap: wrap; } }
 .site-nav { margin-left: auto; }
 
 /* Critique: nav underline (bukan pill buttons), 1 baris sticky */
@@ -171,8 +174,10 @@ thead th { font-size: 12px; font-weight: 600; }
 .owner-clock { padding: 4px 6px 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-size: 13px; }
 
 /* ===== Responsif owner (2026-11-30) ===== */
-header { flex-wrap: wrap; gap: 10px 16px; position: sticky; top: 0; z-index: 10; }
-nav { flex-wrap: wrap; align-items: center; }
+.owner-topbar {
+  flex-wrap: wrap; gap: 10px 16px; position: sticky; top: 0; z-index: 40;
+}
+.owner-topbar nav { flex-wrap: wrap; align-items: center; }
 .owner-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .owner-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .decision-card { display: flex; gap: 12px; align-items: flex-start; }
@@ -181,29 +186,19 @@ nav { flex-wrap: wrap; align-items: center; }
 .table-scroll { overflow-x: auto; }
 @media (max-width: 900px) { .owner-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
-  header { padding: 10px 14px; }
+  .owner-topbar { padding: 10px 14px; align-items: start; }
   main { padding: 16px 14px; }
   .owner-chips { display: none; }
-  nav { width: 100%; gap: 6px; }
-  nav .owner-clock { margin-left: auto; }
+  .owner-topbar nav { width: 100%; gap: 6px; flex-wrap: wrap; }
+  .owner-topbar nav .owner-clock { margin-left: auto; }
   .owner-clock .mq-clock-date { display: none; }
   .decision-card { flex-wrap: wrap; }
   .decision-card .btn { width: 100%; }
   h1 { font-size: 21px; }
 }
-@media (max-width: 640px) {
-  header { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: "brand brand brand lang" "dec set . clock"; align-items: center; }
-  header > strong { grid-area: brand; }
-  nav { display: contents; }
-  nav > button:nth-of-type(1) { grid-area: dec; }
-  nav > button:nth-of-type(2) { grid-area: set; }
-  nav .owner-clock { grid-area: clock; margin: 0; }
-  nav .lang-switch { grid-area: lang; }
-}
-@media (max-width: 640px) { nav .lang-switch, nav .owner-clock { justify-self: end; } }
 @media (max-width: 400px) {
-  header { gap: 8px 6px; padding: 10px 12px; }
-  nav > button { padding: 6px 10px; }
+  .owner-topbar { gap: 8px 6px; padding: 10px 12px; }
+  .owner-topbar nav > button { padding: 6px 10px; }
   .owner-clock { padding: 3px 4px 3px 8px; font-size: 12px; }
 }
 /* tabel sisa per sekolah */
@@ -273,7 +268,7 @@ nav { flex-wrap: wrap; align-items: center; }
   .sheet { border-radius: 16px 0 0 16px; height: 100%; max-height: none; width: min(480px, 92vw); overflow: auto; }
 }
 @media print {
-  header, nav, .kelola-steps, .sheet-backdrop { display: none; }
+  .owner-topbar, .owner-topbar nav, .kelola-steps, .sheet-backdrop { display: none; }
 }
 
 /* CCTV tonton: 1 slot video + tab + 7 micro-interaction (token design-system). */
@@ -304,3 +299,8 @@ nav { flex-wrap: wrap; align-items: center; }
 .cctv-row:hover { box-shadow: 0 6px 18px rgba(11, 93, 69, .12); transform: translateY(-2px); }
 .cctv-strip img { animation: cctv-fade .4s ease; }
 @keyframes cctv-fade { from { opacity: 0; } }
+/* Pola 1+3 drawer/sheet: keyframes dipakai via arbitrary animate-[sheet-*] di shadcn/data.tsx.
+   Hormat reduced-motion: .sheet-backdrop/.sheet dimatikan di blok reduce di bawah. */
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes sheet-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sheet-backdrop > .sheet { animation: none; } }

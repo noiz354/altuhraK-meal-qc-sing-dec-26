@@ -15,6 +15,7 @@ export { BroadcastCompose, useBroadcast, useBroadcastStream } from "./BroadcastC
 export { AiTriageCard } from "./AiTriageCard";
 export { ToastViewport, toast } from "./Toast";
 export type { ToastKind } from "./Toast";
+export { useCountUp, useScrolled, useSwipeTabs, usePrefersReducedMotion } from "./motion";
 export { Skeleton, SkeletonState } from "./Skeleton";
 export { SoraChat, useCopilot } from "./SoraChat";
 export { LabsKitchenCup } from "./LabsKitchenCup";

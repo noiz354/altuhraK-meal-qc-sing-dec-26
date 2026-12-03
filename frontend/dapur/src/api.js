@@ -25,12 +25,17 @@ async function req(method, path, { form, json, headers: extra = {} } = {}) {
   return { result: data }
 }
 
-export async function uploadPhoto(file, { idempotencyKey } = {}) {
+export async function uploadPhoto(file, { idempotencyKey, batchId } = {}) {
   const fd = new FormData()
   fd.append('file', file)
+  if (batchId) fd.append('batch_id', batchId)
   const headers = {}
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   return req('POST', '/v1/qc/photos', { form: fd, headers })
+}
+
+export async function listBatches() {
+  return req('GET', '/v1/batches')
 }
 
 export async function uploadVoice(blob, sppgId, idem) {

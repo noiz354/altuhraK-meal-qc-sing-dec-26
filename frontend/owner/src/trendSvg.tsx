@@ -44,6 +44,7 @@ export function TrendSvg({ points }: { points: WasteTrendPoint[] }) {
     return (
       <figure>
         <p className="hint">{`${n} hari data`}</p>
+        {/* PRIMITIVE-ALLOW: viewBox + ukuran SVG dinamis runtime */}
         <svg viewBox={`0 0 ${W} ${H + 18}`} role="img" aria-label={`Sisa Q1-Q4 hari terbaru`} style={{ width: "100%", height: "auto", display: "block" }}>
           {[0, 25, 50].map((g) => (
             <g key={g}>
@@ -73,6 +74,7 @@ export function TrendSvg({ points }: { points: WasteTrendPoint[] }) {
   }
   return (
     <figure>
+      {/* PRIMITIVE-ALLOW: viewBox + ukuran SVG dinamis runtime */}
       <svg
         viewBox={`0 0 ${W} ${H + 18}`}
         role="img"
@@ -135,6 +137,7 @@ export function TrendSvg({ points }: { points: WasteTrendPoint[] }) {
       <figcaption className="legend" aria-hidden="true">
         {COLORS.map(({ key, label, color }) => (
           <span key={key}>
+            {/* PRIMITIVE-ALLOW: warna dari array COLORS runtime */}
             <i className="lg" style={{ background: color }} />
             {label}
           </span>

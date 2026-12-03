@@ -114,6 +114,28 @@ Aturan:
    alternatif SVG (`panzoom`, MIT) hanya bila WebGL gagal di tablet target. Audio: Web Audio +
    encoder WAV; Video: WebCodecs + `mediabunny` (MPL-2.0) bila klip diminta.
 
+## 3B. Ban CSS primitif — pakai elemen shadcn/UI (keputusan owner 2026-12-03)
+
+Status: **berlaku dimanapun di proyek ini** (scope cek: `frontend/{owner,dapur,sekolah,public,sopir,admin,medis}/src` + `frontend/shared/packages`; di luar `frontend/adopt/*` dan `docs/inspiration/*`).
+
+- **Ban:** `style={{...}}` statis + tag `<style>` di luar `design-tokens.css` + class CSS ad-hoc baru.
+- **Bukan primitif (tetap boleh):** util Tailwind yang memetakan token (`bg-surface`,
+  `text-status-ok`, `border-status-ok/35`, `min-h-12`, `flex gap-3`, `tnum`, `kpi-num`,
+  `skeleton-bar`, `tag`) + komponen `shared/packages/ui/shadcn/*`
+  (`Card`/`Badge`/`Button`/`Alert`/`Table`/`Sheet`/`Skeleton`, `cn()`) + `EmptyState`.
+- **Satu-satunya pengecualian** — nilai yang benar-benar dinamis runtime (lebar `qbar`
+  `%`, `viewBox` SVG, warna dari array, ukuran video/canvas). Wajib marker di baris yang
+  sama / 2 baris sebelumnya, bila tidak `verify_docs.py` gagal:
+  ```tsx
+  // PRIMITIVE-ALLOW: lebar dinamis runtime, tidak bisa di Tailwind statis
+  <i style={{ width: `${pct}%` }} />
+  ```
+- **Penegakan:** `check_primitive_css()` di `scripts/verify_docs.py` (jalan di `--fast`,
+  tanpa pytest). Pagu per file: `frontend/shared/packages/ui/primitive-allowlist.txt`
+  (280 titik kakek 2026-12-03 — nilai awal, hanya boleh turun). File baru tanpa allowlist
+  yang berisi primitif = FAIL. Aturan skill yang berlaku: `shadcn` (`className` untuk layout,
+  warna semantik, `gap-*` bukan `space-*`, `size-*`, `cn()`, tanpa `z-index` manual di overlay).
+
 ## 4. Agent skills
 
 Dua lokasi, keduanya sudah ada di folder ini:

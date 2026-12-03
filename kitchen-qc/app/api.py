@@ -5021,16 +5021,18 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             raise HTTPException(status_code=503, detail="data_not_available")
         if not store.get_batch(conn, batch_id):
             raise HTTPException(status_code=404, detail="not_found")
-        if not config.WASTE_PREDICTOR_ID and not getattr(app.state, "waste_predictor", None):
+        # Prediktor fisik dulu sebelum histori (temuan doubt-driven S1):
+        # ID tanpa objek = belum terdaftar, bukan riwayat_kurang.
+        predictor = getattr(app.state, "waste_predictor", None)
+        if not config.WASTE_PREDICTOR_ID and predictor is None:
+            return {"batch_id": batch_id, "prediksi": None,
+                    "alasan_prediksi_null": "prediktor_belum_terdaftar", "sumber_data": "nyata"}
+        if predictor is None:
             return {"batch_id": batch_id, "prediksi": None,
                     "alasan_prediksi_null": "prediktor_belum_terdaftar", "sumber_data": "nyata"}
         if days < config.WASTE_MIN_HISTORY_DAYS:
             return {"batch_id": batch_id, "prediksi": None,
                     "alasan_prediksi_null": "riwayat_kurang", "history_days": days, "sumber_data": "nyata"}
-        predictor = getattr(app.state, "waste_predictor", None)
-        if predictor is None:
-            return {"batch_id": batch_id, "prediksi": None,
-                    "alasan_prediksi_null": "prediktor_belum_terdaftar", "sumber_data": "nyata"}
         try:
             raw = predictor.predict(days)
         except TimeoutError:

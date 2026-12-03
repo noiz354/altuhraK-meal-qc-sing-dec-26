@@ -73,7 +73,7 @@ function SnapshotDegradasi({ cameraId, apiKey, onStamped }: { cameraId: string; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraId]);
   if (!src) return <p className="hint">Belum ada frame untuk kamera ini</p>;
-  return <img src={src} alt="snapshot terakhir kamera" style={{ width: "100%", marginTop: 8 }} />;
+  return <img src={src} alt="snapshot terakhir kamera" className="mt-2 w-full" />;
 }
 
 export function CctvPage() {
@@ -288,7 +288,7 @@ export function CctvPage() {
           )}
         </div>
         <p className="hint cctv-order">WebRTC → HLS → Snapshot nyata dari frame terakhir.</p>
-        <p style={{ marginTop: 8 }} className="cctv-actions">
+        <p className="cctv-actions mt-2">
           <button className="btn" onClick={() => { setMode("hls"); setWhepErr(null); cctvLog("owner", "whep-coba-ulang", { camId }); }}><RefreshCw data-icon="inline-start" /> Coba WHEP ulang</button>{" "}
           <button className="btn" onClick={() => void startEvents()} disabled={eventsLive}>{eventsLive ? "Mendengarkan…" : (<><Ear data-icon="inline-start" /> Dengarkan event kamera</>)}</button>
         </p>

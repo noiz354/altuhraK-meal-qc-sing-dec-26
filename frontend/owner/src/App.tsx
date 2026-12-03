@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "./i18n.js";
 import { LangSwitch } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
 import { Topbar } from "./Topbar.tsx";
 import {
   useBatchList, useWaste, useSettings, useSignals, useMenuPlan,
-  followUpSignal, redistribute, createIncident, askNl,
+  followUpSignal, redistribute, createIncident,
   useColdchainPanel, ackColdchainIncident,
   useBatchAudit, useWasteAggregation,
   createBatch, getWastePredictionAlias, payInvoice, correctInvoice, uploadInvoice, listInvoices, getInvoice, hitungPengajuan, simpanPengajuan, createMenuPlans, getMenuPlan,
@@ -18,6 +18,13 @@ import {
 import type { ColdchainPanel, SchoolRow, InvoiceSummary, InvoiceDetail, DeviceLink } from "./api.ts";
 import { EmptyState } from "@shared/states/index";
 import { Sheet, SheetTitle, SheetDescription } from "@shared/ui/shadcn/data";
+import { Dialog, DialogTitle, DialogDescription, DialogActions } from "@shared/ui/shadcn/data";
+import { Input, Select } from "@shared/ui/shadcn/input";
+import { Button } from "@shared/ui/shadcn/button";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, Badge } from "@shared/ui/shadcn/card";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@shared/ui/shadcn/data";
+import { Alert, AlertTitle, AlertDescription } from "@shared/ui/shadcn/feedback";
+import { Skeleton } from "@shared/ui/shadcn/feedback";
 import { CctvPage } from "./CctvPage";
 import { SupplierDashboard } from "./SupplierDashboard";
 import { OwnerDashboard, dashboardCss } from "./OwnerDashboard";
@@ -25,6 +32,7 @@ import { WastePanel, WastePredictionCard, WasteTrendChart } from "./wastePanel.t
 import { WasteBatchDetailPanel } from "./WasteBatchDetailPanel.tsx";
 import { WasteDecisionPanel } from "./WasteDecisionPanel.tsx";
 import { WasteSupplyExperiment } from "./WasteSupplyExperiment.tsx";
+import { NlAskPanel } from "./NlAskPanel.tsx";
 import { useWastePanel, useWastePrediction, useWasteTrend } from "./wastePanelApi.ts";
 import { guardedSubmit, stableIdem, resetIdem } from "@shared/flowGuard";
 
@@ -100,8 +108,8 @@ function SettingsPage() {
         <section key={key} className="card">
           <h2>{SETTING_TITLES[key] || key}</h2>
           {fields.map(([field, label]) => (
-            <label key={field} style={{ display: "block", margin: "8px 0" }}>
-              {label}{" "}
+            <label key={field} className="field">
+              <span>{label}</span>
               <input
                 type="number"
                 step="any"
@@ -191,6 +199,7 @@ function MenuBar({ value }: { value?: number | null }) {
   const v = value ?? 0;
   return (
     <span className="qbar">
+      {/* PRIMITIVE-ALLOW: lebar dinamis runtime, tidak bisa di Tailwind statis */}
       <i style={{ width: `${Math.min(100, Math.max(0, v))}%` }} />
     </span>
   );
@@ -199,113 +208,239 @@ function MenuBar({ value }: { value?: number | null }) {
 function DecisionCard({ decision, onReview }: { decision: Decision; onReview: (d: Decision) => void }) {
   // AC-15: tidak hanya warna — selalu teks label gate + angka.
   return (
-    <article className="card" style={{ display: "flex", gap: 12 }}>
+    <Card className="flex gap-3">
       <strong className="kpi-value">{decision.confidence.toFixed(2)}</strong>
-      <div style={{ flex: 1 }}>
+      <div className="min-w-0 flex-1">
         <h3>{decision.title}</h3>
         <p className="hint">{decision.meta}</p>
         <div>
-          <span className={`badge ${decision.gate === "auto" ? "ok" : "warn"}`}>{GATE_LABEL[decision.gate] || decision.gate}</span>{" "}
+          <Badge variant={decision.gate === "auto" ? "secondary" : "destructive"}>{GATE_LABEL[decision.gate] || decision.gate}</Badge>{" "}
           {decision.evidence.map((e, i) => (
             <span key={i} className="chip">{e}</span>
           ))}
         </div>
       </div>
-      <button className="btn primary" onClick={() => onReview(decision)}>
+      <Button onClick={() => onReview(decision)}>
         Tinjau
-      </button>
-    </article>
+      </Button>
+    </Card>
   );
 }
 
 function MenuPlanPanel({ plan, loading, error, onRetry }: { plan: MenuPlan | null; loading: boolean; error: string | null; onRetry: () => void }) {
-  if (loading) return <p className="hint">Memuat usulan menu…</p>;
+  if (loading) return <Skeleton className="h-24 w-full" aria-label="Memuat usulan menu" />;
   if (error || (plan && plan._fetchError)) {
     // AC-11: menu-plan gagal -> needs_review + evidence kosong + pesan + coba lagi.
     return (
-      <div role="alert">
-        <p><strong>Perlu ditinjau</strong> · usulan menu belum tersedia</p>
-        <p className="hint">Model gagal memberi usulan; hasil tidak dipakai otomatis.</p>
-        <button className="btn" onClick={onRetry}>Coba lagi</button>
-      </div>
+      <Alert variant="destructive">
+        <AlertTitle>Perlu ditinjau · usulan menu belum tersedia</AlertTitle>
+        <AlertDescription>Model gagal memberi usulan; hasil tidak dipakai otomatis. <Button variant="ghost" size="sm" onClick={onRetry}>Coba lagi</Button></AlertDescription>
+      </Alert>
     );
   }
   if (!plan || !plan.options.length) {
     // AC-10: menu-plan kosong -> empty state.
     return (
-      <div>
-        <p className="hint">Belum ada usulan. Tunggu data sisa berikutnya.</p>
-        <button className="btn" onClick={() => document.querySelector('[data-testid="dapur-link"]')?.dispatchEvent(new Event("click"))}>
-          Buka layar Dapur
-        </button>
-        <a data-testid="dapur-link" href="#" style={{ display: "none" }} aria-hidden="true" tabIndex={-1}>Dapur</a>
-      </div>
+      <EmptyState title="Belum ada usulan" body="Tunggu data sisa berikutnya." />
     );
   }
   return (
     <div>
       <p className="hint">Hasil AI hanya saran. Verifikasi petugas sebelum dipakai.</p>
       {plan.akg_status && plan.akg_status.length > 0 && (
-        <section className="card" data-testid="akg-card" aria-label="Kartu AKG">
-          <h3>{`Kartu AKG${plan.golongan ? `: ${plan.golongan.jk} ${plan.golongan.usia_min}-${plan.golongan.usia_max} tahun` : ""}`}</h3>
+        <Card data-testid="akg-card" aria-label="Kartu AKG">
+          <CardHeader>
+            <CardTitle>{`Kartu AKG${plan.golongan ? `: ${plan.golongan.jk} ${plan.golongan.usia_min}-${plan.golongan.usia_max} tahun` : ""}`}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
           {plan.tidak_lengkap && <p className="hint">Total menu tidak lengkap: ada zat gizi yang belum diketahui.</p>}
           {!plan.tidak_lengkap && plan.akg_status.every((r) => r.alasan_status_null === "ambang_belum_diputuskan") && (
             <p className="hint">Ambang belum diputuskan, jadi status kepatuhan belum bisa dinyatakan.</p>
           )}
           {plan.validasi_ambang && <p className="hint">Ambang: {plan.validasi_ambang}</p>}
-          <div className="table-scroll"><table>
-            <thead><tr><th>Zat gizi</th><th>Aktual</th><th>AKG</th><th>Selisih</th><th>Capaian</th><th>Status</th></tr></thead>
-            <tbody>
+          <Table>
+            <TableHeader><TableRow><TableHead>Zat gizi</TableHead><TableHead>Aktual</TableHead><TableHead>AKG</TableHead><TableHead>Selisih</TableHead><TableHead>Capaian</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableBody>
               {plan.akg_status.map((r) => (
-                <tr key={r.zat}>
-                  <td>{r.zat}</td>
-                  <td>{r.aktual ?? r.label ?? "Tidak diketahui"}</td>
-                  <td>{r.akg ?? "-"}</td>
-                  <td>{r.selisih ?? "-"}</td>
-                  <td>{r.capaian_pct != null ? `${r.capaian_pct}%` : "-"}</td>
-                  <td>{r.status ? <span className={`badge ${r.status === "memenuhi" ? "ok" : "warn"}`}>{r.status}</span> : (r.alasan_status_null === "ambang_belum_diputuskan" ? "Ambang belum diputuskan" : "-")}</td>
-                </tr>
+                <TableRow key={r.zat}>
+                  <TableCell>{r.zat}</TableCell>
+                  <TableCell className="tnum">{r.aktual ?? r.label ?? "Tidak diketahui"}</TableCell>
+                  <TableCell className="tnum">{r.akg ?? "-"}</TableCell>
+                  <TableCell className="tnum">{r.selisih ?? "-"}</TableCell>
+                  <TableCell className="tnum">{r.capaian_pct != null ? `${r.capaian_pct}%` : "-"}</TableCell>
+                  <TableCell>{r.status ? <Badge variant={r.status === "memenuhi" ? "secondary" : "destructive"}>{r.status}</Badge> : (r.alasan_status_null === "ambang_belum_diputuskan" ? "Ambang belum diputuskan" : "-")}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table></div>
+            </TableBody>
+          </Table>
           <p className="hint">{`Sumber: ${plan.akg_source}`}</p>
-        </section>
+          </CardContent>
+        </Card>
       )}
-      <div className="table-scroll"><table>
-        <thead><tr><th>Usulan</th><th>Alasan</th><th>Sisa 7 hari</th><th>Biaya/porsi</th><th>Kalori</th><th>Protein</th><th>Status</th></tr></thead>
-        <tbody>
+      <Table>
+        <TableHeader><TableRow><TableHead>Usulan</TableHead><TableHead>Alasan</TableHead><TableHead>Sisa 7 hari</TableHead><TableHead>Biaya/porsi</TableHead><TableHead>Kalori</TableHead><TableHead>Protein</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+        <TableBody>
           {plan.options.map((o, i) => (
-            <tr key={i}>
-              <td>{o.nama}</td>
-              <td>{o.alasan}</td>
-              <td><MenuBar value={o.sisa_rata7h} /> {o.sisa_rata7h ?? "-"}%</td>
-              <td>{o.biaya_per_porsi ?? "-"}</td>
-              <td>{o.kalori_kkal ?? "-"}</td>
-              <td>{o.protein_g ?? "-"}</td>
-              <td><span className={`badge ${plan.gate === "auto" ? "ok" : "warn"}`}>{GATE_LABEL[plan.gate] || plan.gate}</span></td>
-            </tr>
+            <TableRow key={i}>
+              <TableCell>{o.nama}</TableCell>
+              <TableCell>{o.alasan}</TableCell>
+              <TableCell className="tnum"><MenuBar value={o.sisa_rata7h} /> {o.sisa_rata7h ?? "-"}%</TableCell>
+              <TableCell className="tnum">{o.biaya_per_porsi ?? "-"}</TableCell>
+              <TableCell className="tnum">{o.kalori_kkal ?? "-"}</TableCell>
+              <TableCell className="tnum">{o.protein_g ?? "-"}</TableCell>
+              <TableCell><Badge variant={plan.gate === "auto" ? "secondary" : "destructive"}>{GATE_LABEL[plan.gate] || plan.gate}</Badge></TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table></div>
+        </TableBody>
+      </Table>
       <p className="hint">{`Keyakinan ${plan.confidence.toFixed(2)} · model ${plan.model} · versi ${plan.prompt_version}${plan.open_questions?.length ? ` · belum diputuskan: ${plan.open_questions.join(", ")}` : ""}`}</p>
       <p className="hint">{`Bukti: ${plan.evidence?.join(" · ") || "-"}`}</p>
     </div>
   );
 }
 
+function DeliveryPicker({ items, selectedId, onSelect }: {
+  items: Array<{ batch_id: string; school_id?: string; status?: string; porsi?: number; tanggal?: string }>;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState<string>("semua");
+  const [tanggal, setTanggal] = useState<string>("");
+  const [sort, setSort] = useState<"baru" | "lama" | "porsi" | "sekolah">("baru");
+  const [page, setPage] = useState(0);
+  const PER_PAGE = 8;
+
+  const statuses = useMemo(
+    () => [...new Set(items.map((b) => b.status || "-"))].sort(),
+    [items],
+  );
+  const dates = useMemo(
+    () => [...new Set(items.map((b) => b.tanggal || "").filter(Boolean))].sort().reverse(),
+    [items],
+  );
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    let rows = items.filter((b) => {
+      if (status !== "semua" && (b.status || "-") !== status) return false;
+      if (tanggal && (b.tanggal || "") !== tanggal) return false;
+      if (needle && !`${b.school_id ?? ""} ${b.batch_id} ${b.tanggal ?? ""} ${b.porsi ?? ""}`.toLowerCase().includes(needle)) return false;
+      return true;
+    });
+    rows = [...rows].sort((a, b) => {
+      if (sort === "baru") return String(b.tanggal || "").localeCompare(String(a.tanggal || "")) || String(b.batch_id).localeCompare(String(a.batch_id));
+      if (sort === "lama") return String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.batch_id).localeCompare(String(b.batch_id));
+      if (sort === "porsi") return (b.porsi ?? 0) - (a.porsi ?? 0);
+      return String(a.school_id || "").localeCompare(String(b.school_id || "")) || String(b.tanggal || "").localeCompare(String(a.tanggal || ""));
+    });
+    return rows;
+  }, [items, q, status, tanggal, sort]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const safePage = Math.min(page, pages - 1);
+  const rows = filtered.slice(safePage * PER_PAGE, safePage * PER_PAGE + PER_PAGE);
+
+  useEffect(() => { setPage(0); }, [q, status, tanggal, sort]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Cari sekolah / batch / tanggal…"
+          aria-label="Cari kiriman"
+        />
+        <div className="grid grid-cols-3 gap-2">
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status">
+            <option value="semua">Semua status</option>
+            {statuses.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] || s}</option>)}
+          </Select>
+          <Select value={tanggal} onChange={(e) => setTanggal(e.target.value)} aria-label="Filter tanggal">
+            <option value="">Semua tanggal</option>
+            {dates.map((d) => <option key={d} value={d}>{d}</option>)}
+          </Select>
+          <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Urutkan">
+            <option value="baru">Terbaru</option>
+            <option value="lama">Terlama</option>
+            <option value="porsi">Porsi ↓</option>
+            <option value="sekolah">Sekolah A–Z</option>
+          </Select>
+        </div>
+      </div>
+      <p className="hint" role="status">{filtered.length} dari {items.length} kiriman{pages > 1 ? ` · hal ${safePage + 1}/${pages}` : ""}</p>
+      {rows.length === 0 ? (
+        <EmptyState title="Tidak cocok" body="Ubah kata kunci atau filter di atas." />
+      ) : (
+        <ul className="grid gap-2">
+          {rows.map((b) => {
+            const active = b.batch_id === selectedId;
+            return (
+              <li key={b.batch_id}>
+                <Button
+                  variant={active ? "default" : "secondary"}
+                  onClick={() => onSelect(b.batch_id)}
+                  aria-current={active ? "true" : undefined}
+                  aria-label={`Buka detail ${b.school_id} ${b.tanggal || ""} ${b.porsi ?? ""} ompreng`}
+                  title="Buka halaman detail di Kelola"
+                  className="tnum h-auto w-full justify-start whitespace-normal py-3 text-left"
+                >
+                  {`${b.school_id} · ${b.tanggal || ""} · ${STATUS_LABEL[b.status || ""] || b.status} · ${b.porsi ?? ""} ompreng · ${short(b.batch_id)}`}
+                  <span aria-hidden="true"> →</span>
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {pages > 1 && (
+        <div className="flex items-center justify-between gap-2">
+          <Button variant="secondary" size="sm" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>← Sebelumnya</Button>
+          <span className="hint tnum">{safePage + 1} / {pages}</span>
+          <Button variant="secondary" size="sm" disabled={safePage >= pages - 1} onClick={() => setPage(safePage + 1)}>Berikutnya →</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BatchDetailDialog({ batchId, schoolLabel, onClose }: {
+  batchId: string | null;
+  schoolLabel: (id: string) => string;
+  onClose: () => void;
+}) {
+  const open = !!batchId;
+  return (
+    <Dialog open={open} onClose={onClose} label={batchId ? `Detail ${batchId}` : "Detail kiriman"}>
+      {batchId && (
+        <>
+          <DialogTitle>{`Detail · ${batchId}`}</DialogTitle>
+          <DialogDescription>Pilih aksi di bawah. Data lengkap batch ini.</DialogDescription>
+          <WasteBatchDetailPanel batchId={batchId} schoolLabel={schoolLabel} />
+          <DialogActions>
+            <Button variant="secondary" onClick={onClose}>Tutup</Button>
+          </DialogActions>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
 function SignalList({ signals, onFollowUp, sendingId }: { signals: Signal[]; onFollowUp: (s: Signal) => void; sendingId: string | null }) {
   if (!signals.length) return <EmptyState title="Belum ada sinyal" body="Sinyal lapangan (sekolah, guru, chef) akan muncul di sini." />;
   return (
-    <ul>
+    <ul className="signals">
       {signals.map((s, i) => {
         const sid = s.signal_id || s.id || `signal-${i}`;
         return (
-          <li key={sid} style={{ margin: "8px 0" }}>
+          <li key={sid}>
             <strong>{SOURCE_LABEL[s.source || ""] || s.source || "-"}</strong> · {s.text || "(tanpa teks)"}{" "}
-            <span className={`badge ${s.urgency === "high" ? "danger" : s.urgency === "low" ? "ok" : "warn"}`}>{URGENCY_LABEL[s.urgency || "medium"] || s.urgency}</span>{" "}
-            <button className="btn primary" disabled={sendingId === sid} onClick={() => onFollowUp(s)}>
+            <Badge variant={s.urgency === "high" ? "destructive" : s.urgency === "low" ? "secondary" : "outline"}>{URGENCY_LABEL[s.urgency || "medium"] || s.urgency}</Badge>{" "}
+            <Button size="sm" disabled={sendingId === sid} onClick={() => onFollowUp(s)}>
               {sendingId === sid ? "Mencatat…" : "Tindak lanjut"}
-            </button>
+            </Button>
           </li>
         );
       })}
@@ -721,9 +856,13 @@ export default function App() {
     try { setIncidentsOut(JSON.stringify(await listIncidentsGlobal()).slice(0, 500)); }
     catch { setIncidentsOut("Gagal."); }
   }
+  const [purgeOpen, setPurgeOpen] = useState(false); // Pola 9 — Dialog konfirmasi purge (ireversibel)
+  const [purging, setPurging] = useState(false);
   async function onPurge() {
+    setPurging(true);
     try { await purgeLive(); setIncidentsOut("Purge selesai."); }
     catch { setIncidentsOut("Gagal purge."); }
+    finally { setPurging(false); setPurgeOpen(false); }
   }
   async function onPutLoc() {
     setLocMsg(null);
@@ -737,7 +876,8 @@ export default function App() {
 
   const { data, loading, error } = useBatchList() as { data: { items?: Array<{ batch_id: string; school_id?: string; status?: string; porsi?: number; tanggal?: string; jumlah_diterima?: number | null }> } | null; loading: boolean; error: string | null };
   const [selected, setSelected] = useState<string | null>(null);
-  const [page, setPage] = useState("keputusan"); // keputusan | controlroom | settings | cctv
+  const [page, setPage] = useState("keputusan"); // keputusan | controlroom | settings | cctv | kelola
+  const [detailOpen, setDetailOpen] = useState(false); // Pola 9 — dialog detail batch
   const [review, setReview] = useState<Decision | null>(null);
   const [reviewChoice, setReviewChoice] = useState<string>("terima");
   const [sending, setSending] = useState(false);
@@ -752,8 +892,7 @@ export default function App() {
   const menuIdem = useRef<string | null>(null);
   const signalIdem = useRef<string | null>(null);
   // F07 NL-to-SQL (AT-02): kartu selalu tampil (flag ON); backend 404 hanya bila flag mati.
-  const [nlQ, setNlQ] = useState("");
-  const [nlMsg, setNlMsg] = useState("");
+  // State input/jawaban pindah ke NlAskPanel (komponen rakitan shadcn + shared/ui + flowGuard).
   // AT-12 Slice 3: dashboard supplier selalu tampil (flag ON di .env).
   // Label "Eksperimen · data simulasi" + "indikasi, perlu verifikasi" tetap (bukan vonis).
 
@@ -1103,7 +1242,7 @@ export default function App() {
                         <tbody>
                           {planDays.map((d, i) => (
                             <tr key={d.day}>
-                              <td><label className="field" style={{ margin: 0 }}><span className="sr-only">{`Pilih hari ${d.day}`}</span><input type="checkbox" checked={planPicked[i] ?? true} onChange={(e) => setPlanPicked((p) => p.map((v, j) => (j === i ? e.target.checked : v)))} /></label></td>
+                              <td><label className="field m-0"><span className="sr-only">{`Pilih hari ${d.day}`}</span><input type="checkbox" checked={planPicked[i] ?? true} onChange={(e) => setPlanPicked((p) => p.map((v, j) => (j === i ? e.target.checked : v)))} /></label></td>
                               <td>{d.day}</td>
                               <td>{d.nama_hidangan}</td>
                               <td>{d.gizi?.kalori_kkal ?? "-"}</td>
@@ -1177,7 +1316,7 @@ export default function App() {
                   </ol>
                   {invList.length === 0 && !invListErr && <p className="hint">Belum ada nota. Unggah foto nota supplier di bawah.</p>}
                   {invListErr && <p className="hint" role="alert">{invListErr} <button type="button" className="link" onClick={() => void onListInvoices()}>Coba lagi</button></p>}
-                  <Sheet open={!!invDetail || invDetailBusy || !!invDetailErr} onClose={() => { setInvDetail(null); setInvDetailErr(null); }} label="Detail invoice">
+                  <Sheet open={!!invDetail || invDetailBusy || !!invDetailErr} onClose={() => { setInvDetail(null); setInvDetailErr(null); }} label="Detail invoice" snap="full">
                     {invDetailBusy && <p className="hint" role="status">Memuat detail…</p>}
                     {invDetailErr && <p className="hint" role="alert">{invDetailErr}</p>}
                     {invDetail && (
@@ -1291,7 +1430,7 @@ export default function App() {
               <button className="btn" disabled={!batchForm.school_id} onClick={() => void onCreateQr()}>Buat kode QR</button>
               {qrLink && (
                 <div role="status">
-                  <p className="mono" style={{ fontSize: 20, letterSpacing: 2 }}>Kode: {qrLink.code}</p>
+                  <p className="tnum text-xl tracking-widest">Kode: {qrLink.code}</p>
                   <p className="hint">Berlaku sampai {qrLink.kedaluwarsa || "-"} · sekali pakai. Tunjukkan kode ini ke HP sekolah (tab Pindai).</p>
                   <button className="btn" onClick={() => void navigator.clipboard?.writeText(qrLink.code).then(() => setQrErr(null)).catch(() => setQrErr("Gagal menyalin."))}>Salin kode</button>
                 </div>
@@ -1375,7 +1514,15 @@ export default function App() {
             <section className="card">
               <h2>Insiden global & purge live</h2>
               <button className="btn" onClick={() => void onIncidents()}>Muat insiden</button>{" "}
-              <button className="btn" onClick={() => void onPurge()}>Purge live</button>
+              <button className="btn" onClick={() => setPurgeOpen(true)}>Purge live</button>
+              <Dialog open={purgeOpen} onClose={() => !purging && setPurgeOpen(false)} label="Hapus semua frame live?">
+                <DialogTitle>Hapus semua frame live?</DialogTitle>
+                <DialogDescription>Frame pantauan dapur yang tersimpan akan dihapus permanen dan tidak bisa dibatalkan. Riwayat audit tetap tercatat.</DialogDescription>
+                <DialogActions>
+                  <Button variant="secondary" onClick={() => setPurgeOpen(false)} disabled={purging}>Batal</Button>
+                  <button className="btn primary" onClick={() => void onPurge()} disabled={purging}>{purging ? "Menghapus…" : "Hapus permanen"}</button>
+                </DialogActions>
+              </Dialog>
               {incidentsOut && <p className="mono">{incidentsOut}</p>}
               <h2>Lokasi titik</h2>
               {locMsg && <p className="hint" role="status">{locMsg}</p>}
@@ -1477,11 +1624,19 @@ export default function App() {
                 />
                 <section className="card" aria-label="Pilih kiriman">
                   <h2>Kiriman</h2>
-                  {items.map((b) => (
-                    <button key={b.batch_id} className={`btn batch-pick${b.batch_id === firstBatchId ? " primary" : ""}`} onClick={() => setSelected(b.batch_id)}>
-                      {`${b.school_id} · ${b.tanggal || ""} · ${STATUS_LABEL[b.status || ""] || b.status} · ${b.porsi ?? ""} ompreng · ${short(b.batch_id)}`}
-                    </button>
-                  ))}
+                  <DeliveryPicker
+                    items={items}
+                    selectedId={firstBatchId}
+                    onSelect={(id) => {
+                      setSelected(id);
+                      setDetailOpen(true);
+                    }}
+                  />
+                  <BatchDetailDialog
+                    batchId={detailOpen ? firstBatchId : null}
+                    schoolLabel={schoolLabel}
+                    onClose={() => setDetailOpen(false)}
+                  />
                 </section>
 
                 <section className="card">
@@ -1522,14 +1677,7 @@ export default function App() {
                   )}
                 </section>
 
-                <section className="card nl-card" aria-label="Tanya data sisa">
-                    <h2>Tanya data sisa</h2>
-                    <input aria-label="Pertanyaan" placeholder="mis. berapa % sisa Q4 untuk kiriman ini?" value={nlQ} onChange={(e) => setNlQ(e.target.value)} />
-                    <button className="btn" disabled={!nlQ.trim()} onClick={() => { void askNl(nlQ, firstBatchId).then((r) => setNlMsg(r.jawaban)).catch(() => setNlMsg("Pertanyaan belum bisa dijawab. Coba lagi.")); }}>
-                      Tanya
-                    </button>
-                    {nlMsg && <p role="status">{nlMsg}</p>}
-                  </section>
+                <NlAskPanel batch={batch ?? null} />
 
                 <SupplierDashboard />
                 <section className="card" aria-label="Panel evidence O01">

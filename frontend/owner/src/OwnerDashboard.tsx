@@ -3,6 +3,7 @@
 // alert → 4 KPI cards → tren + keputusan → tabel sisa per sekolah → sinyal +
 // audit. DATA TETAP DARI BACKEND (null tetap null, P4); mockup hanya pola visual.
 import { Suspense, lazy, useState } from "react";
+import { t } from "./i18n.js";
 import {
   Utensils, Package, Clock, ShieldCheck, TrendingDown, TriangleAlert, Sparkles, Info, Thermometer, Building2, CheckCircle2,
 } from "lucide-react";
@@ -12,6 +13,8 @@ import { Alert, AlertTitle, AlertDescription } from "@shared/ui/shadcn/feedback"
 import { Skeleton } from "@shared/ui/shadcn/feedback";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@shared/ui/shadcn/data";
 import { Sheet, SheetTitle, SheetDescription } from "@shared/ui/shadcn/data";
+import { PageHeader } from "@shared/ui/PageHeader";
+import { useCountUp } from "@shared/ui/motion";
 import type { AggRow, AuditRow } from "./api.ts";
 import type { WasteTrendPoint } from "./wastePanelApi";
 
@@ -106,6 +109,12 @@ export function OwnerDashboard(props: {
     signalsState, onFollowUp, sendingId, cold, audit, onVerifyAudit,
     review, reviewChoice, setReviewChoice, reviewMsg, onConfirmReview, onCloseReview, sending, deferred,
   } = props;
+  // Pola 11 — count-up KPI: animasi murni presentasi; nilai akhir = props backend (P4 aman).
+  // null tetap null (belum ada data), bukan 0.
+  const q4Shown = useCountUp(typeof q4 === "number" ? q4 : null);
+  const kirimanShown = useCountUp(kpi.diterima);
+  const menungguShown = useCountUp(kpi.menunggu);
+  const sinyalShown = useCountUp(kpi.sinyal);
   if (loading) {
     return (
       <div className="flex flex-col gap-3" role="status" aria-busy="true" aria-label="Memuat keputusan…">
@@ -128,33 +137,23 @@ export function OwnerDashboard(props: {
 
   return (
     <div className="flex flex-col gap-4 dashboard-stack" data-testid="owner-dashboard">
-      <header className="dashboard-hero">
-        <div className="hero-copy">
-          <h1 className="hero-title">Keputusan pagi ini</h1>
-          <p className="hero-sub">Sisa ompreng Q1-Q4 dan sinyal lapangan. Petugas yang memutuskan.</p>
-        </div>
-        {decisions.length > 0 && (
-          <Badge variant="secondary" className="hero-badge">
-            <TriangleAlert size={12} /> {decisions.length} menunggu tinjauan
-          </Badge>
-        )}
-      </header>
+      <PageHeader
+        title={t("Keputusan pagi ini")}
+        subtitle={t("Sisa ompreng Q1-Q4 dan sinyal lapangan. Petugas yang memutuskan.")}
+        badge={decisions.length > 0 ? { label: `${decisions.length} menunggu tinjauan`, color: "amber" } : undefined}
+      />
       {q4 !== null && q4 !== undefined && q4 >= 30 && (
         <Alert variant="destructive">
-          <TriangleAlert size={16} />
-          <div>
-            <AlertTitle>{`Sisa Q4 ${q4}% pada kiriman terpilih`}</AlertTitle>
-            <AlertDescription>Sisa tinggi bukan bukti selera. Cek porsi, lauk, dan waktu makan sebelum menyimpulkan.</AlertDescription>
-          </div>
+          <TriangleAlert size={16} data-icon="inline-start" />
+          <AlertTitle>{`Sisa Q4 ${q4}% pada kiriman terpilih`}</AlertTitle>
+          <AlertDescription>Sisa tinggi bukan bukti selera. Cek porsi, lauk, dan waktu makan sebelum menyimpulkan.</AlertDescription>
         </Alert>
       )}
       {q4 === null && (
-        <Alert className="banner-warn">
-          <TriangleAlert size={16} />
-          <div>
-            <AlertTitle>Menunggu data sisa Q4</AlertTitle>
-            <AlertDescription>Jangan memutuskan tanpa bukti. Data muncul setelah sekolah mencatat sisa.</AlertDescription>
-          </div>
+        <Alert>
+          <TriangleAlert size={16} data-icon="inline-start" />
+          <AlertTitle>Menunggu data sisa Q4</AlertTitle>
+          <AlertDescription>Jangan memutuskan tanpa bukti. Data muncul setelah sekolah mencatat sisa.</AlertDescription>
         </Alert>
       )}
 
@@ -165,7 +164,7 @@ export function OwnerDashboard(props: {
             <span className="kpi-icon danger" aria-hidden="true"><Utensils size={16} /></span>
           </CardHeader>
           <CardContent>
-            <strong className="kpi-value tnum">{q4 === null || q4 === undefined ? "–" : `${q4}%`}</strong>
+            <strong className="kpi-value tnum">{q4Shown === null || q4Shown === undefined ? "–" : `${q4Shown}%`}</strong>
             {q4 !== null && q4 !== undefined && (
               <Badge variant={q4 >= 30 ? "destructive" : "secondary"} className="kpi-badge">
                 {q4 >= 30 ? "Di atas ambang 30%" : "Di bawah ambang 30%"}
@@ -187,7 +186,7 @@ export function OwnerDashboard(props: {
             <span className="kpi-icon" aria-hidden="true"><Package size={16} /></span>
           </CardHeader>
           <CardContent>
-            <strong className="kpi-value tnum">{kpi.diterima}</strong>
+            <strong className="kpi-value tnum">{kirimanShown ?? 0}</strong>
             <span className="hint">{kpi.diterima === kpi.kiriman ? `${kpi.kiriman} kiriman · semua diterima/dihitung` : `${kpi.diterima} dari ${kpi.kiriman} kiriman diterima/dihitung`}</span>
           </CardContent>
         </Card>
@@ -197,7 +196,7 @@ export function OwnerDashboard(props: {
             <span className="kpi-icon info" aria-hidden="true"><Clock size={16} /></span>
           </CardHeader>
           <CardContent>
-            <strong className="kpi-value tnum">{kpi.menunggu}</strong>
+            <strong className="kpi-value tnum">{menungguShown ?? 0}</strong>
             <span className="hint">{kpi.menunggu > 0 ? `${kpi.menunggu} perlu tinjau hari ini` : "Tidak ada yang mendesak"}</span>
           </CardContent>
         </Card>
@@ -207,7 +206,7 @@ export function OwnerDashboard(props: {
             <span className="kpi-icon warn" aria-hidden="true"><ShieldCheck size={16} /></span>
           </CardHeader>
           <CardContent>
-            <strong className="kpi-value tnum">{kpi.sinyal}</strong>
+            <strong className="kpi-value tnum">{sinyalShown ?? 0}</strong>
             <span className="hint">Belum terverifikasi medis</span>
           </CardContent>
         </Card>
@@ -322,10 +321,10 @@ export function OwnerDashboard(props: {
                   return (
                     <TableRow key={`${r.school_id}-${r.sppg_id}`}>
                       <TableCell><strong>{r.school_id}</strong><br /><span className="hint">{`${r.batches} kiriman`}</span></TableCell>
-                      <TableCell><span className={`qbar ${qbarClass(r.avg_q1)}`}><i style={{ width: `${r.avg_q1 ?? 0}%` }} /></span>{v(r.avg_q1)}</TableCell>
-                      <TableCell><span className={`qbar ${qbarClass(r.avg_q2)}`}><i style={{ width: `${r.avg_q2 ?? 0}%` }} /></span>{v(r.avg_q2)}</TableCell>
-                      <TableCell><span className={`qbar ${qbarClass(r.avg_q3)}`}><i style={{ width: `${r.avg_q3 ?? 0}%` }} /></span>{v(r.avg_q3)}</TableCell>
-                      <TableCell><span className={`qbar ${qbarClass(r.avg_q4)}`}><i style={{ width: `${r.avg_q4 ?? 0}%` }} /></span>{v(r.avg_q4)}</TableCell>
+                      <TableCell><span className={`qbar ${qbarClass(r.avg_q1)}`}>{/* PRIMITIVE-ALLOW: lebar dinamis runtime */}<i style={{ width: `${r.avg_q1 ?? 0}%` }} /></span>{v(r.avg_q1)}</TableCell>
+                      <TableCell><span className={`qbar ${qbarClass(r.avg_q2)}`}>{/* PRIMITIVE-ALLOW: lebar dinamis runtime */}<i style={{ width: `${r.avg_q2 ?? 0}%` }} /></span>{v(r.avg_q2)}</TableCell>
+                      <TableCell><span className={`qbar ${qbarClass(r.avg_q3)}`}>{/* PRIMITIVE-ALLOW: lebar dinamis runtime */}<i style={{ width: `${r.avg_q3 ?? 0}%` }} /></span>{v(r.avg_q3)}</TableCell>
+                      <TableCell><span className={`qbar ${qbarClass(r.avg_q4)}`}>{/* PRIMITIVE-ALLOW: lebar dinamis runtime */}<i style={{ width: `${r.avg_q4 ?? 0}%` }} /></span>{v(r.avg_q4)}</TableCell>
                       <TableCell>{statusPill(r.avg_q4)}</TableCell>
                       <TableCell>
                         <button
@@ -461,7 +460,7 @@ export function OwnerDashboard(props: {
           </CardContent>
         </Card>
 
-      <Sheet open={!!review} onClose={onCloseReview} label={review?.title || "Tinjau keputusan"}>
+      <Sheet open={!!review} onClose={onCloseReview} label={review?.title || "Tinjau keputusan"} snap="full">
         {review && (
           <>
             <p className="hint">{`Saran AI · keyakinan ${Math.round(review.confidence * 100)}%`}</p>

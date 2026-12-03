@@ -180,7 +180,7 @@ export function WasteDecisionPanel({ batchId, actorName = "owner", waste, wasteL
               disabled={formLocked}
               onChange={(e) => setJenis(e.target.value)}
               aria-invalid={fieldErrors.jenis ? true : undefined}
-              style={{ minHeight: 48 }}
+              className="min-h-12"
             >
               <option value="">Pilih jenis</option>
               {JENIS.map((j) => (
@@ -212,7 +212,7 @@ export function WasteDecisionPanel({ batchId, actorName = "owner", waste, wasteL
               disabled={formLocked}
               onChange={(e) => setEvidenceText(e.target.value)}
               aria-invalid={fieldErrors.evidence ? true : undefined}
-              style={{ width: "100%", minHeight: 48 }}
+              className="min-h-12 w-full"
             />
           </Field>
 

@@ -33,9 +33,9 @@ export function CctvTileReal({ cameraId }: { cameraId?: string }) {
   return (
     <div className="card" aria-label="CCTV tile nyata">
       <p className="hint"><strong>CCTV nyata — {cameraId || "semua kamera"}</strong> dari server</p>
-      {url ? <img src={url} alt={`Frame ${cameraId || "kamera"}`} style={{ width: "100%", borderRadius: 8 }} /> : <p className="hint">Belum ada frame hari ini.</p>}
+      {url ? <img src={url} alt={`Frame ${cameraId || "kamera"}`} className="w-full rounded-lg" /> : <p className="hint">Belum ada frame hari ini.</p>}
       <p className="hint">{events.length} event (alerts)</p>
-      <ul style={{ listStyle: "none", padding: 0 }}>
+      <ul className="m-0 list-none p-0">
         {events.map((e, i) => <li key={e.id || i} className="hint">{e.created_at ? new Date(e.created_at).toLocaleString("id-ID") : ""} — {e.teks || "event"}</li>)}
       </ul>
       <p className="hint">Pemantauan, bukan bukti QC. Tidak menilai orang.</p>

@@ -680,7 +680,7 @@ export default function App() {
                     <button className="btn primary" onClick={() => fotoRef.current?.click()}><Camera size={18} aria-hidden /> Ambil foto</button>
                   ) : (
                     <>
-                      <img src={fotoPreview} alt="Pratinjau foto QC" style={{ width: "100%", borderRadius: 12 }} />
+                      <img src={fotoPreview} alt="Pratinjau foto QC" className="w-full rounded-xl" />
                       <div className="sheet-actions">
                         <button className="btn" onClick={() => { setFotoFile(null); setFotoPreview(""); }}>Ulang</button>
                         <button className="btn primary" onClick={() => void sendFoto()} disabled={spinner}>Gunakan foto</button>
@@ -766,7 +766,7 @@ export default function App() {
               </>
             ) : (
               <>
-                <img src={qrPreview} alt="Pratinjau QR" style={{ width: "100%", borderRadius: 12 }} />
+                <img src={qrPreview} alt="Pratinjau QR" className="w-full rounded-xl" />
                 <p className="hint">Kode: {qrCode || "tidak terbaca"}</p>
                 {!qrCode && (
                   <label className="field" htmlFor="qr-manual-2"><span>Kode manual</span>

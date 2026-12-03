@@ -57,8 +57,8 @@ function Track({ status }) {
   return (
     <div className="track" role="progressbar" aria-label="Kemajuan pengiriman" aria-valuemin={0} aria-valuemax={TRACK.length - 1} aria-valuenow={index}
       aria-valuetext={`Tahap ${index + 1} dari ${TRACK.length}: ${STEPS.find((s) => s.key === TRACK[index])?.label || ''}`}>
-      <span className="track-fill" style={{ width: `${pct}%` }} />
-      <span className={`truck${done ? ' done' : ''}`} style={{ left: `${pct}%` }} aria-hidden="true">{done ? '✓' : '🚚'}</span>
+      <span className="track-fill" {/* PRIMITIVE-ALLOW: posisi animasi truk dinamis runtime */} style={{ width: `${pct}%` }} />
+      <span className={`truck${done ? ' done' : ''}`} {/* PRIMITIVE-ALLOW: posisi animasi truk dinamis runtime */} style={{ left: `${pct}%` }} aria-hidden="true">{done ? '✓' : '🚚'}</span>
     </div>
   )
 }
@@ -629,7 +629,7 @@ export default function App() {
           <p className="sub"><Clock /></p>
         </div>
         <div className="conn">
-          <span style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}><LangSwitch variant="dark" /><Chip tone={online ? 'pass' : 'fail'}>{online ? '● Tersambung' : '○ Tanpa sinyal'}</Chip></span>
+          <span className="flex flex-col items-end gap-1.5"><LangSwitch variant="dark" /><Chip tone={online ? 'pass' : 'fail'}>{online ? '● Tersambung' : '○ Tanpa sinyal'}</Chip></span>
           {queue.length > 0 && <button type="button" className="sync" onClick={sync}>⟳ {queue.length} tertunda</button>}
         </div>
       </header>

@@ -1,0 +1,56 @@
+# Primitive CSS allowlist — kakek 2026-12-03.
+# Format: "<path-relatif-dari-root> <jumlah-primitif-yang-diizinkan>"
+# Primitif = kemunculan `style={{` + `<style` di file .tsx/.ts dalam scope:
+# frontend/{owner,dapur,sekolah,public,sopir,admin,medis}/src + frontend/shared/packages
+# (di luar frontend/adopt/* dan docs/inspiration/*).
+# Baris dengan marker PRIMITIVE-ALLOW di baris yang sama / 2 baris sebelumnya TIDAK dihitung.
+# Aturan: jumlah aktual TIDAK BOLEH melebihi angka di sini. Kurangi angka ini tiap migrasi selesai.
+# Nilai dinamis runtime (lebar qbar %, viewBox svg, warna dari array) wajib pakai marker, bukan angka di sini.
+frontend/admin/src/pages/Ai.tsx 36
+frontend/admin/src/pages/Operasional.tsx 18
+frontend/dapur/src/App.tsx 17
+frontend/admin/src/pages/Master.tsx 16
+frontend/shared/packages/states/index.tsx 15
+frontend/shared/packages/ui/index.tsx 14
+frontend/shared/packages/ui/NotificationPanel.tsx 12
+frontend/shared/packages/video/VideoTrimmer.tsx 11
+frontend/shared/packages/audio/AudioRecorder.tsx 9
+frontend/admin/src/Providers.tsx 9
+frontend/owner/src/App.tsx 1
+frontend/admin/src/pages/Sidak.tsx 8
+frontend/shared/packages/ui/PageHeader.tsx 0
+frontend/shared/packages/ui/SoraChat.tsx 6
+frontend/shared/packages/ui/BatchTimeline.tsx 5
+frontend/admin/src/pages/Ringkasan.tsx 6
+frontend/shared/packages/audio/VoiceWaveform.tsx 5
+frontend/shared/packages/layout/index.tsx 4
+frontend/shared/packages/cctv/LiveTile.tsx 4
+frontend/shared/packages/cctv/CameraTile.tsx 4
+frontend/owner/src/wastePanel.tsx 0
+frontend/owner/src/OwnerDashboard.tsx 0
+frontend/medis/src/App.tsx 4
+frontend/sopir/src/App.tsx 3
+frontend/shared/packages/ui/TriageBulk.tsx 3
+frontend/shared/packages/ui/Skeleton.tsx 3
+frontend/shared/packages/ui/LabsKitchenCup.tsx 3
+frontend/owner/src/trendSvg.tsx 1
+frontend/admin/src/lib/action.tsx 3
+frontend/admin/src/components/Shell.tsx 3
+frontend/shared/packages/ui/Toast.tsx 0
+frontend/shared/packages/ui/LabsCctvTile.tsx 2
+frontend/shared/packages/ui/AdminTable.tsx 2
+frontend/shared/packages/cctv/AlertGallery.tsx 2
+frontend/shared/packages/camera/HlsPlayer.tsx 2
+frontend/sekolah/src/App.tsx 2
+frontend/owner/src/WasteDecisionPanel.tsx 0
+frontend/owner/src/NlAskPanel.tsx 0
+frontend/owner/src/CctvPage.tsx 1
+frontend/dapur/src/labs/CctvTileReal.tsx 2
+frontend/dapur/src/components/LivePreviewDapur.tsx 2
+frontend/shared/packages/vision/BoundingBox.tsx 1
+frontend/shared/packages/vision/AnnotatorBoard.tsx 1
+frontend/shared/packages/ui/shadcn/tooltip.tsx 2
+frontend/shared/packages/ui/BroadcastCompose.tsx 1
+frontend/shared/packages/sandbox/SafeHtmlRenderer.tsx 1
+frontend/shared/packages/networking/ConnectivityBanner.tsx 1
+frontend/owner/src/WasteSupplyExperiment.tsx 0

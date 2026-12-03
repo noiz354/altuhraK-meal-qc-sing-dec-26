@@ -5,14 +5,22 @@ function headersAuth(extra: Record<string, string> = {}): Record<string, string>
   return { ...extra, "X-Api-Key": API_KEY };
 }
 
-export async function uploadPhoto(file: File, opts: { idempotencyKey?: string } = {}) {
+export async function uploadPhoto(file: File, opts: { idempotencyKey?: string; batchId?: string } = {}) {
   const fd = new FormData();
   fd.append("file", file);
+  if (opts.batchId) fd.append("batch_id", opts.batchId);
   const headers: Record<string, string> = headersAuth();
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
   const res = await fetch("/v1/qc/photos", { method: "POST", headers, body: fd });
   const body = (await res.json().catch(() => ({}))) as { detail?: string; error?: string };
   if (!res.ok) return { error: body.detail || body.error || `HTTP ${res.status}` };
+  return { result: body };
+}
+
+export async function listBatches() {
+  const res = await fetch("/v1/batches", { headers: headersAuth() });
+  const body = (await res.json().catch(() => ({}))) as { items?: Array<{ batch_id: string; school_id?: string; tanggal?: string; status?: string; porsi?: number }> };
+  if (!res.ok) return { error: `HTTP ${res.status}` };
   return { result: body };
 }
 

@@ -220,10 +220,29 @@ export async function acknowledgeIncident(batchId: string, incidentId: string, o
   return r.json();
 }
 
-export async function askNl(question: string, batchId: string | null): Promise<{ jawaban: string }> {
+export type NlJenis = "jawaban" | "klarifikasi" | "ditolak" | "tidak_ada_data";
+export type NlAnswer = {
+  jenis: NlJenis;
+  jawaban: string;
+  evidence: { batch_id: string | null; dari: string; sampai: string; baris_dipakai: number };
+};
+
+export type NlBatchCtx = {
+  batch_id: string;
+  school_id?: string;
+  tanggal?: string;
+  status?: string;
+  porsi?: number;
+} | null;
+
+export async function askNl(
+  question: string,
+  batchId: string | null,
+  range?: { dari?: string; sampai?: string },
+): Promise<NlAnswer> {
   const r = await fetch("/v1/nl-to-sql", {
     method: "POST", headers: { ...headers(), "Content-Type": "application/json" },
-    body: JSON.stringify({ question, batch_id: batchId }),
+    body: JSON.stringify({ question, batch_id: batchId, dari: range?.dari || undefined, sampai: range?.sampai || undefined }),
   });
   if (!r.ok) throw await readError(r);
   return r.json();

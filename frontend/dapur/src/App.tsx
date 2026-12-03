@@ -12,6 +12,7 @@ import { useReactMediaRecorder } from "@shared/audio/useAudioRecorder";
 import { VoiceWaveform } from "@shared/audio/VoiceWaveform";
 import { useConnectivity } from "@shared/networking/useConnectivity";
 import { ConnectivityBanner } from "@shared/networking/ConnectivityBanner";
+import { Select } from "@shared/ui/shadcn/input";
 import { EmptyState, ErrorState, SuccessState } from "@shared/states/index";
 import { guardedSubmit, stableIdem, resetIdem, saveDraft, loadDraft, clearDraft, SESSION_TTL_MS, SESSION_KEY, isSessionExpired, touchSession } from "@shared/flowGuard";
 import { assessCapture, inspectImage } from "@shared/vision/captureQuality.ts";
@@ -44,8 +45,8 @@ function D01OutcomeSection({ recordId }: { recordId: string | null }) {
   return <D01VerdictCard verdict={verdict} onAgree={() => {}} onCorrect={() => {}} onRetake={() => document.getElementById("photo-file")?.click()} />;
 }
 
-function D01OutboxSection({ quarter, file, recordId, onRecordId }: { quarter: Quarter; file: File | null; recordId: string | null; onRecordId: (id: string | null) => void }) {
-  const outbox = usePhotoOutbox();
+function D01OutboxSection({ quarter, file, recordId, batchId, onRecordId }: { quarter: Quarter; file: File | null; recordId: string | null; batchId: string; onRecordId: (id: string | null) => void }) {
+  const outbox = usePhotoOutbox(batchId || undefined);
   const [lastVerdict, setLastVerdict] = useState<Verdict | null>(null);
 
   useEffect(() => {
@@ -183,6 +184,11 @@ export default function App() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [photoErr, setPhotoErr] = useState("");
   const [photoWarn, setPhotoWarn] = useState<string[]>([]);
+  // Pola DeliveryPicker owner: foto dikaitkan ke batch agar qc_records terkait
+  // → triase per-batch terisi. Tanpa batch = foto tanpa kaitan (triase tetap kosong).
+  const [uploadBatchId, setUploadBatchId] = useState("");
+  const [batchOpts, setBatchOpts] = useState<Array<{ batch_id: string; school_id?: string; tanggal?: string; status?: string }>>([]);
+  const [batchLoading, setBatchLoading] = useState(false);
 
   const [apd, setApd] = useState({ kepala: false, mask: false, ceram: false });
   const [labsOn, setLabsOn] = useState(false);
@@ -489,6 +495,20 @@ export default function App() {
     setNotaResult(null);
   }
 
+  // Daftar batch untuk pemilih kiriman (pola DeliveryPicker owner, tanpa search/sort:
+  // layar kecil — dropdown + tanggal cukup; batch sedikit per dapur).
+  async function loadBatchOpts() {
+    setBatchLoading(true);
+    try {
+      const { result, error } = await import("./api.js").then((m) => m.listBatches()) as {
+        result?: { items?: Array<{ batch_id: string; school_id?: string; tanggal?: string; status?: string }> }; error?: string;
+      };
+      if (!error && result?.items) setBatchOpts(result.items.slice(0, 60));
+    } catch { /* abaikan: dropdown kosong, foto tetap bisa dikirim tanpa batch */ }
+    finally { setBatchLoading(false); }
+  }
+  useEffect(() => { if (tab === "unggah") void loadBatchOpts(); }, [tab]);
+
   async function submit() {
     if (!file) { setPhotoErr("Foto ompreng belum ada. Ambil foto dulu, ini bukti utama."); setReviewOpen(false); return; }
     setReviewOpen(false);
@@ -496,7 +516,7 @@ export default function App() {
     // P0: guardedSubmit — klik kedua saat sending diabaikan (aria-live), idem stabil per intent
     return guardedSubmit(sending, setSending, async () => {
       try {
-        const { result, error, offline } = await uploadPhoto(file, { idempotencyKey: idem }) as { result?: unknown; error?: string; offline?: boolean };
+        const { result, error, offline } = await uploadPhoto(file, { idempotencyKey: idem, batchId: uploadBatchId || undefined }) as { result?: unknown; error?: string; offline?: boolean };
         if (offline) {
           // PR #11: tidak tersambung = simpan di antrean, bukan "gagal".
           await enqueue({ type: "photo", idem, kuartal, note, suhu }).catch(() => {});
@@ -589,23 +609,23 @@ export default function App() {
 
   if (locked) {
     return (
-      <div className="phone hud-overlay" style={{ minHeight: "100dvh", display: "grid", placeItems: "center" }}>
-        <div className="card" style={{ maxWidth: 420, width: "100%", padding: 24, textAlign: "center", borderRadius: 16 }}>
+      <div className="phone hud-overlay grid min-h-dvh place-items-center">
+        <div className="card w-full max-w-[420px] rounded-2xl p-6 text-center">
           <div className="statusbar"><Clock compact /><LangSwitch /></div>
           <ConnectivityBanner online={online} />
-          <strong style={{ fontSize: 28 }}>D2</strong>
-          <h2 style={{ fontSize: 22 }}>Dapur 02</h2>
+          <strong className="text-[28px]">D2</strong>
+          <h2 className="text-[22px]">Dapur 02</h2>
           <p className="hint">Sesi terkunci · jam WIB · <span className="tnum">{new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span></p>
-          <button className="btn primary" style={{ width: "100%" }} onClick={() => void tryPasskey()} disabled={passkeyState === "busy"}>
+          <button className="btn primary w-full" onClick={() => void tryPasskey()} disabled={passkeyState === "busy"}>
             {passkeyState === "busy" ? "Menunggu kunci perangkat…" : "Buka dengan wajah / sidik jari"}
           </button>
-          <p className="hint" style={{ margin: "8px 0 0" }}>atau</p>
+          <p className="hint mt-2">atau</p>
           <form
             onSubmit={(e) => { e.preventDefault(); tryPin(); }}
-            style={{ marginTop: 12 }}
+            className="mt-3"
           >
-            <label htmlFor="pin-dapur" className="hint" style={{ display: "block", textAlign: "left", marginBottom: 4 }}>PIN dapur (4 angka)</label>
-            <div style={{ display: "flex", gap: 8 }}>
+            <label htmlFor="pin-dapur" className="hint mb-1 block text-left">PIN dapur (4 angka)</label>
+            <div className="flex gap-2">
               <input
                 id="pin-dapur"
                 name="pin"
@@ -616,7 +636,7 @@ export default function App() {
                 placeholder="••••"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
-                style={{ flex: 1, minHeight: 56 }}
+                className="min-h-14 flex-1"
               />
               <button type="submit" className="btn">Pakai PIN</button>
             </div>
@@ -643,6 +663,23 @@ export default function App() {
             <p className="hint"><span className="chip">Data simulasi</span> MBG-2026-11-27-A · SDN 05</p>
             <h1>Unggah bukti</h1>
             <p>Tangan basah? Tombol besar, tanpa mengetik.</p>
+            <label className="field" htmlFor="d01-batch">
+              <span>Kiriman (agar triase terisi)</span>
+              <Select
+                id="d01-batch"
+                value={uploadBatchId}
+                onChange={(e) => setUploadBatchId(e.target.value)}
+                aria-describedby="d01-batch-hint"
+              >
+                <option value="">{batchLoading ? "Memuat kiriman…" : "— tanpa kaitan batch —"}</option>
+                {batchOpts.map((b) => (
+                  <option key={b.batch_id} value={b.batch_id}>
+                    {`${b.school_id ?? ""} · ${b.tanggal ?? ""} · ${b.batch_id.slice(-6)}`}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <p className="hint" id="d01-batch-hint">Pilih kiriman supaya foto masuk triase batch itu. Tanpa pilihan, foto tersimpan tapi triase tetap kosong.</p>
             <QuarterStepper
               statuses={Object.fromEntries(["Q1","Q2","Q3","Q4"].map((q) => [q, q === kuartal ? "active" : verdict && q === kuartal ? "done" : "pending"] as const)) as Record<Quarter, "done"|"active"|"pending">}
               selected={kuartal as Quarter}
@@ -686,17 +723,17 @@ export default function App() {
                 <p className="hint">Konfirmasi suara: dengarkan, atau tekan putar bila otomatis diblokir.</p>
                 {confirmPesan && <p className="hint">{confirmPesan}</p>}
                 {confirmAudio && (
-                  <audio controls src={confirmAudio} style={{ width: "100%", minHeight: 48 }}>
+                  <audio controls src={confirmAudio} className="min-h-12 w-full">
                     Putar konfirmasi suara
                   </audio>
                 )}
               </div>
             )}
-            <label style={{ display: "block", marginTop: 12 }}>
+            <label className="field mt-3">
               <span className="hint">Catatan (opsional)</span>
               <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Contoh: lauk terasa asin, nasi sisa banyak" />
             </label>
-            <label style={{ display: "block", marginTop: 12 }}>
+            <label className="field mt-3">
               <span className="hint">Suhu makanan °C (opsional, dicatat, tidak menyimpulkan)</span>
               <input inputMode="decimal" value={suhu} onChange={(e) => setSuhu(e.target.value.replace(/[^0-9.,-]/g, ""))} placeholder="48" />
             </label>
@@ -705,7 +742,7 @@ export default function App() {
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
             <button className="btn primary" onClick={() => { if (!file) { setPhotoErr("Foto ompreng belum ada. Ambil foto dulu, ini bukti utama."); return; } setReviewOpen(true); }} disabled={sending}>{sending ? "Mengirim…" : "Kirim bukti"}</button>
             <p className="hint">Bukti masuk antrean dulu, aman saat sinyal buruk. Foto bukan bukti gizi, keracunan, atau kecurangan.</p>
-            <D01OutboxSection quarter={kuartal as Quarter} file={file} recordId={recordId} onRecordId={setRecordId} />
+            <D01OutboxSection quarter={kuartal as Quarter} file={file} recordId={recordId} batchId={uploadBatchId} onRecordId={setRecordId} />
             <OfflinePill online={online} pendingCount={queueCount} />
             {reviewOpen && (
               <div className="sheet-backdrop" role="presentation" onClick={() => setReviewOpen(false)}>
@@ -746,11 +783,11 @@ export default function App() {
             <h1>APD & foto berkala</h1>
             <p className="hint">Penutup kepala, dan foto berkala sebelum serta sesudah masak. Untuk pelatihan, bukan untuk menghukum.</p>
             {(Object.entries(apd) as [string, boolean][]).map(([k, v]) => (
-              <label key={k} style={{ display: "block", padding: 12, borderBottom: "1px solid var(--border)" }}>
+              <label key={k} className="block border-b border-[var(--border)] p-3">
                 <input type="checkbox" checked={v} onChange={(e) => setApd({ ...apd, [k]: e.target.checked })} /> {k === "kepala" ? "Penutup kepala" : k === "mask" ? "Masker" : "Kebersihan tangan"}
               </label>
             ))}
-            <p style={{ marginTop: 16 }}><button className="btn primary" onClick={() => void captureTimelapse()}>Ambil 5 foto berkala</button></p>
+            <p className="mt-4"><button className="btn primary" onClick={() => void captureTimelapse()}>Ambil 5 foto berkala</button></p>
             {timelapse && <p className="hint">{`${timelapse.count} foto berkala · ${new Date(timelapse.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`}</p>}
             {apiStatus && <p className="hint" role="status">{apiStatus}</p>}
           </>
@@ -915,6 +952,7 @@ export default function App() {
                     <span className="zona-nama">{ZONA_LABEL[id] ?? id}</span>
                     <span
                       className="chip"
+                      // PRIMITIVE-ALLOW: tone warna zona dinamis runtime dari server
                       style={{ color: `var(--${ZONA_TONE[z.tone ?? "none"]})`, borderColor: `var(--${ZONA_TONE[z.tone ?? "none"]})` }}
                     >
                       {z.tone && z.tone !== "none" ? z.tone : "belum ada data"}
@@ -969,7 +1007,7 @@ export default function App() {
             <p className="hint">Gambar hanya untuk pemantauan, bukan bukti QC. Ukuran gambar menyesuaikan sinyal.</p>
             <LivePreviewDapur broadcast={live} cameraId={siaranId} onPick={setSiaranId} />
             {policy ? <p className="chip">{`Diperbarui paling cepat tiap ${policy.min_interval_s} detik`}</p> : <p className="hint">Memuat pengaturan pantauan…</p>}
-            <ul style={{ listStyle: "none", padding: 0 }}>
+            <ul className="m-0 list-none p-0">
               {frames.map((f) => (
                 <li key={f.id} className="hint">{`${f.camera_id || "Kamera"} · ${Math.round((f.bytes || 0) / 1024)} KB · ${f.captured_at ? new Date(f.captured_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : "-"}`}</li>
               ))}

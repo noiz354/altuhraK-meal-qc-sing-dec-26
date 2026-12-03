@@ -47,8 +47,8 @@ export function LivePreviewDapur({ broadcast, cameraId, onPick }: {
           <input value={baru} onChange={(e) => setBaru(e.target.value)} placeholder="mis. dapur-1" />
         </label>
       )}
-      <video ref={videoRef} muted playsInline style={{ width: "100%", maxHeight: 240, background: "#000", borderRadius: 8 }} aria-label="Pratinjau kamera dapur" />
-      <p style={{ marginTop: 8 }}>
+      <video ref={videoRef} muted playsInline className="max-h-60 w-full rounded-lg bg-black" aria-label="Pratinjau kamera dapur" />
+      <p className="mt-2">
         {!on ? (
           <>
             <button className="btn" disabled={!cameraId && !baru} onClick={() => { if (baru.trim() && !cameraId) onPick(baru.trim()); void start("frame"); }}>Mulai frame</button>{" "}

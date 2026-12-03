@@ -144,7 +144,7 @@ export default function App() {
           <h2>Sinyal batch terpilih</h2>
           <div className="field-stack">
             <Field label="Batch" htmlFor="medis-batch">
-              <select id="medis-batch" value={batchId} onChange={(e) => setBatchId(e.target.value)} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+              <select id="medis-batch" value={batchId} onChange={(e) => setBatchId(e.target.value)} className="min-h-12 w-full">
                 <option value="">— pilih —</option>
                 {batches.map((b) => <option key={b.batch_id} value={b.batch_id}>{b.batch_id} · {b.school_id}</option>)}
               </select>
@@ -167,7 +167,7 @@ export default function App() {
             <TextField id="medis-pelapor" label="Pelapor" value={reportedBy} onChange={(e) => setReportedBy(e.target.value)} placeholder="RSUD / Puskesmas" hint="Nama fasilitas, bukan nama orang." />
             <TextField id="medis-gejala" label="Gejala (koma)" value={symptoms} onChange={(e) => setSymptoms(e.target.value)} placeholder="mual, diare" hint="Pisahkan dengan koma, contoh: mual, diare" />
             <Field label="Severity" htmlFor="medis-severity" hint="Low, Medium, High, atau Critical.">
-              <select id="medis-severity" value={severity} onChange={(e) => setSeverity(e.target.value)} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+              <select id="medis-severity" value={severity} onChange={(e) => setSeverity(e.target.value)} className="min-h-12 w-full">
                 <option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option>
               </select>
             </Field>
@@ -194,13 +194,13 @@ export default function App() {
           <button className="btn" onClick={() => void doSiswaAlerts()}>Muat alert siswa</button>
           {siswaAlerts.map((a, i) => <p key={i} className="hint">{String(a.batch_id ?? "")} · {String(a.pesan ?? a.text ?? "")}</p>)}
           <label className="field"><span>Batch (broadcast)</span>
-            <select value={bcForm.batch_id} onChange={(e) => setBcForm({ ...bcForm, batch_id: e.target.value })} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+            <select value={bcForm.batch_id} onChange={(e) => setBcForm({ ...bcForm, batch_id: e.target.value })} className="min-h-12 w-full">
               <option value="">— pilih —</option>
               {batches.map((b) => <option key={b.batch_id} value={b.batch_id}>{b.batch_id} · {b.school_id}</option>)}
             </select>
           </label>
           <label className="field"><span>Sekolah (broadcast)</span>
-            <select value={bcForm.school_id} onChange={(e) => setBcForm({ ...bcForm, school_id: e.target.value })} style={{ minHeight: 48, width: "100%", boxSizing: "border-box" }}>
+            <select value={bcForm.school_id} onChange={(e) => setBcForm({ ...bcForm, school_id: e.target.value })} className="min-h-12 w-full">
               <option value="">— pilih —</option>
               {[...new Map([...medisSchools.map((s) => [s.id, s.nama] as const), ...batches.map((b) => [b.school_id, b.school_id] as const)]).entries()].map(([id, nama]) => (
                 <option key={id} value={id}>{nama}</option>

@@ -6,6 +6,7 @@ import { Alert, AlertTitle, AlertDescription } from "@shared/ui/shadcn/feedback"
 import { Skeleton } from "@shared/ui/shadcn/feedback";
 import { Badge } from "@shared/ui/shadcn/card";
 import { Button } from "@shared/ui/shadcn/button";
+import { Collapsible } from "@shared/ui/shadcn/data";
 import { guardedSubmit } from "@shared/flowGuard";
 import { predictWaste, type WasteSupplyPrediction } from "./api.ts";
 import { toUserMessage } from "./wasteDecisions";
@@ -16,6 +17,7 @@ export function WasteSupplyExperiment() {
   const [err, setErr] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false); // 404 = flag mati -> sembunyikan seksi
   const [sending, setSending] = useState(false);
+  const [open, setOpen] = useState(false); // Pola 8 — collapsible animasi (ganti <details>)
 
   if (hidden) return null;
 
@@ -44,12 +46,13 @@ export function WasteSupplyExperiment() {
     });
 
   return (
-    <details>
-      <summary>
-        Prediksi pasokan <Badge variant="outline">Eksperimen</Badge>{" "}
-        <span className="hint">bukan rekomendasi operasional</span>
-      </summary>
-      <div className="flex flex-col gap-3 pt-3">
+    <Collapsible
+      id="prediksi-pasokan"
+      open={open}
+      onToggle={() => setOpen((v) => !v)}
+      title={<span>Prediksi pasokan <Badge variant="outline">Eksperimen</Badge> <span className="hint">bukan rekomendasi operasional</span></span>}
+    >
+      <div className="flex flex-col gap-3">
         <label className="flex flex-col gap-1">
           <span className="text-sm font-medium">History (JSON)</span>
           <textarea
@@ -58,7 +61,7 @@ export function WasteSupplyExperiment() {
             placeholder='[{"q4":30}]'
             rows={3}
             aria-invalid={err ? true : undefined}
-            style={{ width: "100%", minHeight: 72 }}
+            className="min-h-[72px] w-full"
           />
         </label>
         {err && (
@@ -85,6 +88,6 @@ export function WasteSupplyExperiment() {
           </Alert>
         )}
       </div>
-    </details>
+    </Collapsible>
   );
 }

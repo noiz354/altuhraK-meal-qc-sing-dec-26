@@ -10,6 +10,7 @@ import { Badge } from "@shared/ui/shadcn/card";
 import {
   Tooltip, TooltipContent, TooltipProvider, TooltipTrigger,
 } from "@shared/ui/shadcn/tooltip";
+import { useScrolled } from "@shared/ui/motion";
 import { LangSwitch } from "./i18n.js";
 import { Clock } from "./shell.js";
 import { t } from "./i18n.js";
@@ -26,9 +27,13 @@ const NAV: Array<{
 ];
 
 export function Topbar({ page, setPage }: { page: OwnerPage; setPage: (p: string) => void }) {
+  // Pola 4 — bayangan muncul setelah scroll > 8px (sticky terasa terangkat).
+  const scrolled = useScrolled(8);
   return (
     <TooltipProvider delayDuration={200}>
-      <header className="sticky top-0 z-40 flex min-h-16 items-center gap-4 border-b border-[var(--border)] bg-[var(--card)] px-6 backdrop-blur">
+      {/* Pola 12 — garis progres 2px di atas topbar saat pindah tab (aria-hidden, murni presentasi) */}
+      <span aria-hidden="true" className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left scale-x-100 bg-[var(--primary)] transition-transform duration-200 motion-reduce:transition-none" key={page} />
+      <header className={`owner-topbar sticky top-0 z-40 flex min-h-16 items-center gap-4 border-b border-[var(--border)] bg-[var(--card)] px-6 backdrop-blur transition-shadow duration-200 motion-reduce:transition-none ${scrolled ? "shadow-[0_8px_24px_-4px_var(--shadow-hud,rgba(8,20,18,0.75))]" : ""}`}>
         {/* Brand: logo + nama sejajar horizontal */}
         <Tooltip>
           <TooltipTrigger asChild>

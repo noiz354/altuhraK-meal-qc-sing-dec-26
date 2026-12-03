@@ -16,7 +16,11 @@ const alertVariants = cva(
   },
 );
 
-export interface AlertProps extends HTMLAttributes<HTMLDivElement>, VariantProps<typeof alertVariants> {}
+export interface AlertProps extends VariantProps<typeof alertVariants> {
+  children?: React.ReactNode;
+  className?: string;
+  role?: string;
+}
 
 export function Alert({ className, variant, ...props }: AlertProps) {
   return <div data-slot="alert" role="alert" className={cn(alertVariants({ variant }), className)} {...props} />;
