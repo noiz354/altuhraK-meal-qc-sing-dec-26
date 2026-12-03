@@ -14,8 +14,9 @@ import {
   addSupplierEval, getWasteAggregationChart, listIncidentsGlobal,
   createDeviceLink,
   purgeLive, putLocation, getPanelO01,
+  listSuppliers, createSupplier, setInvoiceSupplier, paySupplier, addSusut, listSusut,
 } from "./api.ts";
-import type { ColdchainPanel, SchoolRow, InvoiceSummary, InvoiceDetail, DeviceLink } from "./api.ts";
+import type { ColdchainPanel, SchoolRow, InvoiceSummary, InvoiceDetail, DeviceLink, Supplier } from "./api.ts";
 import { EmptyState } from "@shared/states/index";
 import { Sheet, SheetTitle, SheetDescription } from "@shared/ui/shadcn/data";
 import { Dialog, DialogTitle, DialogDescription, DialogActions } from "@shared/ui/shadcn/data";
@@ -445,6 +446,172 @@ function SignalList({ signals, onFollowUp, sendingId }: { signals: Signal[]; onF
         );
       })}
     </ul>
+  );
+}
+
+function InvoiceSupplierBind({ invoiceId, onBound }: { invoiceId: string; onBound: () => void }) {
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [picked, setPicked] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void listSuppliers().then((r) => setSuppliers(r.items ?? [])).catch(() => {});
+  }, []);
+  async function bind() {
+    if (!picked) { setMsg("Pilih supplier dulu."); return; }
+    setBusy(true); setMsg(null);
+    try {
+      await setInvoiceSupplier(invoiceId, picked);
+      setMsg("Nota dikaitkan ke supplier.");
+      onBound();
+    } catch (e) { setMsg((e as Error).message || "Gagal mengaitkan."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-[var(--border)] p-3">
+      <label className="field m-0" htmlFor={`inv-sup-${invoiceId.slice(0, 8)}`}>
+        <span>Supplier nota ini (1 nota = 1 supplier)</span>
+        <Select id={`inv-sup-${invoiceId.slice(0, 8)}`} value={picked} onChange={(e) => setPicked(e.target.value)}>
+          <option value="">Pilih supplier…</option>
+          {suppliers.map((s) => <option key={s.supplier_id} value={s.supplier_id}>{s.nama} · {s.supplier_id}</option>)}
+        </Select>
+      </label>
+      <div><Button size="sm" variant="secondary" onClick={() => void bind()} disabled={busy || !picked}>{busy ? "Mengaitkan…" : "Kaitkan supplier"}</Button></div>
+      {msg && <p className="hint" role="status">{msg}</p>}
+    </div>
+  );
+}
+
+function SupplierPanel() {
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supErr, setSupErr] = useState<string | null>(null);
+  const [form, setForm] = useState({ id: "", nama: "", kontak: "" });
+  const [saving, setSaving] = useState(false);
+  const [payId, setPayId] = useState("");
+  const [payMsg, setPayMsg] = useState<string | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const [susForm, setSusForm] = useState({ supplier_id: "", bahan_kode: "", satuan: "kg", terima: "", pakai: "", sisa: "" });
+  const [susOut, setSusOut] = useState<string | null>(null);
+  const [susBusy, setSusBusy] = useState(false);
+  const [susRows, setSusRows] = useState<Array<{ bahan_kode: string; satuan: string; terima: number; pakai: number; sisa_opname: number; susut: number }>>([]);
+
+  async function refresh() {
+    setSupErr(null);
+    try { setSuppliers((await listSuppliers()).items ?? []); }
+    catch (e) { setSupErr((e as Error).message || "Gagal memuat supplier."); }
+  }
+  useEffect(() => { void refresh(); }, []);
+
+  async function onAdd() {
+    if (!form.id.trim() || !form.nama.trim()) { setSupErr("Isi ID dan nama supplier."); return; }
+    setSaving(true); setSupErr(null);
+    try {
+      await createSupplier({ supplier_id: form.id.trim(), nama: form.nama.trim(), kontak: form.kontak.trim() });
+      setForm({ id: "", nama: "", kontak: "" });
+      await refresh();
+    } catch (e) { setSupErr((e as Error).message || "Gagal menambah supplier."); }
+    finally { setSaving(false); }
+  }
+  async function onPay() {
+    if (!payId) return;
+    setPayBusy(true); setPayMsg(null);
+    try {
+      const r = await paySupplier(payId, "transfer");
+      setPayMsg(`Lunas ke ${r.supplier_id}. Tercatat.`);
+      await refresh();
+    } catch (e) { setPayMsg((e as Error).message || "Gagal bayar."); }
+    finally { setPayBusy(false); }
+  }
+  async function onSusut() {
+    const t = Number(susForm.terima), p = Number(susForm.pakai), s = Number(susForm.sisa);
+    if (!susForm.supplier_id || !susForm.bahan_kode.trim() || !(t >= 0) || !(p >= 0) || !(s >= 0)) {
+      setSusOut("Isi supplier, bahan, dan 3 angka (≥ 0)."); return;
+    }
+    setSusBusy(true); setSusOut(null);
+    try {
+      const r = await addSusut(susForm.supplier_id, {
+        bahan_kode: susForm.bahan_kode.trim(), satuan: susForm.satuan,
+        terima: t, pakai: p, sisa_opname: s,
+      });
+      setSusOut(`Susut tercatat: ${r.susut} ${susForm.satuan}.`);
+      const q = await listSusut(susForm.supplier_id, susForm.bahan_kode.trim());
+      setSusRows(q.items ?? []);
+    } catch (e) { setSusOut((e as Error).message || "Gagal catat susut."); }
+    finally { setSusBusy(false); }
+  }
+
+  return (
+    <section className="card" aria-label="Supplier dan susut bahan">
+      <h2>Supplier & susut bahan</h2>
+      <p className="hint">1 invoice = 1 supplier. Bayar ke supplier terpisah dari lunas internal. Susut = terima − pakai − sisa opname.</p>
+      {supErr && <p className="hint" role="alert">{supErr}</p>}
+      <h3>Tambah supplier</h3>
+      <div className="field-row">
+        <label className="field"><span>ID</span><Input value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} placeholder="SUP-02" /></label>
+        <label className="field"><span>Nama</span><Input value={form.nama} onChange={(e) => setForm({ ...form, nama: e.target.value })} placeholder="Tani Makmur" /></label>
+        <label className="field"><span>Kontak</span><Input value={form.kontak} onChange={(e) => setForm({ ...form, kontak: e.target.value })} placeholder="0811…" /></label>
+      </div>
+      <Button onClick={() => void onAdd()} disabled={saving}>{saving ? "Menyimpan…" : "Tambah supplier"}</Button>
+      {suppliers.length > 0 && (
+        <Table>
+          <TableHeader><TableRow><TableHead>ID</TableHead><TableHead>Nama</TableHead><TableHead>Kontak</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {suppliers.map((s) => (
+              <TableRow key={s.supplier_id}>
+                <TableCell className="tnum">{s.supplier_id}</TableCell>
+                <TableCell>{s.nama}</TableCell>
+                <TableCell>{s.kontak || "-"}</TableCell>
+                <TableCell>{s.aktif === false ? <Badge variant="destructive">Nonaktif</Badge> : <Badge variant="secondary">Aktif</Badge>}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <h3>Bayar supplier (per nota)</h3>
+      <div className="field-row">
+        <label className="field"><span>ID nota</span><Input value={payId} onChange={(e) => setPayId(e.target.value)} placeholder="kode nota" /></label>
+      </div>
+      <Button variant="secondary" onClick={() => void onPay()} disabled={payBusy || !payId}>{payBusy ? "Membayar…" : "Bayar lunas ke supplier"}</Button>
+      {payMsg && <p className="hint" role="status">{payMsg}</p>}
+      <h3>Susut bahan per supplier</h3>
+      <div className="field-row">
+        <label className="field"><span>Supplier</span>
+          <Select value={susForm.supplier_id} onChange={(e) => setSusForm({ ...susForm, supplier_id: e.target.value })}>
+            <option value="">Pilih…</option>
+            {suppliers.map((s) => <option key={s.supplier_id} value={s.supplier_id}>{s.nama} · {s.supplier_id}</option>)}
+          </Select>
+        </label>
+        <label className="field"><span>Bahan</span><Input value={susForm.bahan_kode} onChange={(e) => setSusForm({ ...susForm, bahan_kode: e.target.value })} placeholder="BERAS" /></label>
+        <label className="field"><span>Satuan</span>
+          <Select value={susForm.satuan} onChange={(e) => setSusForm({ ...susForm, satuan: e.target.value })}>
+            {["g", "kg", "ml", "L", "pcs", "sdm", "sdt"].map((u) => <option key={u} value={u}>{u}</option>)}
+          </Select>
+        </label>
+      </div>
+      <div className="field-row">
+        <label className="field"><span>Terima</span><Input type="number" min={0} value={susForm.terima} onChange={(e) => setSusForm({ ...susForm, terima: e.target.value })} /></label>
+        <label className="field"><span>Pakai</span><Input type="number" min={0} value={susForm.pakai} onChange={(e) => setSusForm({ ...susForm, pakai: e.target.value })} /></label>
+        <label className="field"><span>Sisa opname</span><Input type="number" min={0} value={susForm.sisa} onChange={(e) => setSusForm({ ...susForm, sisa: e.target.value })} /></label>
+      </div>
+      <Button variant="secondary" onClick={() => void onSusut()} disabled={susBusy}>{susBusy ? "Mencatat…" : "Catat susut"}</Button>
+      {susOut && <p className="hint" role="status">{susOut}</p>}
+      {susRows.length > 0 && (
+        <Table>
+          <TableHeader><TableRow><TableHead>Bahan</TableHead><TableHead>Terima</TableHead><TableHead>Pakai</TableHead><TableHead>Sisa</TableHead><TableHead>Susut</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {susRows.map((r, i) => (
+              <TableRow key={i}>
+                <TableCell>{r.bahan_kode} · {r.satuan}</TableCell>
+                <TableCell className="tnum">{r.terima}</TableCell>
+                <TableCell className="tnum">{r.pakai}</TableCell>
+                <TableCell className="tnum">{r.sisa_opname}</TableCell>
+                <TableCell className="tnum"><Badge variant={r.susut > 0 ? "destructive" : "secondary"}>{r.susut}</Badge></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
   );
 }
 
@@ -1307,8 +1474,9 @@ export default function App() {
                   <ol className="inv-list">
                     {invList.map((v) => (
                       <li key={v.id}>
-                        <button type="button" className="inv-row" onClick={() => void onOpenInvoice(v.id)}>
-                          <span className="inv-main"><strong>{v.supplier_teks || "Nota supplier"}</strong><small>{`Kode ${v.id.slice(0, 8)} · Total ${v.total_rp ?? "-"} · Revisi ${v.revisi ?? 1}`}</small></span>
+                        <button type="button" className="inv-row" onClick={() => void onOpenInvoice(v.id)}
+                          aria-label={`Buka nota ${v.supplier_teks || "supplier"}${v.supplier_id ? ` · ${v.supplier_id}` : " · belum dikaitkan supplier"}`}>
+                          <span className="inv-main"><strong>{v.supplier_teks || "Nota supplier"}</strong><small>{`Kode ${v.id.slice(0, 8)} · Total ${v.total_rp ?? "-"} · Revisi ${v.revisi ?? 1}`}</small>{v.supplier_id ? <small className="tnum">{v.supplier_id}</small> : <small>Belum dikaitkan supplier</small>}</span>
                           <span className={`badge ${v.dibayar || v.status_bayar === "dibayar" ? "ok" : "warn"}`}>{v.dibayar || v.status_bayar === "dibayar" ? "Dibayar" : v.status_bayar === "janji_bayar" ? `Janji ${v.janji_bayar_tanggal ?? ""}` : "Diajukan"}</span>
                         </button>
                       </li>
@@ -1322,7 +1490,11 @@ export default function App() {
                     {invDetail && (
                       <>
                         <SheetTitle>{`Rekap nota ${invDetail.supplier_teks || ""}`}</SheetTitle>
-                        <SheetDescription>{`Kode ${invDetail.id} · Total ${invDetail.total_rp ?? "-"} · ${invDetail.status_total ?? ""}${invDetail.dibayar ? " · Dibayar" : ""}`}</SheetDescription>
+                        <SheetDescription>{`Kode ${invDetail.id} · Total ${invDetail.total_rp ?? "-"} · ${invDetail.status_total ?? ""}${invDetail.dibayar ? " · Dibayar" : ""}${(invDetail as { supplier_id?: string }).supplier_id ? ` · ${(invDetail as { supplier_id?: string }).supplier_id}` : ""}`}</SheetDescription>
+                        <InvoiceSupplierBind
+                          invoiceId={invDetail.id}
+                          onBound={() => void onOpenInvoice(invDetail.id)}
+                        />
                         <div className="table-scroll"><table>
                           <thead><tr><th>Nama</th><th>Qty</th><th>Harga</th></tr></thead>
                           <tbody>
@@ -1439,6 +1611,8 @@ export default function App() {
             </section>
 
             <WasteBatchDetailPanel batchId={firstBatchId} schoolLabel={schoolLabel} />
+
+            <SupplierPanel />
 
             <section className="card" aria-label="Keputusan waste">
               <WasteDecisionPanel

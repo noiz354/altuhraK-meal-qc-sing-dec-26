@@ -206,6 +206,42 @@ CREATE TABLE IF NOT EXISTS invoices (
   rows JSONB NOT NULL, total_rp INTEGER NOT NULL, basis TEXT NOT NULL,
   idempotency_key TEXT, created_at TIMESTAMPTZ NOT NULL
 );
+-- Trace supplier Fase 1 (0009): 1 invoice = 1 supplier + bayar supplier + susut.
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_id TEXT;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_invoices_supplier') THEN
+    ALTER TABLE invoices
+      ADD CONSTRAINT fk_invoices_supplier
+      FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE RESTRICT
+      NOT VALID;
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_invoices_supplier ON invoices(supplier_id);
+CREATE TABLE IF NOT EXISTS supplier_payments (
+  invoice_id TEXT PRIMARY KEY REFERENCES invoices(id) ON DELETE CASCADE,
+  supplier_id TEXT NOT NULL REFERENCES suppliers(supplier_id) ON DELETE RESTRICT,
+  total_rp INTEGER NOT NULL CHECK (total_rp >= 0),
+  metode TEXT NOT NULL DEFAULT 'transfer',
+  status TEXT NOT NULL DEFAULT 'lunas' CHECK (status IN ('lunas', 'batal')),
+  paid_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_supplier_payments_supplier ON supplier_payments(supplier_id, paid_at);
+CREATE TABLE IF NOT EXISTS bahan_susut (
+  id TEXT PRIMARY KEY,
+  supplier_id TEXT NOT NULL REFERENCES suppliers(supplier_id) ON DELETE RESTRICT,
+  bahan_kode TEXT NOT NULL,
+  satuan TEXT NOT NULL CHECK (satuan IN ('g','kg','ml','L','pcs','sdm','sdt')),
+  terima NUMERIC NOT NULL CHECK (terima >= 0),
+  pakai NUMERIC NOT NULL CHECK (pakai >= 0),
+  sisa_opname NUMERIC NOT NULL CHECK (sisa_opname >= 0),
+  susut NUMERIC NOT NULL,
+  invoice_id TEXT REFERENCES invoices(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  CHECK (susut = terima - pakai - sisa_opname)
+);
+CREATE INDEX IF NOT EXISTS idx_bahan_susut_supplier ON bahan_susut(supplier_id, bahan_kode, created_at);
 -- AT-06: field aditif OCR per baris + revisi append-only.
 -- `invoice_revisions` menyimpan hasil koreksi; `invoices.rows` = hasil OCR asli.
 CREATE TABLE IF NOT EXISTS invoice_revisions (
@@ -1434,9 +1470,16 @@ def list_compliance_results(conn, video_id):
 def list_invoices(conn, limit: int = 50) -> list[dict]:
     """Daftar nota terbaru untuk langkah Invoice (F04): ringkas, tanpa rows."""
     with conn.cursor() as cur:
-        cur.execute("SELECT id, batch_id, supplier_teks, total_rp, basis, status_total, revisi, created_at "
-                    "FROM invoices ORDER BY created_at DESC LIMIT %s", (limit,))
-        rows = cur.fetchall()
+        try:
+            cur.execute("SELECT id, batch_id, supplier_teks, supplier_id, total_rp, basis, status_total, revisi, created_at "
+                        "FROM invoices ORDER BY created_at DESC LIMIT %s", (limit,))
+        except Exception:
+            conn.rollback()
+            cur.execute("SELECT id, batch_id, supplier_teks, total_rp, basis, status_total, revisi, created_at "
+                        "FROM invoices ORDER BY created_at DESC LIMIT %s", (limit,))
+            rows = [r[:3] + (None,) + r[3:] for r in cur.fetchall()]
+        else:
+            rows = cur.fetchall()
     out = []
     for r in rows:
         with conn.cursor() as cur:
@@ -1445,9 +1488,9 @@ def list_invoices(conn, limit: int = 50) -> list[dict]:
         with conn.cursor() as cur:
             cur.execute("SELECT status_bayar, janji_bayar_tanggal, catatan FROM invoice_pengajuan WHERE invoice_id=%s", (r[0],))
             pj = cur.fetchone()
-        out.append({"id": r[0], "batch_id": r[1], "supplier_teks": r[2], "total_rp": r[3],
-                    "basis": r[4], "status_total": r[5], "revisi": r[6],
-                    "created_at": r[7].isoformat() if r[7] else None, "dibayar": paid,
+        out.append({"id": r[0], "batch_id": r[1], "supplier_teks": r[2], "supplier_id": r[3], "total_rp": r[4],
+                    "basis": r[5], "status_total": r[6], "revisi": r[7],
+                    "created_at": r[8].isoformat() if r[8] else None, "dibayar": paid,
                     "status_bayar": (pj[0] if pj else ("dibayar" if paid else "diajukan")),
                     "janji_bayar_tanggal": pj[1] if pj else None,
                     "catatan": pj[2] if pj else None})
@@ -1457,9 +1500,17 @@ def list_invoices(conn, limit: int = 50) -> list[dict]:
 def get_invoice(conn, invoice_id: str) -> dict | None:
     """Detail 1 nota: header + rows + status bayar (untuk drawer + cetak)."""
     with conn.cursor() as cur:
-        cur.execute("SELECT id, batch_id, photo_uri, rows, total_rp, basis, supplier_teks, "
-                    "total_diketahui, status_total, revisi, created_at FROM invoices WHERE id=%s", (invoice_id,))
-        r = cur.fetchone()
+        try:
+            cur.execute("SELECT id, batch_id, photo_uri, rows, total_rp, basis, supplier_teks, supplier_id, "
+                        "total_diketahui, status_total, revisi, created_at FROM invoices WHERE id=%s", (invoice_id,))
+        except Exception:
+            conn.rollback()
+            cur.execute("SELECT id, batch_id, photo_uri, rows, total_rp, basis, supplier_teks, "
+                        "total_diketahui, status_total, revisi, created_at FROM invoices WHERE id=%s", (invoice_id,))
+            r0 = cur.fetchone()
+            r = r0[:7] + (None,) + r0[7:] if r0 else None
+        else:
+            r = cur.fetchone()
     if not r:
         return None
     import json as _json
@@ -1471,9 +1522,9 @@ def get_invoice(conn, invoice_id: str) -> dict | None:
         pj = cur.fetchone()
     return {"id": r[0], "batch_id": r[1], "photo_uri": r[2],
             "rows": r[3] if isinstance(r[3], list) else _json.loads(r[3] or "[]"),
-            "total_rp": r[4], "basis": r[5], "supplier_teks": r[6],
-            "total_diketahui": r[7], "status_total": r[8], "revisi": r[9],
-            "created_at": r[10].isoformat() if r[10] else None, "dibayar": paid,
+            "total_rp": r[4], "basis": r[5], "supplier_teks": r[6], "supplier_id": r[7],
+            "total_diketahui": r[8], "status_total": r[9], "revisi": r[10],
+            "created_at": r[11].isoformat() if r[11] else None, "dibayar": paid,
             "status_bayar": (pj[0] if pj else ("dibayar" if paid else "diajukan")),
             "janji_bayar_tanggal": pj[1] if pj else None,
             "catatan": pj[2] if pj else None}
@@ -1519,6 +1570,106 @@ def save_pengajuan(conn, invoice_id: str, status_bayar: str, janji_bayar_tanggal
     conn.commit()
     return {"invoice_id": invoice_id, "status_bayar": status_bayar,
             "janji_bayar_tanggal": janji_bayar_tanggal or None, "catatan": catatan or None}
+
+
+# --- Trace supplier Fase 1: tambah supplier + ikat invoice + bayar supplier + susut ---
+def create_supplier(conn, supplier_id: str, nama: str, kontak: str = "", sppg_id: str | None = None) -> dict:
+    """Daftarkan pemasok (idempoten bila id sama + nama sama; nama beda -> 409 di handler)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT supplier_id, nama FROM suppliers WHERE supplier_id=%s", (supplier_id,))
+        r = cur.fetchone()
+        if r:
+            if (r[1] or "") != (nama or ""):
+                raise ValueError("supplier_nama_beda")
+            return get_supplier(conn, supplier_id) or {}
+        cur.execute("INSERT INTO suppliers(supplier_id, nama, sppg_id, kontak) VALUES (%s,%s,%s,%s)",
+                    (supplier_id, nama, sppg_id, kontak or ""))
+    conn.commit()
+    append_audit(conn, supplier_id, "supplier_created")
+    conn.commit()
+    return get_supplier(conn, supplier_id) or {}
+
+
+def list_suppliers(conn) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT supplier_id, nama, sppg_id, kontak, aktif FROM suppliers ORDER BY nama")
+        rows = cur.fetchall()
+    return [{"supplier_id": r[0], "nama": r[1], "sppg_id": r[2], "kontak": r[3], "aktif": bool(r[4])} for r in rows]
+
+
+def set_invoice_supplier(conn, invoice_id: str, supplier_id: str) -> dict | None:
+    """Ikat 1 nota ke 1 supplier. None bila nota/supplier tak ada -> handler 404."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM invoices WHERE id=%s", (invoice_id,))
+        if cur.fetchone() is None:
+            return None
+        cur.execute("SELECT 1 FROM suppliers WHERE supplier_id=%s", (supplier_id,))
+        if cur.fetchone() is None:
+            return "supplier_not_found"
+        cur.execute("UPDATE invoices SET supplier_id=%s WHERE id=%s", (supplier_id, invoice_id))
+    conn.commit()
+    append_audit(conn, invoice_id, f"supplier:{supplier_id}")
+    conn.commit()
+    return {"invoice_id": invoice_id, "supplier_id": supplier_id}
+
+
+def pay_supplier(conn, invoice_id: str, metode: str = "transfer") -> dict | None:
+    """Bayar supplier untuk 1 nota. Idempoten (ON CONFLICT update paid_at).
+
+    Prasyarat: nota sudah diikat ke supplier (supplier_id NOT NULL).
+    None bila nota tidak ada.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT supplier_id, total_rp FROM invoices WHERE id=%s", (invoice_id,))
+        r = cur.fetchone()
+        if r is None:
+            return None
+        if not r[0]:
+            raise ValueError("supplier_required")
+        now = _now()
+        cur.execute("INSERT INTO supplier_payments(invoice_id, supplier_id, total_rp, metode, status, paid_at, created_at) "
+                    "VALUES (%s,%s,%s,%s,'lunas',%s,%s) ON CONFLICT(invoice_id) DO UPDATE "
+                    "SET paid_at=EXCLUDED.paid_at, metode=EXCLUDED.metode",
+                    (invoice_id, r[0], int(r[1] or 0), metode or "transfer", now, now))
+    conn.commit()
+    append_audit(conn, invoice_id, "supplier_paid")
+    conn.commit()
+    return {"invoice_id": invoice_id, "supplier_id": r[0], "status": "lunas"}
+
+
+def add_susut(conn, supplier_id: str, bahan_kode: str, satuan: str,
+              terima: float, pakai: float, sisa_opname: float,
+              invoice_id: str | None = None) -> dict | None:
+    """Catat susut = terima − pakai − sisa_opname (CHECK di DB). None bila supplier tak ada."""
+    if get_supplier(conn, supplier_id) is None:
+        return None
+    sid = uuid.uuid4().hex
+    susut = round(float(terima) - float(pakai) - float(sisa_opname), 2)
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO bahan_susut(id, supplier_id, bahan_kode, satuan, terima, pakai, sisa_opname, susut, invoice_id, created_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (sid, supplier_id, bahan_kode, satuan, float(terima), float(pakai),
+                     float(sisa_opname), susut, invoice_id, _now()))
+    conn.commit()
+    return {"id": sid, "supplier_id": supplier_id, "bahan_kode": bahan_kode,
+            "satuan": satuan, "susut": susut}
+
+
+def list_susut(conn, supplier_id: str, bahan_kode: str | None = None) -> list[dict] | None:
+    if get_supplier(conn, supplier_id) is None:
+        return None
+    with conn.cursor() as cur:
+        if bahan_kode:
+            cur.execute("SELECT bahan_kode, satuan, terima, pakai, sisa_opname, susut, invoice_id, created_at "
+                        "FROM bahan_susut WHERE supplier_id=%s AND bahan_kode=%s ORDER BY created_at DESC",
+                        (supplier_id, bahan_kode))
+        else:
+            cur.execute("SELECT bahan_kode, satuan, terima, pakai, sisa_opname, susut, invoice_id, created_at "
+                        "FROM bahan_susut WHERE supplier_id=%s ORDER BY created_at DESC", (supplier_id,))
+        rows = cur.fetchall()
+    return [{"bahan_kode": r[0], "satuan": r[1], "terima": float(r[2]), "pakai": float(r[3]),
+             "sisa_opname": float(r[4]), "susut": float(r[5]), "invoice_id": r[6],
+             "created_at": r[7].isoformat() if r[7] else None} for r in rows]
 
 
 # --- Pantangan (P4) ---

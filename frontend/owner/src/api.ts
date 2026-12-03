@@ -388,7 +388,7 @@ export async function uploadInvoice(photo: File, opts: { batch_id?: string; idem
   return r.json();
 }
 export interface InvoiceSummary {
-  id: string; batch_id?: string | null; supplier_teks?: string | null; total_rp?: number;
+  id: string; batch_id?: string | null; supplier_teks?: string | null; supplier_id?: string | null; total_rp?: number;
   basis?: string; status_total?: string; revisi?: number; created_at?: string | null; dibayar?: boolean;
   status_bayar?: string; janji_bayar_tanggal?: string | null; catatan?: string | null;
 }
@@ -444,6 +444,39 @@ export interface SchoolRow { id: string; nama: string; sppg_id: string; kuota_po
 export async function listSchools(q?: string): Promise<{ items: SchoolRow[] }> {
   const qs = q && q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
   const r = await fetch(`/v1/schools${qs}`, { headers: headers() });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+// Trace supplier Fase 1: tambah supplier + ikat invoice + bayar + susut.
+export interface Supplier { supplier_id: string; nama: string; sppg_id?: string | null; kontak?: string; aktif?: boolean }
+export async function listSuppliers(): Promise<{ items: Supplier[] }> {
+  const r = await fetch("/v1/suppliers", { headers: headers() });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+export async function createSupplier(body: { supplier_id: string; nama: string; kontak?: string; sppg_id?: string | null }): Promise<Supplier> {
+  const r = await fetch("/v1/suppliers", { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+export async function setInvoiceSupplier(invoiceId: string, supplierId: string): Promise<{ invoice_id: string; supplier_id: string }> {
+  const r = await fetch(`/v1/invoices/${invoiceId}/supplier`, { method: "PUT", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify({ supplier_id: supplierId }) });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+export async function paySupplier(invoiceId: string, metode = "transfer"): Promise<{ invoice_id: string; supplier_id: string; status: string }> {
+  const r = await fetch(`/v1/invoices/${invoiceId}/bayar-supplier`, { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify({ invoice_id: invoiceId, metode }) });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+export async function addSusut(supplierId: string, body: { bahan_kode: string; satuan: string; terima: number; pakai: number; sisa_opname: number; invoice_id?: string | null }): Promise<{ id: string; susut: number }> {
+  const r = await fetch(`/v1/suppliers/${supplierId}/susut`, { method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw await readError(r);
+  return r.json();
+}
+export async function listSusut(supplierId: string, bahanKode?: string): Promise<{ items: Array<{ bahan_kode: string; satuan: string; terima: number; pakai: number; sisa_opname: number; susut: number; invoice_id?: string | null; created_at?: string | null }> }> {
+  const qs = bahanKode ? `?bahan_kode=${encodeURIComponent(bahanKode)}` : "";
+  const r = await fetch(`/v1/suppliers/${supplierId}/susut${qs}`, { headers: headers() });
   if (!r.ok) throw await readError(r);
   return r.json();
 }

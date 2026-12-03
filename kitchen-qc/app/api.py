@@ -3131,6 +3131,100 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
         obs["supplier_id"] = supplier_id
         return {"items": evals, "observasi": obs}
 
+    # --- Trace supplier Fase 1: tambah supplier + ikat invoice + bayar + susut ---
+    @app.post("/v1/suppliers", status_code=201, tags=["Batch"])
+    async def create_supplier(body: dict, x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        sid = (body.get("supplier_id") or "").strip()
+        nama = (body.get("nama") or "").strip()
+        if not sid or not nama:
+            raise HTTPException(status_code=422, detail="supplier_required")
+        _valid_id(sid)
+        try:
+            return store.create_supplier(conn, sid, nama, body.get("kontak") or "", body.get("sppg_id"))
+        except ValueError as e:
+            if str(e) == "supplier_nama_beda":
+                raise HTTPException(status_code=409, detail="supplier_nama_beda")
+            raise
+
+    @app.get("/v1/suppliers", tags=["Batch"])
+    async def list_suppliers(x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        return {"items": store.list_suppliers(conn)}
+
+    @app.put("/v1/invoices/{invoice_id}/supplier", tags=["Evidence"])
+    async def set_invoice_supplier(invoice_id: str, body: dict,
+                                   x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        _valid_id(invoice_id)
+        sid = (body.get("supplier_id") or "").strip() if isinstance(body, dict) else ""
+        if not sid:
+            raise HTTPException(status_code=422, detail="supplier_required")
+        _valid_id(sid)
+        try:
+            out = store.set_invoice_supplier(conn, invoice_id, sid)
+        except Exception:
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        if out is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        if out == "supplier_not_found":
+            raise HTTPException(status_code=404, detail="supplier_not_found")
+        return out
+
+    @app.post("/v1/invoices/{invoice_id}/bayar-supplier", tags=["Evidence"])
+    async def pay_supplier_ep(invoice_id: str, body: dict,
+                              x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        _valid_id(invoice_id)
+        if body.get("invoice_id") and body["invoice_id"] != invoice_id:
+            raise HTTPException(status_code=422, detail="invoice_mismatch")
+        try:
+            paid = store.pay_supplier(conn, invoice_id, body.get("metode") or "transfer")
+        except ValueError as e:
+            if str(e) == "supplier_required":
+                raise HTTPException(status_code=422, detail="supplier_required")
+            raise
+        except Exception:
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        if paid is None:
+            raise HTTPException(status_code=404, detail="not_found")
+        return paid
+
+    @app.post("/v1/suppliers/{supplier_id}/susut", status_code=201, tags=["Batch"])
+    async def add_susut(supplier_id: str, body: dict,
+                        x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        _valid_id(supplier_id)
+        try:
+            terima = float(body.get("terima"))
+            pakai = float(body.get("pakai"))
+            sisa = float(body.get("sisa_opname"))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="angka_tidak_valid")
+        if min(terima, pakai, sisa) < 0:
+            raise HTTPException(status_code=422, detail="angka_tidak_valid")
+        satuan = body.get("satuan") or "kg"
+        if satuan not in ("g", "kg", "ml", "L", "pcs", "sdm", "sdt"):
+            raise HTTPException(status_code=422, detail="satuan_tidak_dikenal")
+        try:
+            out = store.add_susut(conn, supplier_id, body.get("bahan_kode") or "",
+                                  satuan, terima, pakai, sisa, body.get("invoice_id"))
+        except Exception:
+            raise HTTPException(status_code=503, detail="db_unavailable")
+        if out is None:
+            raise HTTPException(status_code=404, detail="supplier_not_found")
+        return out
+
+    @app.get("/v1/suppliers/{supplier_id}/susut", tags=["Batch"])
+    async def list_susut(supplier_id: str, bahan_kode: str | None = None,
+                         x_api_key: str | None = Header(default=None)):
+        _authed(x_api_key)
+        _valid_id(supplier_id)
+        out = store.list_susut(conn, supplier_id, bahan_kode)
+        if out is None:
+            raise HTTPException(status_code=404, detail="supplier_not_found")
+        return {"items": out}
+
     # --- F21 pembayaran nota: tandai dibayar, idempoten ---
     @app.post("/v1/invoices/{invoice_id}/pay", tags=["Evidence"])
     async def pay_invoice(invoice_id: str, body: InvoicePayBody,
