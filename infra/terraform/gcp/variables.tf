@@ -122,6 +122,75 @@ variable "ssh_source_cidrs" {
   default     = ["35.235.240.0/20"]
 }
 
+# --- Celah G6/G7/G9 (diagram §13.2) ---
+variable "edge_dns" {
+  description = "DNS publik VM edge (atau IP) untuk MTX_HLS_URL / MTX_WHIP_URL. Kosong = pakai IP publik edge. Diisi dari output edge_public_ip setelah apply."
+  type        = string
+  default     = ""
+}
+
+variable "s3_endpoint_url" {
+  description = "Endpoint S3 eksternal (opsional, gate G9). Kosong = S3 nonaktif, file masuk GCS via FUSE."
+  type        = string
+  default     = ""
+}
+
+variable "s3_region" {
+  description = "Region object storage apabila S3 eksternal dipakai."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "s3_bucket_frames" {
+  description = "Bucket frame snapshot untuk S3."
+  type        = string
+  default     = "stream"
+}
+
+variable "s3_bucket_photos" {
+  description = "Bucket foto QC untuk S3."
+  type        = string
+  default     = "stream"
+}
+
+variable "s3_bucket_videos" {
+  description = "Bucket video untuk S3."
+  type        = string
+  default     = "stream"
+}
+
+variable "s3_bucket_audios" {
+  description = "Bucket audio untuk S3."
+  type        = string
+  default     = "stream"
+}
+
+variable "s3_bucket_invoices" {
+  description = "Bucket invoice/nota untuk S3."
+  type        = string
+  default     = "stream"
+}
+
+variable "s3_access_key" {
+  description = "Access key S3 eksternal (MinIO di VPS mabaryx). Kosong = tidak dikirim."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "s3_secret_key" {
+  description = "Secret key S3 eksternal (MinIO di VPS mabaryx). Kosong = tidak dikirim."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "mtx_public_base" {
+  description = "URL publik MediaMTX (Funnel) untuk MTX_HLS_URL + MTX_WHIP_URL, mis. https://v73169.tail3689cd.ts.net/mtx. Kosong = pakai http://<edge>:8888 internal VPC."
+  type        = string
+  default     = ""
+}
+
 # --- Retensi media (hari) ---
 variable "retention_days" {
   type = object({

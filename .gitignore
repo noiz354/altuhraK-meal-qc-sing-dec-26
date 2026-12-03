@@ -92,3 +92,5 @@ adopt/cctv-skill-repos/
 adopt/kitchen-cctv-repos-v2/clones/
 yolov8n.pt
 infra/recordings/data/
+scripts/input.env
+.env.prod

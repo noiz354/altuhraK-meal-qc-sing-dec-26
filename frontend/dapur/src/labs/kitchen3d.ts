@@ -1,7 +1,8 @@
-// Lazy 3D shim untuk F39 — modul berat tidak dimuat sebelum Labs dibuka.
-// Inspirasi: docs/inspiration/kitchen-3d.js (three.js vendored, export function mount).
-export async function mount(root: HTMLElement) {
-  // @ts-expect-error - path literal untuk bundler; file ada di docs/inspiration/
-  const m = await import("../../../../docs/inspiration/kitchen-3d.js");
-  return m.mount(root);
+// Lazy 3D shim untuk F39 — disabled di CLOUD build.
+// Opsi A (final): file docs/inspiration/kitchen-3d.js tidak di-copy ke image,
+// dan import dinamisnya tetap tertulis di bundle (browser akan mencoba
+// resolve path itu -> Uncaught TypeError). Shim ini HARUS no-op.
+// Di dev lokal, file ada sehingga mount() bisa memuat manual bila perlu.
+export async function mount(_root: HTMLElement) {
+  return undefined;
 }

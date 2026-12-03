@@ -1,0 +1,91 @@
+# =============================================================
+# Env yang akan dipakai backend Meal QC di Google Cloud
+# Project : altuhrak-meal-qc-sing-dec-26 (asia-southeast2)
+# Sumber  : /mnt/d/Downloads/backend-env-matrix.md (dibaca, versi terisi)
+# Dompetensi: nilai terverifikasi dari env aktif :8027/:8017 (redaksi P2)
+# =============================================================
+# MODE — satu-satunya penentu target semua koneksi (AGENTS.md §3)
+ENV=CLOUD
+KC_ENV=production
+DATABASE_URL=<dari Secret Manager diisi terraform>
+DATABASE_URL_RO=<dari Secret Manager diisi terraform, opsional>
+
+# LLM (OpenRouter) — LLM_BASE_URL menunjuk ke openrouter.ai
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_API_KEY=<dari Secret Manager>
+OPENROUTER_API_KEY=<dari Secret Manager>
+OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+OPENROUTER_KEY=<alternatif, opsional>
+
+# Tools & infra (dari terraform)
+VALKEY_HOST=<IP internal valkey VM edge atau Memorystore>
+VALKEY_PORT=6379
+VALKEY_DB=0
+MEDIA_DIR=/mnt/media/qc
+LIVE_MEDIA_DIR=/mnt/media/live
+OTEL_SERVICE_NAME=meal-qc-api
+API_PORT=8000
+APP_TITLE=Kitchen QC
+APP_VERSION=0.1.0
+CACHE_ENABLED=true
+RATE_LIMIT_PER_MINUTE=120
+RATE_LIMIT_WINDOW_S=60
+HMAC_TOLERANCE_S=300
+ALLOWED_UPLOAD_EXTS=jpg,jpeg,png,heic
+ALLOWED_AUDIO_EXTS=ogg,wav,m4a
+LIVE_ENABLED=false
+LIVE_RETENTION_DAYS=30
+F07_NL_SQL_ENABLED=true
+MAX_UPLOAD_MB=8
+MAX_AUDIO_SECONDS=120
+
+# Model AI (preset Google, NUTRITION via OpenRouter)
+CHAT_MODEL=gemini-2.5-flash
+CHAT_MODEL_COMPLEX=
+VISION_MODEL=gemini-2.5-flash
+STT_MODEL=
+EMBED_MODEL=gemini-embedding-001
+TTS_MODEL=local:piper /tmp/id-pi.onnx
+PIPER_MODEL_PATH=/tmp/id-pi.onnx
+NUTRITION_VISION_MODEL=deepseek/deepseek-v4.1-flash
+GOOGLE_TTS_MODEL=gemini-2.5-flash-preview-tts
+
+# S3 / MediaMTX (gate G6, G9) — ambil dari proses aktif :8027
+S3_ENDPOINT_URL=https://mabaryx.tailb712eb.ts.net:8443/s3
+S3_REGION=us-east-1
+S3_BUCKET_FRAMES=stream
+S3_BUCKET_PHOTOS=stream
+S3_BUCKET_VIDEOS=stream
+S3_BUCKET_AUDIO=stream
+S3_BUCKET_INVOICES=stream
+MTX_HLS_URL=https://v73169.tail3689cd.ts.net/mtx
+MTX_WHIP_URL=https://v73169.tail3689cd.ts.net/mtx
+
+# Live / voice
+LIVE_MONITOR_ENABLED=true
+VOICE_NOTE_ENABLED=1
+
+# Kosong di matrix, tidak dioverride
+QC_CAMERAS=
+WEBHOOK_OUT_URL=
+OTEL_EXPORTER_OTLP_ENDPOINT=
+OTEL_EXPORTER_OTLP_HEADERS=
+PHOENIX_COLLECTOR_ENDPOINT=
+VAPID_PRIVATE_KEY=
+VAPID_PUBLIC_KEY=
+VAPID_SUBJECT=mailto:ops@mealqc.local
+CORS_ORIGINS=
+CORS_ALLOW_HEADERS=X-Api-Key,Content-Type,Idempotency-Key
+CORS_MAX_AGE_S=600
+PHOENIX_API_KEY=
+PHOENIX_PROJECT_NAME=meal-qc
+PATTERN_REGISTER_PATH=docs/provenance/pattern-register.json
+MIGRATIONS_DIR=kitchen-qc/migrations
+PROMETHEUS_SCRAPE_INTERVAL_S=15
+SUPPLIER_RANK_MODEL=
+ROUTER_MODEL=
+ROUTER_SIMPLE_MODEL=
+ROUTER_COMPLEX_MODEL=
+RERANK_MODEL=
+IMAGE_MODEL=
+VIDEO_MODEL=

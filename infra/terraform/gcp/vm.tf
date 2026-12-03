@@ -18,17 +18,19 @@ resource "google_compute_address" "edge_public" {
 
 locals {
   edge_startup = templatefile("${path.module}/edge-startup.sh.tftpl", {
-    region        = var.region
-    registry_host = "${var.region}-docker.pkg.dev"
-    api_image     = local.api_img
-    cctv_image    = "${local.registry}/cctv-worker:${var.image_tag}"
-    run_valkey    = !local.prod
-    valkey_host   = local.prod ? local.valkey_host : "127.0.0.1"
-    valkey_port   = local.valkey_port
-    media_bucket  = google_storage_bucket.media.name
-    secret_prefix = var.name
-    llm_base_url  = var.llm_base_url
-    models        = var.models
+    region         = var.region
+    registry_host  = "${var.region}-docker.pkg.dev"
+    api_image      = local.api_img
+    cctv_image     = "${local.registry}/cctv-worker:${var.image_tag}"
+    run_valkey     = !local.prod
+    valkey_host    = local.prod ? local.valkey_host : "127.0.0.1"
+    valkey_port    = local.valkey_port
+    media_bucket   = google_storage_bucket.media.name
+    secret_prefix  = var.name
+    llm_base_url   = var.llm_base_url
+    models         = var.models
+    edge_public_ip = google_compute_address.edge_public.address
+    edge_host      = var.edge_dns != "" ? var.edge_dns : google_compute_address.edge_public.address
   })
 }
 

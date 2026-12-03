@@ -70,7 +70,13 @@ resource "google_compute_firewall" "rtsp" {
 }
 
 # HLS/WebRTC MediaMTX dibuka ke browser owner (CameraTile memakai cameras.hls_url langsung).
-# Default tertutup. Sebelum dibuka ke internet: nyalakan auth MediaMTX + HTTPS (hlsEncryption).
+# Default tertutup. HANYA dibuka bila viewer_source_cidrs diisi:
+# - hlsEncryption + webrtcEncryption = true (TLS 1.2+); sertifikat self-sign di
+#   /etc/mediamtx/tls/ (lihat vm.tf template mediamtx-config).
+# - authMethod internal: user "viewer" wajib password (dari Secret Manager).
+#   Tanpa creds yang benar, HLS/WHEP ditolak 401 di MediaMTX.
+# - Firewall rule di bawah membuka :8888/:8889 ke CIDR viewer_source_cidrs
+#   dan TIDAK PERNAH membuka :9997 (MediaMTX API internal saja).
 resource "google_compute_firewall" "viewer" {
   count         = length(var.viewer_source_cidrs) > 0 ? 1 : 0
   name          = "${var.name}-hls-viewer"
@@ -83,3 +89,6 @@ resource "google_compute_firewall" "viewer" {
     ports    = ["8888", "8889"]
   }
 }
+
+# MediaMTX API :9997 TIDAK PERNAH dibuka ke luar (internal only).
+# Rule ini eksplisit: tidak ada google_compute_firewall untuk :9997.

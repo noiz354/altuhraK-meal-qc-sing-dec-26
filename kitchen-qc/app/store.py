@@ -530,6 +530,15 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             # 'tuple concurrently updated'. Advisory lock transaksi saja.
             cur.execute("SELECT pg_advisory_xact_lock(424242)")
             cur.execute("SET LOCAL lock_timeout = '3s'")
+            # pgvector + pgcrypto HARUS ada sebelum SCHEMA (O1). Schema hardcode
+            # vector(1024) di baris ~324/~335 dan index HNSW; tanpa CREATE EXTENSION
+            # tabel sop_chunks/semantic_cache gagal UndefinedObject.
+            # Lokalnya lolos karena image pgvector/pgvector:pg17; di Cloud SQL
+            # extension tidak otomatis aktif, jadi dipasang di sini (idempoten).
+            # CREATE EXTENSION adalah akses database-level; user app mealqc
+            # boleh melakukannya di database mealqc (Cloud SQL/ Postgres).
+            cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
+            cur.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
             cur.execute(SCHEMA)
             # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
             # tambahkan bila belum ada (idempoten).
