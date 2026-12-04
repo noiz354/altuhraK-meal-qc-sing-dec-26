@@ -73,6 +73,21 @@ class GatewayVision:
                     break
                 response.raise_for_status()
                 content = response.json()["choices"][0]["message"]["content"]
+                if not isinstance(content, str):
+                    # Sebagian provider mengembalikan content sebagai list blok
+                    # (mis. [{"type":"text","text":"..."}]) — gabungkan teksnya.
+                    try:
+                        content = "".join(
+                            str(b.get("text", "")) for b in content
+                            if isinstance(b, dict))
+                    except TypeError:
+                        content = str(content)
+                # Gemini/OpenRouter kadang membungkus JSON dalam blok kode
+                # markdown (```json ... ```) — kupas dulu sebelum json.loads.
+                import re as _re
+                _m = _re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", content)
+                if _m:
+                    content = _m.group(1)
                 parsed = json.loads(content)
                 return AiResult(verdict=str(parsed["verdict"]),
                                 confidence=float(parsed["confidence"]),
@@ -80,6 +95,35 @@ class GatewayVision:
                                 model=self.model, prompt_version=prompt_version,
                                 latency_ms=int((time.monotonic() - started) * 1000))
             except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
-                last_error = type(exc).__name__
+                # Sertakan potongan pesan asli (max 120 char): nama tipe saja
+                # tidak bisa didiagnosis (mis. TypeError dari confidence:null
+                # vs content:list vs evidence:str — semua "TypeError").
+                detail = f"{type(exc).__name__}:{exc}".strip()
+                last_error = detail[:120] if len(detail) > 120 else detail
                 break
         raise GatewayError(f"vision_gagal:{last_error or 'unknown'}")
+
+
+class FailoverVision:
+    """Coba beberapa provider vision berurutan (mis. OpenRouter -> Google Gemini).
+
+    Dipakai supaya satu vendor mati/quota habis tidak mematikan penilaian foto.
+    `classify` hanya menaikkan GatewayError bila SEMUA provider gagal; pesannya
+    menyebut tiap provider + alasan supaya bisa didiagnosis dari respons 502.
+    """
+
+    def __init__(self, clients: list[tuple[str, GatewayVision]]):
+        self._clients = [c for c in clients if c[1] is not None]
+
+    @property
+    def model(self) -> str:
+        return ",".join(f"{name}:{c.model}" for name, c in self._clients)
+
+    def classify(self, image_bytes: bytes, prompt_version: str):
+        errors: list[str] = []
+        for name, client in self._clients:
+            try:
+                return client.classify(image_bytes, prompt_version)
+            except Exception as exc:  # GatewayError, jaringan, skema salah
+                errors.append(f"{name}={type(exc).__name__}:{exc}")
+        raise GatewayError("vision_gagal:" + ("; ".join(errors) or "tidak_ada_provider"))

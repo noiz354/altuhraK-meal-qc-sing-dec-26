@@ -46,16 +46,19 @@ def test_missing_api_key_is_401():
     assert response.status_code == 401
 
 
-def test_blurry_photo_returns_retake_without_calling_model():
+def test_blurry_photo_still_assessed_by_model_with_advisory_precheck():
+    # Kontrak 2026-12-04: precheck ADVISORY, bukan vonis. Foto low-texture
+    # (mis. wajah/latar polos) tetap dinilai VLM; alasan precheck dikembalikan
+    # di field `reasons` untuk ditampilkan sebagai catatan.
     vision = FakeVision(AiResult("PASS", 0.9, ("x",), "m", "v1"))
     client = _client(vision)
     response = client.post("/v1/qc/photos", headers={"X-API-Key": config.QC_API_KEY},
                            files={"file": ("a.png", _png_blur(), "image/png")})
     body = response.json()
     assert response.status_code == 200
-    assert body["verdict"] == "retake"
-    assert body["gate"] == "needs_review"
-    assert vision.calls == 0
+    assert vision.calls == 1
+    assert body["verdict"] == "PASS"
+    assert "blur" in body["reasons"]
 
 
 def test_good_photo_is_saved_and_audited():

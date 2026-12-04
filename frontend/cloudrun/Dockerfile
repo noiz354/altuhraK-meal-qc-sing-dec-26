@@ -11,13 +11,17 @@ FROM node:20-alpine AS build
 ARG APP=owner
 ARG VITE_API_KEY=""
 ARG VITE_F07_NL_SQL=1
+ARG VITE_HLS_BASE=""
 ENV VITE_API_KEY=${VITE_API_KEY} \
-    VITE_F07_NL_SQL=${VITE_F07_NL_SQL}
+    VITE_F07_NL_SQL=${VITE_F07_NL_SQL} \
+    VITE_HLS_BASE=${VITE_HLS_BASE}
 WORKDIR /build
 COPY frontend/shared/package*.json ./shared/
-RUN cd shared && npm ci
+RUN cd shared && npm ci && npm install class-variance-authority clsx tailwind-merge 2>/dev/null
 COPY frontend/${APP}/package*.json ./${APP}/
 RUN cd ${APP} && npm ci
+# Opsi A (2026-12-02): kitchen3d.ts sudah di-vite-ignore, jadi docs/inspiration
+# tidak perlu di-COPY. COPY ini dihapus untuk memperkecil image.
 COPY frontend/shared/ ./shared/
 COPY frontend/${APP}/ ./${APP}/
 RUN cd ${APP} && npm run build

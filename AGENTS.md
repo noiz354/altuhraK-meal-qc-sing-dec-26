@@ -9,7 +9,7 @@ Berkas ini untuk agen yang menulis kode di folder ini. Sumber requirement: `docs
 | Hal | Nilai |
 |---|---|
 | Test | **200 lulus, 1 dilewati** (dengan `ENV=LOCAL` + `DATABASE_URL` PostgreSQL ter-set: `env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc .venv/bin/python -m pytest kitchen-qc/tests -q` → `200 passed, 1 skipped`) |
-| Endpoint | **57 route** di `kitchen-qc/app/api.py` (1.340 baris) — hero: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03 FR-1); kontrak: `docs/api/openapi.yaml` |
+| Endpoint | **155 route** di `kitchen-qc/app/api.py` (4.613 baris, terhitung 2026-12-02) — hero: `POST /v1/qc/photos` (F01), `POST /v1/kitchen-logs/voice` (F03 FR-1); kontrak: `docs/api/openapi.yaml` |
 | Kode | `kitchen-qc/app/` — `api.py`, `config.py`, `store.py` (PostgreSQL via `psycopg`), `cache.py`, `metrics.py`, `otlp.py`, `ml/m1..m9`, `adapters/` (gateway OpenAI-compatible), `workers/` (ARQ) |
 | Framework | FastAPI 0.163.1, httpx, Pillow, pillow-heif, PostgreSQL (`store.py`) |
 | UI | aplikasi Vite + React 19 per-peran di `frontend/` (admin/dapur/medis/owner/sekolah/sopir/public); prototipe statis `docs/inspiration/`; desain kanonik `docs/design-system/00-MASTER.md` |
@@ -19,17 +19,51 @@ Status fitur (level fitur): **1 BUILD, 6 PARTIAL, 4 SPEC_ONLY** — matriks di `
 
 ## 2. Command (jangan mengarang yang lain)
 
-```bash
-# test — WAJIB dari root folder ini (ENV=LOCAL + DATABASE_URL test)
-env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
-  .venv/bin/python -m pytest kitchen-qc/tests -q
+Perintah test ke user WAJIB verbose (`-vv --tb=long`) agar akar gagal langsung
+terlihat tanpa putaran ulang. Larangan: `tail -3` / `-q` saja untuk test gagal —
+itu menyembunyikan traceback yang dibutuhkan untuk memperbaiki.
 
-# satu test
+```bash
+# test — WAJIB dari root folder ini (ENV=LOCAL + DATABASE_URL test), verbose
 env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
-  .venv/bin/python -m pytest kitchen-qc/tests -q -k replay
+  .venv/bin/python -m pytest kitchen-qc/tests -vv --tb=long -p no:cacheprovider 2>&1 | tail -40
+
+# satu test (verbose penuh + traceback panjang)
+env ENV=LOCAL DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
+  .venv/bin/python -m pytest kitchen-qc/tests -vv --tb=long -p no:cacheprovider -k replay 2>&1 | tail -40
 
 # server dev LOCAL (terverifikasi: /openapi.json → 200, POST tanpa file → 422)
 cd kitchen-qc && env ENV=LOCAL ../.venv/bin/python -m uvicorn app.api:create_app --factory --port 8000
+
+# seed — WAJIB tiap DB di-recreate/reset (ciri: tabel kosong, mis. providers/batch
+# 0 baris). Tanpa seed, endpoint 404/502 palsu (bukan bug kode). Urutan baku:
+env DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
+  QC_API_KEY=dev-admin-token .venv/bin/python scripts/seed_week_ahead.py \
+  --api http://127.0.0.1:8000
+# lalu lokasi sekolah (dropdown kiriman dapur butuh ini):
+env DATABASE_URL=postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc \
+  .venv/bin/python - <<'PYEOF'
+import psycopg
+conn = psycopg.connect("postgresql://mealqc:mealqc-local-only@127.0.0.1:5433/mealqc")
+conn.execute("""INSERT INTO locations(kind, ref_id, lat, lon, jam_makan, updated_at)
+VALUES ('sppg','SPPG-01',-6.2,106.8,'10:00',NOW()),
+('school','SCH-05',-6.21,106.81,'09:30',NOW()),
+('school','SCH-41',-6.22,106.82,'09:45',NOW()),
+('school','SCH-01',-6.19,106.79,'09:15',NOW()),
+('school','SCH-09',-6.23,106.83,'10:00',NOW()) ON CONFLICT DO NOTHING""")
+conn.commit()
+print("lokasi ok:", conn.execute("SELECT COUNT(*) FROM locations").fetchone()[0])
+PYEOF
+# lalu provider vision (tanpa ini POST /v1/qc/photos -> 502 UnsupportedProtocol):
+curl -s -X POST -H "X-Api-Key: dev-admin-token" -H "Content-Type: application/json" \
+  -d '{"name":"google-gemini","kind":"google","api_key_env":"GOOGLE_API_KEY","models":{"vision":"gemini-flash-lite-latest","chat":"gemini-flash-lite-latest","embed":"gemini-embedding-001"},"is_default":true,"enabled":true}' \
+  http://127.0.0.1:8000/v1/providers
+curl -s -X POST -H "X-Api-Key: dev-admin-token" -H "Content-Type: application/json" \
+  -d '{"name":"openrouter-vision","kind":"openai_compatible","base_url":"https://openrouter.ai/api/v1","api_key_env":"OPENROUTER_KEY","models":{"vision":"deepseek/deepseek-v4.1-flash","chat":"mistralai/mistral-nemo"},"enabled":true}' \
+  http://127.0.0.1:8000/v1/providers
+# cek: providers/batch/locations harus > 0 sebelum klaim "bug 404/502"
+# catatan: data seed adalah DEMO sintetis (P4), jangan dipakai klaim produksi.
+
 
 # server Docker (ENV=DOCKER) — hanya bila butuh compose
 docker compose up -d valkey postgres
@@ -54,8 +88,8 @@ Tidak ada linter/typecheck/CI. Jangan menambah `ruff`/`alembic`/`pytest-cov` tan
 ## 3. Batasan keras
 
 - **ENV={LOCAL,DOCKER,CLOUD} (default LOCAL)** — satu env var memilih target semua koneksi di `config.py`. **LOCAL**: host `127.0.0.1` (DB port host **5433**, Valkey `localhost:6379`); **DOCKER**: nama service compose (`postgres:5432`, `valkey:6379`, port internal); **CLOUD**: managed cloud — `DATABASE_URL` (dan `VALKEY_HOST` bila dipakai) wajib eksplisit, tanpa default lokal, secret `dev-*` ditolak fail-closed. `KC_ENV=dev|production` tetap ada untuk fail-closed secret; `ENV` ≠ `KC_ENV`. **DB host 5433 (LOCAL) sudah vector-ready**: `mealqc` superuser, extension `vector`+`pgcrypto` terpasang (`CREATE EXTENSION` lulus, smoke `[1,2,3]::vector` ok). **Port 5433 dilarang hanya untuk DB host lama** sebelum migrasi 2026-11-29 (tanpa `vector`). Host→container mapping Docker tetap `5434:5432` (`docker-compose.yml:31`) karena host postgres 16 mengikat 5432; DB host 5433 ≠ container 5434. Panduan lengkap: `docs/DATABASE-ACCESS.md`. **`.env` = LOCAL** (di-`.gitignore`, jangan commit).
-- **P1 — registry provider, tanpa vendor lock-in:** semua inferensi (chat, vision, STT, embedding, TTS, rerank, router) lewat provider yang didaftarkan di `/v1/providers` dengan API **kompatibel-OpenAI**. Google memakai endpoint kompatibel-OpenAI resminya; provider lain memakai `base_url` bebas. Registry menyimpan hanya nama env secret (`api_key_env`), bukan nilai key. Orkestrasi agen/tool-calling memakai **Google ADK** (`google-adk`) di atas gateway yang sama. **Model lokal (mis. YOLOv11, Whisper lokal, ONNX) BOLEH dipakai bila owner menyetujui** — approval dicatat di work log + `03-ARCHITECTURE-SPEC.md`; yang dilarang hanya memanggil model secara langsung dari `app/` di luar adapter registry (tetap wajib lewat adapter agar tidak vendor lock-in dan tetap advisory `AiResult`).
-  **Kemampuan per modalitas bergantung vendor yang dikonfigurasi** — periksa `GET /v1/models` pada `base_url` aktif sebelum mengklaim fitur bisa jalan. Fitur yang modalitasnya belum tersedia (mis. embedding/rerank/TTS/router pada konfigurasi saat ini: F02, F03 FR-2, F10) ditandai **terbatas konfigurasi**, bukan diblokir permanen; boleh dialihkan ke model lokal yang sudah disetujui owner.
+- **P1 — registry provider, tanpa vendor lock-in:** semua inferensi (chat, vision, STT, embedding, TTS, rerank, router) lewat provider yang didaftarkan di `/v1/providers` dengan API **kompatibel-OpenAI**. Google memakai endpoint kompatibel-OpenAI resminya; provider lain memakai `base_url` bebas. Registry menyimpan hanya nama env secret (`api_key_env`), bukan nilai key. Orkestrasi agen/tool-calling memakai **Google ADK** (`google-adk`) di atas gateway yang sama. **Model lokal (mis. YOLOv11, Whisper lokal, ONNX) BOLEH dipakai** — dicatat di work log + `03-ARCHITECTURE-SPEC.md`; yang dilarang hanya memanggil model secara langsung dari `app/` di luar adapter registry (tetap wajib lewat adapter agar tidak vendor lock-in dan tetap advisory `AiResult`). MediaMTX/RTSP/HLS untuk CCTV diizinkan sebagai transpor frame.
+  **Kemampuan per modalitas bergantung vendor yang dikonfigurasi** — periksa `GET /v1/models` pada `base_url` aktif sebelum mengklaim fitur bisa jalan. Fitur yang modalitasnya belum tersedia (mis. embedding/rerank/TTS/router pada konfigurasi saat ini: F02, F03 FR-2, F10) ditandai **terbatas konfigurasi**, bukan diblokir permanen; boleh dialihkan ke model lokal.
 - **P2 — secret hanya dari env.** `.env` tidak ada di folder ini; mulai dari `.env.example`. `KC_ENV=production` membuat `import config` gagal bila secret kosong/lemah (fail-closed).
 - **P3 — webhook wajib HMAC + anti-replay** (`security.verify()`, toleransi 300 dtk). Jangan bikin jalur webhook tanpa `verify()`.
 - **P4/A1–A5 — output AI advisory.** Setiap hasil memakai `AiResult` (confidence + evidence + model + prompt_version); tanpa `evidence` → `needs_review`.
@@ -95,7 +129,7 @@ Aturan:
    bukti: test lulus, atau tangkapan layar + perintah yang bisa diulang. Data simulasi harus
    dilabeli sebagai simulasi di UI (budaya P4 tetap: observasi ≠ kesimpulan).
 3. **P1 berlaku untuk semua kategori.** VAD lokal, Whisper lokal, pose/face lokal, ffmpeg.wasm
-   dengan model lokal **boleh bila owner menyetujui** (dicatat di work log + ADR). Inferensi
+   dengan model lokal **diizinkan** (dicatat di work log + ADR). Inferensi
    tetap lewat adapter registry (`app/adapters/`); audio/video diproses di klien hanya untuk
    format/ukuran, inferensi berat di server/adapter bila memungkinkan.
 4. **Tidak ada klaim “sudah dibangun”.** Status hanya naik lewat `05-TRACEABILITY.md` dengan
@@ -109,6 +143,28 @@ Aturan:
 7. **Jangan menambah mesin render kedua.** Spasial: `three.js` 0.187.0 yang sudah di-vendor;
    alternatif SVG (`panzoom`, MIT) hanya bila WebGL gagal di tablet target. Audio: Web Audio +
    encoder WAV; Video: WebCodecs + `mediabunny` (MPL-2.0) bila klip diminta.
+
+## 3B. Ban CSS primitif — pakai elemen shadcn/UI (keputusan owner 2026-12-03)
+
+Status: **berlaku dimanapun di proyek ini** (scope cek: `frontend/{owner,dapur,sekolah,public,sopir,admin,medis}/src` + `frontend/shared/packages`; di luar `frontend/adopt/*` dan `docs/inspiration/*`).
+
+- **Ban:** `style={{...}}` statis + tag `<style>` di luar `design-tokens.css` + class CSS ad-hoc baru.
+- **Bukan primitif (tetap boleh):** util Tailwind yang memetakan token (`bg-surface`,
+  `text-status-ok`, `border-status-ok/35`, `min-h-12`, `flex gap-3`, `tnum`, `kpi-num`,
+  `skeleton-bar`, `tag`) + komponen `shared/packages/ui/shadcn/*`
+  (`Card`/`Badge`/`Button`/`Alert`/`Table`/`Sheet`/`Skeleton`, `cn()`) + `EmptyState`.
+- **Satu-satunya pengecualian** — nilai yang benar-benar dinamis runtime (lebar `qbar`
+  `%`, `viewBox` SVG, warna dari array, ukuran video/canvas). Wajib marker di baris yang
+  sama / 2 baris sebelumnya, bila tidak `verify_docs.py` gagal:
+  ```tsx
+  // PRIMITIVE-ALLOW: lebar dinamis runtime, tidak bisa di Tailwind statis
+  <i style={{ width: `${pct}%` }} />
+  ```
+- **Penegakan:** `check_primitive_css()` di `scripts/verify_docs.py` (jalan di `--fast`,
+  tanpa pytest). Pagu per file: `frontend/shared/packages/ui/primitive-allowlist.txt`
+  (280 titik kakek 2026-12-03 — nilai awal, hanya boleh turun). File baru tanpa allowlist
+  yang berisi primitif = FAIL. Aturan skill yang berlaku: `shadcn` (`className` untuk layout,
+  warna semantik, `gap-*` bukan `space-*`, `size-*`, `cn()`, tanpa `z-index` manual di overlay).
 
 ## 4. Agent skills
 
@@ -150,12 +206,12 @@ Dua lokasi, keduanya sudah ada di folder ini:
 | Publikasi | `linkedin-posts` | copy LinkedIn post (feed, engagement) | dipasang setelah Medium terbit; format 1080×1080 |
 | Publikasi | `banner-design` | thumbnail/banner sosial (Medium 1200×630, LinkedIn 1080×1080) | platform LinkedIn/Medium; gaya bold typography |
 
-**Jangan pakai untuk proyek ini:** semua `aws-*`, `amazon-bedrock`, `cloudflare-*`, `vercel-*` (deploy). Model lokal/`ollama` **boleh bila owner menyetujui** (P1 baru) — dicatat di work log + ADR; tetap wajib lewat adapter registry.
+**Jangan pakai untuk proyek ini:** semua `aws-*`, `amazon-bedrock`, `cloudflare-*`, `vercel-*` (deploy). Model lokal/`ollama` **diizinkan** (P1 baru) — dicatat di work log + ADR; tetap wajib lewat adapter registry.
 
 ## 5. Peta folder
 
 ```
-kitchen-qc/app/api.py            57 route FastAPI (hero: POST /v1/qc/photos, POST /v1/kitchen-logs/voice)
+kitchen-qc/app/api.py            155 route FastAPI (terhitung 2026-12-02; hero: POST /v1/qc/photos, POST /v1/kitchen-logs/voice)
 kitchen-qc/app/config.py         semua env, dibaca saat import (gateway: *_BASE_URL/*_API_KEY/*_MODEL)
 kitchen-qc/app/ai_contract.py    AiResult + gate()
 kitchen-qc/app/security.py       HMAC sign/verify, send_webhook retry

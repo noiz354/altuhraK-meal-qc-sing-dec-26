@@ -79,39 +79,44 @@ export default function App() {
           <button className="btn primary" onClick={() => { setDone(null); setGejala(""); }}>Kirim laporan lain</button>
         </div>
       ) : (
-        <form className="card" onSubmit={(e) => void submit(e)}>
-          <label className="field">
+        <form className="card field-stack" onSubmit={(e) => void submit(e)} aria-label="Form aduan orang tua">
+          <div className="field">
             <span>Kode dari QR di kotak ompreng atau papan sekolah (opsional)</span>
             <input type="text" value={kode} onChange={(e) => setKode(e.target.value)} onBlur={() => applyCode(kode)} placeholder="Tempel kode dari QR" autoComplete="off" />
             <span className="hint">Bila cocok, sekolah dan tanggal terisi otomatis.</span>
-          </label>
-          <label className="field">
+          </div>
+          <div className="field">
             <span>Sekolah</span>
             <input type="text" list="daftar-sekolah" value={sekolah} onChange={(e) => { setSekolah(e.target.value); setBatchId(""); }} placeholder="SDN 05" />
             <datalist id="daftar-sekolah">{schools.map((s) => <option key={s} value={s} />)}</datalist>
-          </label>
-          <label className="field">
+          </div>
+          <div className="field">
             <span>Tanggal makan</span>
             <input type="date" value={tanggal} onChange={(e) => { setTanggal(e.target.value); setBatchId(""); }} />
-          </label>
-          <label className="field">
+          </div>
+          <div className="field">
             <span>Kiriman makanan</span>
             <select value={batchId} onChange={(e) => setBatchId(e.target.value)}>
               <option value="">Pilih kiriman</option>
               {visible.map((b) => <option key={b.batch_id} value={b.batch_id}>{`${b.school_id} · ${b.tanggal || ""}`}</option>)}
             </select>
             {(sekolah.trim() || tanggal) && !visible.length ? <span className="hint">Tidak ada kiriman untuk sekolah dan tanggal ini. Periksa ejaan atau kosongkan tanggal.</span> : null}
-          </label>
-          <label className="field">
+          </div>
+          <div className="field">
             <span>Keluhan</span>
-            <textarea value={gejala} onChange={(e) => setGejala(e.target.value)} rows={4} maxLength={1000} placeholder="Contoh: anak saya mual setelah makan siang" />
-          </label>
+            <textarea value={gejala} onChange={(e) => setGejala(e.target.value)} rows={4} maxLength={1000} placeholder="Contoh: anak saya mual setelah makan siang" aria-describedby="pub-hint" />
+            <span id="pub-hint" className="hint">Minimal 5 huruf. Tanpa nama anak — cukup ceritakan gejala.</span>
+          </div>
           {error && <p className="hint error" role="alert">{error}</p>}
           <button className="btn primary" disabled={sending}>{sending ? "Mengirim…" : "Kirim laporan"}</button>
         </form>
       )}
 
-      <p className="hint">Laporan dibaca petugas. Bila beberapa keluhan serupa muncul dalam 24 jam, petugas medis ikut memantau. Laporan bukan bukti keracunan.</p>
+      <section className="card" aria-label="Kepercayaan">
+        <h2>Kepercayaan & transparansi</h2>
+        <p className="hint">Laporan dibaca petugas SPPG untuk ditindaklanjuti. Bila ≥3 keluhan serupa muncul dalam 24 jam, petugas medis / Dinas Kesehatan ikut memantau (F08).</p>
+        <p className="hint"><strong>Satu laporan adalah sinyal awal, bukan bukti keracunan.</strong> Jangan menyimpulkan tanpa hasil petugas.</p>
+      </section>
     </div>
   );
 }

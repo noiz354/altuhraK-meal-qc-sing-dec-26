@@ -1,0 +1,14 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Publik — Meal QC Redesign</title>
+<style>body{margin:0;font-family:Inter,system-ui,sans-serif;background:#F8FAFC;color:#0F172A}header{position:sticky;top:0;background:#fff;border-bottom:1px solid #E2E8F0;padding:14px 20px;display:flex;gap:14px}main{max-width:960px;margin:auto;padding:24px}.hero{background:#ECFDF5;border:1px solid #A7F3D0;border-radius:18px;padding:28px}.btn{background:#059669;color:#fff;border:0;padding:12px 20px;border-radius:999px;font-weight:800;min-height:48px}.btn2{background:#fff;color:#065F46;border:1px solid #059669;padding:11px 18px;border-radius:999px}input,select,textarea{width:100%;padding:12px;border:1px solid #CBD5E1;border-radius:10px;margin:5px 0 10px}label{font-size:14px}.card{background:#fff;border:1px solid #E2E8F0;border-radius:14px;padding:16px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.map{height:180px;background:#DBEAFE;border-radius:12px;display:grid;place-items:center;color:#1E40AF}</style></head><body>
+<header><b>Meal QC · Publik</b><a href="#" style="margin-left:auto">Tentang</a><a href="#">Kanal aduan</a></header><main>
+<div class="hero"><h1>Makan Bergizi Gratis — terpantau</h1><p>Lihat status kiriman SPPG dan lapor bila ada masalah. Tanpa akun, tanpa nama anak.</p><button class="btn">Laporkan masalah</button> <button class="btn2">Lihat status kiriman</button></div>
+<div class="grid"><div class="card"><h2>1.240 batch minggu ini</h2><p>96,2% tepat waktu</p></div><div class="card"><h2>Q1 18% · Q2 32% · Q3 21% · Q4 29%</h2><p>Sisa terpantau per sekolah</p></div><div class="card"><h2>Cara kerja — 3 langkah</h2><p>1 Lapor → 2 Dapur nilai Q1–Q4 → 3 Owner putuskan</p></div></div>
+<div class="card"><h2>Peta rute SPPG → sekolah (F14)</h2><div class="map">Garis rute + titik sekolah (SPPG Dapur Sehat → SDN 01 6,2km ETA 09:40)</div></div>
+<div class="card" id="aduan"><h2>Kanal aduan orang tua</h2>
+<label>Kode QR (opsional)<input placeholder="Tempel kode dari QR"></label>
+<label>Sekolah<input placeholder="SDN 05" list="s"></label><datalist id="s"><option>SDN 01</option><option>SMP 03</option></datalist>
+<label>Tanggal makan<input type="date"></label>
+<label>Kiriman<select><option>SDN 01 · hari ini</option></select></label>
+<label>Keluhan<textarea rows="3" placeholder="Contoh: anak mual setelah makan siang"></textarea></label>
+<button class="btn">Kirim laporan</button><p class="muted">Nomor laporan tampil setelah terkirim (simpan nomor ini).</p></div>
+</main></body></html>

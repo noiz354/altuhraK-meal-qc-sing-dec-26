@@ -176,6 +176,61 @@ def check_diagrams() -> None:
         print(f"PASS mermaid: blok {m.group(1)}, gagal 0, svg {m.group(3)} ({time.time()-t0:.1f} dtk)")
 
 
+def check_primitive_css() -> None:
+    """Ban CSS primitif di frontend (aturan owner 2026-12-03, AGENTS.md §3B).
+
+    Scope: frontend/{owner,dapur,sekolah,public,sopir,admin,medis}/src +
+    frontend/shared/packages (*.tsx/*.ts; di luar frontend/adopt/*).
+    Primitif = kemunculan `style={{` + tag `<style` tanpa marker
+    `PRIMITIVE-ALLOW` di baris yang sama / 2 baris sebelumnya.
+    Pagu per file di frontend/shared/packages/ui/primitive-allowlist.txt:
+    jumlah aktual tidak boleh melebihi angka allowlist; kurangi angka itu
+    tiap migrasi selesai. Mode kakek: warn-only bila primitif turun vs allowlist.
+    """
+    allow_path = ROOT / "frontend" / "shared" / "packages" / "ui" / "primitive-allowlist.txt"
+    if not allow_path.exists():
+        fail("primitive-allowlist.txt hilang")
+        return
+    quota: dict[str, int] = {}
+    for ln in allow_path.read_text(errors="ignore").splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        parts = ln.split()
+        if len(parts) == 2 and parts[1].isdigit():
+            quota[parts[0]] = int(parts[1])
+    scope = [ROOT / "frontend" / "shared" / "packages"] + [
+        ROOT / "frontend" / app / "src"
+        for app in ("owner", "dapur", "sekolah", "public", "sopir", "admin", "medis")
+    ]
+    style_re = re.compile(r"style=\{\{")
+    tag_re = re.compile(r"<style[\s>]")
+    total = 0
+    for base in scope:
+        if not base.exists():
+            continue
+        for p in list(base.rglob("*.tsx")) + list(base.rglob("*.ts")):
+            rel = str(p.relative_to(ROOT))
+            lines = p.read_text(errors="ignore").splitlines()
+            count = 0
+            for i, ln in enumerate(lines):
+                if not (style_re.search(ln) or tag_re.search(ln)):
+                    continue
+                window = "\n".join(lines[max(0, i - 2):i + 1])
+                if "PRIMITIVE-ALLOW" in window:
+                    continue
+                count += 1
+            total += count
+            allowed = quota.get(rel)
+            if allowed is None:
+                if count:
+                    fail(f"primitif CSS di file baru tanpa allowlist: {rel} ({count})")
+            elif count > allowed:
+                fail(f"primitif CSS naik di {rel}: {count} > pagu {allowed}")
+    if not FAIL:
+        print(f"PASS primitif CSS: {total} titik dalam pagu allowlist")
+
+
 def check_js() -> None:
     js = DOCS / "inspiration" / "app.js"
     if not js.exists():
@@ -200,6 +255,7 @@ def main() -> int:
     check_traceability()
     check_flags()
     check_icons_and_alt()
+    check_primitive_css()
     check_js()
     if not args.fast:
         check_pytest()

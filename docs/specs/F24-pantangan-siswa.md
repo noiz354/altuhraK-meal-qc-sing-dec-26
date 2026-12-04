@@ -2,8 +2,8 @@
 
 > **Feature ID** F24 · **Spec** v0.1 · **Spec status** Draft · **Impl** BUILD
 > **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-08 · Sekolah
-> **Endpoint** `POST /v1/pantangan` · **Modul** `app/api.py` (master data)
-> **Test** `test_08` (BUILD baris Master data) · **Golden set** belum
+> **Endpoint** `POST /v1/pantangan` · agregat per sekolah di `GET /v1/schools/{id}/diet-summary` · **Modul** `app/api.py` (master data)
+> **Test** `test_08` + `test_sppg_school_crud_targets` · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
 
 ## 1. Masalah & sasaran
@@ -17,10 +17,10 @@ siswa_ref (A7F2) + kategori; tanpa field nama (P4).
   - Given layar dibuka, When aksi utama diklik, Then state berubah dan audit bertambah (nilai eksak di `acceptance-criteria.md` layar).
 
 ## 4. Data model
-Lihat `docs/fitur-layar/` layar terkait + `docs/api/openapi.yaml` (bila ada endpoint).
+`pantangan(id, siswa_ref, kategori, school_id NULL, created_at)` — `school_id` aditif via migrasi `0002` (NULL = data lama); agregat `WHERE school_id=%s GROUP BY kategori` di `diet-summary`. Tanpa nama (P4).
 
 ## 5. Antarmuka
-- `POST /v1/pantangan` (bila `—` berarti belum ada endpoint: state lokal mockup saja).
+- `POST /v1/pantangan` + agregat per sekolah `GET /v1/schools/{id}/diet-summary` (`pantangan_tercatat`, `selisih_vs_target`, `warning`, `gate`).
 
 ## 6. Pemetaan provider gateway (ADR-0010)
 Inferensi hanya provider gateway; bila fitur ini butuh embedding/rerank/TTS/router maka TERBLOKIR penyedia — jangan dialihkan ke model lokal.

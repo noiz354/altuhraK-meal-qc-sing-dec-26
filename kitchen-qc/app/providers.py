@@ -112,6 +112,44 @@ def resolve(conn, capability: str, store_module=None) -> dict:
     raise ProviderError(f"provider_unavailable:{capability}")
 
 
+def resolve_all(conn, capability: str, store_module=None) -> list[dict]:
+    """Semua provider yang bisa menangani ``capability``, urut prioritas.
+
+    Urutan: default dulu, lalu nama. Provider yang `api_key_env`-nya kosong di
+    environment DILEWATI (tidak ada gunanya mengirim request tanpa secret), jadi
+    mendaftarkan provider cadangan aman walau key-nya belum diisi. Dipakai
+    vision untuk failover OpenRouter -> Google Gemini.
+    """
+    from app import store as _store
+
+    store_module = store_module or _store
+    rows = store_module.list_providers(conn)
+    enabled = [r for r in rows if r.get("enabled", True)]
+    ordered = sorted(enabled, key=lambda r: (not r.get("is_default", False), r.get("name", "")))
+    out: list[dict] = []
+    for row in ordered:
+        model = (row.get("models") or {}).get(capability)
+        if not model:
+            continue
+        key = api_key_for(row)
+        if not key:
+            continue
+        item = dict(row)
+        item["model"] = model
+        item["api_key"] = key
+        out.append(item)
+    if out:
+        return out
+    base = config.LLM_BASE_URL
+    if base and os.environ.get("LLM_API_KEY"):
+        item = dict(ENV_FALLBACK)
+        item["base_url"] = base
+        item["model"] = config.default_model_for(capability)
+        item["api_key"] = os.environ.get("LLM_API_KEY", "")
+        return [item]
+    raise ProviderError(f"provider_unavailable:{capability}")
+
+
 def fetch_models(row: dict, transport: httpx.BaseTransport | None = None) -> list[str]:
     """Daftar model live dari ``GET {base_url}/models`` milik provider."""
     key = api_key_for(row)

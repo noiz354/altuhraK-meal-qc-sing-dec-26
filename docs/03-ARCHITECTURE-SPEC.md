@@ -18,7 +18,7 @@ terverifikasi dari repo; target yang belum diputuskan ditandai OPEN.
 | Data | SQLite (`qc_records`, `audit_logs` hash chain) |
 | Auth | `X-Api-Key` = `QC_API_KEY` (dev: `dev-admin-token`) |
 | UI | Prototipe statis di `inspiration/`; **belum** terhubung ke API |
-| Deploy | **belum ada** Dockerfile/URL; folder belum git repo |
+| Deploy | `Dockerfile` (image API), `docker-compose.yml` (17 service, 5 profil), `infra/terraform/gcp/` (belum di-apply); belum ada URL demo. Urutan deploy: §12 |
 | Media | `assets/` 753 MB (jangan di-commit) |
 
 ## 2. Konteks sistem
@@ -251,3 +251,291 @@ inferensi tetap via adapter registry (P1); flag OFF = 0 byte (AGENTS.md §3A).
 
 Belum terintegrasi ke `frontend/shared/` (pola saja): AMBER F03/F04/F05; RED G01 `kody-video` (FSL-1.1-ALv2 — otomatis proprietary setelah 2 tahun).
 Track K–N (Location/Security/Cookie/Lainnya) belum di-scout.
+
+## 12. Topologi deploy — toposort per servis (2026-12-02)
+
+Urutan ini diturunkan dari dependensi nyata di repo, bukan urutan keinginan:
+`docker-compose.yml` (`depends_on`), `infra/terraform/gcp/*.tf` (`depends_on` +
+referensi implisit), `Dockerfile`, `frontend/cloudrun/Dockerfile`, `infra/cctv-worker/Dockerfile`,
+`kitchen-qc/app/store.py` (`connect()` + `_run_migrations`), dan `scripts/db-init.sql`.
+
+### 12.1 GCP / CLOUD (`infra/terraform/gcp`)
+
+```mermaid
+flowchart TD
+  subgraph L0["L0 · fondasi akun"]
+    T01["T01 terraform init<br/>+ 15 API GCP"]
+  end
+  subgraph L1["L1 · paralel: jaringan, registry, secret, bucket"]
+    T02["T02 VPC + subnet 10.20.0.0/20"]
+    T04["T04 Artifact Registry"]
+    T05["T05 Secret Manager: 5 secret"]
+    T11["T11 Bucket media + lifecycle 30/30/7"]
+  end
+  subgraph L2["L2 · layanan privat"]
+    T03["T03 PSA peering"]
+    T06["T06 Cloud SQL Postgres 17"]
+    T10["T10 Memorystore Redis 7.2<br/>(profil produksi saja)"]
+  end
+  subgraph L3["L3 · isi data & rahasia"]
+    T07["T07 database mealqc + user + password"]
+    T12["T12 secret version<br/>DATABASE_URL, LLM_API_KEY, ADMIN_TOKEN, QC_API_KEY, WEBHOOK_SECRET"]
+  end
+  subgraph L4["L4 · izin"]
+    T13["T13 3 service account<br/>+ IAM secret/bucket/registry"]
+  end
+  subgraph L5["L5 · artefak"]
+    T14["T14 build + push 9 image<br/>api, cctv-worker, 7 PWA"]
+  end
+  subgraph L6["L6 · skema DB (wajib sebelum API)"]
+    T15["T15 CREATE EXTENSION vector + pgcrypto"]
+    T16["T16 terapkan kitchen-qc/migrations/*.sql"]
+  end
+  subgraph L7["L7 · runtime"]
+    T17["T17 Cloud Run API"]
+    T18["T18 VM edge"]
+  end
+  subgraph L8["L8 · permukaan pengguna"]
+    T19["T19 Cloud Run 7 PWA (nginx + proxy /v1)"]
+  end
+  subgraph L9["L9 · pengawasan"]
+    T20["T20 uptime check /v1/health + alert + budget"]
+  end
+
+  T01 --> T02
+  T01 --> T04
+  T01 --> T05
+  T01 --> T11
+  T02 --> T03
+  T03 --> T06
+  T03 --> T10
+  T06 --> T07
+  T05 --> T12
+  T04 --> T13
+  T05 --> T13
+  T11 --> T13
+  T12 --> T13
+  T04 --> T14
+  T12 --> T14
+  T06 --> T15
+  T07 --> T15
+  T15 --> T16
+  T12 --> T17
+  T13 --> T17
+  T16 --> T17
+  T10 --> T17
+  T02 -.->|"hemat: Valkey di VM edge"| T17
+  T12 --> T18
+  T13 --> T18
+  T14 --> T18
+  T17 --> T19
+  T14 --> T19
+  T17 --> T20
+```
+
+Satu urutan linear yang sah (toposort; nomor = langkah, bukan nomor T):
+
+```text
+T01 → T02 → T04 → T05 → T11 → T03 → T06 → T07 → T10 → T12 → T13 → T14 → T15 → T16 → T18 → T17 → T19 → T20
+```
+
+Jalur kritis (paling panjang, menentukan waktu): `T01 → T02 → T03 → T06 → T15 → T16 → T17 → T19 → T20`.
+`T14` (build image) hanya di jalur kritis PWA (`T14 → T19`), bukan jalur API.
+
+Urutan start di dalam `T18` (VM edge, `infra/terraform/gcp/edge-startup.sh.tftpl`):
+
+```mermaid
+flowchart LR
+  E1["E1 valkey<br/>(hanya profil hemat)"] --> E2["E2 mediamtx<br/>RTSP 8554 → HLS 8888/8889"]
+  E1 --> E3["E3 arq-worker<br/>10 fungsi job"]
+  E2 --> E4["E4 cctv-worker<br/>YOLOv8n → Redis Streams → alerts"]
+  E3 --> E4
+  E5["E5 cron rsync rekaman → bucket tiap 10 mnt"] -.->|"butuh bucket + gcloud auth"| E2
+```
+
+### 12.2 Lokal / DOCKER (`docker-compose.yml`)
+
+```mermaid
+flowchart TD
+  subgraph C0["C0 · artefak"]
+    B0["B0 docker build -t meal-qc:local ."]
+  end
+  subgraph C1["C1 · infrastruktur (paralel)"]
+    P0["P0 postgres pgvector:pg17<br/>init scripts/db-init.sql"]
+    V0["V0 valkey 8"]
+    O1["O1 prometheus"]
+    O2["O2 loki"]
+    M0["M0 mediamtx (profil cctv)"]
+  end
+  subgraph C2["C2 · aplikasi"]
+    A0["A0 meal-qc-api :8023"]
+    W0["W0 worker ARQ"]
+    S0["S0 supabase-auth (profil auth)"]
+    K0["K0 coolify (profil ops)"]
+    G0["G0 grafana (profil obs)"]
+  end
+  subgraph C3["C3 · 7 PWA"]
+    F0["F0 frontend owner/dapur/sekolah/public/sopir/admin/medis"]
+  end
+
+  B0 --> A0
+  B0 --> W0
+  P0 -->|healthy| A0
+  V0 -->|healthy| A0
+  P0 -->|healthy| W0
+  V0 -->|healthy| W0
+  P0 -->|healthy| S0
+  P0 -->|healthy| K0
+  O1 --> G0
+  O2 --> G0
+  A0 --> F0
+```
+
+`cctv-worker` **bukan** service compose (hanya ada di VM edge / `infra/cctv-worker`), jadi ia
+tidak masuk graf C2; urutannya `M0 → cctv-worker` dengan syarat `postgres` + `valkey` hidup.
+
+### 12.3 Jebakan urutan (terverifikasi di kode)
+
+| # | Jebakan | Bukti | Akibat bila dilanggar |
+|---|---|---|---|
+| O1 | Extension `vector` + `pgcrypto` HARUS ada **sebelum** API start | `store.py:324,335` memakai `vector(1024)` di `SCHEMA` yang dijalankan `connect()` (`store.py:504`); extension dipasang di dua lapis: `store.py` (`connect()` sebelum `cur.execute(SCHEMA)`) + terraform `data.tf` (`null_resource.create_extension_vector` sebelum Cloud Run). Test: `test_pgvector_extension.py::test_pgvector_ada`, `::test_pgcrypto_ada`, `::test_probe_vector_type`, `::test_tabel_vector_sudah_tercreate` | API gagal connect/`UndefinedObject: type "vector" does not exist`; tidak ada endpoint yang hidup. Verifikasi di Cloud SQL: `SELECT extname,extversion FROM pg_extension WHERE extname IN ('vector','pgcrypto')` + probe `SELECT '[1,2,3]'::vector` (prosedur di `docs/deploy/ensure-pgvector-cloudsql.md` langkah 2) |
+| O2 | Migrasi `kitchen-qc/migrations/*.sql` **tidak ikut image** | `Dockerfile:29` hanya `COPY kitchen-qc/app ./app`; `store.py:483` default `MIGRATIONS_DIR=kitchen-qc/migrations` → `is_dir()` false → `_run_migrations` return | Di Docker/Cloud Run tabel migrasi (notifikasi, siswa, CCTV, harga) tidak pernah dibuat walau API 200 |
+| O3 | `scripts/db-init.sql` hanya jalan saat volume Postgres **masih kosong** | `docker-compose.yml:32` mount `docker-entrypoint-initdb.d` | Volume lama tanpa extension/skema `auth` → API crash (O1) dan `supabase-auth` gagal start |
+| O4 | Image harus sudah di-push **sebelum** VM edge dibuat | `vm.tf:75` hanya menunggu IAM/secret; `edge-startup.sh.tftpl:53` `docker run` image API; `set -euo pipefail` di baris 3 | Startup script berhenti di `arq-worker`; `mediamtx` jalan tanpa worker, `cctv-worker` tidak pernah naik |
+| O5 | PWA compose menunggu API **started**, bukan healthy | `docker-compose.yml:212-272` `depends_on: [meal-qc-api]`; proxy `/v1` pakai `resolver` (`frontend/owner/nginx.conf:8`) | Request pertama 502 sampai API siap (~beberapa detik) |
+| O6 | `VITE_API_KEY` dibundel saat **build** image PWA | `frontend/cloudrun/Dockerfile:12-16` | PWA tanpa kunci → semua panggilan `/v1` 401; build ulang wajib setelah rotasi `QC_API_KEY` |
+| O7 | Profil hemat: `VALKEY_HOST` = IP internal VM edge, bukan `localhost` | `main.tf:32`; `cloudrun.tf` env `VALKEY_HOST` | API Cloud Run hidup tapi cache/antrean error sampai Valkey di VM naik |
+| O8 | `grafana` menunggu `prometheus` + `loki`, `prometheus` scrape `meal-qc-api:8000` | `docker-compose.yml:162`; `grafana/prometheus/prometheus.yml` | Panel kosong bila API belum ada — tidak fatal, jangan dianggap bukti API sehat |
+
+Catatan: `supabase-auth` (profil `auth`) butuh skema `auth` dari `scripts/db-init.sql:8`;
+`coolify` (profil `ops`) hanya alat coba, bukan jalur deploy produksi.
+
+## 13. Cross-check egress internet: MediaMTX, YOLO, object storage (2026-12-02)
+
+Klaim yang diuji: *"MediaMTX, YOLO, dan object storage S3-like round-trip keluar internet
+(di luar VPC) karena biaya."* Hasil penelusuran kode frontend, backend, binary, dan adapter AI:
+
+| # | Klaim | Verdict | Bukti eksak | Konsekuensi biaya |
+|---|---|---|---|---|
+| E1 | MediaMTX keluar internet | **Sebagian benar** | MediaMTX jalan di VM edge `--network host` (`infra/terraform/gcp/edge-startup.sh.tftpl:48-51`), punya IP publik (`vm.tf:13-16`); port HLS/WHEP 8888/8889 hanya dibuka bila `viewer_source_cidrs` diisi (`network.tf:64-78`) | Egress internet hanya untuk **browser → edge** (HLS/WHEP) dan **NVR → edge** (RTSP, `network.tf:57-70`). API → MediaMTX **dirancang privat** (`network.tf:36-44` buka 6379/8554/8888/8889 dari subnet) |
+| E2 | YOLO keluar internet per frame | **Salah** | `infra/cctv-worker/worker.py:65` `YOLO("yolov8n.pt")`; sumber default `rtsp://127.0.0.1:8554/test` (`worker.py:28`, `edge-startup.sh.tftpl:56-57`) — worker & MediaMTX di VM yang sama | Inference **loopback, 0 egress**. Internet hanya saat **unduh bobot** `yolov8n.pt` di run pertama (ultralytics ambil dari GitHub) + saat **build image** (`infra/cctv-worker/Dockerfile`: `pip install torch`, `ultralytics`) |
+| E3 | Object storage S3-like keluar internet | **Belum benar hari ini — tergantung env** | `object_store.py:15` endpoint default `http://127.0.0.1:9000`, boto3 S3v4 `connect_timeout=2`, `retries=1` (`object_store.py:44-50`); **tidak ada** service S3/SeaweedFS di `docker-compose.yml`; **tidak ada** env `S3_*` di `infra/terraform/gcp/*.tf`; CLOUD memakai GCS FUSE `/mnt/media` (`cloudrun.tf:66-73`) | LOCAL: loopback, 0 internet. DOCKER: `127.0.0.1` di dalam container = container itu sendiri → put gagal → `s3_fallback_lokal` → disk (`api.py:3746,3839,3957,4312`). CLOUD: tetap **mencoba** localhost S3 tiap upload (≈2 dtk + 1 retry) lalu fallback disk. Internet **baru** terjadi bila `S3_ENDPOINT_URL` diarahkan ke provider S3 eksternal |
+| E4 | (tidak diklaim) AI gateway keluar internet | **Benar, dan ini yang terbesar** | `config.py:32` `LLM_BASE_URL`; default `https://generativelanguage.googleapis.com/v1beta/openai/` (`variables.tf`); `cloudrun.tf:53` komentar "Gemini API lewat internet"; `llm_vision.py:65` POST `{base_url}/chat/completions` | Setiap verdict foto/voice/chat = 1 request internet. Ini yang layak dihitung kuota, bukan YOLO |
+| E5 | (tidak diklaim) OTLP/Phoenix | **Benar (hanya compose)** | `docker-compose.yml` env `OTEL_EXPORTER_OTLP_ENDPOINT: https://v73169.tail3689cd.ts.net/phoenix`; `otlp.py:12` | Trace keluar ke tailnet. CLOUD tidak memakai ini (Cloud Logging) |
+
+### 13.1 Diagram jalur egress
+
+```mermaid
+flowchart LR
+  subgraph PUB["Internet publik"]
+    CAM["Kamera / NVR dapur"]
+    BR["Browser owner + dapur<br/>(7 PWA)"]
+    GEM["Gateway AI<br/>generativelanguage.googleapis.com"]
+    PHX["Phoenix OTLP<br/>v73169.tail3689cd.ts.net"]
+    REG["Docker Hub · PyPI · npm · GitHub<br/>(yolov8n.pt)"]
+    S3X["S3-compatible eksternal<br/>(hanya bila S3_ENDPOINT_URL diisi)"]
+  end
+  subgraph EDGE["VM edge 10.20.0.10 · subnet 10.20.0.0/20"]
+    MTX["MediaMTX<br/>RTSP 8554 · HLS 8888 · WHEP 8889"]
+    YOLO["cctv-worker<br/>YOLOv8n + ByteTrack"]
+    ARQW["arq-worker"]
+    VK["Valkey :6379<br/>(profil hemat)"]
+  end
+  subgraph RUN["Cloud Run"]
+    PWA["7 PWA nginx :8080"]
+    API["meal-qc-api"]
+  end
+  subgraph PRIV["Layanan privat"]
+    SQL[("Cloud SQL 5432")]
+    GCS[("Bucket media GCS<br/>mount /mnt/media")]
+  end
+  subgraph LOKAL["Host lokal / Docker"]
+    S3L["SeaweedFS 127.0.0.1:9000"]
+  end
+
+  CAM -->|"RTSP · internet bila NVR di luar VPC"| MTX
+  MTX -->|"RTSP loopback 127.0.0.1:8554 · 0 egress"| YOLO
+  MTX -->|"HLS/WHEP · IP publik :8888/:8889"| BR
+  BR -->|"/v1/* same-origin"| PWA
+  PWA -->|"proxy /v1 → API"| API
+  API -->|"VPC 8888/8889 · env MTX_* wajib override"| MTX
+  API -->|"VPC"| SQL
+  API -->|"VPC :6379"| VK
+  API -->|"internet · PRIVATE_RANGES_ONLY → rute default"| GEM
+  API -->|"GCS FUSE · platform"| GCS
+  API -.->|"compose saja"| PHX
+  API -.->|"LOCAL loopback · DOCKER/CLOUD gagal → fallback disk"| S3L
+  API -.->|"opsional · biaya egress"| S3X
+  YOLO -->|"Redis Streams · VPC"| VK
+  YOLO -->|"alerts · VPC"| SQL
+  ARQW -->|"VPC"| VK
+  ARQW -->|"VPC"| SQL
+  ARQW -->|"internet bila job memanggil model"| GEM
+  YOLO -.->|"run pertama: unduh bobot"| REG
+  REG -.->|"build-time saja"| API
+  REG -.->|"build-time saja"| PWA
+```
+
+Baca: garis **tebal penuh** = trafik runtime; **putus-putus** = opsional/build-time.
+Hanya 4 tepi runtime yang benar-benar keluar internet: `CAM→MTX`, `MTX→BR`, `API→GEM`,
+`ARQW→GEM` (+ `API→PHX` di compose).
+
+PNG (2600×1400 canvas, scale 2, latar putih): [jalur egress](diagrams/03-architecture-spec-s13-1-egress-jalur.png).
+
+### 13.2 Toposort langkah yang menyentuh egress
+
+```mermaid
+flowchart TD
+  G0["G0 build image<br/>Docker Hub · PyPI · npm · GitHub"]
+  G1["G1 bucket media + lifecycle"]
+  G2["G2 VM edge: IP publik + subnet"]
+  G3["G3 image cctv-worker<br/>bobot di-bake atau izinkan egress run pertama"]
+  G4["G4 MediaMTX up :8554/:8888/:8889"]
+  G5["G5 cctv-worker → RTSP loopback"]
+  G8["G8 secret AI gateway<br/>LLM_API_KEY + LLM_BASE_URL"]
+  G6["G6 API env MTX_HLS_URL/MTX_WHIP_URL<br/>→ edge:8888/:8889"]
+  G7["G7 PWA VITE_HLS_BASE<br/>→ URL edge publik"]
+  G9["G9 S3 eksternal (opsional)"]
+  G10["G10 OTLP/Phoenix (opsional)"]
+
+  G0 --> G3
+  G0 --> G6
+  G1 --> G6
+  G2 --> G4
+  G3 --> G5
+  G4 --> G5
+  G2 --> G6
+  G4 --> G6
+  G8 --> G6
+  G6 --> G7
+  G6 --> G9
+  G6 --> G10
+```
+
+Urutan linear sah: `G0 → G1 → G2 → G4 → G3 → G5 → G8 → G6 → G7 → G9 → G10`
+Jalur kritis: `G0 → G2 → G4 → G6 → G7` (5 langkah).
+
+PNG (1400 px, scale 2, latar putih): [toposort langkah egress](diagrams/03-architecture-spec-s13-2-egress-toposort.png).
+
+### 13.3 Jebakan egress (terverifikasi, semuanya bikin "privat" gagal diam-diam)
+
+| # | Jebakan | Bukti | Akibat |
+|---|---|---|---|
+| X1 | Port MediaMTX di config ≠ port di binary/firewall | `config.py:375-376` `:19888`/`:19889`; `mediamtx.yml` `:8888`/`:8889`; `network.tf:42-43` buka `8888,8889` | API memanggil port yang tidak ada. Default `127.0.0.1` di Cloud Run = instance sendiri → HLS/WHEP publish 502/connection refused |
+| X2 | Default kamera juga memakai port 19888/19889 | `api.py:1908-1910`, `store.py:1318-1320` (`18554`/`19888`/`19889`) | Kamera baru otomatis dapat URL mati di CLOUD; jalur privat API→MTX tidak pernah terpakai |
+| X3 | PWA tidak punya proxy `/hls` | `LiveTile.tsx:15-21` default `VITE_HLS_BASE="/hls"`; `frontend/*/nginx.conf` dan `frontend/cloudrun/nginx.conf.template` hanya `location /` + `/v1/` | HLS 404 → tile jatuh ke snapshot `/v1/qc/live/{id}.jpg`; tanpa `VITE_HLS_BASE` saat build, "live" praktis = polling snapshot |
+| X4 | `S3_ENABLED` default `true` + endpoint localhost | `config.py:120-121`; `object_store.py:35` | Tiap upload foto/frame/nota menunggu koneksi S3 yang pasti gagal (2 dtk, 1 retry) sebelum fallback disk — latensi tanpa manfaat, dan objek tidak masuk GCS lewat S3 |
+| X5 | `presigned_get()` tidak dipanggil siapa pun | `object_store.py:76`; `grep presigned_get` hanya definisi | URL unduh sementara tidak pernah dipakai; unduhan selalu lewat server (`GET /v1/photos/{id}` → `object_store.get`) = egress API, bukan browser |
+| X6 | Bobot YOLO diunduh saat runtime | `worker.py:65` `YOLO("yolov8n.pt")` | VM edge butuh egress internet pada run pertama; bila egress ditutup karena biaya, worker gagal start (`set -euo pipefail` membuat startup script berhenti) |
+| X7 | `egress = PRIVATE_RANGES_ONLY` bukan "tanpa internet" | `cloudrun.tf:53` | Trafik non-RFC1918 (Gemini, S3 eksternal) tetap keluar lewat rute default; yang tidak lewat VPC hanyalah lalu lintas publik. Tidak ada Cloud NAT di `*.tf` (grep `router_nat` = 0 hasil) sehingga egress internet keluar dari IP Google, bukan IP tetap |
+
+### 13.4 Kesimpulan biaya (yang bisa dipertahankan)
+
+- **Yang memang keluar internet dan sulit dihindari:** gateway AI (per verdict) dan HLS/WHEP
+  browser→edge. Keduanya ditentukan ukuran payload × frekuensi, bukan arsitektur jaringan.
+- **Yang bisa dibuat 100% privat tanpa biaya tambahan:** YOLO (sudah loopback — cukup jangan
+  biarkan unduh bobot saat runtime) dan API→MediaMTX (cukup perbaiki X1/X2: satu env + port
+  firewall yang sudah terbuka).
+- **Yang belum tersambung sama sekali:** object storage. Hari ini yang menyimpan bytes adalah
+  disk container/VM (fallback), bukan S3. Memilih S3 eksternal = keputusan biaya baru, bukan
+  kondisi sekarang.

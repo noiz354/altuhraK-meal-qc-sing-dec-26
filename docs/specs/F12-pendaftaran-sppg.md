@@ -2,8 +2,8 @@
 
 > **Feature ID** F12 · **Spec** v0.1 · **Spec status** Draft · **Impl** BUILD
 > **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-16 · Admin
-> **Endpoint** `POST /v1/sppg` · **Modul** `app/api.py` (master data)
-> **Test** `test_16_17` (BUILD baris Master data) · **Golden set** belum
+> **Endpoint** `POST /v1/sppg` · `GET /v1/sppg/{id}` · `PUT /v1/sppg/{id}` · `DELETE /v1/sppg/{id}` · **Modul** `app/api.py` (master data)
+> **Test** `test_16_17` (BUILD baris Master data) + `test_sppg_school_crud_targets` · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
 
 ## 1. Masalah & sasaran
@@ -20,7 +20,7 @@ Admin mendaftarkan dapur SPPG (nama, alamat, kapasitas/hari) sehingga ada entita
 Lihat `docs/fitur-layar/` layar terkait + `docs/api/openapi.yaml` (bila ada endpoint).
 
 ## 5. Antarmuka
-- `POST /v1/sppg` (bila `—` berarti belum ada endpoint: state lokal mockup saja).
+- `POST /v1/sppg` · `GET /v1/sppg?` · `GET /v1/sppg/{id}` · `PUT /v1/sppg/{id}` (parsial, tanpa status) · `DELETE /v1/sppg/{id}` (409 `has_schools`/`has_batches` bila masih dipakai).
 
 ## 6. Pemetaan provider gateway (ADR-0010)
 Inferensi hanya provider gateway; bila fitur ini butuh embedding/rerank/TTS/router maka TERBLOKIR penyedia — jangan dialihkan ke model lokal.

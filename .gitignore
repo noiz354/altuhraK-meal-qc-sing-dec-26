@@ -1,6 +1,8 @@
 # Secret — jangan pernah di-commit (P2)
 .env
 *.env
+.env.local
+.env.*.local
 !.env.example
 !infra/terraform/gcp/config.example.env
 infra/terraform/gcp/terraform.tfvars
@@ -25,6 +27,7 @@ media/
 node_modules/
 dist/
 dist/
+dist-demo/
 .next/
 *.tsbuildinfo
 
@@ -92,3 +95,5 @@ adopt/cctv-skill-repos/
 adopt/kitchen-cctv-repos-v2/clones/
 yolov8n.pt
 infra/recordings/data/
+scripts/input.env
+.env.prod

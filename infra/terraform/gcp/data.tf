@@ -36,7 +36,8 @@ resource "google_sql_database_instance" "pg" {
       }
     }
 
-    # pgvector didukung Cloud SQL; extension dibuat oleh aplikasi/migrasi (CREATE EXTENSION vector).
+    # pgvector didukung Cloud SQL; extension dibuat SKRIP di data.tf (null_resource)
+    # + aplikasi saat connect() (store.py). Jangan hapus keduanya.
     insights_config {
       query_insights_enabled = true
     }
@@ -55,6 +56,16 @@ resource "google_sql_user" "app" {
   instance = google_sql_database_instance.pg.name
   password = random_password.db.result
 }
+
+# --- Jaring pengaman O1: pgvector + pgcrypto HARUS ada sebelum API start ---
+# Schema aplikasi hardcode vector(1024) + index HNSW (store.py SCHEMA).
+# Di lokal lolos karena image pgvector/pgvector:pg17; di Cloud SQL extension
+# tidak otomatis aktif. Extension dipasang MANUAL (via VM edge, sudah jalan:
+# vector 0.8.7 + pgcrypto 1.3) dan aplikasi juga menjalankan
+# CREATE EXTENSION di connect() (store.py). Provisioner local-exec sebelumnya
+# dihapus karena gcloud sql connect gagal di cloud-sql-proxy v1.
+#
+# JANGAN tambahkan null_resource lagi tanpa konektor yang sudah divalidasi.
 
 # --- Valkey / Redis (cache + antrean ARQ + Redis Streams CCTV) ---
 # Profil produksi: Memorystore for Redis 7.2 (protokol kompatibel Valkey).

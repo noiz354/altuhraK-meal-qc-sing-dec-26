@@ -16,7 +16,9 @@ rtspAddress: :8554
 
 hls: true
 hlsAddress: :8888
-hlsEncryption: false
+hlsEncryption: true
+hlsServerKey: /etc/mediamtx/tls/server.key
+hlsServerCert: /etc/mediamtx/tls/server.crt
 hlsAllowOrigins: ["*"]
 hlsVariant: mpegts
 hlsSegmentCount: 7
@@ -25,31 +27,46 @@ hlsPartDuration: 1s
 hlsSegmentMaxSize: 50M
 
 webrtc: true
-webrtcEncryption: false
+webrtcEncryption: true
 webrtcAddress: :8889
 webrtcAllowOrigins: ["*"]
+webrtcServerKey: /etc/mediamtx/tls/server.key
+webrtcServerCert: /etc/mediamtx/tls/server.crt
 
 # API aktif untuk terminal (curl path list / status).
+# SELALU tertutup: tidak ada firewall rule untuk :9997 (internal saja).
 api: true
 apiAddress: :9997
-apiEncryption: false
+apiEncryption: true
+apiServerKey: /etc/mediamtx/tls/server.key
+apiServerCert: /etc/mediamtx/tls/server.crt
 apiAllowOrigins: ["*"]
 apiTrustedProxies: []
 
+# Auth WAJIB: kamera wajib auth publish, viewer wajib auth read.
+# Daftar user di-file terpisah di /etc/mediamtx/auth.yml (dari Secret Manager).
 authMethod: internal
 authInternalUsers:
-  - user: any
+  - user: camera-publisher
     pass:
+      fromenv: MEDIAMTX_CAMERA_PASS
     ips: []
     permissions:
       - action: publish
         path:
+  - user: viewer
+    pass:
+      fromenv: MEDIAMTX_VIEWER_PASS
+    ips: []
+    permissions:
       - action: read
         path:
       - action: playback
         path:
-  - user: any
+  # API tertutup — hanya dari internal (tidak ada firewall rule :9997).
+  - user: api-internal
     pass:
+      fromenv: MEDIAMTX_API_PASS
     ips: []
     permissions:
       - action: api

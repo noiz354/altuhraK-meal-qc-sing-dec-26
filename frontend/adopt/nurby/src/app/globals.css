@@ -1,0 +1,130 @@
+@import "tailwindcss";
+
+/* Geist remains the primary UI font, but is checked into the application so
+   a production build never depends on a font CDN. Each family falls back to
+   the platform system stack if the asset cannot be loaded at runtime. */
+@font-face {
+  font-family: "Geist Local";
+  src: url("/fonts/geist-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono Local";
+  src: url("/fonts/geist-mono-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --background: 0 0% 7.5%;
+  --foreground: 0 0% 98%;
+  --card: 0 0% 9%;
+  --card-elevated: 0 0% 11%;
+  --border: 0 0% 18%;
+  --border-subtle: 0 0% 14%;
+  --muted: 0 0% 18%;
+  --muted-foreground: 0 0% 72%;
+  --accent: 142 71% 45%;
+  --accent-foreground: 0 0% 98%;
+  --danger: 0 72% 51%;
+  --warning: 38 92% 50%;
+}
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-elevated: hsl(var(--card-elevated));
+  --color-border: hsl(var(--border));
+  --color-border-subtle: hsl(var(--border-subtle));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-danger: hsl(var(--danger));
+  --color-warning: hsl(var(--warning));
+  --font-sans: "Geist Local", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Local", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body {
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: "Geist Local", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Scrollbar styling */
+.scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+.scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+.scrollbar-thin::-webkit-scrollbar-thumb { background: hsl(var(--border)); border-radius: 3px; }
+
+/* Camera feed placeholder */
+.camera-feed {
+  background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 50%, #0f0f0f 100%);
+  position: relative;
+  overflow: hidden;
+}
+
+.camera-feed::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle at 30% 40%, rgba(255,255,255,0.03), transparent 50%),
+    radial-gradient(circle at 70% 60%, rgba(255,255,255,0.02), transparent 50%);
+}
+
+/* Scanline overlay */
+.scanline {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255,255,255,0.02) 0px,
+    rgba(255,255,255,0.02) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+/* Pulse animation */
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.pulse-dot { animation: pulse 2s ease-in-out infinite; }
+
+/* ── Mega-menu navigation ─────────────────────────────────────────────
+   The panel morphs (position + size) between triggers while its content
+   cross-fades and staggers in, so it reads as one live console surface
+   rather than a set of separate dropdowns. */
+@keyframes megaPanelIn {
+  from { opacity: 0; transform: translateY(-8px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes megaItemIn {
+  from { opacity: 0; transform: translateY(7px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes megaSweep {
+  from { transform: translateX(-130%); }
+  to   { transform: translateX(130%); }
+}
+.mega-panel { animation: megaPanelIn 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+/* Content re-mounts per menu (keyed), so this fires on every switch. */
+.mega-item { animation: megaItemIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both; }
+/* A slow accent sheen crossing the panel's top hairline. */
+.mega-sheen { animation: megaSweep 2.8s ease-in-out infinite; }
+/* Faint grid texture for the console feel, tuned to the dark theme. */
+.mega-grid {
+  background-image:
+    linear-gradient(hsl(var(--border) / 0.35) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--border) / 0.35) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(120% 120% at 18% 0%, #000 25%, transparent 72%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .mega-panel, .mega-item, .mega-sheen { animation: none; }
+}

@@ -1,0 +1,127 @@
+# Inventaris pasangan (METHOD path) hasil grep frontend/*/src, 2026-12-02
+# Format: METHOD path | call-site file:line (dipisah koma)
+DELETE /v1/providers/{id} | admin/src/api.js:23
+GET /v1/bahan | sekolah/src/api.js:55
+GET /v1/batches | admin/src/api.js:13, medis/src/api.js:13, sekolah/src/api.js:37, sopir/src/api.js:28, owner/src/api.ts:71
+GET /v1/batches/{id} | sekolah/src/api.js:86, sopir/src/api.js:32, owner/src/api.ts:304
+GET /v1/batches/{id}/audit | admin/src/api.js:17, owner/src/api.ts:553
+GET /v1/batches/{id}/signals | medis/src/api.js:15, sekolah/src/api.js:77, owner/src/api.ts:136
+GET /v1/batches/{id}/waste | sekolah/src/api.js:34, owner/src/api.ts:119
+GET /v1/batches/{id}/waste-decisions | owner/src/api.ts:336
+GET /v1/batches/{id}/waste-panel | owner/src/wastePanelApi.ts:65
+GET /v1/batches/{id}/waste-prediction | owner/src/wastePanelApi.ts:108
+GET /v1/batches/{id}/waste/prediction | owner/src/api.ts:343
+GET /v1/cameras | dapur/src/api.js:74
+GET /v1/cameras/alerts | dapur/src/labs/CctvTileReal.tsx:18
+GET /v1/cameras/discover | owner/src/CctvPage.tsx:125
+GET /v1/cameras/{id}/alerts | dapur/src/api.js:75, owner/src/CctvPage.tsx:173
+GET /v1/cameras/{id}/publish | owner/src/CctvPage.tsx:147, owner/src/CctvPage.tsx:159, dapur/src/hooks/useLiveBroadcast.ts:99
+GET /v1/coldchain/panel | owner/src/api.ts:267
+GET /v1/devices/link/{id} | sekolah/src/api.js:68
+GET /v1/health | dapur/src/App.tsx:363, dapur/src/components/OfflinePill.tsx:8, sekolah/src/App.tsx:90
+GET /v1/incidents | medis/src/api.js:21, owner/src/api.ts:508
+GET /v1/invoices | owner/src/api.ts:377
+GET /v1/invoices/{id} | owner/src/api.ts:386
+GET /v1/jobs | admin/src/api.js:28
+GET /v1/jobs/{id} | admin/src/api.js:31
+GET /v1/jobs/{id}/events | admin/src/api.js:32 (URL builder untuk EventSource)
+GET /v1/locations/{id} | admin/src/api.js:40, dapur/src/api.js:81, sopir/src/api.js:50
+GET /v1/menu-plans/{id} | owner/src/api.ts:410
+GET /v1/nutrition/akg | dapur/src/api.js:80, medis/src/api.js:36
+GET /v1/outbox | admin/src/api.js:33
+GET /v1/panels/o01 | admin/src/api.js:44, owner/src/api.ts:523
+GET /v1/pengajuan/hitung | owner/src/api.ts:395
+GET /v1/platform/metrics | admin/src/api.js:34
+GET /v1/prices/benchmark | sekolah/src/api.js:59
+GET /v1/providers | admin/src/api.js:20
+GET /v1/qc/live/alerts | dapur/src/api.js:77
+GET /v1/qc/live/frames | owner/src/CctvPage.tsx:167, owner/src/CctvPage.tsx:193, dapur/src/App.tsx:420, dapur/src/labs/CctvTileReal.tsx:17
+GET /v1/qc/live/frames/{id}.jpg | owner/src/CctvPage.tsx:35
+GET /v1/qc/live/policy | dapur/src/App.tsx:418
+GET /v1/qc/videos/{id} | dapur/src/api.js:67
+GET /v1/qc/videos/{id}/digest | dapur/src/api.js:68
+GET /v1/qc/zones | dapur/src/api.js:79
+GET /v1/routes/{id} | owner/src/api.ts:470
+GET /v1/routes/{id}/plan | sopir/src/api.js:31
+GET /v1/schedules/{id} | sopir/src/api.js:47
+GET /v1/schools | admin/src/api.js:14, medis/src/api.js:14, sekolah/src/api.js:44, owner/src/api.ts:427
+GET /v1/schools/{id} | sekolah/src/api.js:48
+GET /v1/settings | owner/src/api.ts:92
+GET /v1/siswa | sekolah/src/api-siswa.js:25
+GET /v1/siswa/alerts | medis/src/api.js:25, sekolah/src/api.js:88
+GET /v1/siswa/sync-status | medis/src/api.js:28
+GET /v1/siswa/{id} | sekolah/src/api-siswa.js:28
+GET /v1/sppg | admin/src/api.js:38, owner/src/api.ts:420
+GET /v1/sppg/{id}/bahan | owner/src/api.ts:444
+GET /v1/sppg/{id}/stok | owner/src/api.ts:465
+GET /v1/stats/waste-aggregation | owner/src/api.ts:498, owner/src/api.ts:567
+GET /v1/stats/waste-aggregation/chart | owner/src/api.ts:503
+GET /v1/stats/waste-trend | owner/src/wastePanelApi.ts:151
+GET /v1/suppliers/{id}/evals | owner/src/api.ts:253
+GET /v1/triage/{id} | admin/src/api.js:37, owner/src/api.ts:309
+GET /v1/vision/verdict/{id} | dapur/src/hooks/useVisionVerdict.ts:20
+POST /v1/batches | public/src/api.js:17, owner/src/api.ts:299
+POST /v1/batches/{id}/evidence | sekolah/src/api.js:96, sopir/src/api.js:56
+POST /v1/batches/{id}/incidents | medis/src/api.js:17, owner/src/api.ts:205
+POST /v1/batches/{id}/incidents/{id}/ack | medis/src/api.js:19, owner/src/api.ts:215
+POST /v1/batches/{id}/menu-plan | owner/src/api.ts:155
+POST /v1/batches/{id}/redistribute | owner/src/api.ts:196
+POST /v1/batches/{id}/signals | public/src/api.js:20, sekolah/src/api.js:80, sopir/src/api.js:43
+POST /v1/batches/{id}/signals/{id}/follow-up | owner/src/api.ts:173, owner/src/api.ts:185
+POST /v1/batches/{id}/transitions | sekolah/src/api.js:28, sopir/src/api.js:36
+POST /v1/batches/{id}/waste-decisions | owner/src/api.ts:331
+POST /v1/cameras | dapur/src/api.js:73
+POST /v1/cameras/{id}/alert | dapur/src/api.js:76
+POST /v1/copilot/ask | sekolah/src/api.js:83
+POST /v1/copilot/ingest | admin/src/api.js:43
+POST /v1/devices/link | sekolah/src/api.js:65, owner/src/api.ts:433
+POST /v1/incidents/{id}/ack | medis/src/api.js:23, owner/src/api.ts:287
+POST /v1/inspection | admin/src/api.js:16
+POST /v1/inspections/{id}/estimate | dapur/src/components/HumanEstimateInput.tsx:32
+POST /v1/invoices | dapur/src/api.js:59, owner/src/api.ts:367
+POST /v1/invoices/{id}/pay | owner/src/api.ts:348
+POST /v1/jobs | admin/src/api.js:30
+POST /v1/kitchen-logs/tts | dapur/src/api.js:43
+POST /v1/kitchen-logs/voice | dapur/src/api.js:39
+POST /v1/menu-plans | owner/src/api.ts:405
+POST /v1/menu-plans/{id}/export.csv | owner/src/api.ts:415
+POST /v1/nl-to-sql | owner/src/api.ts:224
+POST /v1/nutrition/estimate-photo | medis/src/api.js:31
+POST /v1/onboarding/schools | sekolah/src/api.js:74
+POST /v1/pantangan | sekolah/src/api.js:71
+POST /v1/photos/upload | dapur/src/hooks/usePhotoOutbox.ts:53
+POST /v1/platform/cache/invalidate | admin/src/api.js:35
+POST /v1/platform/eval/ragas | admin/src/api.js:19
+POST /v1/platform/router/classify | admin/src/api.js:36
+POST /v1/predictors/waste | admin/src/api.js:45, owner/src/api.ts:533
+POST /v1/price-checks | sekolah/src/api.js:62
+POST /v1/providers | admin/src/api.js:21
+POST /v1/providers/{id}/models | admin/src/api.js:25
+POST /v1/providers/{id}/test | admin/src/api.js:26
+POST /v1/qc/live/purge | owner/src/api.ts:513
+POST /v1/qc/photos | dapur/src/api.js:30, dapur/src/App.tsx:805, dapur/src/hooks/useLiveBroadcast.ts:60
+POST /v1/qc/photos/classify-plate | dapur/src/api.js:71
+POST /v1/qc/videos | dapur/src/api.js:65
+POST /v1/rag/ask | admin/src/api.js:42
+POST /v1/routes/{id}/optimize | owner/src/api.ts:480
+POST /v1/schools | sekolah/src/api.js:51
+POST /v1/siswa | sekolah/src/api-siswa.js:22
+POST /v1/siswa/alerts/broadcast | medis/src/api.js:26
+POST /v1/siswa/sync | medis/src/api.js:27
+POST /v1/siswa/{id}/enroll-face | sekolah/src/api-siswa.js:33
+POST /v1/sppg | admin/src/api.js:39, owner/src/api.ts:438
+POST /v1/sppg/{id}/bahan/import-plan | owner/src/api.ts:454
+POST /v1/sppg/{id}/bahan/pakai | owner/src/api.ts:459
+POST /v1/sse/tickets | owner/src/CctvPage.tsx:109, dapur/src/DapurLiveCctv.tsx:29, admin/src/App.tsx:70
+POST /v1/suppliers/{id}/evals | owner/src/api.ts:490
+POST /v1/webhooks/coldchain | dapur/src/api.js:78
+PUT /v1/batches/{id}/waste | sekolah/src/api.js:31
+PUT /v1/invoices/{id}/koreksi | owner/src/api.ts:353
+PUT /v1/invoices/{id}/pengajuan | owner/src/api.ts:400
+PUT /v1/locations/{id}/{id} | admin/src/api.js:41, owner/src/api.ts:518
+PUT /v1/providers/{id} | admin/src/api.js:22
+PUT /v1/providers/{id}/default | admin/src/api.js:24
+PUT /v1/routes/{id} | owner/src/api.ts:475
+PUT /v1/schedules/{id}/{id} | owner/src/api.ts:485
+PUT /v1/settings/{id} | owner/src/api.ts:102
+PUT /v1/sppg/{id}/bahan | owner/src/api.ts:449

@@ -76,14 +76,16 @@ def test_needs_review_when_no_evidence():
     assert r.json()["gate"] == "needs_review"
 
 
-# AC-3: precheck gagal -> retake, model tidak dipanggil
-def test_precheck_blur_rejects_without_model():
+# AC-3 (revisi 2026-12-04): precheck tidak lagi memvonis; model tetap dipanggil
+# dan alasannya muncul sebagai advisory di `reasons`.
+def test_precheck_blur_is_advisory_model_still_called():
     vision = FakeVision(AiResult("PASS", 0.9, ("x",), "m", "v1"))
     r = _client(vision).post("/v1/qc/photos", headers={"X-API-Key": config.QC_API_KEY},
                              files={"file": ("a.png", _png_blur(), "image/png")})
     assert r.status_code == 200, r.text
-    assert r.json()["verdict"] == "retake"
-    assert vision.calls == 0
+    assert vision.calls == 1
+    assert r.json()["verdict"] == "PASS"
+    assert "blur" in r.json()["reasons"]
 
 
 def test_focus_is_scale_invariant():

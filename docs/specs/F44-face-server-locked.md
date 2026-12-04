@@ -1,10 +1,12 @@
-# F44 — Face recognition server
+# F44 — Face recognition server (FLAG, demo passkey)
 
-> **Feature ID** F44 · **Spec** v0.1 · **Spec status** Draft · **Impl** LOCKED
-> **Owner** TBD · **Diperbarui** 2026-11-28 · **Layar** #screen-44 · LOCKED
-> **Endpoint** — (LOCKED P4; tanpa endpoint) · **Modul** —
-> **Test** — (LOCKED, tanpa test aktif) · **Golden set** belum
+> **Feature ID** F44 · **Spec** v0.2 · **Spec status** FLAG (2026-12-01, owner: semula LOCKED) · **Impl** FLAG
+> **Owner** TBD · **Diperbarui** 2026-12-01 · **Layar** #screen-44 · FLAG
+> **Endpoint** — (FLAG; wajah di server tetap dilarang P4; demo passkey perangkat saja, tanpa endpoint) · **Modul** —
+> **Test** `test_passkey_lock_contract` (pin lock contract) · **Golden set** belum
 > Registry status: `05-TRACEABILITY.md` §2 · Aturan: `06-SDD-PROCESS.md`
+>
+> Perubahan 2026-12-01 (owner): LOCKED → FLAG. Artinya demo passkey perangkat boleh tampil; **pengenalan wajah di server tetap dilarang** (P4 tidak berubah) — passkey perangkat saja.
 
 ## 1. Masalah & sasaran
 Wajah dicocokkan di backend — dilarang; pakai passkey perangkat.
@@ -20,7 +22,7 @@ Wajah dicocokkan di backend — dilarang; pakai passkey perangkat.
 Lihat `docs/fitur-layar/` layar terkait + `docs/api/openapi.yaml` (bila ada endpoint).
 
 ## 5. Antarmuka
-- — (LOCKED P4; tanpa endpoint) (bila `—` berarti belum ada endpoint: state lokal mockup saja).
+- — (FLAG; tanpa endpoint — demo passkey perangkat saja, state lokal mockup; wajah di server tetap dilarang P4).
 
 ## 6. Pemetaan provider gateway (ADR-0010)
 Inferensi hanya provider gateway; bila fitur ini butuh embedding/rerank/TTS/router maka TERBLOKIR penyedia — jangan dialihkan ke model lokal.
@@ -32,7 +34,7 @@ Inferensi hanya provider gateway; bila fitur ini butuh embedding/rerank/TTS/rout
 - Lihat `05-TRACEABILITY.md` §9 + `02-DOMAIN-SPEC.md` §6 (D11/D12/Q-UX1/D6 bila relevan; D4/D11 RESOLVED 2026-11-30).
 
 ## 9. Verifikasi
-- Golden set belum; test: — (LOCKED, tanpa test aktif); bukti demo: `docs/work/evidence/mockup-*.png`.
+- Golden set belum; test `test_passkey_lock_contract`; bukti demo: `docs/work/evidence/mockup-*.png`.
 
 ## 10. Pecahan tugas
 - [ ] Golden set + test bila naik dari SPEC_ONLY/FLAG.

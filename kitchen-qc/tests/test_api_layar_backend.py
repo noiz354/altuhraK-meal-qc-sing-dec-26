@@ -143,6 +143,16 @@ def test_16_17_sppg_school():
     sid = r.json()["id"]
     r = c.post("/v1/schools", headers=_c(c), json={"nama": "SDN 09", "sppg_id": sid, "kuota_porsi_per_hari": 180})
     assert r.status_code == 201
+    sch_id = r.json()["id"]
+    # Q-KELOLA-1: daftar sekolah + nama untuk dropdown owner (tanpa endpoint, FE hanya ID mentah).
+    r = c.get("/v1/schools", headers=_c(c))
+    assert r.status_code == 200
+    items = r.json()["items"]
+    row = next(x for x in items if x["id"] == sch_id)
+    assert row["nama"] == "SDN 09" and row["sppg_id"] == sid
+    assert row["kuota_porsi_per_hari"] == 180 and row["status"] == "terdaftar"
+    r = c.get("/v1/schools")
+    assert r.status_code == 401
 
 def test_08_pantangan_rejects_bad_ref():
     c = TestClient(create_app())

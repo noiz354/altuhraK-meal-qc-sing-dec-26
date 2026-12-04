@@ -242,6 +242,106 @@ paths:
                   version: { type: string }
                   db: { type: string, enum: [ok, degraded] }
 
+  /v1/broadcasts:
+    post:
+      tags: [Siswa]
+      operationId: createBroadcast
+      summary: Broadcast massal ke semua sekolah (reuse siswa_alerts per sekolah)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, pesan]
+              properties:
+                title: { type: string, maxLength: 120 }
+                pesan: { type: string, maxLength: 1000 }
+                school_ids: { type: array, items: { type: string }, maxItems: 50 }
+      responses:
+        "200":
+          description: Terkirim per sekolah
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  broadcast_id: { type: [string, "null"] }
+                  count: { type: integer }
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        school_id: { type: string }
+                        status: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/batches/bulk-action:
+    post:
+      tags: [Batch]
+      operationId: batchesBulkAction
+      summary: Aksi massal per batch (revisi/alihkan/tutup)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batch_ids, action]
+              properties:
+                batch_ids: { type: array, items: { type: string }, minItems: 1, maxItems: 50 }
+                action: { type: string, enum: [revisi, alihkan, tutup] }
+      responses:
+        "200":
+          description: Hasil per batch
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        batch_id: { type: string }
+                        status: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/triage/{batch_id}:
+    parameters:
+      - { $ref: "#/components/parameters/BatchId" }
+    get:
+      tags: [Batch]
+      operationId: getBatchTriage
+      summary: Baca advisory AI terakhir (tanpa evidence -> needs_review)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      responses:
+        "200":
+          description: Advisory
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  batch_id: { type: string }
+                  category: { type: [string, "null"] }
+                  confidence: { type: [number, "null"] }
+                  evidence:
+                    type: array
+                    items: { type: string }
+                  gate: { type: string, enum: [auto, needs_review] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/batches:
     post:
       tags: [Batch]
@@ -676,6 +776,449 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { detail: "Layanan sementara tidak tersedia, data suhu belum bisa ditampilkan" }
 
+  /v1/bahan:
+    post:
+      tags: [Menu]
+      operationId: createBahan
+      summary: Daftarkan bahan baku (satuan eksplisit)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BahanInput" }
+      responses:
+        "201":
+          description: Terdaftar
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BahanRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: Kode sudah ada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Menu]
+      operationId: listBahan
+      summary: Daftar bahan baku
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/BahanRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/bahan/{kode}:
+    parameters:
+      - { name: kode, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Menu]
+      operationId: getBahan
+      summary: Detail satu bahan baku
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BahanRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Menu]
+      operationId: updateBahan
+      summary: Ubah bahan baku (parsial)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nama: { type: string, maxLength: 128 }
+                satuan: { type: string, enum: [g, kg, ml, L, pcs, sdm, sdt] }
+                isi_per_kemasan: { type: number, exclusiveMinimum: 0 }
+                satuan_kemasan: { type: string, enum: [g, kg, ml, L, pcs] }
+                harga_per_satuan: { type: integer, minimum: 0 }
+                konversi_ke_gram: { type: number, exclusiveMinimum: 0 }
+                sumber: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BahanRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [Menu]
+      operationId: deleteBahan
+      summary: Hapus bahan baku (409 bila dipakai komposisi)
+      x-status: implemented
+      responses:
+        "200":
+          description: Terhapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Dipakai komposisi makanan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/makanan:
+    post:
+      tags: [Menu]
+      operationId: createMakanan
+      summary: Daftarkan makanan + kuadran + komposisi awal
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MakananInput" }
+      responses:
+        "201":
+          description: Terdaftar
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MakananRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Bahan tidak ada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Menu]
+      operationId: listMakanan
+      summary: Daftar makanan (filter opsional kuadran Q1–Q4)
+      x-status: implemented
+      parameters:
+        - { name: kuadran, in: query, schema: { type: string, enum: [Q1, Q2, Q3, Q4] } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/MakananRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/makanan/{makanan_id}:
+    parameters:
+      - { name: makanan_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Menu]
+      operationId: getMakanan
+      summary: Detail makanan + komposisi (bahan mana, jumlah + satuan)
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MakananRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Menu]
+      operationId: updateMakanan
+      summary: Ubah nama/kuadran makanan
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nama: { type: string, maxLength: 128 }
+                kuadran: { type: string, enum: [Q1, Q2, Q3, Q4] }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MakananRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [Menu]
+      operationId: deleteMakanan
+      summary: Hapus makanan (komposisi ikut terhapus)
+      x-status: implemented
+      responses:
+        "200":
+          description: Terhapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/makanan/{makanan_id}/komposisi:
+    parameters:
+      - { name: makanan_id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Menu]
+      operationId: setKomposisi
+      summary: Ganti seluruh komposisi (bahan mana + jumlah + satuan)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [komposisi]
+              properties:
+                komposisi:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { $ref: "#/components/schemas/KomposisiItem" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MakananRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Makanan/bahan tidak ada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/makanan/{makanan_id}/komposisi:
+    parameters:
+      - { name: makanan_id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Menu]
+      operationId: setKomposisi
+      summary: Ganti seluruh komposisi (bahan mana + jumlah + satuan)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [komposisi]
+              properties:
+                komposisi:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: { $ref: "#/components/schemas/KomposisiItem" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MakananRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Makanan/bahan tidak ada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/sppg/{sppg_id}/bahan:
+    parameters:
+      - { name: sppg_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Menu]
+      operationId: listSppgBahan
+      summary: Kebutuhan bahan SPPG (manual + impor plan)
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sppg_id, items]
+                properties:
+                  sppg_id: { type: string }
+                  items: { type: array, items: { $ref: "#/components/schemas/SppgBahanItem" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Menu]
+      operationId: setSppgBahan
+      summary: Kebutuhan manual per SPPG (ganti seluruh baris manual)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items: { $ref: "#/components/schemas/SppgBahanItem" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sppg_id: { type: string }
+                  items: { type: array, items: { $ref: "#/components/schemas/SppgBahanItem" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/sppg/{sppg_id}/bahan/import-plan:
+    parameters:
+      - { name: sppg_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Menu]
+      operationId: importSppgBahan
+      summary: Salin shopping_list menu-plans ke kebutuhan SPPG (idempoten per plan)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_id]
+              properties:
+                plan_id: { type: string }
+      responses:
+        "200":
+          description: OK (+ warnings kode TKPI tak terdaftar, qty gram)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sppg_id, plan_id, items, warnings]
+                properties:
+                  sppg_id: { type: string }
+                  plan_id: { type: string }
+                  items: { type: array, items: { $ref: "#/components/schemas/SppgBahanItem" } }
+                  warnings: { type: array, items: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: SPPG/plan tidak ada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: Plan milik SPPG lain
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/sppg/{sppg_id}/bahan/pakai:
+    parameters:
+      - { name: sppg_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Menu]
+      operationId: pakaiSppgBahan
+      summary: Catat pemakaian bahan (stok tidak boleh negatif)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [bahan_kode, qty, satuan]
+                    properties:
+                      bahan_kode: { type: string, maxLength: 64 }
+                      qty: { type: number, exclusiveMinimum: 0 }
+                      satuan: { type: string, enum: [g, kg, ml, L, pcs, sdm, sdt] }
+      responses:
+        "200":
+          description: Kartu stok terbaru
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sppg_id: { type: string }
+                  items: { type: array, items: { $ref: "#/components/schemas/SppgBahanStok" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: Stok tidak cukup / validasi
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/sppg/{sppg_id}/stok:
+    parameters:
+      - { name: sppg_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Menu]
+      operationId: getSppgStok
+      summary: Kartu stok (butuh vs terpakai vs sisa + status)
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sppg_id, items]
+                properties:
+                  sppg_id: { type: string }
+                  items: { type: array, items: { $ref: "#/components/schemas/SppgBahanStok" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/batches/{batch_id}/menu-plan:
     parameters:
       - { $ref: "#/components/parameters/BatchId" }
@@ -1081,6 +1624,192 @@ paths:
               example: { detail: too_frequent }
 
 
+  /v1/photos/upload:
+    post:
+      tags: [D01]
+      operationId: uploadPhotoD01
+      summary: Simpan foto sisa Q1–Q4 tanpa inferensi (D01)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, client_id]
+              properties:
+                file: { type: string, format: binary }
+                batch_id: { type: string }
+                quarter_id: { type: string, enum: [Q1, Q2, Q3, Q4] }
+                client_id: { type: string, description: Idempotency key client (UNIQUE) }
+      responses:
+        "201": { description: Tersimpan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { description: File terlalu besar }
+        "422": { description: client_id wajib / quarter invalid }
+
+  /v1/vision/verdict/{record_id}:
+    get:
+      tags: [D01]
+      operationId: getVisionVerdict
+      summary: Ambil hasil nilai qc_records (verdict advisory P4)
+      x-status: implemented
+      parameters:
+        - name: record_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+        "404": { description: not_found }
+
+  /v1/inspections/{inspection_id}/estimate:
+    post:
+      tags: [D01]
+      operationId: postInspectionEstimate
+      summary: Simpan estimasi sisa manusia (advisory, ground-truth)
+      x-status: implemented
+      parameters:
+        - name: inspection_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [human_band]
+              properties:
+                human_band: { type: string, enum: [sedikit, sedang, banyak] }
+                quarter_id: { type: string }
+                batch_id: { type: string }
+                human_note: { type: string }
+      responses:
+        "201": { description: Tersimpan }
+        "422": { description: human_band invalid }
+
+  /v1/batches/{batch_id}/waste-panel:
+    get:
+      tags: [Waste]
+      operationId: getWastePanel
+      summary: Panel sisa batch (evidenced, advisory)
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      responses:
+        "200": { description: OK }
+        "404": { description: not_found }
+
+  /v1/batches/{batch_id}/waste-prediction:
+    get:
+      tags: [Waste]
+      operationId: getWastePrediction
+      summary: Prediksi sisa batch (prediktor injeksi)
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      responses:
+        "200": { description: OK }
+
+  /v1/batches/{batch_id}/waste-decisions:
+    post:
+      tags: [Waste]
+      operationId: createWasteDecision
+      summary: Simpan keputusan sisa batch
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "201": { description: Tersimpan }
+    get:
+      tags: [Waste]
+      operationId: listWasteDecisions
+      summary: Daftar keputusan sisa batch
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      responses:
+        "200": { description: OK }
+    put:
+      tags: [Waste]
+      operationId: putWasteDecisionNotAllowed
+      summary: PUT tidak diizinkan (409 waste_decision_immutable)
+      x-status: implemented
+      parameters:
+        - { $ref: "#/components/parameters/BatchId" }
+      responses:
+        "409": { description: conflict }
+
+  /v1/cameras:
+    post:
+      tags: [CCTV]
+      operationId: createCamera
+      summary: Daftar kamera dapur
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "201": { description: Terdaftar }
+    get:
+      tags: [CCTV]
+      operationId: listCameras
+      summary: Daftar kamera
+      x-status: implemented
+      responses:
+        "200": { description: OK }
+
+  /v1/cameras/alerts:
+    get:
+      tags: [CCTV]
+      operationId: listCameraAlerts
+      summary: Daftar alert kamera
+      x-status: implemented
+      responses:
+        "200": { description: OK }
+
+  /v1/cameras/{camera_id}/alerts:
+    get:
+      tags: [CCTV]
+      operationId: listCameraAlertsById
+      summary: Daftar alert per kamera
+      x-status: implemented
+      parameters:
+        - name: camera_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: OK }
+
+  /v1/cameras/{camera_id}/alert:
+    post:
+      tags: [CCTV]
+      operationId: createCameraAlert
+      summary: Buat alert manual per kamera (tanpa inferensi)
+      x-status: implemented
+      parameters:
+        - name: camera_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "201": { description: Tersimpan }
+
   /v1/sppg:
     post:
       tags: [Batch]
@@ -1124,11 +1853,73 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/SppgRecord" }
 
+  /v1/sppg/{sppg_id}:
+    parameters:
+      - { name: sppg_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Batch]
+      operationId: getSppg
+      summary: Detail satu SPPG
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SppgRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Batch]
+      operationId: updateSppg
+      summary: Ubah SPPG (parsial, tanpa status)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nama: { type: string, maxLength: 128 }
+                alamat: { type: string, maxLength: 512 }
+                kapasitas_per_hari: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SppgRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [Batch]
+      operationId: deleteSppg
+      summary: Hapus SPPG (409 bila masih punya sekolah/batch)
+      x-status: implemented
+      responses:
+        "200":
+          description: Terhapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Masih punya sekolah/batch
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /v1/schools:
     post:
       tags: [Batch]
       operationId: createSchool
-      summary: Daftar sekolah
+      summary: Daftarkan sekolah
       x-status: implemented
       requestBody:
         required: true
@@ -1148,6 +1939,330 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SchoolRecord" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Batch]
+      operationId: listSchools
+      summary: Daftar sekolah (filter opsional sppg_id untuk owner)
+      x-status: implemented
+      parameters:
+        - { name: sppg_id, in: query, schema: { type: string } }
+        - { name: q, in: query, description: "Cari substring id/nama (ILIKE), untuk picker tanpa ketik ID", schema: { type: string } }
+        - { name: limit, in: query, description: "Batas hasil 1-100 (default 50)", schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SchoolRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/bahan:
+    get:
+      tags: [Menu]
+      operationId: listBahan
+      summary: Katalog bahan (filter opsional q untuk picker cek harga)
+      x-status: implemented
+      parameters:
+        - { name: q, in: query, description: "Cari substring kode/nama (picker tanpa ketik ID)", schema: { type: string } }
+      responses:
+        "200": { description: OK }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/prices/benchmark:
+    get:
+      tags: [Harga]
+      operationId: priceBenchmark
+      summary: Acuan harga bahan dari nota riil + katalog
+      x-status: implemented
+      parameters:
+        - { name: bahan_kode, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/price-checks:
+    post:
+      tags: [Harga]
+      operationId: createPriceCheck
+      summary: Cek harga bahan vs acuan (tanpa acuan = tidak_ada_acuan, jujur)
+      x-status: implemented
+      responses:
+        "201": { description: Tercatat }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/devices/link:
+    post:
+      tags: [Perangkat]
+      operationId: createDeviceLink
+      summary: Buat kode QR sekali-pakai untuk ikat HP sekolah (TTL 15 mnt)
+      x-status: implemented
+      responses:
+        "201": { description: Kode dibuat }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/devices/link/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Perangkat]
+      operationId: redeemDeviceLink
+      summary: Tukar kode QR jadi school_id (sekali pakai; kedaluwarsa = 410)
+      x-status: implemented
+      responses:
+        "200": { description: OK }
+        "410": { description: Kode kedaluwarsa atau sudah terpakai }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/schools/{school_id}:
+    parameters:
+      - { name: school_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Batch]
+      operationId: getSchool
+      summary: Detail satu sekolah
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Batch]
+      operationId: updateSchool
+      summary: Ubah sekolah (parsial)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nama: { type: string, maxLength: 128 }
+                sppg_id: { type: string, maxLength: 64 }
+                kuota_porsi_per_hari: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [Batch]
+      operationId: deleteSchool
+      summary: Hapus sekolah (409 bila masih punya batch)
+      x-status: implemented
+      responses:
+        "200":
+          description: Terhapus
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deleted: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Masih punya batch
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /v1/schools/{school_id}/targets:
+    parameters:
+      - { name: school_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Batch]
+      operationId: getSchoolTargets
+      summary: Target kuota + diet sekolah (agregat P4)
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolTargets" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [Batch]
+      operationId: putSchoolTargets
+      summary: Upsert target kuota + diet (idempoten, 1 baris per sekolah)
+      x-status: implemented
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SchoolTargetsInput" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolTargets" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /v1/schools/{school_id}/diet-summary:
+    parameters:
+      - { name: school_id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Batch]
+      operationId: getSchoolDietSummary
+      summary: Gabungan targets + pantangan tercatat + selisih (advisory)
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  school_id: { type: string }
+                  targets: { $ref: "#/components/schemas/SchoolTargets" }
+                  pantangan_tercatat: { type: object, additionalProperties: { type: integer } }
+                  selisih_vs_target: { type: object, additionalProperties: { type: integer } }
+                  warning: { type: array, items: { type: string } }
+                  gate: { type: string, enum: [auto, needs_review] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/siswa:
+    post:
+      tags: [Siswa]
+      operationId: registerSiswa
+      summary: Daftarkan siswa per sekolah (tanpa nama asli, P4)
+      x-status: implemented
+      description: |
+        F46: identitas = siswa_ref pseudonim (4-6 huruf/angka). Duplikat ref di
+        sekolah lain -> 409; ref buruk -> 422; sekolah tidak ada -> 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [siswa_ref, school_id]
+              properties:
+                siswa_ref: { type: string, pattern: "^[A-Z0-9]{4,6}$" }
+                school_id: { type: string, maxLength: 64 }
+                nama_samaran: { type: string, maxLength: 64 }
+                kelas: { type: string, maxLength: 32 }
+                alergi: { type: string, maxLength: 200 }
+                pola_makan: { type: string, maxLength: 32 }
+      responses:
+        "201":
+          description: Terdaftar
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    get:
+      tags: [Siswa]
+      operationId: listSiswa
+      summary: Daftar siswa satu sekolah (tanpa nama asli)
+      x-status: implemented
+      parameters:
+        - { name: school_id, in: query, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SiswaRecord" }
+                  total: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/siswa/{siswa_ref}:
+    parameters:
+      - { name: siswa_ref, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Siswa]
+      operationId: getSiswa
+      summary: Detail satu siswa (tanpa nama asli)
+      x-status: implemented
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SiswaRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/siswa/{siswa_ref}/enroll-face:
+    parameters:
+      - { name: siswa_ref, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Siswa]
+      operationId: enrollSiswaFace
+      summary: Tandai hasil enroll wajah (status saja, foto tidak disimpan)
+      x-status: implemented
+      description: |
+        F46 (pola EnrollmentResponse face-attend-repos, tanpa ML-nya):
+        tanpa consent_ortu=true maka 422 (ADR-0008 fail-closed).
+        Respons tanpa face_template — foto/template tidak keluar dari server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                face_enrolled: { type: boolean }
+                enroll_status: { type: string, maxLength: 64 }
+                consent_ortu: { type: boolean }
+                evidence: { type: string, maxLength: 128 }
+      responses:
+        "201":
+          description: Enroll tercatat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  siswa_ref: { type: string }
+                  school_id: { type: string }
+                  nama_samaran: { type: string }
+                  kelas: { type: string }
+                  alergi: { type: string }
+                  pola_makan: { type: string }
+                  face_enrolled: { type: boolean }
+                  enroll_status: { type: string }
+                  evidence: { type: string, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/Unprocessable" }
 
   /v1/invoices:
@@ -1757,6 +2872,43 @@ paths:
               schema: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/kitchen-logs/temperature:
+    post:
+      tags: [Evidence]
+      operationId: kitchenLogTemperature
+      summary: Catat suhu manual dari HP dapur (bukan sensor; webhook tetap HMAC)
+      x-status: implemented
+      security: [{ ApiKeyAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batch_id, suhu_c, ts]
+              properties:
+                batch_id: { type: string }
+                suhu_c: { type: number, minimum: -40, maximum: 120 }
+                ts: { type: string, description: ISO-8601 }
+      responses:
+        "201":
+          description: "Tersimpan; field sumber=manual membedakan dari bacaan sensor"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  batch_id: { type: string }
+                  suhu_c: { type: number }
+                  ts: { type: string }
+                  pelanggaran: { type: boolean }
+                  sumber: { type: string, enum: [manual] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422":
+          description: batch_id_required | suhu_di_luar_rentang
+        "503":
+          description: db_unavailable
   /v1/kitchen-logs/tts:
     post:
       tags: [Evidence]
@@ -2277,6 +3429,12 @@ components:
 
   parameters:
 
+    ApiKey:
+      name: X-Api-Key
+      in: header
+      required: true
+      schema: { type: string, description: API key; diwarisi lewat security scheme ApiKeyAuth }
+
     RequestId:
       name: X-Request-Id
       in: header
@@ -2680,6 +3838,115 @@ components:
         sppg_id: { type: string }
         kuota_porsi_per_hari: { type: integer }
         status: { type: string, const: terdaftar }
+
+    SiswaRecord:
+      type: object
+      required: [siswa_ref, school_id, face_enrolled, enroll_status, consent_ortu]
+      description: F46 — tanpa nama asli (P4); foto wajah tidak disimpan.
+      properties:
+        siswa_ref: { type: string, pattern: "^[A-Z0-9]{4,6}$" }
+        school_id: { type: string }
+        nama_samaran: { type: string }
+        kelas: { type: string }
+        alergi: { type: string }
+        pola_makan: { type: string }
+        kontak_ortu: { type: string, nullable: true }
+        face_enrolled: { type: boolean }
+        enroll_status: { type: string }
+        consent_ortu: { type: boolean }
+
+    SchoolTargetsInput:
+      type: object
+      required: [total_siswa, target_porsi_harian]
+      properties:
+        total_siswa: { type: integer, minimum: 0 }
+        target_porsi_harian: { type: integer, minimum: 0 }
+        halal_saja: { type: boolean, default: true }
+        jumlah_non_halal: { type: integer, minimum: 0, default: 0 }
+        vegetarian: { type: integer, minimum: 0, default: 0 }
+        alergi: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+        diet_lain: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+        catatan: { type: string, maxLength: 1000 }
+
+    SchoolTargets:
+      allOf:
+        - $ref: "#/components/schemas/SchoolTargetsInput"
+        - type: object
+          required: [school_id, updated_at]
+          properties:
+            school_id: { type: string }
+            updated_at: { type: string, format: date-time }
+
+    BahanInput:
+      type: object
+      required: [kode, nama, satuan, konversi_ke_gram]
+      properties:
+        kode: { type: string, maxLength: 64 }
+        nama: { type: string, maxLength: 128 }
+        satuan: { type: string, enum: [g, kg, ml, L, pcs, sdm, sdt] }
+        isi_per_kemasan: { type: number, exclusiveMinimum: 0 }
+        satuan_kemasan: { type: string, enum: [g, kg, ml, L, pcs] }
+        harga_per_satuan: { type: integer, minimum: 0, default: 0 }
+        konversi_ke_gram: { type: number, exclusiveMinimum: 0 }
+        sumber: { type: string, maxLength: 64, default: manual }
+
+    BahanRecord:
+      allOf:
+        - $ref: "#/components/schemas/BahanInput"
+        - type: object
+          required: [kode, nama, satuan, konversi_ke_gram]
+
+    KomposisiItem:
+      type: object
+      required: [bahan_kode, qty, satuan]
+      properties:
+        bahan_kode: { type: string, maxLength: 64 }
+        qty: { type: number, exclusiveMinimum: 0 }
+        satuan: { type: string, enum: [g, kg, ml, L, pcs, sdm, sdt] }
+
+    MakananInput:
+      type: object
+      required: [nama, kuadran]
+      properties:
+        nama: { type: string, maxLength: 128 }
+        kuadran: { type: string, enum: [Q1, Q2, Q3, Q4] }
+        komposisi:
+          type: array
+          maxItems: 50
+          items: { $ref: "#/components/schemas/KomposisiItem" }
+
+    MakananRecord:
+      type: object
+      required: [id, nama, kuadran, komposisi]
+      properties:
+        id: { type: string }
+        nama: { type: string }
+        kuadran: { type: string, enum: [Q1, Q2, Q3, Q4] }
+        komposisi:
+          type: array
+          items: { $ref: "#/components/schemas/KomposisiItem" }
+
+    SppgBahanStok:
+      type: object
+      required: [bahan_kode, satuan, butuh, terpakai, sisa, status]
+      properties:
+        bahan_kode: { type: string }
+        satuan: { type: string, enum: [g, kg, ml, L, pcs, sdm, sdt] }
+        butuh: { type: number }
+        terpakai: { type: number }
+        sisa: { type: number }
+        status: { type: string, enum: [aman, menipis, habis] }
+
+    SppgBahanItem:
+      type: object
+      required: [sppg_id, bahan_kode, qty, satuan]
+      properties:
+        sppg_id: { type: string }
+        bahan_kode: { type: string, maxLength: 64 }
+        qty: { type: number, minimum: 0 }
+        satuan: { type: string, enum: [g, kg, ml, L, pcs, sdm, sdt] }
+        sumber: { type: string }
+        plan_id: { type: [string, "null"] }
 
     InvoiceRows:
       type: object

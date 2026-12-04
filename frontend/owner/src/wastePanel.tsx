@@ -1,25 +1,35 @@
 import { useState } from "react";
 import type { WasteCard } from "./wastePanelApi";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, Badge } from "@shared/ui/shadcn/card";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@shared/ui/shadcn/data";
+import { Button } from "@shared/ui/shadcn/button";
+import { Skeleton } from "@shared/ui/shadcn/feedback";
 
 export function WasteCardView({ card }: { card: WasteCard }) {
   const isNull = card.sisa_pct === null;
   const pct = card.sisa_pct ?? 0;
   return (
-    <article className="card" data-testid={`o01-card-${card.kuadran}`} aria-label={`Kartu bukti ${card.kuadran}`}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <h3>{card.kuadran}</h3>
-        <span className={`badge ${card.status === "sinyal" ? "warn" : card.status === "belum_dicatat" ? "" : "ok"}`}>
-          {card.label}
-        </span>
-      </header>
-      {isNull ? (
-        <p>belum dicatat. Sisa tercatat setelah sekolah mengisi Q1-Q4.</p>
-      ) : (
-        <p>
-          <strong>{Number(card.sisa_pct).toFixed(1)}%</strong>
-          <span className="qbar" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} /></span>
-        </p>
-      )}
+    <Card data-testid={`o01-card-${card.kuadran}`} aria-label={`Kartu bukti ${card.kuadran}`}>
+      <CardHeader>
+        <CardTitle>{card.kuadran}</CardTitle>
+        <CardDescription>
+          <span className={`badge ${card.status === "sinyal" ? "warn" : card.status === "belum_dicatat" ? "" : "ok"}`}>
+            {card.label}
+          </span>
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {isNull ? (
+          <p>belum dicatat. Sisa tercatat setelah sekolah mengisi Q1-Q4.</p>
+        ) : (
+          <p>
+            <strong>{Number(card.sisa_pct).toFixed(1)}%</strong>
+            <span className="qbar" aria-hidden="true">
+              {/* PRIMITIVE-ALLOW: lebar dinamis runtime, tidak bisa di Tailwind statis */}
+              <i style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+            </span>
+          </p>
+        )}
       <dl>
         <dt>Confidence</dt>
         <dd>{card.confidence === null ? "null (input manual)" : card.confidence}</dd>
@@ -41,7 +51,8 @@ export function WasteCardView({ card }: { card: WasteCard }) {
         )}
         {card.status === "sinyal" && <dd>Sinyal, bukan bukti selera</dd>}
       </dl>
-    </article>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -57,9 +68,8 @@ export function WastePanel({ batchId, panel, loading, error }: {
   if (!panel) return <p className="hint">Belum ada data sisa kiriman ini.</p>;
   return (
     <div
-      className="grid"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2"
       data-testid="o01-panel"
-      style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
       aria-label="Panel evidence O01"
     >
       {panel.cards.map((c) => (
@@ -78,45 +88,57 @@ export function WastePredictionCard({ pred, loading, error, disabled }: {
   const [show, setShow] = useState(false);
   if (disabled || (!loading && !pred && !error)) {
     return (
-      <div className="card" data-testid="o01-predictor-disabled">
-        <h3>Prediksi sisa</h3>
-        <p className="hint">Prediktor belum aktif untuk batch ini.</p>
-      </div>
+      <Card data-testid="o01-predictor-disabled">
+        <CardHeader>
+          <CardTitle>Prediksi sisa</CardTitle>
+          <CardDescription>Prediktor belum aktif untuk batch ini.</CardDescription>
+        </CardHeader>
+      </Card>
     );
   }
-  if (loading) return <p className="hint">Memuat prediksi…</p>;
+  if (loading) return <Skeleton className="h-16 w-full" aria-label="Memuat prediksi" />;
   if (error) return <p className="hint" role="alert">Prediksi belum bisa dilihat. Coba lagi.</p>;
   if (!pred) return null;
   if (pred.prediksi === null) {
     return (
-      <div className="card" data-testid="o01-predictor-null">
-        <h3>Prediksi sisa</h3>
-        <p className="hint">Prediksi belum tersedia ({pred.alasan_prediksi_null || "prediktor_belum_terdaftar"}). Tanpa fallback diam-diam.</p>
-        <p>Sumber data: {pred.sumber_data}</p>
-      </div>
+      <Card data-testid="o01-predictor-null">
+        <CardHeader>
+          <CardTitle>Prediksi sisa</CardTitle>
+          <CardDescription>Prediksi belum tersedia ({pred.alasan_prediksi_null || "prediktor_belum_terdaftar"}). Tanpa fallback diam-diam.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="hint">Sumber data: {pred.sumber_data}</p>
+        </CardContent>
+      </Card>
     );
   }
   return (
-    <div className="card" data-testid="o01-predictor">
-      <header style={{ display: "flex", justifyContent: "space-between" }}>
-        <h3>Prediksi sisa</h3>
-        <span className="badge warn">{pred.label || "Prediksi saran, bukan fakta"}</span>
-      </header>
-      <button className="btn" onClick={() => setShow(!show)} aria-expanded={show}>
+    <Card data-testid="o01-predictor">
+      <CardHeader>
+        <CardTitle>Prediksi sisa</CardTitle>
+        <CardDescription>
+          <Badge variant="secondary">{pred.label || "Prediksi saran, bukan fakta"}</Badge>
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+      <Button variant="secondary" onClick={() => setShow(!show)} aria-expanded={show}>
         {show ? "Sembunyikan" : "Lihat p10/p50/p90"}
-      </button>
+      </Button>
       {show && (
-        <table>
-          <thead><tr><th>Kuadran</th><th>p10</th><th>p50</th><th>p90</th></tr></thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow><TableHead>Kuadran</TableHead><TableHead>p10</TableHead><TableHead>p50</TableHead><TableHead>p90</TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
             {Object.entries(pred.prediksi).map(([k, v]) => (
-              <tr key={k}><td>{k}</td><td>{v.p10}</td><td>{v.p50}</td><td>{v.p90}</td></tr>
+              <TableRow key={k}><TableCell>{k}</TableCell><TableCell className="tnum">{v.p10}</TableCell><TableCell className="tnum">{v.p50}</TableCell><TableCell className="tnum">{v.p90}</TableCell></TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       )}
       <p className="hint">Sumber data: {pred.sumber_data} · Model: {pred.model_id || "-"}</p>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -124,21 +146,23 @@ export function WasteTrendChart({ points }: { points: Array<{ tanggal: string; q
   if (!points.length) return <p className="hint">Belum ada data tren.</p>;
   return (
     <div data-testid="o01-trend">
-      <table>
-        <thead><tr><th>Tanggal</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>n</th></tr></thead>
-        <tbody>
+      <Table>
+        <TableHeader>
+          <TableRow><TableHead>Tanggal</TableHead><TableHead>Q1</TableHead><TableHead>Q2</TableHead><TableHead>Q3</TableHead><TableHead>Q4</TableHead><TableHead>n</TableHead></TableRow>
+        </TableHeader>
+        <TableBody>
           {points.map((p) => (
-            <tr key={p.tanggal}>
-              <td>{p.tanggal}</td>
-              <td>{p.q1 === null ? "null" : p.q1}</td>
-              <td>{p.q2 === null ? "null" : p.q2}</td>
-              <td>{p.q3 === null ? "null" : p.q3}</td>
-              <td>{p.q4 === null ? "null" : p.q4}</td>
-              <td>{p.n}</td>
-            </tr>
+            <TableRow key={p.tanggal}>
+              <TableCell>{p.tanggal}</TableCell>
+              <TableCell className="tnum">{p.q1 === null ? "null" : p.q1}</TableCell>
+              <TableCell className="tnum">{p.q2 === null ? "null" : p.q2}</TableCell>
+              <TableCell className="tnum">{p.q3 === null ? "null" : p.q3}</TableCell>
+              <TableCell className="tnum">{p.q4 === null ? "null" : p.q4}</TableCell>
+              <TableCell className="tnum">{p.n}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       <p className="hint">Hari tanpa data bernilai null, bukan 0.</p>
     </div>
   );

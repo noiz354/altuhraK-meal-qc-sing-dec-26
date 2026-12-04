@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>Dapur — diagnostik</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:780px;margin:32px auto;padding:0 16px;line-height:1.5}
+pre{background:#111;color:#0f0;padding:12px;border-radius:8px;overflow:auto}
+code{background:#tokyo-night}
+.ok{color:#080}.err{color:#c00}.warn{color:#a60}
+table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px 10px}
+a{color:#06c}
+</style></head><body>
+<h1>Dapur — diagnostik modul</h1>
+<p>Untuk: <a href="https://mealqc-dapur-y2jqszlg4q-et.a.run.app/">mealqc-dapur-y2jqszlg4q-et.a.run.app</a>
+· API: <a href="https://mealqc-api-y2jqszlg4q-et.a.run.app/v1/health">/v1/health</a></p>
+<p id="status">Menjalankan cek…</p>
+<table><tr><th>Cek</th><th>Hasil</th></tr>
+<tr><td>HTML bisa dimuat</td><td id="c1">…</td></tr>
+<tr><td>JS bundle bisa dimuat</td><td id="c2">…</td></tr>
+<tr><td>Specifiers tidak ter-resolve</td><td id="c3">…</td></tr>
+<tr><td>API /v1/health</td><td id="c4">…</td></tr>
+</table>
+<h2>Detail</h2><pre id="log">…</pre>
+<script>
+const log=[];
+function L(s){log.push(s);document.getElementById('log').textContent=log.join('\n')}
+async function run(){
+  L('memulai…');
+  try{
+    const r=await fetch('https://mealqc-dapur-y2jqszlg4q-et.a.run.app/');
+    L('HTML: '+r.status+' '+r.headers.get('content-type'));
+    document.getElementById('c1').innerHTML='<span class="ok">OK '+r.status+'</span>';
+    const t=await r.text();
+    const m=t.match(/assets\/index-[^"]+\.js/);
+    if(m){
+      L('bundle: '+m[0]);
+      const r2=await fetch('https://mealqc-dapur-y2jqszlg4q-et.a.run.app/'+m[0]);
+      L('bundle status: '+r2.status);
+      document.getElementById('c2').innerHTML='<span class="ok">OK '+r2.status+'</span>';
+      const js=await r2.text();
+      const specs=[...js.matchAll(/(?:from|import\()\s*["\']([^"\']+)["\']/g)].map(x=>x[1]).filter(s=>!s.startsWith('/')&&!s.startsWith('data:')&&!s.startsWith('http')&&s!=='');
+      const bad=[...new Set(specs)].filter(s=>s.includes('docs/')||s.includes('../')||s.startsWith('./'));
+      L('specifiers unik: '+[...new Set(specs)].slice(0,20).join(', '));
+      L('buruk: '+bad.join(', '));
+      document.getElementById('c3').innerHTML= bad.length? '<span class="err">BURUK: '+bad.join('<br>')+'</span>' : '<span class="ok">bersih</span>';
+      if(bad.length) document.getElementById('status').innerHTML='<b class="err">Terjadi error: '+bad[0]+'</b>';
+      else document.getElementById('status').innerHTML='<b class="ok">Semua OK</b>';
+    }
+  }catch(e){L('ERROR fetch: '+e.message)}
+  try{
+    const r=await fetch('https://mealqc-api-y2jqszlg4q-et.a.run.app/v1/health');
+    const j=await r.json();
+    L('API health: '+JSON.stringify(j));
+    document.getElementById('c4').innerHTML='<span class="ok">'+j.status+' · db '+j.db+'</span>';
+  }catch(e){
+    L('API error: '+e.message);
+    document.getElementById('c4').innerHTML='<span class="err">gagal</span>';
+  }
+}
+run();
+</script></body></html>

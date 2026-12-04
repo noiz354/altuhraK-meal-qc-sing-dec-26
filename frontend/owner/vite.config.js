@@ -1,11 +1,17 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { VitePWA } from 'vite-plugin-pwa'
 import tailwindcss from '@tailwindcss/vite'
 
-export default defineConfig({
+// Target API dev: .env.local (tidak di-commit) boleh berisi
+//   VITE_API_TARGET=https://<backend-prototipe>   VITE_API_KEY=<key>
+// supaya data lokal sama dengan prototipe yang sudah di-deploy (satu data).
+export default defineConfig(({ mode }) => {
+const env = { ...loadEnv(mode, process.cwd(), ''), ...process.env }
+const apiTarget = env.VITE_API_TARGET || 'http://localhost:8017'
+return {
   resolve: { alias: { "@shared": path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../shared/packages") } },
   plugins: [
     tailwindcss(),
@@ -38,14 +44,24 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/v1': process.env.VITE_API_TARGET || 'http://localhost:8017',
-      '/hls': process.env.VITE_HLS_TARGET || 'http://localhost:8888',
+      // changeOrigin: Cloud Run menolak Host localhost; secure untuk https.
+      '/v1': { target: apiTarget, changeOrigin: true, secure: true },
+      '/hls': {
+        target: env.VITE_HLS_TARGET || 'http://localhost:19888',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/hls/, ''),
+      },
     },
   },
   preview: {
     proxy: {
-      '/v1': process.env.VITE_API_TARGET || 'http://localhost:8017',
-      '/hls': process.env.VITE_HLS_TARGET || 'http://localhost:8888',
+      '/v1': { target: apiTarget, changeOrigin: true, secure: true },
+      '/hls': {
+        target: env.VITE_HLS_TARGET || 'http://localhost:19888',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/hls/, ''),
+      },
     },
   },
+}
 })

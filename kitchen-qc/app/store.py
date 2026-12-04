@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS qc_records (
   evidence JSONB NOT NULL,
   model TEXT NOT NULL,
   prompt_version TEXT NOT NULL,
-  gate TEXT NOT NULL
+  gate TEXT NOT NULL,
+  batch_id TEXT
 );
 CREATE TABLE IF NOT EXISTS photo_uploads (
   id TEXT PRIMARY KEY,
@@ -155,6 +156,12 @@ CREATE TABLE IF NOT EXISTS invoice_payments (
   invoice_id TEXT PRIMARY KEY, status TEXT NOT NULL,
   paid_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL
 );
+-- F04 pengajuan pemerintah: status bayar instansi + janji bayar (aditif).
+CREATE TABLE IF NOT EXISTS invoice_pengajuan (
+  invoice_id TEXT PRIMARY KEY, status_bayar TEXT NOT NULL DEFAULT 'diajukan',
+  janji_bayar_tanggal TEXT, catatan TEXT,
+  diajukan_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL
+);
 -- CCTV-03: kamera dapur + alert YOLO (dedup 30 dtk per camera+zone via dedup_key).
 CREATE TABLE IF NOT EXISTS cameras (
   id TEXT PRIMARY KEY, dapur_id TEXT NOT NULL, name TEXT NOT NULL,
@@ -171,10 +178,26 @@ CREATE TABLE IF NOT EXISTS alerts (
 );
 CREATE INDEX IF NOT EXISTS idx_alerts_camera_created ON alerts(camera_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_alerts_zone_created ON alerts(zone, created_at DESC);
+-- Discovery kamera live: snapshot terakhir per kamera (tanpa ketik ID).
+CREATE TABLE IF NOT EXISTS cctv_snapshots (
+  camera_id TEXT PRIMARY KEY REFERENCES cameras(id) ON DELETE CASCADE,
+  frame_id TEXT NOT NULL, captured_at TIMESTAMPTZ NOT NULL
+);
 CREATE TABLE IF NOT EXISTS coldchain_readings (
   id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, suhu_c DOUBLE PRECISION NOT NULL,
   pelanggaran INTEGER NOT NULL, ts TEXT NOT NULL
 );
+-- Klip dapur + digest kepatuhan (record + digest untuk frontend/dapur).
+CREATE TABLE IF NOT EXISTS compliance_videos (
+  id TEXT PRIMARY KEY, sppg_id TEXT NOT NULL, filename TEXT NOT NULL,
+  bytes INTEGER NOT NULL DEFAULT 0, duration_s DOUBLE PRECISION NOT NULL DEFAULT 0,
+  job_id TEXT, created_at TIMESTAMPTZ NOT NULL
+);
+CREATE TABLE IF NOT EXISTS compliance_results (
+  id TEXT PRIMARY KEY, video_id TEXT NOT NULL REFERENCES compliance_videos(id) ON DELETE CASCADE,
+  hasil JSONB NOT NULL DEFAULT '{}', created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_compliance_results_video ON compliance_results(video_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS idempotency_keys (
   key TEXT PRIMARY KEY, body_hash TEXT NOT NULL, response TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL
 );
@@ -183,6 +206,42 @@ CREATE TABLE IF NOT EXISTS invoices (
   rows JSONB NOT NULL, total_rp INTEGER NOT NULL, basis TEXT NOT NULL,
   idempotency_key TEXT, created_at TIMESTAMPTZ NOT NULL
 );
+-- Trace supplier Fase 1 (0009): 1 invoice = 1 supplier + bayar supplier + susut.
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS supplier_id TEXT;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_invoices_supplier') THEN
+    ALTER TABLE invoices
+      ADD CONSTRAINT fk_invoices_supplier
+      FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE RESTRICT
+      NOT VALID;
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_invoices_supplier ON invoices(supplier_id);
+CREATE TABLE IF NOT EXISTS supplier_payments (
+  invoice_id TEXT PRIMARY KEY REFERENCES invoices(id) ON DELETE CASCADE,
+  supplier_id TEXT NOT NULL REFERENCES suppliers(supplier_id) ON DELETE RESTRICT,
+  total_rp INTEGER NOT NULL CHECK (total_rp >= 0),
+  metode TEXT NOT NULL DEFAULT 'transfer',
+  status TEXT NOT NULL DEFAULT 'lunas' CHECK (status IN ('lunas', 'batal')),
+  paid_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_supplier_payments_supplier ON supplier_payments(supplier_id, paid_at);
+CREATE TABLE IF NOT EXISTS bahan_susut (
+  id TEXT PRIMARY KEY,
+  supplier_id TEXT NOT NULL REFERENCES suppliers(supplier_id) ON DELETE RESTRICT,
+  bahan_kode TEXT NOT NULL,
+  satuan TEXT NOT NULL CHECK (satuan IN ('g','kg','ml','L','pcs','sdm','sdt')),
+  terima NUMERIC NOT NULL CHECK (terima >= 0),
+  pakai NUMERIC NOT NULL CHECK (pakai >= 0),
+  sisa_opname NUMERIC NOT NULL CHECK (sisa_opname >= 0),
+  susut NUMERIC NOT NULL,
+  invoice_id TEXT REFERENCES invoices(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  CHECK (susut = terima - pakai - sisa_opname)
+);
+CREATE INDEX IF NOT EXISTS idx_bahan_susut_supplier ON bahan_susut(supplier_id, bahan_kode, created_at);
 -- AT-06: field aditif OCR per baris + revisi append-only.
 -- `invoice_revisions` menyimpan hasil koreksi; `invoices.rows` = hasil OCR asli.
 CREATE TABLE IF NOT EXISTS invoice_revisions (
@@ -459,6 +518,13 @@ def _run_migrations(cur) -> None:
 
     mig_dir = Path(os.environ.get("MIGRATIONS_DIR", "kitchen-qc/migrations"))
     if not mig_dir.is_dir():
+        # Server dev dijalankan dari kitchen-qc/ (AGENTS.md §2), jadi path relatif
+        # di atas tidak ketemu dan migrasi dilewati diam-diam. Fallback: folder
+        # migrations di sebelah app/ (kitchen-qc/migrations).
+        alt = Path(__file__).resolve().parents[1] / "migrations"
+        if alt.is_dir():
+            mig_dir = alt
+    if not mig_dir.is_dir():
         return
     cur.execute(
         "CREATE TABLE IF NOT EXISTS schema_migrations ("
@@ -500,10 +566,34 @@ def connect(dsn: str | None = None) -> psycopg.Connection:
             # 'tuple concurrently updated'. Advisory lock transaksi saja.
             cur.execute("SELECT pg_advisory_xact_lock(424242)")
             cur.execute("SET LOCAL lock_timeout = '3s'")
+            # pgvector + pgcrypto HARUS ada sebelum SCHEMA (O1). Schema hardcode
+            # vector(1024) di baris ~324/~335 dan index HNSW; tanpa CREATE EXTENSION
+            # tabel sop_chunks/semantic_cache gagal UndefinedObject.
+            # Lokalnya lolos karena image pgvector/pgvector:pg17; di Cloud SQL
+            # extension tidak otomatis aktif, jadi dipasang di sini (idempoten).
+            # CREATE EXTENSION adalah akses database-level; user app mealqc
+            # boleh melakukannya di database mealqc (Cloud SQL/ Postgres).
+            cur.execute("CREATE EXTENSION IF NOT EXISTS vector")
+            cur.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
             cur.execute(SCHEMA)
             # Migrasi ringan untuk kolom yang ditambahkan setelah tabel dibuat:
             # tambahkan bila belum ada (idempoten).
             cur.execute("ALTER TABLE live_frames ADD COLUMN IF NOT EXISTS record_id TEXT")
+            # Triase batch (F08/AI triage): qc_records harus tahu batch asalnya.
+            # DB lama belum punya kolom ini -> endpoint /v1/triage/{batch_id} 500.
+            # Nullable: baris lama tidak punya batch; ADD COLUMN tanpa default = metadata-only.
+            cur.execute("ALTER TABLE qc_records ADD COLUMN IF NOT EXISTS batch_id TEXT")
+            cur.execute("CREATE INDEX IF NOT EXISTS idx_qc_records_batch "
+                        "ON qc_records(batch_id, created_at DESC)")
+            # CCTV-02: kolom alert YOLO untuk DB lama (tabel alerts sesi paralel tanpa kolom ini).
+            cur.execute("ALTER TABLE alerts ADD COLUMN IF NOT EXISTS alert TEXT")
+            # VLM segmen: kolom hasil JSON untuk DB lama sesi paralel (skema verdict terpisah).
+            cur.execute("ALTER TABLE compliance_results ADD COLUMN IF NOT EXISTS hasil JSONB NOT NULL DEFAULT '{}'")
+            for col in ("worker_id", "verdict", "confidence", "model", "prompt_version", "gate"):
+                try:
+                    cur.execute(f"ALTER TABLE compliance_results ALTER COLUMN {col} DROP NOT NULL")
+                except Exception:
+                    conn.rollback()
             # AT-07 alert manual (teks bebas pengawas, tanpa skor orang).
             cur.execute("""CREATE TABLE IF NOT EXISTS live_alerts (
               id TEXT PRIMARY KEY, camera_id TEXT NOT NULL, teks TEXT NOT NULL,
@@ -642,13 +732,16 @@ def append_audit(conn, record_id: str, event: str) -> str:
             (record_id, event, prev, row_hash, created_at))
     return row_hash
 
-def save_result(conn, *, verdict, confidence, evidence, model, prompt_version, gate):
+def save_result(conn, *, verdict, confidence, evidence, model, prompt_version, gate, batch_id=None):
     record_id = uuid.uuid4().hex
     with conn.cursor() as cur:
+        # Kolom eksplisit: urutan fisik berbeda antara DB baru (CREATE TABLE) dan
+        # DB lama (batch_id ditambahkan via ALTER di akhir).
         cur.execute(
-            "INSERT INTO qc_records VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+            "INSERT INTO qc_records(id, created_at, verdict, confidence, evidence, model, "
+            "prompt_version, gate, batch_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (record_id, _now(), verdict, confidence, json.dumps(list(evidence)),
-             model, prompt_version, gate))
+             model, prompt_version, gate, batch_id))
     append_audit(conn, record_id, "qc_result_created")
     conn.commit()
     return record_id
@@ -682,6 +775,18 @@ def get_qc_verdict(conn, record_id):
         return None
     return {"id": r[0], "verdict": r[1], "confidence": r[2], "evidence": list(r[3]) if r[3] else [],
             "model": r[4], "prompt_version": r[5], "gate": r[6], "created_at": str(r[7])}
+
+def create_inspection(conn, inspection_id: str, batch_id: str = "") -> str:
+    """Daftarkan inspeksi (POST /v1/inspection) supaya estimate bisa menjawab 404.
+
+    Tanpa baris ini inspection_id hanya hidup di respons; estimate lalu meng-upsert
+    baris untuk id apa pun (audit 2026-12-02 §3 ID-17).
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO inspections(id, created_at, batch_id) VALUES (%s,%s,%s) "
+            "ON CONFLICT(id) DO NOTHING", (inspection_id, _now(), batch_id or ""))
+    return inspection_id
 
 def save_inspection_estimate(conn, *, inspection_id, batch_id, quarter, human_band, human_note):
     with conn.cursor() as cur:
@@ -864,6 +969,56 @@ def create_sppg(conn, nama, alamat, kapasitas_per_hari):
     conn.commit()
     return sid
 
+def _sppg_row(r) -> dict:
+    return {"id": r[0], "nama": r[1], "alamat": r[2],
+            "kapasitas_per_hari": r[3], "status": r[4]}
+
+def list_sppg(conn) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, nama, alamat, kapasitas_per_hari, status FROM sppg ORDER BY nama")
+        return [_sppg_row(r) for r in cur.fetchall()]
+
+def get_sppg(conn, sppg_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, nama, alamat, kapasitas_per_hari, status FROM sppg WHERE id=%s", (sppg_id,))
+        r = cur.fetchone()
+        return _sppg_row(r) if r else None
+
+def update_sppg(conn, sppg_id: str, **fields) -> dict | None:
+    allowed = {"nama", "alamat", "kapasitas_per_hari"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed or v is None:
+            continue
+        sets.append(f"{k}=%s")
+        vals.append(v)
+    if not sets:
+        return get_sppg(conn, sppg_id)
+    if "kapasitas_per_hari" in fields and fields["kapasitas_per_hari"] is not None:
+        if int(fields["kapasitas_per_hari"]) < 1:
+            raise ValueError("kapasitas_per_hari minimal 1")
+    with conn.cursor() as cur:
+        cur.execute(f"UPDATE sppg SET {', '.join(sets)} WHERE id=%s", (*vals, sppg_id))
+        gone = cur.rowcount == 0
+    conn.commit()
+    return None if gone else get_sppg(conn, sppg_id)
+
+def delete_sppg(conn, sppg_id: str) -> str:
+    """Hapus SPPG. Return 'deleted' | 'not_found' | 'has_schools' | 'has_batches'."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM sppg WHERE id=%s", (sppg_id,))
+        if not cur.fetchone():
+            return "not_found"
+        cur.execute("SELECT 1 FROM schools WHERE sppg_id=%s LIMIT 1", (sppg_id,))
+        if cur.fetchone():
+            return "has_schools"
+        cur.execute("SELECT 1 FROM batches WHERE sppg_id=%s LIMIT 1", (sppg_id,))
+        if cur.fetchone():
+            return "has_batches"
+        cur.execute("DELETE FROM sppg WHERE id=%s", (sppg_id,))
+    conn.commit()
+    return "deleted"
+
 def create_school(conn, nama, sppg_id, kuota_porsi_per_hari):
     sid = "SCH-" + uuid.uuid4().hex[:6].upper()
     with conn.cursor() as cur:
@@ -871,6 +1026,197 @@ def create_school(conn, nama, sppg_id, kuota_porsi_per_hari):
                     (sid, nama, sppg_id, kuota_porsi_per_hari, "terdaftar", _now()))
     conn.commit()
     return sid
+
+def list_school_ids(conn) -> list[str]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id FROM schools")
+        return [r[0] for r in cur.fetchall()]
+
+def list_schools(conn, sppg_id: str | None = None, q: str | None = None, limit: int = 50) -> list[dict]:
+    """Daftar sekolah, filter opsional sppg_id + cari nama/id (q).
+
+    q = substring case-insensitive pada id/nama (ILIKE %q%), untuk picker
+    sekolah tanpa ketik ID (P0 #2). limit dibatasi agar daftar HP tetap ringan.
+    """
+    like = f"%{(q or '').strip()}%"
+    with conn.cursor() as cur:
+        if sppg_id and q and q.strip():
+            cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools "
+                        "WHERE sppg_id=%s AND (id ILIKE %s OR nama ILIKE %s) ORDER BY nama LIMIT %s",
+                        (sppg_id, like, like, limit))
+        elif sppg_id:
+            cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools "
+                        "WHERE sppg_id=%s ORDER BY nama", (sppg_id,))
+        elif q and q.strip():
+            cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools "
+                        "WHERE id ILIKE %s OR nama ILIKE %s ORDER BY nama LIMIT %s",
+                        (like, like, limit))
+        else:
+            cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools ORDER BY nama")
+        return [{"id": r[0], "nama": r[1], "sppg_id": r[2],
+                 "kuota_porsi_per_hari": r[3], "status": r[4]} for r in cur.fetchall()]
+
+def get_school(conn, school_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, nama, sppg_id, kuota_porsi_per_hari, status FROM schools WHERE id=%s", (school_id,))
+        r = cur.fetchone()
+        if not r:
+            return None
+        return {"id": r[0], "nama": r[1], "sppg_id": r[2],
+                "kuota_porsi_per_hari": r[3], "status": r[4]}
+
+def update_school(conn, school_id: str, **fields) -> dict | None:
+    allowed = {"nama", "sppg_id", "kuota_porsi_per_hari"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed or v is None:
+            continue
+        sets.append(f"{k}=%s")
+        vals.append(v)
+    if not sets:
+        return get_school(conn, school_id)
+    if "kuota_porsi_per_hari" in fields and fields["kuota_porsi_per_hari"] is not None:
+        if int(fields["kuota_porsi_per_hari"]) < 1:
+            raise ValueError("kuota_porsi_per_hari minimal 1")
+    with conn.cursor() as cur:
+        cur.execute(f"UPDATE schools SET {', '.join(sets)} WHERE id=%s", (*vals, school_id))
+        gone = cur.rowcount == 0
+    conn.commit()
+    return None if gone else get_school(conn, school_id)
+
+def delete_school(conn, school_id: str) -> str:
+    """Hapus sekolah. Return 'deleted' | 'not_found' | 'has_batches'."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM schools WHERE id=%s", (school_id,))
+        if not cur.fetchone():
+            return "not_found"
+        cur.execute("SELECT 1 FROM batches WHERE school_id=%s LIMIT 1", (school_id,))
+        if cur.fetchone():
+            return "has_batches"
+        cur.execute("DELETE FROM schools WHERE id=%s", (school_id,))
+    conn.commit()
+    return "deleted"
+
+
+def delete_batch(conn, batch_id: str) -> str:
+    """Hapus batch + data anak yang menunjuk batch_id (tidak ada FK DB).
+
+    Dipakai untuk membersihkan batch yatim/salah seed (mis. school_id hantu).
+    Return 'deleted' | 'not_found'.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM batches WHERE batch_id=%s", (batch_id,))
+        if not cur.fetchone():
+            return "not_found"
+        # Anak yang menunjuk batch_id (tanpa FK, bersihkan manual).
+        # Daftar tabel dari information_schema (milik DB sendiri, bukan input
+        # user) — identifier dikutip ganda, nilai tetap parameter %s.
+        cur.execute("""SELECT table_name FROM information_schema.columns
+                       WHERE table_schema='public' AND column_name='batch_id'""")
+        for (tbl,) in cur.fetchall():
+            if tbl == "batches":
+                continue
+            cur.execute(f'DELETE FROM "{tbl}" WHERE batch_id=%s', (batch_id,))
+        cur.execute("DELETE FROM batches WHERE batch_id=%s", (batch_id,))
+    conn.commit()
+    return "deleted"
+
+# --- Target kuota + diet per sekolah (F13/F24, agregat P4 tanpa nama) ---
+DIET_ALERGI_KEYS = ("kacang", "susu_sapi", "telur", "gluten", "seafood", "kedelai")
+
+def _diet_row(r) -> dict:
+    alergi = r[5] if isinstance(r[5], dict) else (json.loads(r[5] or "{}") if r[5] else {})
+    diet_lain = r[6] if isinstance(r[6], dict) else (json.loads(r[6] or "{}") if r[6] else {})
+    return {"school_id": r[0], "total_siswa": r[1], "target_porsi_harian": r[2],
+            "halal_saja": bool(r[3]), "jumlah_non_halal": r[4],
+            "vegetarian": r[7] if len(r) > 7 else 0,
+            "alergi": alergi, "diet_lain": diet_lain,
+            "catatan": r[8] if len(r) > 8 else "",
+            "updated_at": r[9] if len(r) > 9 else r[7] if len(r) > 7 else None}
+
+def _validate_diet_targets(school: dict | None, total_siswa: int, target_porsi: int,
+                           halal_saja: bool, jumlah_non_halal: int,
+                           alergi: dict, catatan: str) -> None:
+    if school and target_porsi > int(school.get("kuota_porsi_per_hari") or 0):
+        raise ValueError("target_porsi_harian melebihi kuota_porsi_per_hari")
+    if halal_saja and jumlah_non_halal != 0:
+        raise ValueError("halal_saja=true maka jumlah_non_halal harus 0")
+    if not halal_saja and jumlah_non_halal > total_siswa:
+        raise ValueError("jumlah_non_halal melebihi total_siswa")
+    for k, v in (alergi or {}).items():
+        if k not in DIET_ALERGI_KEYS:
+            raise ValueError(f"alergi tidak dikenal: {k}")
+        if int(v) < 0 or int(v) > total_siswa:
+            raise ValueError(f"alergi {k} di luar 0..total_siswa")
+    if not halal_saja and not (catatan or "").strip():
+        raise ValueError("catatan wajib bila halal_saja=false")
+
+def get_school_targets(conn, school_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT school_id, total_siswa, target_porsi_harian, halal_saja, "
+                        "jumlah_non_halal, alergi, diet_lain, vegetarian, catatan, updated_at "
+                        "FROM school_diet_targets WHERE school_id=%s", (school_id,))
+        except Exception:
+            conn.rollback()
+            return None
+        r = cur.fetchone()
+        return _diet_row(r) if r else None
+
+def put_school_targets(conn, school_id: str, *, total_siswa: int, target_porsi_harian: int,
+                       halal_saja: bool = True, jumlah_non_halal: int = 0,
+                       vegetarian: int = 0, alergi: dict | None = None,
+                       diet_lain: dict | None = None, catatan: str = "") -> dict:
+    school = get_school(conn, school_id)
+    if school is None:
+        raise KeyError("not_found")
+    alergi = dict(alergi or {})
+    diet_lain = dict(diet_lain or {})
+    _validate_diet_targets(school, int(total_siswa), int(target_porsi_harian),
+                           bool(halal_saja), int(jumlah_non_halal), alergi, catatan or "")
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO school_diet_targets(school_id, total_siswa, target_porsi_harian, halal_saja, "
+            "jumlah_non_halal, alergi, diet_lain, vegetarian, catatan, updated_at) "
+            "VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s,%s) "
+            "ON CONFLICT (school_id) DO UPDATE SET total_siswa=EXCLUDED.total_siswa, "
+            "target_porsi_harian=EXCLUDED.target_porsi_harian, halal_saja=EXCLUDED.halal_saja, "
+            "jumlah_non_halal=EXCLUDED.jumlah_non_halal, alergi=EXCLUDED.alergi, "
+            "diet_lain=EXCLUDED.diet_lain, vegetarian=EXCLUDED.vegetarian, "
+            "catatan=EXCLUDED.catatan, updated_at=EXCLUDED.updated_at",
+            (school_id, int(total_siswa), int(target_porsi_harian), bool(halal_saja),
+             int(jumlah_non_halal), json.dumps(alergi, ensure_ascii=False),
+             json.dumps(diet_lain, ensure_ascii=False), int(vegetarian), catatan or "", _now()))
+    conn.commit()
+    return get_school_targets(conn, school_id)
+
+def get_school_diet_summary(conn, school_id: str) -> dict | None:
+    school = get_school(conn, school_id)
+    if school is None:
+        return None
+    targets = get_school_targets(conn, school_id)
+    pantangan: dict[str, int] = {}
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT kategori, COUNT(*) FROM pantangan WHERE school_id=%s GROUP BY kategori", (school_id,))
+            for k, n in cur.fetchall():
+                pantangan[str(k)] = int(n)
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        pantangan = {}
+    selisih, warnings = {}, []
+    if targets:
+        for k, v in (targets.get("alergi") or {}).items():
+            s = int(v or 0) - int(pantangan.get(k, 0))
+            selisih[k] = s
+            if s > 0:
+                warnings.append(f"pantangan {k} tercatat {pantangan.get(k, 0)} < target {v} — cek input F24")
+    gate = "needs_review" if warnings or targets is None else "auto"
+    return {"school_id": school_id, "targets": targets, "pantangan_tercatat": pantangan,
+            "selisih_vs_target": selisih, "warning": warnings, "gate": gate}
 
 # --- F14/F15/F19/F21: rute, jadwal, evaluasi supplier, pembayaran ---
 def upsert_route(conn, sppg_id, supplier, sekolah_ids, suppliers=None):
@@ -967,6 +1313,29 @@ def list_schedules(conn, sppg_id, date_from, date_to):
     return [{"sppg_id": r[0], "tanggal": r[1], "menu": r[2], "porsi": r[3]} for r in rows]
 
 
+def get_supplier(conn, supplier_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT supplier_id, nama, sppg_id, kontak, aktif FROM suppliers WHERE supplier_id=%s",
+                    (supplier_id,))
+        r = cur.fetchone()
+    if not r:
+        return None
+    return {"supplier_id": r[0], "nama": r[1], "sppg_id": r[2], "kontak": r[3], "aktif": bool(r[4])}
+
+def ensure_supplier(conn, supplier_id: str, nama: str = "", sppg_id: str | None = None) -> dict:
+    """Daftarkan pemasok bila belum ada (idempoten, tidak menimpa nama lama).
+
+    Dipakai POST /v1/suppliers/{id}/evals: eval pertama untuk nama baru tetap
+    boleh, tanpa perlu endpoint pendaftaran terpisah (OQ-11).
+    """
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO suppliers(supplier_id, nama, sppg_id) VALUES (%s,%s,%s) "
+            "ON CONFLICT (supplier_id) DO NOTHING",
+            (supplier_id, (nama or supplier_id).strip() or supplier_id, sppg_id))
+    conn.commit()
+    return get_supplier(conn, supplier_id) or {}
+
 def add_supplier_eval(conn, supplier_id, hasil, catatan=""):
     eid = uuid.uuid4().hex
     with conn.cursor() as cur:
@@ -984,17 +1353,357 @@ def list_supplier_evals(conn, supplier_id):
     return [{"id": r[0], "supplier_id": r[1], "hasil": r[2], "catatan": r[3], "created_at": r[4]} for r in rows]
 
 
-def pay_invoice(conn, invoice_id):
-    """Tandai nota dibayar; idempoten (sudah dibayar -> kembalikan status sama)."""
+def save_cctv_alert(conn, *, camera_id, zone, class_, confidence, bbox_seq, dedup_key, alert=None):
+    """Tulis alert YOLO; dedup_key sama -> return None (tidak ganda).
+
+    Kolom `alert` opsional: DB lama sesi paralel tanpa kolom ini -> simpan
+    tanpa kolom (tidak 503), teks alert tetap masuk sinyal batch.
+    """
+    import uuid as _uuid
+    aid = _uuid.uuid4().hex
+    try:
+        with conn.cursor() as cur:
+            try:
+                cur.execute("INSERT INTO alerts(id,camera_id,zone,class,confidence,bbox_seq,dedup_key,alert,created_at) "
+                            "VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s)",
+                            (aid, camera_id, zone, class_, float(confidence),
+                             __import__("json").dumps(bbox_seq), dedup_key, alert, _now()))
+            except Exception:
+                conn.rollback()
+                cur.execute("INSERT INTO alerts(id,camera_id,zone,class,confidence,bbox_seq,dedup_key,created_at) "
+                            "VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s,%s)",
+                            (aid, camera_id, zone, class_, float(confidence),
+                             __import__("json").dumps(bbox_seq), dedup_key, _now()))
+        conn.commit()
+        return aid
+    except Exception:
+        conn.rollback()
+        return None
+
+
+def list_cctv_alerts(conn, camera_id=None, limit=50):
     with conn.cursor() as cur:
-        cur.execute("SELECT status FROM invoice_payments WHERE invoice_id=%s", (invoice_id,))
-        seen = cur.fetchone()
-        if seen:
-            return {"invoice_id": invoice_id, "status": seen[0]}
-        cur.execute("INSERT INTO invoice_payments VALUES (%s,'dibayar',%s,%s)",
-                    (invoice_id, _now(), _now()))
+        if camera_id:
+            cur.execute("SELECT id,camera_id,zone,class,confidence,bbox_seq,dedup_key,created_at "
+                        "FROM alerts WHERE camera_id=%s ORDER BY created_at DESC LIMIT %s", (camera_id, limit))
+        else:
+            cur.execute("SELECT id,camera_id,zone,class,confidence,bbox_seq,dedup_key,created_at "
+                        "FROM alerts ORDER BY created_at DESC LIMIT %s", (limit,))
+        rows = cur.fetchall()
+    return [{"eventId": r[0], "cameraId": r[1], "zone": r[2], "type": "person_detected",
+             "class": r[3], "confidence": r[4], "bbox_seq": r[5], "dedupeKey": r[6],
+             "occurredAt": r[7].isoformat() if r[7] else None,
+             "model": "yolov8n-coco", "source": "worker"} for r in rows]
+
+
+def list_cameras(conn):
+    with conn.cursor() as cur:
+        cur.execute("SELECT id,dapur_id,name,rtsp_url,hls_url,webrtc_url,zone,enabled FROM cameras ORDER BY id")
+        rows = cur.fetchall()
+    return [{"id": r[0], "dapur_id": r[1], "name": r[2], "rtsp_url": r[3],
+             "hls_url": r[4], "webrtc_url": r[5], "zone": r[6], "enabled": bool(r[7])} for r in rows]
+
+
+def ensure_camera(conn, camera_id: str, *, dapur_id: str = "SPPG-01",
+                  zone: str = "dapur", started_by: str | None = None):
+    """Auto-register pasif: siaran (frame/publish) mendaftarkan kameranya
+    sendiri. Pemilik pertama menang — baris ada tidak ditimpa. ID tetap
+    id kamera (path MediaMTX/FK); tanggal+pemulai di kolom metadata."""
+    from app import live as _live
+    if not _live.valid_camera_id(camera_id):
+        return None
+    import datetime as _dt
+    now = _dt.datetime.now(_dt.timezone.utc)
+    rtsp = f"rtsp://127.0.0.1:18554/{camera_id}"
+    hls = f"http://127.0.0.1:19888/{camera_id}/index.m3u8"
+    whep = f"http://127.0.0.1:19889/{camera_id}/whep"
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO cameras(id,dapur_id,name,rtsp_url,hls_url,webrtc_url,"
+            "zone,enabled,desired_state,runtime_state,created_at,started_by,started_at) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,1,'stopped','stopped',%s,%s,%s) "
+            "ON CONFLICT (id) DO NOTHING RETURNING id",
+            (camera_id, dapur_id, camera_id, rtsp, hls, whep, zone, now,
+             started_by, now))
+        row = cur.fetchone()
     conn.commit()
-    return {"invoice_id": invoice_id, "status": "dibayar"}
+    return row[0] if row else camera_id
+
+
+def save_cctv_snapshot(conn, *, camera_id, frame_id, captured_at=None):
+    """Snapshot terakhir per kamera untuk status live (discovery tanpa ketik ID)."""
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO cctv_snapshots(camera_id,frame_id,captured_at) VALUES (%s,%s,%s) "
+                    "ON CONFLICT(camera_id) DO UPDATE SET frame_id=EXCLUDED.frame_id, captured_at=EXCLUDED.captured_at",
+                    (camera_id, frame_id, captured_at or _now()))
+    conn.commit()
+
+
+def camera_live_status(conn, camera_id, stale_s=90):
+    """Status live 1 kamera dari snapshot terakhir: live/usang/belum."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT frame_id, captured_at FROM cctv_snapshots WHERE camera_id=%s", (camera_id,))
+        r = cur.fetchone()
+    if not r:
+        return {"status": "belum", "frame_id": None, "captured_at": None}
+    try:
+        import datetime as _dt
+        ts = r[1].timestamp() if hasattr(r[1], "timestamp") else 0
+        import time as _t
+        umur = _t.time() - ts
+        st = "live" if umur <= stale_s else "usang"
+        return {"status": st, "frame_id": r[0], "captured_at": r[1].isoformat() if r[1] else None, "umur_s": int(umur)}
+    except Exception:
+        return {"status": "usang", "frame_id": r[0], "captured_at": None}
+
+
+def save_compliance_video(conn, *, sppg_id, filename, nbytes, duration_s, sink_zone, job_id):
+    """Simpan baris video kepatuhan (endpoint /v1/qc/videos)."""
+    import uuid as _uuid
+    vid = _uuid.uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO compliance_videos(id,sppg_id,filename,bytes,duration_s,job_id,created_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                    (vid, sppg_id, filename, int(nbytes), float(duration_s or 0), job_id, _now()))
+    conn.commit()
+    return vid
+
+
+def list_compliance_results(conn, video_id):
+    """Hasil analisis per video (worker compliance_job menulis ke compliance_results).
+
+    Baca dua skema: hasil JSON (baru) + kolom verdict terpisah (sesi paralel).
+    """
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id,hasil,created_at,verdict,confidence,evidence,model FROM compliance_results WHERE video_id=%s ORDER BY created_at DESC LIMIT 20",
+                        (video_id,))
+            rows = cur.fetchall()
+        out = []
+        for r in rows:
+            h = r[1] if isinstance(r[1], dict) else {}
+            if not h and r[3]:
+                h = {"verdict": r[3], "confidence": r[4], "evidence": r[5], "model": r[6], "basis": "worker_paralel"}
+            out.append({"id": r[0], "hasil": h, "created_at": r[2].isoformat() if r[2] else None})
+        return out
+    except Exception:
+        conn.rollback()
+        return []
+
+
+def list_invoices(conn, limit: int = 50) -> list[dict]:
+    """Daftar nota terbaru untuk langkah Invoice (F04): ringkas, tanpa rows."""
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT id, batch_id, supplier_teks, supplier_id, total_rp, basis, status_total, revisi, created_at "
+                        "FROM invoices ORDER BY created_at DESC LIMIT %s", (limit,))
+        except Exception:
+            conn.rollback()
+            cur.execute("SELECT id, batch_id, supplier_teks, total_rp, basis, status_total, revisi, created_at "
+                        "FROM invoices ORDER BY created_at DESC LIMIT %s", (limit,))
+            rows = [r[:3] + (None,) + r[3:] for r in cur.fetchall()]
+        else:
+            rows = cur.fetchall()
+    out = []
+    for r in rows:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM invoice_payments WHERE invoice_id=%s", (r[0],))
+            paid = cur.fetchone() is not None
+        with conn.cursor() as cur:
+            cur.execute("SELECT status_bayar, janji_bayar_tanggal, catatan FROM invoice_pengajuan WHERE invoice_id=%s", (r[0],))
+            pj = cur.fetchone()
+        # Pelunasan ke supplier (terpisah dari "dibayar" instansi): dipakai
+        # pratinjau Bayar supplier di owner agar nota lunas tidak muncul lagi.
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1 FROM supplier_payments WHERE invoice_id=%s", (r[0],))
+                supplier_lunas = cur.fetchone() is not None
+        except Exception:
+            conn.rollback()
+            supplier_lunas = False
+        out.append({"id": r[0], "batch_id": r[1], "supplier_teks": r[2], "supplier_id": r[3], "total_rp": r[4],
+                    "basis": r[5], "status_total": r[6], "revisi": r[7],
+                    "created_at": r[8].isoformat() if r[8] else None, "dibayar": paid,
+                    "supplier_lunas": supplier_lunas,
+                    "status_bayar": (pj[0] if pj else ("dibayar" if paid else "diajukan")),
+                    "janji_bayar_tanggal": pj[1] if pj else None,
+                    "catatan": pj[2] if pj else None})
+    return out
+
+
+def get_invoice(conn, invoice_id: str) -> dict | None:
+    """Detail 1 nota: header + rows + status bayar (untuk drawer + cetak)."""
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT id, batch_id, photo_uri, rows, total_rp, basis, supplier_teks, supplier_id, "
+                        "total_diketahui, status_total, revisi, created_at FROM invoices WHERE id=%s", (invoice_id,))
+        except Exception:
+            conn.rollback()
+            cur.execute("SELECT id, batch_id, photo_uri, rows, total_rp, basis, supplier_teks, "
+                        "total_diketahui, status_total, revisi, created_at FROM invoices WHERE id=%s", (invoice_id,))
+            r0 = cur.fetchone()
+            r = r0[:7] + (None,) + r0[7:] if r0 else None
+        else:
+            r = cur.fetchone()
+    if not r:
+        return None
+    import json as _json
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM invoice_payments WHERE invoice_id=%s", (invoice_id,))
+        paid = cur.fetchone() is not None
+    with conn.cursor() as cur:
+        cur.execute("SELECT status_bayar, janji_bayar_tanggal, catatan FROM invoice_pengajuan WHERE invoice_id=%s", (invoice_id,))
+        pj = cur.fetchone()
+    return {"id": r[0], "batch_id": r[1], "photo_uri": r[2],
+            "rows": r[3] if isinstance(r[3], list) else _json.loads(r[3] or "[]"),
+            "total_rp": r[4], "basis": r[5], "supplier_teks": r[6], "supplier_id": r[7],
+            "total_diketahui": r[8], "status_total": r[9], "revisi": r[10],
+            "created_at": r[11].isoformat() if r[11] else None, "dibayar": paid,
+            "status_bayar": (pj[0] if pj else ("dibayar" if paid else "diajukan")),
+            "janji_bayar_tanggal": pj[1] if pj else None,
+            "catatan": pj[2] if pj else None}
+
+
+def pay_invoice(conn, invoice_id: str) -> dict | None:
+    """Tandai nota lunas (F21). None bila nota tidak ada -> handler memetakan 404.
+
+    Idempoten: bayar ulang memperbarui paid_at, tidak menggandakan baris.
+    """
+    now = _now()
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM invoices WHERE id=%s", (invoice_id,))
+        if cur.fetchone() is None:
+            return None
+        cur.execute(
+            "INSERT INTO invoice_payments(invoice_id, status, paid_at, created_at) "
+            "VALUES (%s,'lunas',%s,%s) ON CONFLICT(invoice_id) DO UPDATE "
+            "SET status='lunas', paid_at=EXCLUDED.paid_at",
+            (invoice_id, now, now))
+    conn.commit()
+    append_audit(conn, invoice_id, "paid")
+    conn.commit()
+    return {"invoice_id": invoice_id, "status": "lunas"}
+
+def save_pengajuan(conn, invoice_id: str, status_bayar: str, janji_bayar_tanggal: str | None = None, catatan: str | None = None) -> dict:
+    """Simpan status pengajuan pemerintah: diajukan/dibayar/janji_bayar + tanggal janji."""
+    if status_bayar not in ("diajukan", "dibayar", "janji_bayar"):
+        raise ValueError("status_bayar tidak dikenal")
+    if status_bayar == "janji_bayar" and not (janji_bayar_tanggal or "").strip():
+        raise ValueError("janji_bayar wajib ada tanggal")
+    now = _now()
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO invoice_pengajuan(invoice_id, status_bayar, janji_bayar_tanggal, catatan, diajukan_at, updated_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s) "
+                    "ON CONFLICT(invoice_id) DO UPDATE SET status_bayar=EXCLUDED.status_bayar, "
+                    "janji_bayar_tanggal=EXCLUDED.janji_bayar_tanggal, catatan=EXCLUDED.catatan, updated_at=EXCLUDED.updated_at",
+                    (invoice_id, status_bayar, (janji_bayar_tanggal or None), (catatan or None), now, now))
+    if status_bayar == "dibayar":
+        pay_invoice(conn, invoice_id)  # sinkron: status instansi dibayar = lunas internal
+    conn.commit()
+    append_audit(conn, invoice_id, f"pengajuan:{status_bayar}")
+    conn.commit()
+    return {"invoice_id": invoice_id, "status_bayar": status_bayar,
+            "janji_bayar_tanggal": janji_bayar_tanggal or None, "catatan": catatan or None}
+
+
+# --- Trace supplier Fase 1: tambah supplier + ikat invoice + bayar supplier + susut ---
+def create_supplier(conn, supplier_id: str, nama: str, kontak: str = "", sppg_id: str | None = None) -> dict:
+    """Daftarkan pemasok (idempoten bila id sama + nama sama; nama beda -> 409 di handler)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT supplier_id, nama FROM suppliers WHERE supplier_id=%s", (supplier_id,))
+        r = cur.fetchone()
+        if r:
+            if (r[1] or "") != (nama or ""):
+                raise ValueError("supplier_nama_beda")
+            return get_supplier(conn, supplier_id) or {}
+        cur.execute("INSERT INTO suppliers(supplier_id, nama, sppg_id, kontak) VALUES (%s,%s,%s,%s)",
+                    (supplier_id, nama, sppg_id, kontak or ""))
+    conn.commit()
+    append_audit(conn, supplier_id, "supplier_created")
+    conn.commit()
+    return get_supplier(conn, supplier_id) or {}
+
+
+def list_suppliers(conn) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT supplier_id, nama, sppg_id, kontak, aktif FROM suppliers ORDER BY nama")
+        rows = cur.fetchall()
+    return [{"supplier_id": r[0], "nama": r[1], "sppg_id": r[2], "kontak": r[3], "aktif": bool(r[4])} for r in rows]
+
+
+def set_invoice_supplier(conn, invoice_id: str, supplier_id: str) -> dict | None:
+    """Ikat 1 nota ke 1 supplier. None bila nota/supplier tak ada -> handler 404."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM invoices WHERE id=%s", (invoice_id,))
+        if cur.fetchone() is None:
+            return None
+        cur.execute("SELECT 1 FROM suppliers WHERE supplier_id=%s", (supplier_id,))
+        if cur.fetchone() is None:
+            return "supplier_not_found"
+        cur.execute("UPDATE invoices SET supplier_id=%s WHERE id=%s", (supplier_id, invoice_id))
+    conn.commit()
+    append_audit(conn, invoice_id, f"supplier:{supplier_id}")
+    conn.commit()
+    return {"invoice_id": invoice_id, "supplier_id": supplier_id}
+
+
+def pay_supplier(conn, invoice_id: str, metode: str = "transfer") -> dict | None:
+    """Bayar supplier untuk 1 nota. Idempoten (ON CONFLICT update paid_at).
+
+    Prasyarat: nota sudah diikat ke supplier (supplier_id NOT NULL).
+    None bila nota tidak ada.
+    """
+    with conn.cursor() as cur:
+        cur.execute("SELECT supplier_id, total_rp FROM invoices WHERE id=%s", (invoice_id,))
+        r = cur.fetchone()
+        if r is None:
+            return None
+        if not r[0]:
+            raise ValueError("supplier_required")
+        now = _now()
+        cur.execute("INSERT INTO supplier_payments(invoice_id, supplier_id, total_rp, metode, status, paid_at, created_at) "
+                    "VALUES (%s,%s,%s,%s,'lunas',%s,%s) ON CONFLICT(invoice_id) DO UPDATE "
+                    "SET paid_at=EXCLUDED.paid_at, metode=EXCLUDED.metode",
+                    (invoice_id, r[0], int(r[1] or 0), metode or "transfer", now, now))
+    conn.commit()
+    append_audit(conn, invoice_id, "supplier_paid")
+    conn.commit()
+    return {"invoice_id": invoice_id, "supplier_id": r[0], "status": "lunas"}
+
+
+def add_susut(conn, supplier_id: str, bahan_kode: str, satuan: str,
+              terima: float, pakai: float, sisa_opname: float,
+              invoice_id: str | None = None) -> dict | None:
+    """Catat susut = terima − pakai − sisa_opname (CHECK di DB). None bila supplier tak ada."""
+    if get_supplier(conn, supplier_id) is None:
+        return None
+    sid = uuid.uuid4().hex
+    susut = round(float(terima) - float(pakai) - float(sisa_opname), 2)
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO bahan_susut(id, supplier_id, bahan_kode, satuan, terima, pakai, sisa_opname, susut, invoice_id, created_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (sid, supplier_id, bahan_kode, satuan, float(terima), float(pakai),
+                     float(sisa_opname), susut, invoice_id, _now()))
+    conn.commit()
+    return {"id": sid, "supplier_id": supplier_id, "bahan_kode": bahan_kode,
+            "satuan": satuan, "susut": susut}
+
+
+def list_susut(conn, supplier_id: str, bahan_kode: str | None = None) -> list[dict] | None:
+    if get_supplier(conn, supplier_id) is None:
+        return None
+    with conn.cursor() as cur:
+        if bahan_kode:
+            cur.execute("SELECT bahan_kode, satuan, terima, pakai, sisa_opname, susut, invoice_id, created_at "
+                        "FROM bahan_susut WHERE supplier_id=%s AND bahan_kode=%s ORDER BY created_at DESC",
+                        (supplier_id, bahan_kode))
+        else:
+            cur.execute("SELECT bahan_kode, satuan, terima, pakai, sisa_opname, susut, invoice_id, created_at "
+                        "FROM bahan_susut WHERE supplier_id=%s ORDER BY created_at DESC", (supplier_id,))
+        rows = cur.fetchall()
+    return [{"bahan_kode": r[0], "satuan": r[1], "terima": float(r[2]), "pakai": float(r[3]),
+             "sisa_opname": float(r[4]), "susut": float(r[5]), "invoice_id": r[6],
+             "created_at": r[7].isoformat() if r[7] else None} for r in rows]
 
 
 # --- Pantangan (P4) ---
@@ -1004,6 +1713,76 @@ def create_pantangan(conn, siswa_ref, kategori):
         cur.execute("INSERT INTO pantangan VALUES (%s,%s,%s,%s)", (pid, siswa_ref, kategori, _now()))
     conn.commit()
     return pid
+
+# --- Siswa per sekolah (2026-12-02, adaptasi pola registrasi face-attend-repos).
+# P4: identitas = siswa_ref pseudonim; TANPA nama asli. Foto wajah TIDAK disimpan
+# (hanya face_enrolled + enroll_status + evidence sha256 di luar tabel ini).
+SISWA_REF_RE = r"^[A-Z0-9]{4,6}$"
+
+def _siswa_row(r) -> dict:
+    return {"siswa_ref": r[0], "school_id": r[1], "nama_samaran": r[2], "kelas": r[3],
+            "alergi": r[4], "pola_makan": r[5], "kontak_ortu": r[6],
+            "face_enrolled": bool(r[7]), "enroll_status": r[8],
+            "consent_ortu": bool(r[9])}
+
+def create_siswa(conn, *, siswa_ref: str, school_id: str, nama_samaran: str = "",
+                 kelas: str = "", alergi: str = "", pola_makan: str = "halal",
+                 kontak_ortu: str | None = None) -> dict:
+    import re as _re
+    ref = (siswa_ref or "").upper()
+    if not _re.match(SISWA_REF_RE, ref):
+        raise ValueError("siswa_ref harus 4-6 huruf/angka (pseudonim, tanpa nama asli)")
+    if get_school(conn, school_id) is None:
+        raise KeyError("school_not_found")
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO siswa(siswa_ref, school_id, nama_samaran, kelas, alergi, "
+                    "pola_makan, kontak_ortu, created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) "
+                    "ON CONFLICT (siswa_ref) DO NOTHING",
+                    (ref, school_id, nama_samaran or "", kelas or "", alergi or "",
+                     pola_makan or "halal", kontak_ortu, _now()))
+    conn.commit()
+    row = get_siswa(conn, ref)
+    if row is None:
+        raise ValueError("siswa_ref sudah terdaftar di sekolah lain")
+    if row["school_id"] != school_id:
+        raise ValueError("siswa_ref sudah terdaftar di sekolah lain")
+    return row
+
+def get_siswa(conn, siswa_ref: str) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT siswa_ref, school_id, nama_samaran, kelas, alergi, pola_makan, "
+                    "kontak_ortu, face_enrolled, enroll_status, consent_ortu "
+                    "FROM siswa WHERE siswa_ref=%s", ((siswa_ref or "").upper(),))
+        r = cur.fetchone()
+        return _siswa_row(r) if r else None
+
+def list_siswa(conn, school_id: str, *, limit: int = 200, offset: int = 0) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT siswa_ref, school_id, nama_samaran, kelas, alergi, pola_makan, "
+                    "kontak_ortu, face_enrolled, enroll_status, consent_ortu FROM siswa "
+                    "WHERE school_id=%s ORDER BY siswa_ref LIMIT %s OFFSET %s",
+                    (school_id, min(500, max(1, limit)), max(0, offset)))
+        return [_siswa_row(r) for r in cur.fetchall()]
+
+def count_siswa(conn, school_id: str) -> int:
+    with conn.cursor() as cur:
+        cur.execute("SELECT COUNT(*) FROM siswa WHERE school_id=%s", (school_id,))
+        return int(cur.fetchone()[0] or 0)
+
+def set_siswa_face_enroll(conn, siswa_ref: str, *, enrolled: bool, status: str = "terdaftar",
+                          consent_ortu: bool = True) -> dict | None:
+    """Tandai hasil enroll wajah (advisory): foto TIDAK disimpan, hanya status.
+    Syarat ADR-0008 (DPIA + consent) dicatat via consent_ortu; tanpa consent
+    maka enrolled wajib False (fail-closed)."""
+    if enrolled and not consent_ortu:
+        raise ValueError("consent_ortu wajib sebelum face_enrolled=true (ADR-0008)")
+    with conn.cursor() as cur:
+        cur.execute("UPDATE siswa SET face_enrolled=%s, enroll_status=%s, consent_ortu=%s "
+                    "WHERE siswa_ref=%s", (bool(enrolled), status, bool(consent_ortu),
+                                           (siswa_ref or "").upper()))
+        gone = cur.rowcount == 0
+    conn.commit()
+    return None if gone else get_siswa(conn, siswa_ref)
 
 # --- Live F11: retensi frame (FR-6) ---
 def purge_live_frames(conn, days: int = 30, now=None, delete_file=None) -> int:
@@ -1320,17 +2099,34 @@ def update_sync(conn, sid: str, *, status: str):
         cur.execute("UPDATE sync_queue SET status=%s, updated_at=%s WHERE id=%s", (status, _now(), sid))
     conn.commit()
 
-def create_alert(conn, *, batch_id: str, school_id: str, pesan: str, incident_id: str | None = None, status: str = "jangan_makan") -> str:
+def create_alert(conn, *, batch_id: str, school_id: str, pesan: str, incident_id: str | None = None,
+                 status: str = "jangan_makan", siswa_id: str | None = None) -> str:
     aid = uuid.uuid4().hex
     with conn.cursor() as cur:
-        cur.execute("INSERT INTO siswa_alerts(id, batch_id, school_id, status, pesan, incident_id, issued_at) VALUES (%s,%s,%s,%s,%s,%s,%s)",
-                    (aid, batch_id, school_id, status, pesan or "", incident_id, _now()))
+        cur.execute("INSERT INTO siswa_alerts(id, batch_id, school_id, status, pesan, incident_id, siswa_id, issued_at) "
+                    "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                    (aid, batch_id, school_id, status, pesan or "", incident_id, siswa_id, _now()))
     append_audit(conn, aid, f"siswa_alert:{status}:{batch_id}")
     conn.commit()
     return aid
 
-def list_alerts(conn, *, school_id: str | None = None, batch_id: str | None = None, limit: int = 50):
+def list_alerts(conn, *, school_id: str | None = None, batch_id: str | None = None,
+                siswa_id: str | None = None, limit: int = 50):
+    """Alert yang berlaku untuk satu siswa = alert siswa itu + broadcast sekolah
+    (siswa_id NULL). Tanpa siswa_id -> perilaku lama (per sekolah/batch)."""
+    cols = "id, batch_id, school_id, status, pesan, incident_id, siswa_id, issued_at"
     with conn.cursor() as cur:
+        if siswa_id:
+            if school_id:
+                cur.execute(f"SELECT {cols} FROM siswa_alerts WHERE school_id=%s "
+                            "AND (siswa_id=%s OR siswa_id IS NULL) ORDER BY issued_at DESC LIMIT %s",
+                            (school_id, siswa_id, min(200, max(1, limit))))
+            else:
+                cur.execute(f"SELECT {cols} FROM siswa_alerts "
+                            "WHERE siswa_id=%s OR siswa_id IS NULL ORDER BY issued_at DESC LIMIT %s",
+                            (siswa_id, min(200, max(1, limit))))
+            return [{"id": r[0], "batch_id": r[1], "school_id": r[2], "status": r[3], "pesan": r[4],
+                     "incident_id": r[5], "siswa_id": r[6], "issued_at": str(r[7])} for r in cur.fetchall()]
         if batch_id:
             cur.execute("SELECT id, batch_id, school_id, status, pesan, incident_id, issued_at FROM siswa_alerts WHERE batch_id=%s ORDER BY issued_at DESC LIMIT %s", (batch_id, min(200, max(1, limit))))
         elif school_id:
@@ -1438,6 +2234,350 @@ def get_menu_plan(conn, plan_id: str) -> dict | None:
             "constraints": r[3], "menu_plan": r[4], "shopping_list": r[5],
             "basis": r[6], "gate": r[7]}
 
+# --- Bahan baku + makanan + komposisi per kuadran (F05 lanjutan) ---
+BAHAN_SATUAN = ("g", "kg", "ml", "L", "pcs", "sdm", "sdt")
+MAKANAN_KUADRAN = ("Q1", "Q2", "Q3", "Q4")
+
+def _bahan_row(r) -> dict:
+    return {"kode": r[0], "nama": r[1], "satuan": r[2],
+            "isi_per_kemasan": float(r[3]) if r[3] is not None else None,
+            "satuan_kemasan": r[4], "harga_per_satuan": r[5],
+            "konversi_ke_gram": float(r[6]), "sumber": r[7]}
+
+def list_bahan(conn) -> list[dict]:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT kode, nama, satuan, isi_per_kemasan, satuan_kemasan, "
+                        "harga_per_satuan, konversi_ke_gram, sumber FROM bahan_baku ORDER BY nama")
+        except Exception:
+            conn.rollback()
+            return []
+        return [_bahan_row(r) for r in cur.fetchall()]
+
+def get_bahan(conn, kode: str) -> dict | None:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT kode, nama, satuan, isi_per_kemasan, satuan_kemasan, "
+                        "harga_per_satuan, konversi_ke_gram, sumber FROM bahan_baku WHERE kode=%s", (kode,))
+        except Exception:
+            conn.rollback()
+            return None
+        r = cur.fetchone()
+        return _bahan_row(r) if r else None
+
+def create_bahan(conn, *, kode: str, nama: str, satuan: str,
+                 isi_per_kemasan=None, satuan_kemasan=None,
+                 harga_per_satuan: int = 0, konversi_ke_gram: float,
+                 sumber: str = "manual") -> dict:
+    if satuan not in BAHAN_SATUAN:
+        raise ValueError(f"satuan tidak dikenal: {satuan}")
+    if satuan_kemasan is not None and satuan_kemasan not in BAHAN_SATUAN:
+        raise ValueError(f"satuan_kemasan tidak dikenal: {satuan_kemasan}")
+    if float(konversi_ke_gram) <= 0:
+        raise ValueError("konversi_ke_gram harus > 0")
+    if int(harga_per_satuan) < 0:
+        raise ValueError("harga_per_satuan minimal 0")
+    with conn.cursor() as cur:
+        try:
+            cur.execute(
+                "INSERT INTO bahan_baku(kode, nama, satuan, isi_per_kemasan, satuan_kemasan, "
+                "harga_per_satuan, konversi_ke_gram, sumber, created_at, updated_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (kode, nama, satuan, isi_per_kemasan, satuan_kemasan,
+                 int(harga_per_satuan), float(konversi_ke_gram), sumber, _now(), _now()))
+        except Exception as e:
+            conn.rollback()
+            if "already exists" in str(e) or "duplicate" in str(e).lower():
+                raise ValueError("kode_sudah_ada")
+            raise
+    conn.commit()
+    return get_bahan(conn, kode)
+
+def update_bahan(conn, kode: str, **fields) -> dict | None:
+    allowed = {"nama", "satuan", "isi_per_kemasan", "satuan_kemasan",
+               "harga_per_satuan", "konversi_ke_gram", "sumber"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed or v is None:
+            continue
+        if k in ("satuan", "satuan_kemasan") and v not in BAHAN_SATUAN:
+            raise ValueError(f"satuan tidak dikenal: {v}")
+        if k == "konversi_ke_gram" and float(v) <= 0:
+            raise ValueError("konversi_ke_gram harus > 0")
+        if k == "harga_per_satuan" and int(v) < 0:
+            raise ValueError("harga_per_satuan minimal 0")
+        sets.append(f"{k}=%s")
+        vals.append(v)
+    if not sets:
+        return get_bahan(conn, kode)
+    with conn.cursor() as cur:
+        try:
+            cur.execute(f"UPDATE bahan_baku SET {', '.join(sets)}, updated_at=%s WHERE kode=%s",
+                        (*vals, _now(), kode))
+            gone = cur.rowcount == 0
+        except Exception:
+            conn.rollback()
+            raise
+    conn.commit()
+    return None if gone else get_bahan(conn, kode)
+
+def delete_bahan(conn, kode: str) -> str:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT 1 FROM bahan_baku WHERE kode=%s", (kode,))
+            if not cur.fetchone():
+                return "not_found"
+            cur.execute("SELECT 1 FROM makanan_komposisi WHERE bahan_kode=%s LIMIT 1", (kode,))
+            if cur.fetchone():
+                return "has_komposisi"
+            cur.execute("DELETE FROM bahan_baku WHERE kode=%s", (kode,))
+        except Exception:
+            conn.rollback()
+            return "not_found"
+    conn.commit()
+    return "deleted"
+
+def _komposisi_rows(conn, makanan_id: str) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT bahan_kode, qty, satuan FROM makanan_komposisi WHERE makanan_id=%s", (makanan_id,))
+        return [{"bahan_kode": r[0], "qty": float(r[1]), "satuan": r[2]} for r in cur.fetchall()]
+
+def _makanan_row(conn, r) -> dict:
+    return {"id": r[0], "nama": r[1], "kuadran": r[2],
+            "komposisi": _komposisi_rows(conn, r[0])}
+
+def list_makanan(conn, kuadran: str | None = None) -> list[dict]:
+    with conn.cursor() as cur:
+        try:
+            if kuadran:
+                if kuadran not in MAKANAN_KUADRAN:
+                    raise ValueError(f"kuadran tidak dikenal: {kuadran}")
+                cur.execute("SELECT id, nama, kuadran FROM makanan WHERE kuadran=%s ORDER BY nama", (kuadran,))
+            else:
+                cur.execute("SELECT id, nama, kuadran FROM makanan ORDER BY nama")
+        except ValueError:
+            raise
+        except Exception:
+            conn.rollback()
+            return []
+        return [_makanan_row(conn, r) for r in cur.fetchall()]
+
+def get_makanan(conn, makanan_id: str) -> dict | None:
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT id, nama, kuadran FROM makanan WHERE id=%s", (makanan_id,))
+        except Exception:
+            conn.rollback()
+            return None
+        r = cur.fetchone()
+        return _makanan_row(conn, r) if r else None
+
+def create_makanan(conn, *, nama: str, kuadran: str,
+                   komposisi: list[dict] | None = None) -> dict:
+    if kuadran not in MAKANAN_KUADRAN:
+        raise ValueError(f"kuadran tidak dikenal: {kuadran}")
+    mid = "MKN-" + uuid.uuid4().hex[:6].upper()
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO makanan(id, nama, kuadran, created_at, updated_at) VALUES (%s,%s,%s,%s,%s)",
+                    (mid, nama, kuadran, _now(), _now()))
+    conn.commit()
+    if komposisi:
+        _set_komposisi(conn, mid, komposisi)
+    return get_makanan(conn, mid)
+
+def update_makanan(conn, makanan_id: str, **fields) -> dict | None:
+    allowed = {"nama", "kuadran"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed or v is None:
+            continue
+        if k == "kuadran" and v not in MAKANAN_KUADRAN:
+            raise ValueError(f"kuadran tidak dikenal: {v}")
+        sets.append(f"{k}=%s")
+        vals.append(v)
+    if not sets:
+        return get_makanan(conn, makanan_id)
+    with conn.cursor() as cur:
+        cur.execute(f"UPDATE makanan SET {', '.join(sets)}, updated_at=%s WHERE id=%s",
+                    (*vals, _now(), makanan_id))
+        gone = cur.rowcount == 0
+    conn.commit()
+    return None if gone else get_makanan(conn, makanan_id)
+
+def delete_makanan(conn, makanan_id: str) -> str:
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM makanan WHERE id=%s", (makanan_id,))
+        if not cur.fetchone():
+            return "not_found"
+        cur.execute("DELETE FROM makanan WHERE id=%s", (makanan_id,))
+    conn.commit()
+    return "deleted"
+
+def _set_komposisi(conn, makanan_id: str, komposisi: list[dict]) -> None:
+    if get_makanan(conn, makanan_id) is None:
+        raise KeyError("not_found")
+    if len(komposisi) > 50:
+        raise ValueError("komposisi maksimal 50 baris")
+    seen = set()
+    for item in komposisi:
+        kode = item.get("bahan_kode")
+        if kode in seen:
+            raise ValueError(f"bahan ganda: {kode}")
+        seen.add(kode)
+        if item.get("satuan") not in BAHAN_SATUAN:
+            raise ValueError(f"satuan tidak dikenal: {item.get('satuan')}")
+        if float(item.get("qty") or 0) <= 0:
+            raise ValueError("qty harus > 0")
+        if get_bahan(conn, kode) is None:
+            raise KeyError(f"bahan_not_found:{kode}")
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM makanan_komposisi WHERE makanan_id=%s", (makanan_id,))
+        for item in komposisi:
+            cur.execute("INSERT INTO makanan_komposisi(makanan_id, bahan_kode, qty, satuan, created_at) "
+                        "VALUES (%s,%s,%s,%s,%s)",
+                        (makanan_id, item["bahan_kode"], float(item["qty"]), item["satuan"], _now()))
+    conn.commit()
+
+def set_makanan_komposisi(conn, makanan_id: str, komposisi: list[dict]) -> dict:
+    _set_komposisi(conn, makanan_id, komposisi)
+    return get_makanan(conn, makanan_id)
+
+# --- Kebutuhan bahan per SPPG (F05 lanjutan + F12) ---
+def _sppg_bahan_row(r) -> dict:
+    return {"sppg_id": r[0], "bahan_kode": r[1], "qty": float(r[2]), "satuan": r[3],
+            "sumber": r[4], "plan_id": r[5]}
+
+def list_sppg_bahan(conn, sppg_id: str) -> list[dict] | None:
+    if get_sppg(conn, sppg_id) is None:
+        return None
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT sppg_id, bahan_kode, qty, satuan, sumber, plan_id "
+                        "FROM sppg_bahan WHERE sppg_id=%s ORDER BY bahan_kode", (sppg_id,))
+        except Exception:
+            conn.rollback()
+            return []
+        return [_sppg_bahan_row(r) for r in cur.fetchall()]
+
+def set_sppg_bahan(conn, sppg_id: str, items: list[dict], *,
+                   sumber: str = "manual", plan_id: str | None = None) -> list[dict]:
+    """Ganti seluruh kebutuhan bahan SPPG (sumber manual atau salinan plan)."""
+    if get_sppg(conn, sppg_id) is None:
+        raise KeyError("not_found")
+    if len(items) > 200:
+        raise ValueError("items maksimal 200 baris")
+    seen = set()
+    for it in items:
+        kode = it.get("bahan_kode")
+        if kode in seen:
+            raise ValueError(f"bahan ganda: {kode}")
+        seen.add(kode)
+        if it.get("satuan") not in BAHAN_SATUAN:
+            raise ValueError(f"satuan tidak dikenal: {it.get('satuan')}")
+        if float(it.get("qty") or 0) < 0:
+            raise ValueError("qty minimal 0")
+    with conn.cursor() as cur:
+        cur.execute("DELETE FROM sppg_bahan WHERE sppg_id=%s AND sumber=%s",
+                    (sppg_id, sumber if sumber == "manual" else f"plan:{plan_id}"))
+        for it in items:
+            cur.execute("INSERT INTO sppg_bahan(sppg_id, bahan_kode, qty, satuan, sumber, plan_id, updated_at) "
+                        "VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                        (sppg_id, it["bahan_kode"], float(it["qty"]), it["satuan"], sumber, plan_id, _now()))
+    conn.commit()
+    return list_sppg_bahan(conn, sppg_id)
+
+def import_sppg_bahan_from_plan(conn, sppg_id: str, plan_id: str) -> list[dict]:
+    """Salin shopping_list menu-plans -> kebutuhan SPPG (sumber plan:<id>).
+
+    Konversi: kode TKPI dicari di bahan_baku; bila ketemu, total_g dijadikan
+    satuan bahan (total_g / konversi_ke_gram); bila tidak, disimpan gram.
+    Idempoten: lari ulang dengan plan sama menimpa baris sumber itu saja
+    (baris manual tidak tersentuh).
+    """
+    if get_sppg(conn, sppg_id) is None:
+        raise KeyError("sppg_not_found")
+    plan = get_menu_plan(conn, plan_id)
+    if plan is None:
+        raise KeyError("plan_not_found")
+    if plan.get("sppg_id") != sppg_id:
+        raise ValueError("plan_beda_sppg")
+    items = []
+    unregistered = []
+    for b in plan.get("shopping_list") or []:
+        kode = b.get("kode")
+        total_g = float(b.get("total_g") or 0)
+        bahan = get_bahan(conn, kode) if kode else None
+        if bahan and float(bahan.get("konversi_ke_gram") or 0) > 0 and bahan.get("satuan") != "g":
+            qty = total_g / float(bahan["konversi_ke_gram"])
+            satuan = bahan["satuan"]
+        else:
+            qty, satuan = total_g, "g"
+            if kode and bahan is None:
+                unregistered.append(kode)
+        items.append({"bahan_kode": kode, "qty": round(qty, 2), "satuan": satuan})
+    rows = set_sppg_bahan(conn, sppg_id, items, sumber=f"plan:{plan_id}", plan_id=plan_id)
+    warnings = [f"{k} belum terdaftar di bahan_baku — qty dalam gram" for k in sorted(set(unregistered))]
+    return {"items": rows, "warnings": warnings}
+
+# --- Kartu stok per SPPG: kebutuhan vs pemakaian (F05 lanjutan) ---
+STOK_BATAS_MENIPIS = 0.2  # sisa < 20% kebutuhan -> menipis
+
+def get_sppg_stok(conn, sppg_id: str) -> list[dict] | None:
+    """Agregat per bahan: butuh (manual+plan) vs pakai -> sisa + status.
+
+    Satuan berbeda tidak dikonversi lintas satuan: agregasi per (kode, satuan).
+    Status: habis (sisa<=0) | menipis (sisa<20% butuh) | aman.
+    """
+    rows = list_sppg_bahan(conn, sppg_id)
+    if rows is None:
+        return None
+    pakai: dict[tuple[str, str], float] = {}
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT bahan_kode, satuan, SUM(qty) FROM sppg_pemakaian "
+                        "WHERE sppg_id=%s GROUP BY bahan_kode, satuan", (sppg_id,))
+            for kode, satuan, total in cur.fetchall():
+                pakai[(kode, satuan)] = float(total or 0)
+        except Exception:
+            conn.rollback()
+    butuh: dict[tuple[str, str], float] = {}
+    for r in rows:
+        butuh[(r["bahan_kode"], r["satuan"])] = butuh.get((r["bahan_kode"], r["satuan"]), 0.0) + float(r["qty"])
+    out = []
+    for (kode, satuan), need in sorted(butuh.items()):
+        used = pakai.get((kode, satuan), 0.0)
+        sisa = round(need - used, 2)
+        status = "habis" if sisa <= 0 else ("menipis" if need > 0 and sisa < need * STOK_BATAS_MENIPIS else "aman")
+        out.append({"bahan_kode": kode, "satuan": satuan, "butuh": round(need, 2),
+                    "terpakai": round(used, 2), "sisa": sisa, "status": status})
+    return out
+
+def use_sppg_bahan(conn, sppg_id: str, items: list[dict]) -> list[dict]:
+    """Catat pemakaian; stok (butuh-pakai) tidak boleh negatif per (kode, satuan)."""
+    if get_sppg(conn, sppg_id) is None:
+        raise KeyError("not_found")
+    if len(items) > 200:
+        raise ValueError("items maksimal 200 baris")
+    stok = {(r["bahan_kode"], r["satuan"]): (r["butuh"], r["terpakai"], r["sisa"])
+            for r in (get_sppg_stok(conn, sppg_id) or [])}
+    for it in items:
+        if it.get("satuan") not in BAHAN_SATUAN:
+            raise ValueError(f"satuan tidak dikenal: {it.get('satuan')}")
+        if float(it.get("qty") or 0) <= 0:
+            raise ValueError("qty harus > 0")
+        key = (it.get("bahan_kode"), it.get("satuan"))
+        sisa = stok.get(key, (0.0, 0.0, 0.0))[2]
+        if float(it["qty"]) > sisa + 1e-9:
+            raise ValueError(f"stok tidak cukup: {it.get('bahan_kode')} sisa {sisa} {it.get('satuan')}")
+    with conn.cursor() as cur:
+        for it in items:
+            cur.execute("INSERT INTO sppg_pemakaian(id, sppg_id, bahan_kode, qty, satuan, created_at) "
+                        "VALUES (%s,%s,%s,%s,%s,%s)",
+                        (__import__("uuid").uuid4().hex, sppg_id, it["bahan_kode"],
+                         float(it["qty"]), it["satuan"], _now()))
+    conn.commit()
+    return get_sppg_stok(conn, sppg_id)
+
 def update_outbox(conn, oid: str, *, status: str, last_error: str | None = None, attempts: int | None = None):
     with conn.cursor() as cur:
         cur.execute("UPDATE outbox SET status=%s, last_error=%s, attempts=COALESCE(%s, attempts), updated_at=%s WHERE id=%s",
@@ -1520,3 +2660,81 @@ def delete_provider(conn, pid: str) -> bool:
         gone = cur.rowcount > 0
     conn.commit()
     return gone
+
+
+# --- Cek harga + device-link QR (P1, 2026-12-02; skills: design-postgres-tables) ---
+# Normalisasi SQL: harga = fakta per baris nota (invoices.rows JSONB), acuan katalog
+# di bahan_baku.harga_per_satuan. Tanpa tabel harga baru (hindari duplikat sumber).
+
+def price_benchmark(conn, bahan_kode: str, bahan_nama: str, days: int, min_sample: int) -> dict:
+    """Acuan harga: median katalog + median baris nota `days` hari terakhir.
+
+    Kuartil dihitung di Python (statistik urutan, bukan agregat rahasia DB).
+    `cukup_data` False bila n_sample < min_sample -> verdict wajib tidak_ada_acuan.
+    """
+    import statistics as _st
+    samples: list[float] = []
+    katalog: float | None = None
+    with conn.cursor() as cur:
+        try:
+            cur.execute("SELECT harga_per_satuan FROM bahan_baku WHERE kode=%s", (bahan_kode,))
+            r = cur.fetchone()
+            if r and r[0]:
+                katalog = float(r[0])
+        except Exception:
+            conn.rollback()
+    with conn.cursor() as cur:
+        try:
+            cur.execute(
+                """SELECT (elem->>'harga_satuan')::DOUBLE PRECISION
+                   FROM invoices, jsonb_array_elements(rows) AS elem
+                   WHERE created_at >= now() - (%s || ' days')::INTERVAL
+                     AND elem->>'harga_satuan' ~ '^[0-9]+(\\.[0-9]+)?$'
+                     AND elem->>'nama' ILIKE %s
+                   LIMIT 200""",
+                (str(int(days)), f"%{bahan_nama.strip()}%"))
+            samples = [float(r[0]) for r in cur.fetchall() if r[0] and float(r[0]) > 0]
+        except Exception:
+            conn.rollback()
+            samples = []
+    if katalog and katalog > 0:
+        samples.append(katalog)
+    n = len(samples)
+    if n < min_sample:
+        return {"median": None, "p25": None, "p75": None, "n_sample": n,
+                "window_hari": int(days), "cukup_data": False}
+    s = sorted(samples)
+    qs = _st.quantiles(s, n=4, method="exclusive") if n >= 4 else [s[0], s[-1]]
+    return {"median": round(_st.median(s), 2),
+            "p25": round(qs[0], 2), "p75": round(qs[-1], 2),
+            "n_sample": n, "window_hari": int(days), "cukup_data": True}
+
+
+def create_device_link(conn, school_id: str, dibuat_oleh: str = "", ttl_min: int = 15) -> dict:
+    """Buat kode QR sekali-pakai untuk ikat perangkat (tanpa sesi, tanpa tebak)."""
+    code = __import__("uuid").uuid4().hex
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO device_links(code, school_id, dibuat_oleh, kedaluwarsa, dibuat_pada) "
+            "VALUES (%s,%s,%s, now() + (%s || ' minutes')::INTERVAL, %s) "
+            "RETURNING code, school_id, kedaluwarsa",
+            (code, school_id, dibuat_oleh, str(int(ttl_min)), _now()))
+        r = cur.fetchone()
+    conn.commit()
+    return {"code": r[0], "school_id": r[1],
+            "kedaluwarsa": r[2].isoformat() if r[2] else None}
+
+
+def redeem_device_link(conn, code: str) -> dict | None:
+    """Tukar kode QR jadi school_id. Sekali pakai + cek kedaluwarsa (atomic)."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "UPDATE device_links SET dipakai=TRUE, dipakai_pada=%s "
+            "WHERE code=%s AND dipakai=FALSE AND kedaluwarsa > now() "
+            "RETURNING school_id",
+            (_now(), (code or "").strip()))
+        r = cur.fetchone()
+    conn.commit()
+    if not r:
+        return None
+    return get_school(conn, r[0])

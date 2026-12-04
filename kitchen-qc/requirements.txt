@@ -13,6 +13,7 @@ arize-phoenix-evals==3.10.0
 arize-phoenix-otel==0.17.3
 arq==0.28.0
 redis==5.3.1
+boto3==1.44.12
 google-adk==2.15.1
 litellm==1.111.0
 sqlglot==30.21.0

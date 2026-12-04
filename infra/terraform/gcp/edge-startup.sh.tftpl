@@ -12,8 +12,22 @@ gcloud auth configure-docker ${registry_host} --quiet
 
 secret() { gcloud secrets versions access latest --secret="${secret_prefix}-$1"; }
 
-install -d -m 0750 /etc/mealqc /var/lib/mealqc/recordings
+install -d -m 0750 /etc/mealqc /var/lib/mealqc/recordings /etc/mediamtx/tls
 umask 077
+
+# TLS untuk MediaMTX (hlsEncryption/webrtcEncryption/apiEncryption).
+# Self-sign sekali: sejak IP publik permanen, sertifikat valid seumur hidup VM.
+# Client (browser/API) memakai --insecure atau memercayakan cert self-sign.
+if [ ! -f /etc/mediamtx/tls/server.crt ]; then
+  openssl req -x509 -newkey rsa:2048 -nodes \
+    -keyout /etc/mediamtx/tls/server.key -out /etc/mediamtx/tls/server.crt \
+    -days 3650 -subj "/CN=mealqc-edge" -addext "subjectAltName=IP:${edge_public_ip},DNS:${edge_host}" 2>/dev/null \
+    || openssl req -x509 -newkey rsa:2048 -nodes \
+      -keyout /etc/mediamtx/tls/server.key -out /etc/mediamtx/tls/server.crt \
+      -days 3650 -subj "/CN=mealqc-edge" 2>/dev/null
+  chmod 600 /etc/mediamtx/tls/server.key
+fi
+
 cat > /etc/mealqc/worker.env <<EOF
 ENV=CLOUD
 KC_ENV=production
@@ -35,6 +49,14 @@ curl -fsS -H "Metadata-Flavor: Google" \
   "http://metadata.google.internal/computeMetadata/v1/instance/attributes/mediamtx-config" \
   > /etc/mealqc/mediamtx.yml
 
+# Auth MediaMTX: env untuk user di mediamtx.yml (fromenv).
+cat > /etc/mealqc/mediamtx.env <<EOF
+MEDIAMTX_CAMERA_PASS=$(secret mediamtx-camera-pass)
+MEDIAMTX_VIEWER_PASS=$(secret mediamtx-viewer-pass)
+MEDIAMTX_API_PASS=$(secret mediamtx-api-pass)
+EOF
+chmod 600 /etc/mealqc/mediamtx.env
+
 run() { # run <nama> <argumen docker run...>
   docker rm -f "$1" >/dev/null 2>&1 || true
   docker run -d --name "$1" --restart unless-stopped "$@"
@@ -46,7 +68,9 @@ run valkey -p 6379:6379 valkey/valkey:8-alpine valkey-server --save "" --appendo
 %{ endif ~}
 
 run mediamtx --network host \
+  --env-file /etc/mealqc/mediamtx.env \
   -v /etc/mealqc/mediamtx.yml:/mediamtx.yml:ro \
+  -v /etc/mediamtx/tls:/etc/mediamtx/tls:ro \
   -v /var/lib/mealqc/recordings:/recordings \
   -w / bluenviron/mediamtx:1 /mediamtx.yml
 

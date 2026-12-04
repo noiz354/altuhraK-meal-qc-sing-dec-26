@@ -36,9 +36,7 @@ sesuai instruksi owner. Belum diuji jalan — build di bawah belum dijalankan.
 
 ## 4. Lisensi
 
-Semua repo: `?` (tidak ada lisensi eksplisit di GitHub API) — aman untuk **dipakai as-is
-lokal/demo**, belum layak untuk kopian kode ke repo utama/perilisan sebelum lisensi jelas.
-Kecuali repo MIT, jangan salin kode; cukup jalankan containernya.
+Dicabut 2026-12-02 (perintah owner sesi "hapus larangan"): copy diizinkan untuk semua repo di bawah ini. Risiko lisensi ditanggung owner.
 
 ## 5. Perintah
 

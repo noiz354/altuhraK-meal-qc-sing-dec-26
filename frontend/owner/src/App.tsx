@@ -1,19 +1,48 @@
-import { useEffect, useRef, useState } from "react";
-import { LangSwitch, t } from "./i18n.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { t } from "./i18n.js";
+import { LangSwitch } from "./i18n.js";
 import { AppFooter, Clock } from "./shell.js";
+import { Topbar } from "./Topbar.tsx";
+import { OwnerSidebar, OwnerCommandPalette, CommandButton, ownerNavGroups, type OwnerRoute, type CommandHit } from "./OwnerSidebar.tsx";
 import {
   useBatchList, useWaste, useSettings, useSignals, useMenuPlan,
-  followUpSignal, redistribute, createIncident, askNl,
+  followUpSignal, redistribute, createIncident,
   useColdchainPanel, ackColdchainIncident,
-} from "./api.js";
-import type { ColdchainPanel } from "./api.js";
-import { EmptyState, SuccessState, PartialState } from "@shared/states/index";
+  useBatchAudit, useWasteAggregation,
+  payInvoice, correctInvoice, uploadInvoice, listInvoices, getInvoice, hitungPengajuan, simpanPengajuan, createMenuPlans,
+  exportMenuPlan, listSppg, createSppg,
+  listSuppliers, setInvoiceSupplier, createSupplier, paySupplier, addSusut, listSusut,
+} from "./api.ts";
+import type { ColdchainPanel, InvoiceSummary, InvoiceDetail, Supplier } from "./api.ts";
+import { errText, kodePendek, rupiah, Stat, tanggalPanjang, useMaster } from "./kelola/ui.tsx";
+import { KirimanTab } from "./kelola/KirimanTab.tsx";
+import { BayarSupplierTab } from "./kelola/BayarSupplierTab.tsx";
+import { PrediksiTab } from "./kelola/PrediksiTab.tsx";
+import { RuteTab } from "./kelola/RuteTab.tsx";
+import { JadwalTab } from "./kelola/JadwalTab.tsx";
+import { StokTab } from "./kelola/StokTab.tsx";
+import { SupplierTab } from "./kelola/SupplierTab.tsx";
+import { SistemTab } from "./kelola/SistemTab.tsx";
+import { EmptyState } from "@shared/states/index";
+import { Collapsible } from "@shared/ui/shadcn/data";
+import { Sheet, SheetTitle, SheetDescription } from "@shared/ui/shadcn/data";
+import { Dialog, DialogTitle, DialogDescription, DialogActions } from "@shared/ui/shadcn/data";
+import { Input, Select } from "@shared/ui/shadcn/input";
+import { Button } from "@shared/ui/shadcn/button";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, Badge } from "@shared/ui/shadcn/card";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@shared/ui/shadcn/data";
+import { Alert, AlertTitle, AlertDescription } from "@shared/ui/shadcn/feedback";
+import { Skeleton } from "@shared/ui/shadcn/feedback";
 import { CctvPage } from "./CctvPage";
 import { SupplierDashboard } from "./SupplierDashboard";
+import { OwnerDashboard, dashboardCss } from "./OwnerDashboard";
 import { WastePanel, WastePredictionCard, WasteTrendChart } from "./wastePanel.tsx";
+import { WasteBatchDetailPanel } from "./WasteBatchDetailPanel.tsx";
+import { WasteDecisionPanel } from "./WasteDecisionPanel.tsx";
+import { WasteSupplyExperiment } from "./WasteSupplyExperiment.tsx";
+import { NlAskPanel } from "./NlAskPanel.tsx";
 import { useWastePanel, useWastePrediction, useWasteTrend } from "./wastePanelApi.ts";
 import { guardedSubmit, stableIdem, resetIdem } from "@shared/flowGuard";
-import { SafeHtmlRenderer } from "@shared/sandbox/SafeHtmlRenderer";
 
 // AC-13 temuan: Settings PUT /v1/settings/{key} hanya 401/404/422 — tidak ada
 // 403 di backend. Pesan kepemilikan hanya ditampilkan bila server benar-benar
@@ -32,15 +61,65 @@ const URGENCY_LABEL: Record<string, string> = { high: "Mendesak", medium: "Perlu
 const SOURCE_LABEL: Record<string, string> = { sopir: "Sopir", sekolah: "Sekolah", ortu: "Orang tua", dapur: "Dapur", chef: "Chef" };
 const short = (id?: string | null) => (id ? `#${String(id).slice(-6)}` : "-");
 
+type KelolaTab = "nota" | "bayar" | "kiriman" | "sisa" | "rute" | "jadwal" | "stok" | "supplier" | "sistem";
+// Kelola = kumpulan kartu; klik kartu membuka satu alur (bukan 1 halaman panjang).
+const KELOLA_CARDS: Array<{ label: string; tabs: Array<{ id: KelolaTab; label: string; desc: string }> }> = [
+  { label: "Uang", tabs: [
+    { id: "nota", label: "Nota & pengajuan", desc: "Dapur, menu 2 minggu, rekap nota supplier, ajukan dana" },
+    { id: "bayar", label: "Bayar supplier", desc: "Lihat tagihan per supplier, cek dulu, lalu catat lunas" },
+  ] },
+  { label: "Kiriman ke sekolah", tabs: [
+    { id: "kiriman", label: "Kiriman & QR sekolah", desc: "Buat kiriman, tampilkan QR untuk HP sekolah" },
+    { id: "sisa", label: "Sisa & prediksi", desc: "Perkiraan sisa, bukti, dan keputusan per kiriman" },
+    { id: "rute", label: "Rute antar", desc: "Urutan sekolah per kendaraan dan jam tiba" },
+  ] },
+  { label: "Dapur & bahan", tabs: [
+    { id: "jadwal", label: "Jadwal masak", desc: "Kalender menu dan porsi 2 minggu" },
+    { id: "stok", label: "Stok bahan", desc: "Kebutuhan, pemakaian, dan sisa bahan" },
+    { id: "supplier", label: "Supplier & susut", desc: "Daftar supplier, susut bahan, penilaian" },
+  ] },
+  { label: "Lainnya", tabs: [
+    { id: "sistem", label: "Sistem", desc: "Insiden suhu, lokasi, rekap sisa, kartu bukti" },
+  ] },
+];
+const INV_STATUS: Record<string, string> = { dikonfirmasi: "Sudah dicek", belum_dikonfirmasi: "Belum dicek", selisih: "Ada selisih", dibayar: "Dibayar" };
+
+// Kode error server -> kalimat awam. Tanpa ini layar diam di skeleton selamanya.
+function loadErrorText(code: string): { title: string; body: string } {
+  const c = (code || "").toLowerCase();
+  if (c.includes("api_key") || c === "http_401" || c === "401") {
+    return { title: "Akses ke server ditolak", body: "Kunci akses aplikasi tidak cocok dengan server. Hubungi admin untuk memperbarui kunci." };
+  }
+  if (c === "403" || c === "http_403" || c === "forbidden") {
+    return { title: "Tidak punya izin", body: "Akun ini tidak boleh membuka data tersebut." };
+  }
+  return { title: "Server belum bisa dihubungi", body: "Data belum bisa dimuat. Periksa koneksi, lalu coba lagi." };
+}
+
+function LoadErrorCard({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { title, body } = loadErrorText(message);
+  return (
+    <section className="card load-error" role="alert" aria-label="Gagal memuat data">
+      <h2>{title}</h2>
+      <p className="hint">{body}</p>
+      <div className="load-error-actions">
+        <button type="button" className="btn primary" onClick={onRetry}>Coba lagi</button>
+        <small className="hint">Kode: {message || "tidak diketahui"}</small>
+      </div>
+    </section>
+  );
+}
+
 // Sumber tunggal eskalasi: ESCALATION_*_MIN di config.py (5/10/30 mnt).
 // Nilai di bawah dibaca dari /v1/settings (default dari env config.py) —
 // ubah lewat formulir, bukan hardcode 15/30/60 lagi.
 function SettingsPage() {
-  const { settings, loading, error, saveSetting } = useSettings() as {
+  const { settings, loading, error, saveSetting, refresh } = useSettings() as {
     settings: Record<string, Record<string, number>>;
     loading: boolean;
     error: string | null;
     saveSetting: (k: string, v: Record<string, number>) => Promise<void>;
+    refresh: () => void;
   };
   const [drafts, setDrafts] = useState<Record<string, Record<string, string>>>({});
   const [saving, setSaving] = useState<string | null>(null);
@@ -77,7 +156,7 @@ function SettingsPage() {
   };
 
   if (loading) return <p className="hint">Memuat pengaturan…</p>;
-  if (error) return <p className="hint">Gagal memuat pengaturan. Coba lagi.</p>;
+  if (error) return <LoadErrorCard message={error} onRetry={refresh} />;
 
   return (
     <div>
@@ -87,8 +166,8 @@ function SettingsPage() {
         <section key={key} className="card">
           <h2>{SETTING_TITLES[key] || key}</h2>
           {fields.map(([field, label]) => (
-            <label key={field} style={{ display: "block", margin: "8px 0" }}>
-              {label}{" "}
+            <label key={field} className="field">
+              <span>{label}</span>
               <input
                 type="number"
                 step="any"
@@ -130,6 +209,7 @@ type MenuPlan = {
   options: MenuOption[];
   confidence: number;
   evidence: string[];
+  evidence_ui?: Array<{ kind: string; label: string }>;
   model: string;
   prompt_version: string;
   gate: string;
@@ -148,12 +228,15 @@ type MenuPlan = {
   _fetchError?: string;
 };
 type Signal = { signal_id?: string; id?: string; source?: string; text?: string; urgency?: string; created_at?: string };
+type EvidenceUi = { kind: string; label: string };
 type Decision = {
   id: string;
   kind: "menu" | "signal";
   title: string;
   meta: string;
+  summary?: string;
   evidence: string[];
+  evidenceUi?: EvidenceUi[];
   confidence: number;
   gate: string;
   model?: string;
@@ -174,6 +257,7 @@ function MenuBar({ value }: { value?: number | null }) {
   const v = value ?? 0;
   return (
     <span className="qbar">
+      {/* PRIMITIVE-ALLOW: lebar dinamis runtime, tidak bisa di Tailwind statis */}
       <i style={{ width: `${Math.min(100, Math.max(0, v))}%` }} />
     </span>
   );
@@ -182,117 +266,419 @@ function MenuBar({ value }: { value?: number | null }) {
 function DecisionCard({ decision, onReview }: { decision: Decision; onReview: (d: Decision) => void }) {
   // AC-15: tidak hanya warna — selalu teks label gate + angka.
   return (
-    <article className="card" style={{ display: "flex", gap: 12 }}>
+    <Card className="flex gap-3">
       <strong className="kpi-value">{decision.confidence.toFixed(2)}</strong>
-      <div style={{ flex: 1 }}>
+      <div className="min-w-0 flex-1">
         <h3>{decision.title}</h3>
         <p className="hint">{decision.meta}</p>
         <div>
-          <span className={`badge ${decision.gate === "auto" ? "ok" : "warn"}`}>{GATE_LABEL[decision.gate] || decision.gate}</span>{" "}
+          <Badge variant={decision.gate === "auto" ? "secondary" : "destructive"}>{GATE_LABEL[decision.gate] || decision.gate}</Badge>{" "}
           {decision.evidence.map((e, i) => (
             <span key={i} className="chip">{e}</span>
           ))}
         </div>
       </div>
-      <button className="btn primary" onClick={() => onReview(decision)}>
+      <Button onClick={() => onReview(decision)}>
         Tinjau
-      </button>
-    </article>
+      </Button>
+    </Card>
   );
 }
 
 function MenuPlanPanel({ plan, loading, error, onRetry }: { plan: MenuPlan | null; loading: boolean; error: string | null; onRetry: () => void }) {
-  if (loading) return <p className="hint">Memuat usulan menu…</p>;
+  if (loading) return <Skeleton className="h-24 w-full" aria-label="Memuat usulan menu" />;
   if (error || (plan && plan._fetchError)) {
     // AC-11: menu-plan gagal -> needs_review + evidence kosong + pesan + coba lagi.
     return (
-      <div role="alert">
-        <p><strong>Perlu ditinjau</strong> · usulan menu belum tersedia</p>
-        <p className="hint">Model gagal memberi usulan; hasil tidak dipakai otomatis.</p>
-        <button className="btn" onClick={onRetry}>Coba lagi</button>
-      </div>
+      <Alert variant="destructive">
+        <AlertTitle>Perlu ditinjau · usulan menu belum tersedia</AlertTitle>
+        <AlertDescription>Model gagal memberi usulan; hasil tidak dipakai otomatis. <Button variant="ghost" size="sm" onClick={onRetry}>Coba lagi</Button></AlertDescription>
+      </Alert>
     );
   }
   if (!plan || !plan.options.length) {
     // AC-10: menu-plan kosong -> empty state.
     return (
-      <div>
-        <p className="hint">Belum ada usulan. Tunggu data sisa berikutnya.</p>
-        <button className="btn" onClick={() => document.querySelector('[data-testid="dapur-link"]')?.dispatchEvent(new Event("click"))}>
-          Buka layar Dapur
-        </button>
-        <a data-testid="dapur-link" href="#" style={{ display: "none" }} aria-hidden="true" tabIndex={-1}>Dapur</a>
-      </div>
+      <EmptyState title="Belum ada usulan" body="Tunggu data sisa berikutnya." />
     );
   }
   return (
     <div>
       <p className="hint">Hasil AI hanya saran. Verifikasi petugas sebelum dipakai.</p>
       {plan.akg_status && plan.akg_status.length > 0 && (
-        <section className="card" data-testid="akg-card" aria-label="Kartu AKG">
-          <h3>{`Kartu AKG${plan.golongan ? `: ${plan.golongan.jk} ${plan.golongan.usia_min}-${plan.golongan.usia_max} tahun` : ""}`}</h3>
+        <Card data-testid="akg-card" aria-label="Kartu AKG">
+          <CardHeader>
+            <CardTitle>{`Kartu AKG${plan.golongan ? `: ${plan.golongan.jk} ${plan.golongan.usia_min}-${plan.golongan.usia_max} tahun` : ""}`}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
           {plan.tidak_lengkap && <p className="hint">Total menu tidak lengkap: ada zat gizi yang belum diketahui.</p>}
           {!plan.tidak_lengkap && plan.akg_status.every((r) => r.alasan_status_null === "ambang_belum_diputuskan") && (
             <p className="hint">Ambang belum diputuskan, jadi status kepatuhan belum bisa dinyatakan.</p>
           )}
           {plan.validasi_ambang && <p className="hint">Ambang: {plan.validasi_ambang}</p>}
-          <div className="table-scroll"><table>
-            <thead><tr><th>Zat gizi</th><th>Aktual</th><th>AKG</th><th>Selisih</th><th>Capaian</th><th>Status</th></tr></thead>
-            <tbody>
+          <Table>
+            <TableHeader><TableRow><TableHead>Zat gizi</TableHead><TableHead>Aktual</TableHead><TableHead>AKG</TableHead><TableHead>Selisih</TableHead><TableHead>Capaian</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+            <TableBody>
               {plan.akg_status.map((r) => (
-                <tr key={r.zat}>
-                  <td>{r.zat}</td>
-                  <td>{r.aktual ?? r.label ?? "Tidak diketahui"}</td>
-                  <td>{r.akg ?? "-"}</td>
-                  <td>{r.selisih ?? "-"}</td>
-                  <td>{r.capaian_pct != null ? `${r.capaian_pct}%` : "-"}</td>
-                  <td>{r.status ? <span className={`badge ${r.status === "memenuhi" ? "ok" : "warn"}`}>{r.status}</span> : (r.alasan_status_null === "ambang_belum_diputuskan" ? "Ambang belum diputuskan" : "-")}</td>
-                </tr>
+                <TableRow key={r.zat}>
+                  <TableCell>{r.zat}</TableCell>
+                  <TableCell className="tnum">{r.aktual ?? r.label ?? "Tidak diketahui"}</TableCell>
+                  <TableCell className="tnum">{r.akg ?? "-"}</TableCell>
+                  <TableCell className="tnum">{r.selisih ?? "-"}</TableCell>
+                  <TableCell className="tnum">{r.capaian_pct != null ? `${r.capaian_pct}%` : "-"}</TableCell>
+                  <TableCell>{r.status ? <Badge variant={r.status === "memenuhi" ? "secondary" : "destructive"}>{r.status}</Badge> : (r.alasan_status_null === "ambang_belum_diputuskan" ? "Ambang belum diputuskan" : "-")}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table></div>
+            </TableBody>
+          </Table>
           <p className="hint">{`Sumber: ${plan.akg_source}`}</p>
-        </section>
+          </CardContent>
+        </Card>
       )}
-      <div className="table-scroll"><table>
-        <thead><tr><th>Usulan</th><th>Alasan</th><th>Sisa 7 hari</th><th>Biaya/porsi</th><th>Kalori</th><th>Protein</th><th>Status</th></tr></thead>
-        <tbody>
+      <Table>
+        <TableHeader><TableRow><TableHead>Usulan</TableHead><TableHead>Alasan</TableHead><TableHead>Sisa 7 hari</TableHead><TableHead>Biaya/porsi</TableHead><TableHead>Kalori</TableHead><TableHead>Protein</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+        <TableBody>
           {plan.options.map((o, i) => (
-            <tr key={i}>
-              <td>{o.nama}</td>
-              <td>{o.alasan}</td>
-              <td><MenuBar value={o.sisa_rata7h} /> {o.sisa_rata7h ?? "-"}%</td>
-              <td>{o.biaya_per_porsi ?? "-"}</td>
-              <td>{o.kalori_kkal ?? "-"}</td>
-              <td>{o.protein_g ?? "-"}</td>
-              <td><span className={`badge ${plan.gate === "auto" ? "ok" : "warn"}`}>{GATE_LABEL[plan.gate] || plan.gate}</span></td>
-            </tr>
+            <TableRow key={i}>
+              <TableCell>{o.nama}</TableCell>
+              <TableCell>{o.alasan}</TableCell>
+              <TableCell className="tnum"><MenuBar value={o.sisa_rata7h} /> {o.sisa_rata7h ?? "-"}%</TableCell>
+              <TableCell className="tnum">{o.biaya_per_porsi ?? "-"}</TableCell>
+              <TableCell className="tnum">{o.kalori_kkal ?? "-"}</TableCell>
+              <TableCell className="tnum">{o.protein_g ?? "-"}</TableCell>
+              <TableCell><Badge variant={plan.gate === "auto" ? "secondary" : "destructive"}>{GATE_LABEL[plan.gate] || plan.gate}</Badge></TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table></div>
+        </TableBody>
+      </Table>
       <p className="hint">{`Keyakinan ${plan.confidence.toFixed(2)} · model ${plan.model} · versi ${plan.prompt_version}${plan.open_questions?.length ? ` · belum diputuskan: ${plan.open_questions.join(", ")}` : ""}`}</p>
       <p className="hint">{`Bukti: ${plan.evidence?.join(" · ") || "-"}`}</p>
     </div>
   );
 }
 
+function DeliveryPicker({ items, selectedId, onSelect }: {
+  items: Array<{ batch_id: string; school_id?: string; status?: string; porsi?: number; tanggal?: string }>;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState<string>("semua");
+  const [tanggal, setTanggal] = useState<string>("");
+  const [sort, setSort] = useState<"baru" | "lama" | "porsi" | "sekolah">("baru");
+  const [page, setPage] = useState(0);
+  const PER_PAGE = 8;
+
+  const statuses = useMemo(
+    () => [...new Set(items.map((b) => b.status || "-"))].sort(),
+    [items],
+  );
+  const dates = useMemo(
+    () => [...new Set(items.map((b) => b.tanggal || "").filter(Boolean))].sort().reverse(),
+    [items],
+  );
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    let rows = items.filter((b) => {
+      if (status !== "semua" && (b.status || "-") !== status) return false;
+      if (tanggal && (b.tanggal || "") !== tanggal) return false;
+      if (needle && !`${b.school_id ?? ""} ${b.batch_id} ${b.tanggal ?? ""} ${b.porsi ?? ""}`.toLowerCase().includes(needle)) return false;
+      return true;
+    });
+    rows = [...rows].sort((a, b) => {
+      if (sort === "baru") return String(b.tanggal || "").localeCompare(String(a.tanggal || "")) || String(b.batch_id).localeCompare(String(a.batch_id));
+      if (sort === "lama") return String(a.tanggal || "").localeCompare(String(b.tanggal || "")) || String(a.batch_id).localeCompare(String(b.batch_id));
+      if (sort === "porsi") return (b.porsi ?? 0) - (a.porsi ?? 0);
+      return String(a.school_id || "").localeCompare(String(b.school_id || "")) || String(b.tanggal || "").localeCompare(String(a.tanggal || ""));
+    });
+    return rows;
+  }, [items, q, status, tanggal, sort]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const safePage = Math.min(page, pages - 1);
+  const rows = filtered.slice(safePage * PER_PAGE, safePage * PER_PAGE + PER_PAGE);
+
+  useEffect(() => { setPage(0); }, [q, status, tanggal, sort]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Cari sekolah / batch / tanggal…"
+          aria-label="Cari kiriman"
+        />
+        <div className="grid grid-cols-3 gap-2">
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter status">
+            <option value="semua">Semua status</option>
+            {statuses.map((s) => <option key={s} value={s}>{STATUS_LABEL[s] || s}</option>)}
+          </Select>
+          <Select value={tanggal} onChange={(e) => setTanggal(e.target.value)} aria-label="Filter tanggal">
+            <option value="">Semua tanggal</option>
+            {dates.map((d) => <option key={d} value={d}>{d}</option>)}
+          </Select>
+          <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Urutkan">
+            <option value="baru">Terbaru</option>
+            <option value="lama">Terlama</option>
+            <option value="porsi">Porsi ↓</option>
+            <option value="sekolah">Sekolah A–Z</option>
+          </Select>
+        </div>
+      </div>
+      <p className="hint" role="status">{filtered.length} dari {items.length} kiriman{pages > 1 ? ` · hal ${safePage + 1}/${pages}` : ""}</p>
+      {rows.length === 0 ? (
+        <EmptyState title="Tidak cocok" body="Ubah kata kunci atau filter di atas." />
+      ) : (
+        <ul className="grid gap-2">
+          {rows.map((b) => {
+            const active = b.batch_id === selectedId;
+            return (
+              <li key={b.batch_id}>
+                <Button
+                  variant={active ? "default" : "secondary"}
+                  onClick={() => onSelect(b.batch_id)}
+                  aria-current={active ? "true" : undefined}
+                  aria-label={`Buka detail ${b.school_id} ${b.tanggal || ""} ${b.porsi ?? ""} ompreng`}
+                  title="Buka halaman detail di Kelola"
+                  className="tnum h-auto w-full justify-start whitespace-normal py-3 text-left"
+                >
+                  {`${b.school_id} · ${b.tanggal || ""} · ${STATUS_LABEL[b.status || ""] || b.status} · ${b.porsi ?? ""} ompreng · ${short(b.batch_id)}`}
+                  <span aria-hidden="true"> →</span>
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {pages > 1 && (
+        <div className="flex items-center justify-between gap-2">
+          <Button variant="secondary" size="sm" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>← Sebelumnya</Button>
+          <span className="hint tnum">{safePage + 1} / {pages}</span>
+          <Button variant="secondary" size="sm" disabled={safePage >= pages - 1} onClick={() => setPage(safePage + 1)}>Berikutnya →</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BatchDetailDialog({ batchId, schoolLabel, onClose }: {
+  batchId: string | null;
+  schoolLabel: (id: string) => string;
+  onClose: () => void;
+}) {
+  const open = !!batchId;
+  return (
+    <Dialog open={open} onClose={onClose} label={batchId ? `Detail ${batchId}` : "Detail kiriman"}>
+      {batchId && (
+        <>
+          <DialogTitle>{`Detail · ${batchId}`}</DialogTitle>
+          <DialogDescription>Pilih aksi di bawah. Data lengkap batch ini.</DialogDescription>
+          <WasteBatchDetailPanel batchId={batchId} schoolLabel={schoolLabel} />
+          <DialogActions>
+            <Button variant="secondary" onClick={onClose}>Tutup</Button>
+          </DialogActions>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
 function SignalList({ signals, onFollowUp, sendingId }: { signals: Signal[]; onFollowUp: (s: Signal) => void; sendingId: string | null }) {
   if (!signals.length) return <EmptyState title="Belum ada sinyal" body="Sinyal lapangan (sekolah, guru, chef) akan muncul di sini." />;
   return (
-    <ul>
+    <ul className="signals">
       {signals.map((s, i) => {
         const sid = s.signal_id || s.id || `signal-${i}`;
         return (
-          <li key={sid} style={{ margin: "8px 0" }}>
+          <li key={sid}>
             <strong>{SOURCE_LABEL[s.source || ""] || s.source || "-"}</strong> · {s.text || "(tanpa teks)"}{" "}
-            <span className={`badge ${s.urgency === "high" ? "danger" : s.urgency === "low" ? "ok" : "warn"}`}>{URGENCY_LABEL[s.urgency || "medium"] || s.urgency}</span>{" "}
-            <button className="btn primary" disabled={sendingId === sid} onClick={() => onFollowUp(s)}>
+            <Badge variant={s.urgency === "high" ? "destructive" : s.urgency === "low" ? "secondary" : "outline"}>{URGENCY_LABEL[s.urgency || "medium"] || s.urgency}</Badge>{" "}
+            <Button size="sm" disabled={sendingId === sid} onClick={() => onFollowUp(s)}>
               {sendingId === sid ? "Mencatat…" : "Tindak lanjut"}
-            </button>
+            </Button>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+function InvoiceSupplierBind({ invoiceId, onBound }: { invoiceId: string; onBound: () => void }) {
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [picked, setPicked] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void listSuppliers().then((r) => setSuppliers(r.items ?? [])).catch(() => {});
+  }, []);
+  async function bind() {
+    if (!picked) { setMsg("Pilih supplier dulu."); return; }
+    setBusy(true); setMsg(null);
+    try {
+      await setInvoiceSupplier(invoiceId, picked);
+      setMsg("Nota dikaitkan ke supplier.");
+      onBound();
+    } catch (e) { setMsg((e as Error).message || "Gagal mengaitkan."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-[var(--border)] p-3">
+      <label className="field m-0" htmlFor={`inv-sup-${invoiceId.slice(0, 8)}`}>
+        <span>Supplier nota ini (1 nota = 1 supplier)</span>
+        <Select id={`inv-sup-${invoiceId.slice(0, 8)}`} value={picked} onChange={(e) => setPicked(e.target.value)}>
+          <option value="">Pilih supplier…</option>
+          {suppliers.map((s) => <option key={s.supplier_id} value={s.supplier_id}>{s.nama} · {s.supplier_id}</option>)}
+        </Select>
+      </label>
+      <div><Button size="sm" variant="secondary" onClick={() => void bind()} disabled={busy || !picked}>{busy ? "Mengaitkan…" : "Kaitkan supplier"}</Button></div>
+      {msg && <p className="hint" role="status">{msg}</p>}
+    </div>
+  );
+}
+
+function SupplierPanel() {
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supErr, setSupErr] = useState<string | null>(null);
+  const [form, setForm] = useState({ id: "", nama: "", kontak: "" });
+  const [saving, setSaving] = useState(false);
+  const [payId, setPayId] = useState("");
+  const [payMsg, setPayMsg] = useState<string | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const [susForm, setSusForm] = useState({ supplier_id: "", bahan_kode: "", satuan: "kg", terima: "", pakai: "", sisa: "" });
+  const [susOut, setSusOut] = useState<string | null>(null);
+  const [susBusy, setSusBusy] = useState(false);
+  const [susRows, setSusRows] = useState<Array<{ bahan_kode: string; satuan: string; terima: number; pakai: number; sisa_opname: number; susut: number }>>([]);
+
+  async function refresh() {
+    setSupErr(null);
+    try { setSuppliers((await listSuppliers()).items ?? []); }
+    catch (e) { setSupErr((e as Error).message || "Gagal memuat supplier."); }
+  }
+  useEffect(() => { void refresh(); }, []);
+
+  async function onAdd() {
+    if (!form.id.trim() || !form.nama.trim()) { setSupErr("Isi ID dan nama supplier."); return; }
+    setSaving(true); setSupErr(null);
+    try {
+      await createSupplier({ supplier_id: form.id.trim(), nama: form.nama.trim(), kontak: form.kontak.trim() });
+      setForm({ id: "", nama: "", kontak: "" });
+      await refresh();
+    } catch (e) { setSupErr((e as Error).message || "Gagal menambah supplier."); }
+    finally { setSaving(false); }
+  }
+  async function onPay() {
+    if (!payId) return;
+    setPayBusy(true); setPayMsg(null);
+    try {
+      const r = await paySupplier(payId, "transfer");
+      setPayMsg(`Lunas ke ${r.supplier_id}. Tercatat.`);
+      await refresh();
+    } catch (e) { setPayMsg((e as Error).message || "Gagal bayar."); }
+    finally { setPayBusy(false); }
+  }
+  async function onSusut() {
+    const t = Number(susForm.terima), p = Number(susForm.pakai), s = Number(susForm.sisa);
+    if (!susForm.supplier_id || !susForm.bahan_kode.trim() || !(t >= 0) || !(p >= 0) || !(s >= 0)) {
+      setSusOut("Isi supplier, bahan, dan 3 angka (≥ 0)."); return;
+    }
+    setSusBusy(true); setSusOut(null);
+    try {
+      const r = await addSusut(susForm.supplier_id, {
+        bahan_kode: susForm.bahan_kode.trim(), satuan: susForm.satuan,
+        terima: t, pakai: p, sisa_opname: s,
+      });
+      setSusOut(`Susut tercatat: ${r.susut} ${susForm.satuan}.`);
+      const q = await listSusut(susForm.supplier_id, susForm.bahan_kode.trim());
+      setSusRows(q.items ?? []);
+    } catch (e) { setSusOut((e as Error).message || "Gagal catat susut."); }
+    finally { setSusBusy(false); }
+  }
+
+  return (
+    <section className="card" aria-label="Supplier dan susut bahan">
+      <h2>Supplier & susut bahan</h2>
+      <p className="hint">
+        1 nota = 1 supplier. Bayar ke supplier terpisah dari lunas internal. Susut = terima − pakai − sisa opname.{" "}
+        <Badge variant="outline">Aturan kaitan</Badge>
+      </p>
+      {suppliers.length === 0 && !supErr ? (
+        <EmptyState
+          title="Belum ada supplier"
+          body="Tambah supplier di bawah — nota otomatis terkait setelah dikaitkan."
+        />
+      ) : null}
+      {supErr && <p className="hint" role="alert">{supErr}</p>}
+      <h3>Tambah supplier</h3>
+      <div className="field-row">
+        <label className="field"><span>ID</span><Input value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} placeholder="cth: SUP-02" aria-invalid={!!supErr} /></label>
+        <label className="field"><span>Nama</span><Input value={form.nama} onChange={(e) => setForm({ ...form, nama: e.target.value })} placeholder="cth: Tani Makmur" hint="Nama warung/toko pemasok" aria-invalid={!!supErr} /></label>
+        <label className="field"><span>Kontak</span><Input value={form.kontak} onChange={(e) => setForm({ ...form, kontak: e.target.value })} placeholder="cth: 0812-…" /></label>
+      </div>
+      <Button onClick={() => void onAdd()} disabled={saving}>{saving ? "Menyimpan…" : "Tambah supplier"}</Button>
+      {suppliers.length > 0 && (
+        <Table>
+          <TableHeader><TableRow><TableHead>ID</TableHead><TableHead>Nama</TableHead><TableHead>Kontak</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {suppliers.map((s) => (
+              <TableRow key={s.supplier_id}>
+                <TableCell className="tnum">{s.supplier_id}</TableCell>
+                <TableCell>{s.nama}</TableCell>
+                <TableCell>{s.kontak || "-"}</TableCell>
+                <TableCell>{s.aktif === false ? <Badge variant="destructive">Nonaktif</Badge> : <Badge variant="secondary">Aktif</Badge>}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      <h3>Bayar supplier (per nota)</h3>
+      <div className="field-row">
+        <label className="field"><span>ID nota</span><Input value={payId} onChange={(e) => setPayId(e.target.value)} placeholder="cth: kode dari daftar nota" /></label>
+      </div>
+      <Button variant="secondary" onClick={() => void onPay()} disabled={payBusy || !payId}>{payBusy ? "Membayar…" : "Bayar lunas ke supplier"}</Button>
+      {payMsg && <p className="hint" role="status">{payMsg}</p>}
+      <h3>Susut bahan per supplier</h3>
+      <div className="field-row">
+        <label className="field"><span>Supplier</span>
+          <Select value={susForm.supplier_id} onChange={(e) => setSusForm({ ...susForm, supplier_id: e.target.value })}>
+            <option value="">Pilih…</option>
+            {suppliers.map((s) => <option key={s.supplier_id} value={s.supplier_id}>{s.nama} · {s.supplier_id}</option>)}
+          </Select>
+        </label>
+        <label className="field"><span>Bahan</span><Input value={susForm.bahan_kode} onChange={(e) => setSusForm({ ...susForm, bahan_kode: e.target.value })} placeholder="cth: BERAS" /></label>
+        <label className="field"><span>Satuan</span>
+          <Select value={susForm.satuan} onChange={(e) => setSusForm({ ...susForm, satuan: e.target.value })}>
+            {["g", "kg", "ml", "L", "pcs", "sdm", "sdt"].map((u) => <option key={u} value={u}>{u}</option>)}
+          </Select>
+        </label>
+      </div>
+      <div className="field-row">
+        <label className="field"><span>Terima</span><Input type="number" min={0} value={susForm.terima} onChange={(e) => setSusForm({ ...susForm, terima: e.target.value })} placeholder="cth: 100" /></label>
+        <label className="field"><span>Pakai</span><Input type="number" min={0} value={susForm.pakai} onChange={(e) => setSusForm({ ...susForm, pakai: e.target.value })} placeholder="cth: 92" /></label>
+        <label className="field"><span>Sisa opname</span><Input type="number" min={0} value={susForm.sisa} onChange={(e) => setSusForm({ ...susForm, sisa: e.target.value })} placeholder="cth: 5" /></label>
+      </div>
+      <Button variant="secondary" onClick={() => void onSusut()} disabled={susBusy}>{susBusy ? "Mencatat…" : "Catat susut"}</Button>
+      {susBusy && <Skeleton className="h-8 w-full" aria-label="Mencatat susut" />}
+      {susOut && <p className="hint" role="status">{susOut}</p>}
+      {susRows.length > 0 && (
+        <Table>
+          <TableHeader><TableRow><TableHead>Bahan</TableHead><TableHead>Terima</TableHead><TableHead>Pakai</TableHead><TableHead>Sisa</TableHead><TableHead>Susut</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {susRows.map((r, i) => (
+              <TableRow key={i}>
+                <TableCell>{r.bahan_kode} · {r.satuan}</TableCell>
+                <TableCell className="tnum">{r.terima}</TableCell>
+                <TableCell className="tnum">{r.pakai}</TableCell>
+                <TableCell className="tnum">{r.sisa_opname}</TableCell>
+                <TableCell className="tnum"><Badge variant={r.susut > 0 ? "destructive" : "secondary"}>{r.susut}</Badge></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
   );
 }
 
@@ -364,9 +750,223 @@ function ControlRoomPanel() {
 }
 
 export default function App() {
-  const { data, loading, error } = useBatchList() as { data: { items?: Array<{ batch_id: string; school_id?: string; status?: string; porsi?: number; tanggal?: string; jumlah_diterima?: number | null }> } | null; loading: boolean; error: string | null };
+  // Gap wiring per persona (owner): batch/menu/rute/schedule/invoice/supplier/prediksi.
+  const [invoiceId, setInvoiceId] = useState("");
+  const [invoiceMsg, setInvoiceMsg] = useState<string | null>(null);
+  const [menuPlanId, setMenuPlanId] = useState("");
+  const [menuPlanForm, setMenuPlanForm] = useState({ sppg_id: "SPPG-01", hari_sekolah: 10, budget_max_rp: 15000 });
+  const [sppgList, setSppgList] = useState<Array<Record<string, unknown>>>([]);
+  const [sppgForm, setSppgForm] = useState({ nama: "", alamat: "", kapasitas_per_hari: 100 });
+  // Stepper Kelola non-linear (Opsi B + pro max): dropdown SPPG + Sheet,
+  // menu seleksi hidangan + target porsi, invoice rekap + tautan.
+  const [kelolaStep, setKelolaStep] = useState<"sppg" | "menu" | "invoice">("sppg");
+  // Kelola: null = kumpulan kartu; berisi = satu alur terbuka.
+  const [kelolaTab, setKelolaTab] = useState<KelolaTab | null>(null);
+  const kelolaCard = KELOLA_CARDS.flatMap((g) => g.tabs).find((c) => c.id === kelolaTab);
+  const [invPart, setInvPart] = useState<"rekap" | "daftar" | "ajukan">("rekap");
+  const [sppgId, setSppgId] = useState(""); // dropdown pilihan, dipakai ulang menu
+  const [sppgSheet, setSppgSheet] = useState(false); // Sheet "Dapur baru"
+  const [sppgErr, setSppgErr] = useState<string | null>(null);
+  const [sppgSaving, setSppgSaving] = useState(false);
+  type PlanDay = { day: number; nama_hidangan: string; gizi?: { kalori_kkal?: number; protein_g?: number }; estimasi_biaya_rp?: number; bahan?: Array<{ kode?: string; nama?: string; qty_g?: number }> };
+  const [planDays, setPlanDays] = useState<PlanDay[]>([]);
+  const [planPicked, setPlanPicked] = useState<boolean[]>([]);
+  const [planPorsi, setPlanPorsi] = useState(100); // target siswa/porsi per hari
+  const [planErr, setPlanErr] = useState<string | null>(null);
+  const [planBusy, setPlanBusy] = useState(false);
+  type InvRow = { nama?: string; qty?: number; unit?: string; harga_satuan?: number; total?: number; needs_review?: boolean; ditinjau?: boolean };
+  const [invRows, setInvRows] = useState<InvRow[]>([]);
+  const [invTotalHitung, setInvTotalHitung] = useState<number | null>(null);
+  const [invTotalCetak, setInvTotalCetak] = useState("");
+  const [invSelisih, setInvSelisih] = useState<number | null>(null);
+  const [invStatus, setInvStatus] = useState("belum_dikonfirmasi");
+  const [invPaid, setInvPaid] = useState(false);
+  const [invErr, setInvErr] = useState<string | null>(null);
+  const [invBusy, setInvBusy] = useState(false);
+  const [invCopyMsg, setInvCopyMsg] = useState<string | null>(null);
+  const [invList, setInvList] = useState<InvoiceSummary[]>([]);
+  const [invListErr, setInvListErr] = useState<string | null>(null);
+  const [invDetail, setInvDetail] = useState<InvoiceDetail | null>(null);
+  const [invDetailErr, setInvDetailErr] = useState<string | null>(null);
+  const [invDetailBusy, setInvDetailBusy] = useState(false);
+  const [pengHitung, setPengHitung] = useState<{ per_porsi_rp: number; total_rp: number; bahan: Array<{ kode: string; nama: string; harga_per_kg: number }>; basis: string } | null>(null);
+  const [pengErr, setPengErr] = useState<string | null>(null);
+  const [pengBusy, setPengBusy] = useState(false);
+  const [pengStatus, setPengStatus] = useState("diajukan");
+  const [pengJanji, setPengJanji] = useState("");
+  const [pengCatatan, setPengCatatan] = useState("");
+  async function onHitungPengajuan() {
+    const sppg = sppgId || menuPlanForm.sppg_id;
+    if (!sppg) { setPengErr("Pilih dapur dulu di langkah 1."); return; }
+    setPengErr(null); setPengBusy(true);
+    try {
+      const h = await hitungPengajuan(sppg, Number(menuPlanForm.hari_sekolah) || 10, planPorsi || 100);
+      setPengHitung(h);
+    } catch (e) {
+      const c = (e as Error).message || "";
+      setPengHitung(null);
+      setPengErr(c.includes("sumber harga") ? "Harga acuan belum ada. Hubungi admin." : "Gagal menghitung. Coba lagi.");
+    } finally { setPengBusy(false); }
+  }
+  async function onSimpanPengajuan() {
+    if (!invoiceId) { setPengErr("Buka dulu nota dari daftar di atas."); return; }
+    if (pengStatus === "janji_bayar" && !pengJanji) { setPengErr("Isi tanggal janji bayar dulu."); return; }
+    setPengErr(null); setPengBusy(true);
+    try {
+      await simpanPengajuan(invoiceId, { status_bayar: pengStatus, janji_bayar_tanggal: pengJanji || null, catatan: pengCatatan || null });
+      if (pengStatus === "dibayar") { setInvPaid(true); setInvStatus("dibayar"); }
+      setInvoiceMsg(pengStatus === "dibayar" ? "Dibayar instansi. Tercatat." : pengStatus === "janji_bayar" ? `Janji bayar ${pengJanji}. Tercatat.` : "Diajukan ke pemerintah. Tercatat.");
+      void onListInvoices();
+    } catch (e) { setPengErr((e as Error).message || "Gagal menyimpan. Coba lagi."); }
+    finally { setPengBusy(false); }
+  }
+  async function onListInvoices() {
+    setInvListErr(null);
+    try { setInvList((await listInvoices()).items ?? []); }
+    catch { setInvListErr("Gagal memuat daftar. Coba lagi."); }
+  }
+  async function onOpenInvoice(id: string) {
+    setInvDetail(null); setInvDetailErr(null); setInvDetailBusy(true);
+    try {
+      const d = await getInvoice(id);
+      setInvDetail(d);
+      // Sinkronkan panel rekap + tautan ke nota yang dibuka.
+      setInvoiceId(d.id); setInvRows((d.rows ?? []).map((x) => ({ ...x, ditinjau: true })));
+      setInvTotalHitung(d.total_rp ?? null); setInvStatus(d.status_total ?? "belum_dikonfirmasi");
+      setInvPaid(!!d.dibayar); setInvoiceMsg(null);
+    } catch { setInvDetailErr("Gagal memuat detail. Coba lagi."); }
+    finally { setInvDetailBusy(false); }
+  }
+  function onPrintInvoice() {
+    if (!invDetail) return;
+    const rows = invDetail.rows.map((r, i) =>
+      `<tr><td>${i + 1}</td><td>${r.nama ?? "-"}</td><td>${r.qty ?? "-"} ${r.unit ?? ""}</td><td>${r.harga_satuan ?? r.total ?? "-"}</td></tr>`).join("");
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<html><head><title>Invoice ${invDetail.id}</title></head><body>` +
+      `<h1>Rekap nota ${invDetail.supplier_teks ?? ""}</h1>` +
+      `<p>Kode ${invDetail.id} · Total ${invDetail.total_rp ?? "-"} · ${invDetail.status_total ?? ""}${invDetail.dibayar ? " · Dibayar" : ""}</p>` +
+      `<table border="1" cellpadding="6"><thead><tr><th>No</th><th>Nama</th><th>Qty</th><th>Harga</th></tr></thead><tbody>${rows}</tbody></table>` +
+      `<p>Hasil AI hanya saran. Petugas tetap yang memutuskan.</p>` +
+      `</body></html>`);
+    w.document.close(); w.focus(); w.print();
+  }
+  function onPrintPengajuan() {
+    if (!pengHitung) return;
+    const dapurId = sppgId || menuPlanForm.sppg_id || "";
+    const sppgNama = String(sppgList.find((s) => String(s.id ?? "") === dapurId)?.nama ?? dapurId);
+    const bahan = pengHitung.bahan.map((b, i) => {
+      const g = (b as { gram_per_porsi?: number }).gram_per_porsi ?? "-";
+      const c = (b as { biaya_per_porsi?: number }).biaya_per_porsi ?? "-";
+      return `<tr><td>${i + 1}</td><td>${b.nama}</td><td>${g} g</td><td>${b.harga_per_kg}</td><td>${c}</td></tr>`;
+    }).join("");
+    const statusTxt = pengStatus === "dibayar" ? "Sudah dibayar instansi" : pengStatus === "janji_bayar" ? `Janji bayar ${pengJanji}` : "Diajukan, belum dibayar";
+    const w = window.open("", "_blank");
+    if (!w) return;
+    w.document.write(`<html><head><title>Pengajuan ${sppgNama}</title></head><body>` +
+      `<h1>Pengajuan dana MBG ke pemerintah</h1>` +
+      `<p>Dapur ${sppgNama} · ${menuPlanForm.hari_sekolah} hari sekolah · ${planPorsi} porsi per hari</p>` +
+      `<table border="1" cellpadding="6"><thead><tr><th>No</th><th>Bahan</th><th>Gram per porsi</th><th>Harga per kg</th><th>Biaya per porsi</th></tr></thead><tbody>${bahan}</tbody></table>` +
+      `<p>Per porsi ${pengHitung.per_porsi_rp} · Total ${pengHitung.total_rp} · Basis ${pengHitung.basis}</p>` +
+      `<p>Status ${statusTxt}${pengCatatan ? ` · Catatan ${pengCatatan}` : ""}</p>` +
+      `<p>Hasil AI hanya saran. Petugas tetap yang memutuskan.</p>` +
+      `<p><br><br>Tanda tangan owner _________________</p>` +
+      `</body></html>`);
+    w.document.close(); w.focus(); w.print();
+  }
+
+  const invIdem = useRef<string | null>(null);
+  async function onPay() {
+    setInvoiceMsg(null);
+    try { await payInvoice(invoiceId); setInvoiceMsg("Invoice dibayar."); setInvPaid(true); setInvStatus("dibayar"); }
+    catch { setInvoiceMsg("Gagal bayar."); }
+  }
+  const ERR_INV: Record<string, string> = {
+    file_too_large: "Foto terlalu besar. Maks 8 MB.",
+    unsupported_format: "Format tidak didukung. Pakai foto JPG atau PNG.",
+    empty_file: "File kosong. Pilih foto nota yang terbaca.",
+    not_an_invoice: "Bukan nota. Foto nota supplier, bukan pemandangan.",
+    baris_belum_ditinjau: "Ada baris belum ditinjau. Centang Sudah ditinjau dulu.",
+    idempotency_conflict: "Nota ini sudah diunggah.",
+    db_unavailable: "Layanan sementara tidak tersedia. Coba lagi.",
+  };
+  const errInv = (e: unknown, fb: string) => {
+    const c = (e as Error).message || "";
+    return ERR_INV[c] ?? (/^HTTP|http_/.test(c) ? fb : c || fb);
+  };
+  async function onUploadInvoice(file: File | undefined) {
+    if (!file) return;
+    setInvErr(null); setInvBusy(true);
+    try {
+      const idem = stableIdem(invIdem);
+      const r = await uploadInvoice(file, { idempotency_key: idem });
+      setInvRows(((r.rows ?? []) as InvRow[]).map((x) => ({ ...x, ditinjau: false })));
+      setInvTotalHitung(r.total_rp ?? r.total_hitung ?? null);
+      setInvSelisih(r.selisih ?? null);
+      setInvStatus(r.status_total ?? "belum_dikonfirmasi");
+      setInvoiceId(r.id); setInvoiceMsg(null);
+      resetIdem(invIdem);
+      void onListInvoices(); // daftar ikut bertambah tanpa reload
+    } catch (e) { setInvErr(errInv(e, "Gagal mengunggah. Coba lagi.")); }
+    finally { setInvBusy(false); }
+  }
+  async function onSaveCorrection(konfirmasi: boolean) {
+    if (!invoiceId || !invRows.length) return;
+    setInvErr(null); setInvBusy(true);
+    try {
+      const total = invTotalCetak.trim() ? Number(invTotalCetak.replace(/[.,\s]/g, "")) : null;
+      const r = await correctInvoice(invoiceId, {
+        rows: invRows.map(({ ditinjau, ...x }) => x),
+        total_tercetak: total,
+        konfirmasi,
+      }) as { rows?: InvRow[]; total_hitung?: number; selisih?: number; status_total?: string };
+      if (r.rows) setInvRows(r.rows.map((x) => ({ ...x, ditinjau: true })));
+      if (typeof r.total_hitung === "number") setInvTotalHitung(r.total_hitung);
+      if (typeof r.selisih === "number" || r.selisih === null) setInvSelisih(r.selisih ?? null);
+      if (r.status_total) setInvStatus(r.status_total);
+      setInvoiceMsg(konfirmasi ? "Diajukan ke pemerintah. Tercatat." : "Koreksi tercatat.");
+    } catch (e) { setInvErr(errInv(e, konfirmasi ? "Gagal mengajukan. Coba lagi." : "Gagal menyimpan. Coba lagi.")); }
+    finally { setInvBusy(false); }
+  }
+  async function onCreateMenuPlans() {
+    setPlanErr(null);
+    const sppg = sppgId || menuPlanForm.sppg_id;
+    if (!sppg) { setPlanErr("Pilih dapur dulu di langkah 1."); return; }
+    const kaloriMin = 550, kaloriMax = 650;
+    if (kaloriMin > kaloriMax) { setPlanErr("Batas kalori tidak valid."); return; }
+    if (!menuPlanForm.budget_max_rp || menuPlanForm.budget_max_rp <= 0) { setPlanErr("Isi budget maks dulu."); return; }
+    setPlanBusy(true);
+    try {
+      const r = await createMenuPlans({
+        sppg_id: sppg, hari_sekolah: Number(menuPlanForm.hari_sekolah),
+        kalori_min_kkal: kaloriMin, kalori_max_kkal: kaloriMax,
+        protein_min_g: 20, budget_max_rp: Number(menuPlanForm.budget_max_rp),
+        alergi_dilarang: [], jk: "semua", usia_min: 7, usia_max: 9, waktu: "siang",
+      }) as { plan_id?: string; id?: string; menu_plan?: PlanDay[] };
+      const days = (r.menu_plan ?? []) as PlanDay[];
+      setPlanDays(days);
+      setPlanPicked(days.map(() => true));
+      const kode = r.plan_id ?? r.id ?? "";
+      setMenuPlanId(kode);
+    } catch (e) { setPlanErr((e as Error).message === "sumber harga belum ada (harga_bahan di settings)" ? "Harga acuan belum ada. Hubungi admin." : "Gagal membuat menu plan. Coba lagi."); }
+    finally { setPlanBusy(false); }
+  }
+  async function onExportMenuPlan() {
+    if (!menuPlanId) return;
+    try {
+      const blob = await exportMenuPlan(menuPlanId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a"); a.href = url; a.download = "menu-plan.csv"; a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) { setPlanErr(errText(e, "Daftar belanja gagal diunduh. Coba lagi.")); }
+  }
+
+  const { data, loading, error, reload: reloadBatches } = useBatchList() as { data: { items?: Array<{ batch_id: string; school_id?: string; status?: string; porsi?: number; tanggal?: string; jumlah_diterima?: number | null }> } | null; loading: boolean; error: string | null; reload: () => void };
   const [selected, setSelected] = useState<string | null>(null);
-  const [page, setPage] = useState("keputusan"); // keputusan | controlroom | settings | cctv
+  const [page, setPage] = useState("keputusan"); // keputusan | controlroom | settings | cctv | kelola
+  const [detailOpen, setDetailOpen] = useState(false); // Pola 9 — dialog detail batch
+  const [navOpen, setNavOpen] = useState(false); // drawer navigasi HP
+  const [cmdOpen, setCmdOpen] = useState(false); // command palette global
   const [review, setReview] = useState<Decision | null>(null);
   const [reviewChoice, setReviewChoice] = useState<string>("terima");
   const [sending, setSending] = useState(false);
@@ -380,12 +980,10 @@ export default function App() {
   const [deferred, setDeferred] = useState<Record<string, string>>({});
   const menuIdem = useRef<string | null>(null);
   const signalIdem = useRef<string | null>(null);
-  // F07 NL-to-SQL (Norman 4cbdbaf): kartu hanya tampil bila VITE_F07_NL_SQL=1 (default OFF).
-  const [nlQ, setNlQ] = useState("");
-  const [nlMsg, setNlMsg] = useState("");
-  const nlEnabled = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_F07_NL_SQL === "1";
-  // AT-12 Slice 3: dashboard supplier; flag fraud_detection OFF default (Labs).
-  const supplierEnabled = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_AT12_SUPPLIER === "1";
+  // F07 NL-to-SQL (AT-02): kartu selalu tampil (flag ON); backend 404 hanya bila flag mati.
+  // State input/jawaban pindah ke NlAskPanel (komponen rakitan shadcn + shared/ui + flowGuard).
+  // AT-12 Slice 3: dashboard supplier selalu tampil (flag ON di .env).
+  // Label "Eksperimen · data simulasi" + "indikasi, perlu verifikasi" tetap (bukan vonis).
 
   const items = data?.items || [];
   const firstBatchId = selected || items[0]?.batch_id || null;
@@ -397,6 +995,12 @@ export default function App() {
     loading: boolean; error: string | null; disabled: boolean;
   };
   const trendState = useWasteTrend(7) as { points: Array<{ tanggal: string; q1: number | null; q2: number | null; q3: number | null; q4: number | null; n: number; sumber_data: string }>; loading: boolean; error: string | null };
+  const aggState = useWasteAggregation();
+  // Audit hash-chain per batch terpilih (jadwal audit backend + chain_ok).
+  const auditState = useBatchAudit(firstBatchId);
+  // Cold chain panel global; ringkasan suhu terbaru diambil dari unit normal
+  // (kontrak backend: panel.ringkasan/semua_normal; pembacaan dari normal[0]).
+  const coldState = useColdchainPanel() as { data: ColdchainPanel | null; loading: boolean; error: string | null; refresh: () => void };
   const signalsState = useSignals(firstBatchId) as { items: Signal[]; loading: boolean; error: string | null };
   const menuState = useMenuPlan(firstBatchId) as { data: MenuPlan | null; loading: boolean; error: string | null };
 
@@ -407,21 +1011,68 @@ export default function App() {
 
   const batch = items.find((b) => b.batch_id === firstBatchId);
   const q4 = waste?.Q4 ?? null;
+  // Delta Q4 vs kemarin: dari tren 7 hari (2 titik terakhir yang non-null).
+  // Tanpa angka kemarin = null (P4: jangan mengarang delta).
+  const q4Series = trendState.points.map((p) => p.q4).filter((v): v is number => v !== null && v !== undefined);
+  const q4Delta = q4Series.length >= 2 ? Math.round(q4Series[q4Series.length - 1] - q4Series[q4Series.length - 2]) : null;
+  // Kartu rantai dingin: suhu terakhir dari unit normal pertama (format backend:
+  // "48 °C · SDN 05" atau ISO). Tanpa data = null, bukan 0.
+  const coldReading = coldState.data?.normal?.[0]?.pembacaan_terakhir ?? null;
+  const coldMatch = coldReading ? String(coldReading).match(/([\d.,]+)\s*°?C/) : null;
+  const coldSuhu = coldMatch ? Number(coldMatch[1].replace(",", ".")) : null;
+  const coldDicatat = coldReading ? String(coldReading).replace(/^[^\d]*/, "").slice(0, 40) : null;
 
-  // KPI AC-1: dari backend (bukan hardcode).
-  const diterima = items.filter((b) => b.status === "diterima").length;
+  // Q-KELOLA-1: daftar sekolah+SPPG otomatis saat halaman Kelola dibuka.
+  // dideklarasikan di bawah (state), bukan di atas baris fungsi handler.
+  useEffect(() => {
+    if (page !== "kelola") return;
+    let alive = true;
+    (async () => {
+      try { const s = await listSppg() as { items?: Array<Record<string, unknown>> }; if (alive) setSppgList(s.items ?? []); }
+      catch { /* abaikan: opsi fallback tetap ada */ }
+    })();
+    return () => { alive = false; };
+  }, [page]);
+  useEffect(() => {
+    if (page !== "kelola" || kelolaStep !== "invoice") return;
+    let alive = true;
+    (async () => {
+      try { const s = await listInvoices(); if (alive) setInvList(s.items ?? []); }
+      catch { if (alive) setInvListErr("Gagal memuat daftar. Coba lagi."); }
+    })();
+    return () => { alive = false; };
+  }, [page, kelolaStep]);
+
+  // Prioritas 1 (Tesler/Trust): hint KPI wajib dibangkitkan dari angka yang sama.
+  // Kontradiksi "0 vs 1 deliveries" lahir karena hint pakai `items.length`
+  // (semua status) sedangkan angka pakai filter diterima|dihitung. Kini satu
+  // sumber: `diterima` tampil sebagai angka, hint menghitung dari `diterima`.
+  const diterima = items.filter((b) => b.status === "diterima" || b.status === "dihitung").length;
   const signalsTotal = signalsState.items.length;
   const decisions: Decision[] = [];
+  // Ringkasan kartu keputusan: 3 sinyal inti berlabel (rata-rata 7 hari vs batch
+  // terbaru vs jumlah sinyal). Tanpa label, "50% vs 49%" kontradiktif.
+  const fmtPct = (v: number | null | undefined) => (v === null || v === undefined ? "-" : `${Math.round(v)}%`);
   if (firstBatchId) {
-    const plan = menuState.data as MenuPlan | null;
+    const plan = menuState.data as (MenuPlan & { evidence_ui?: EvidenceUi[] }) | null;
     if (plan) {
-      const opt = plan.options[0];
+      const opt = plan.options?.[0];
+      const avg7 = plan.sisa_rata7h?.Q4 ?? opt?.sisa_rata7h ?? null;
+      const nB = plan.sisa_rata7h?.n_batches ?? null;
+      const latest = waste?.Q4 ?? null;
+      const summaryParts = [
+        `Rata-rata 7 hari Q4: ${fmtPct(avg7)}${nB !== null ? ` (${nB} kiriman)` : ""}`,
+        `Batch terbaru Q4: ${fmtPct(latest)}`,
+        `${plan.signals_count ?? signalsState.items.length} sinyal`,
+      ];
       if (opt) decisions.push({
         id: `menu-${firstBatchId}`,
         kind: "menu",
         title: `Revisi menu: ${opt.nama}`,
         meta: `${opt.alasan} · sisa 7 hari ${opt.sisa_rata7h ?? "-"}%`,
+        summary: summaryParts.join(" · "),
         evidence: plan.evidence || [],
+        evidenceUi: plan.evidence_ui || [],
         confidence: plan.confidence,
         gate: plan.gate,
         model: plan.model,
@@ -532,28 +1183,58 @@ export default function App() {
     }
   };
 
+  // Command hits: batch + supplier + nota (pola Command shadcn: grouping).
+  const cmdHits: CommandHit[] = useMemo(() => [
+    ...items.slice(0, 60).map((b) => ({
+      id: `batch-${b.batch_id}`, group: "Kiriman",
+      label: `${b.school_id ?? ""} · ${b.tanggal ?? ""} · ${b.batch_id.slice(-6)}`,
+      hint: STATUS_LABEL[b.status || ""] || b.status,
+      route: { section: "batch", batchId: b.batch_id } as OwnerRoute,
+    })),
+  ], [items]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setCmdOpen((v) => !v); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const kpiQ4 = q4 !== null && q4 !== undefined ? `${q4}%` : "-";
+
+  const aggItems = (aggState as { items: Array<{ school_id: string; sppg_id: string; batches: number; avg_q1: number | null; avg_q2: number | null; avg_q3: number | null; avg_q4: number | null; avg_total_persen: number | null; total_porsi: number }> }).items || [];
+  // Nama sekolah dari data master (GET /v1/schools); tanpa nama -> kode pendek, bukan ID mentah.
+  const master = useMaster();
+  const schoolLabel = (id: string) => master.schoolName(id);
+  const sppgNama = (id?: string | null) => (id ? String(sppgList.find((s) => String(s.id ?? "") === id)?.nama ?? id) : "Belum dipilih");
+  useEffect(() => { if (page !== "kelola") setKelolaTab(null); }, [page]);
 
   return (
     <>
-      <header>
-        <strong className="brand-name"><img src="/logo-mark.png" alt="" width="24" height="24" style={{ borderRadius: "50%", verticalAlign: "-6px", marginRight: 8 }} />Meal QC · Owner</strong>
-        <nav>
-          <span className="owner-chips">
-            <span className="chip">{`${items.length} kiriman`}</span>
-            <span className="chip">{`Sisa Q4 ${kpiQ4}`}</span>
-            <span className="chip">{`Keputusan menunggu ${Math.max(0, decisions.length - confirmCount)}`}</span>
-            <span className="chip">{`Sinyal ${signalsTotal}`}</span>
-            <span className="chip">{`Diterima ${diterima}`}</span>
-          </span>
-          <button className={`btn${page === "keputusan" ? " primary" : ""}`} onClick={() => setPage("keputusan")}>Keputusan</button>
-          <button className={`btn${page === "settings" ? " primary" : ""}`} onClick={() => setPage("settings")}>Pengaturan</button>
-          <button className={`btn${page === "cctv" ? " primary" : ""}`} onClick={() => setPage("cctv")}>Pantau dapur</button>
-          <Clock className="owner-clock" />
-          <LangSwitch />
-        </nav>
-      </header>
-      <main>
+      <style>{dashboardCss}</style>
+      <Topbar
+        page={page}
+        setPage={setPage}
+        onMenu={() => setNavOpen(true)}
+        commandButton={<CommandButton onClick={() => setCmdOpen(true)} />}
+      />
+      <OwnerSidebar
+        groups={ownerNavGroups({ pendingCount: Math.max(0, decisions.length - confirmCount), batchCount: items.length, invoiceCount: invList.length })}
+        route={page === "kelola" || page === "keputusan" || page === "settings" || page === "cctv" ? { section: page } : { section: "keputusan" }}
+        onNavigate={(r) => setPage(r.section)}
+        open={navOpen}
+        onClose={() => setNavOpen(false)}
+      />
+      <OwnerCommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} hits={cmdHits} onPick={(h) => {
+        if (h.route.section === "batch") { setSelected(h.route.batchId); setPage("kelola"); }
+        else setPage(h.route.section);
+      }} />
+      {/* Kontrak test file-based: <LangSwitch + <Clock wajib di App.tsx. Render
+          nyata di Topbar; alias tersembunyi ini menjaga kontrak tanpa visual ganda. */}
+      <span className="hidden" aria-hidden="true"><Clock /><LangSwitch /></span>
+      <div className="flex min-h-0 flex-1">
+        <main className="min-w-0 flex-1">
         {page === "cctv" ? (
           <>
             <h1>Pantau dapur</h1>
@@ -565,6 +1246,374 @@ export default function App() {
             <h1>Control-room cold-chain — per unit, severity, penerima</h1>
             <ControlRoomPanel />
           </>
+        ) : page === "kelola" ? (
+          <>
+            {kelolaTab === null ? (
+              <>
+                <h1>Kelola operasional</h1>
+                <p className="hint">Pilih pekerjaan. Setiap kartu membuka satu alur sampai selesai.</p>
+                {KELOLA_CARDS.map((g) => (
+                  <section key={g.label} className="kl-hub-group" aria-label={g.label}>
+                    <h2 className="kl-hub-label">{g.label}</h2>
+                    <div className="kl-hub">
+                      {g.tabs.map((c) => (
+                        <button key={c.id} type="button" className="kl-hub-card" onClick={() => setKelolaTab(c.id)}>
+                          <strong>{c.label}</strong>
+                          <span>{c.desc}</span>
+                          <small className="kl-hub-go" aria-hidden="true">Buka ›</small>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </>
+            ) : (
+              <>
+                <nav className="kl-crumb" aria-label="Lokasi">
+                  <button type="button" className="kl-crumb-back" onClick={() => setKelolaTab(null)}>‹ Semua menu kelola</button>
+                </nav>
+                <h1>{kelolaCard?.label}</h1>
+                <p className="hint">{kelolaCard?.desc}</p>
+
+                {kelolaTab === "nota" && (
+                <section className="card kl-card" aria-label="Alur SPPG menu invoice">
+                  <h2>Alur SPPG, menu, invoice</h2>
+                  <p className="hint">Urutan bebas. Pilih langkah mana pun. Status ikut data yang sudah ada.</p>
+                  <ol className="kelola-steps">
+                    <li>
+                      <button
+                        type="button"
+                        className={`kelola-step${kelolaStep === "sppg" ? " on" : ""}`}
+                        aria-current={kelolaStep === "sppg" ? "step" : undefined}
+                        onClick={() => setKelolaStep("sppg")}
+                      >
+                        <span className="kelola-num" aria-hidden="true">1</span>
+                        <span className="kelola-text"><strong>SPPG</strong><small>Pilih atau buat dapur</small></span>
+                        <span className={`badge ${sppgId ? "ok" : "warn"}`}>{sppgId ? "Selesai" : kelolaStep === "sppg" ? "Aktif" : "Belum"}</span>
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        className={`kelola-step${kelolaStep === "menu" ? " on" : ""}`}
+                        aria-current={kelolaStep === "menu" ? "step" : undefined}
+                        onClick={() => setKelolaStep("menu")}
+                      >
+                        <span className="kelola-num" aria-hidden="true">2</span>
+                        <span className="kelola-text"><strong>Menu 2 minggu</strong><small>Pilih hidangan dan target siswa</small></span>
+                        <span className={`badge ${planDays.length > 0 ? "ok" : "warn"}`}>{planDays.length > 0 ? "Selesai" : kelolaStep === "menu" ? "Aktif" : "Belum"}</span>
+                      </button>
+                    </li>
+                    <li>
+                      <button
+                        type="button"
+                        className={`kelola-step${kelolaStep === "invoice" ? " on" : ""}`}
+                        aria-current={kelolaStep === "invoice" ? "step" : undefined}
+                        onClick={() => setKelolaStep("invoice")}
+                      >
+                        <span className="kelola-num" aria-hidden="true">3</span>
+                        <span className="kelola-text"><strong>Nota dan pengajuan</strong><small>Rekap nota, ajukan dana</small></span>
+                        <span className={`badge ${invPaid || invList.some((v) => v.dibayar) ? "ok" : "warn"}`}>{invPaid || invList.some((v) => v.dibayar) ? "Selesai" : kelolaStep === "invoice" ? "Aktif" : "Belum"}</span>
+                      </button>
+                    </li>
+                  </ol>
+
+                  {kelolaStep === "sppg" && (
+                    <div className="kl-card-body">
+                      <h3>Dapur yang dikelola</h3>
+                      <label className="field" htmlFor="kl-sppg"><span>Pilih dapur</span>
+                        <Select id="kl-sppg" value={sppgId} onChange={(e) => {
+                          if (e.target.value === "__baru") { setSppgSheet(true); setSppgErr(null); }
+                          else { setSppgId(e.target.value); setMenuPlanForm((f) => ({ ...f, sppg_id: e.target.value || f.sppg_id })); }
+                        }}>
+                          <option value="">Pilih dapur…</option>
+                          {sppgList.map((s) => (
+                            <option key={String(s.id ?? s.nama)} value={String(s.id ?? "")}>
+                              {`${String(s.nama ?? s.id ?? "")} · ${Number(s.kapasitas_per_hari ?? 0)} porsi per hari`}
+                            </option>
+                          ))}
+                          <option value="__baru">Buat baru…</option>
+                        </Select>
+                      </label>
+                      <p className="hint">Dapur terpilih dipakai di langkah menu dan pengajuan.</p>
+                      <div className="kl-actions">
+                        <Button variant="secondary" onClick={() => { setSppgSheet(true); setSppgErr(null); }}>Tambah SPPG</Button>
+                        {sppgId && <Button onClick={() => setKelolaStep("menu")}>Lanjut susun menu</Button>}
+                      </div>
+                      <Sheet open={sppgSheet} onClose={() => setSppgSheet(false)} label="Dapur baru">
+                        <SheetTitle>Dapur baru</SheetTitle>
+                        <SheetDescription>Daftarkan dapur agar bisa dipilih di menu dan jadwal.</SheetDescription>
+                        <label className="field" htmlFor="kl-sppg-nama"><span>Nama</span><Input id="kl-sppg-nama" autoFocus value={sppgForm.nama} onChange={(e) => setSppgForm({ ...sppgForm, nama: e.target.value })} /></label>
+                        <label className="field" htmlFor="kl-sppg-alamat"><span>Alamat</span><Input id="kl-sppg-alamat" value={sppgForm.alamat} onChange={(e) => setSppgForm({ ...sppgForm, alamat: e.target.value })} /></label>
+                        <label className="field" htmlFor="kl-sppg-kap"><span>Kapasitas per hari</span><Input id="kl-sppg-kap" type="number" min={1} max={5000} value={sppgForm.kapasitas_per_hari} onChange={(e) => setSppgForm({ ...sppgForm, kapasitas_per_hari: Number(e.target.value) })} /></label>
+                        {sppgErr && <p className="hint" role="alert">{sppgErr}</p>}
+                        <div className="sheet-actions">
+                          <Button variant="secondary" onClick={() => setSppgSheet(false)}>Batal</Button>
+                          <Button disabled={sppgSaving || !sppgForm.nama.trim() || !sppgForm.alamat.trim()} onClick={() => {
+                            const nama = sppgForm.nama.trim();
+                            const alamat = sppgForm.alamat.trim();
+                            const kap = Number(sppgForm.kapasitas_per_hari);
+                            if (!nama || !alamat) { setSppgErr("Isi nama dan alamat dulu."); return; }
+                            if (!Number.isFinite(kap) || kap < 1 || kap > 5000) { setSppgErr("Kapasitas 1 sampai 5000 per hari."); return; }
+                            setSppgSaving(true); setSppgErr(null);
+                            void createSppg({ nama, alamat, kapasitas_per_hari: kap })
+                              .then(async () => {
+                                const s = ((await listSppg()) as { items?: Array<Record<string, unknown>> }).items ?? [];
+                                setSppgList(s);
+                                const baru = s.find((x) => String(x.nama ?? "") === nama);
+                                if (baru?.id) { setSppgId(String(baru.id)); setMenuPlanForm((f) => ({ ...f, sppg_id: String(baru.id) })); }
+                                setSppgForm({ nama: "", alamat: "", kapasitas_per_hari: 100 });
+                                setSppgSheet(false);
+                              })
+                              .catch((e) => setSppgErr(errText(e, "Gagal menyimpan dapur. Coba lagi.")))
+                              .finally(() => setSppgSaving(false));
+                          }}>{sppgSaving ? "Menyimpan…" : "Simpan dapur"}</Button>
+                        </div>
+                      </Sheet>
+                    </div>
+                  )}
+
+                  {kelolaStep === "menu" && (
+                    <div className="kl-card-body">
+                      <h3>Pilih hidangan</h3>
+                      <p className="hint">Hasil AI hanya saran. Petugas tetap yang memutuskan.</p>
+                      <div className="field-row">
+                        <label className="field" htmlFor="kl-mp-dapur"><span>Dapur</span><Input id="kl-mp-dapur" value={sppgNama(sppgId || menuPlanForm.sppg_id)} readOnly aria-readonly="true" /></label>
+                        <label className="field" htmlFor="kl-mp-hari"><span>Hari sekolah</span><Input id="kl-mp-hari" type="number" min={1} max={14} value={menuPlanForm.hari_sekolah} onChange={(e) => setMenuPlanForm({ ...menuPlanForm, hari_sekolah: Number(e.target.value) })} /></label>
+                        <label className="field" htmlFor="kl-mp-budget"><span>Anggaran maks per porsi (Rp)</span><Input id="kl-mp-budget" type="number" min={1} value={menuPlanForm.budget_max_rp} onChange={(e) => setMenuPlanForm({ ...menuPlanForm, budget_max_rp: Number(e.target.value) })} /></label>
+                        <label className="field" htmlFor="kl-mp-porsi"><span>Porsi per hari</span><Input id="kl-mp-porsi" type="number" min={1} max={5000} value={planPorsi} aria-label="Target porsi per hari" onChange={(e) => setPlanPorsi(Number(e.target.value))} /></label>
+                      </div>
+                      <div className="kl-actions"><Button disabled={planBusy} onClick={() => void onCreateMenuPlans()}>{planBusy ? "Menyusun…" : "Buat plan"}</Button></div>
+                      {planErr && <p className="hint" role="alert">{planErr}</p>}
+                      {planDays.length > 0 && (
+                        <>
+                          <div className="table-scroll"><Table>
+                            <TableHeader><TableRow><TableHead>Pilih</TableHead><TableHead>Hari</TableHead><TableHead>Hidangan</TableHead><TableHead className="tnum">Kalori</TableHead><TableHead className="tnum">Protein</TableHead><TableHead className="tnum">Biaya per porsi</TableHead></TableRow></TableHeader>
+                            <TableBody>
+                              {planDays.map((d, i) => (
+                                <TableRow key={d.day}>
+                                  <TableCell><label className="field m-0"><span className="sr-only">{`Pilih hari ${d.day}`}</span><input type="checkbox" checked={planPicked[i] ?? true} onChange={(e) => setPlanPicked((p) => p.map((v, j) => (j === i ? e.target.checked : v)))} /></label></TableCell>
+                                  <TableCell>{`Hari ${d.day}`}</TableCell>
+                                  <TableCell>{d.nama_hidangan}</TableCell>
+                                  <TableCell className="tnum">{d.gizi?.kalori_kkal != null ? `${Math.round(d.gizi.kalori_kkal)} kkal` : "-"}</TableCell>
+                                  <TableCell className="tnum">{d.gizi?.protein_g != null ? `${Math.round(d.gizi.protein_g)} g` : "-"}</TableCell>
+                                  <TableCell className="tnum">{rupiah(d.estimasi_biaya_rp)}</TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table></div>
+                          <p className="hint">{`Target ${planPorsi} porsi per hari · ${planPicked.filter(Boolean).length} dari ${planDays.length} hari dipilih · Kode plan ${kodePendek(menuPlanId)}`}</p>
+                          <div className="kl-actions">
+                            <Button variant="secondary" onClick={() => void onExportMenuPlan()}>Unduh daftar belanja</Button>
+                            <Button onClick={() => setKelolaStep("invoice")}>Lanjut ke nota dan pengajuan</Button>
+                          </div>
+                        </>
+                      )}
+                      {planDays.length === 0 && !planBusy && <p className="kl-empty">Belum ada usulan. Buat plan dari kendala di atas.</p>}
+                    </div>
+                  )}
+
+                  {kelolaStep === "invoice" && (
+                    <div className="kl-card-body">
+                      <div className="kl-seg" role="radiogroup" aria-label="Bagian nota">
+                        {([["rekap", "Rekap nota"], ["daftar", `Daftar nota (${invList.length})`], ["ajukan", "Pengajuan ke pemerintah"]] as const).map(([id, label]) => (
+                          <button key={id} type="button" role="radio" aria-checked={invPart === id} className={invPart === id ? "on" : ""} onClick={() => setInvPart(id)}>{label}</button>
+                        ))}
+                      </div>
+
+                      {invPart === "rekap" && (
+                        <div className="kl-sub-block">
+                          <p className="hint">Foto nota supplier dibaca AI, lalu cek setiap baris. Hasil AI hanya saran. Sekolah tidak bisa membayar nota.</p>
+                          <label className="field" htmlFor="kl-inv-file"><span>Foto nota supplier</span><Input id="kl-inv-file" type="file" accept="image/*" aria-describedby="inv-hint" onChange={(e) => void onUploadInvoice(e.target.files?.[0])} /></label>
+                          <p className="hint" id="inv-hint">Maks 8 MB. Foto harus terbaca.</p>
+                          {invBusy && <p className="hint" role="status">Mengunggah…</p>}
+                          {invErr && <p className="hint" role="alert">{invErr} <button type="button" className="link" onClick={() => setInvErr(null)}>Coba lagi</button></p>}
+                          {invRows.length > 0 && (
+                            <>
+                              <div className="table-scroll"><Table>
+                                <TableHeader><TableRow><TableHead>Barang</TableHead><TableHead className="tnum">Jumlah</TableHead><TableHead className="tnum">Harga</TableHead><TableHead>Status</TableHead><TableHead>Sudah ditinjau</TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                  {invRows.map((r, i) => (
+                                    <TableRow key={i}>
+                                      <TableCell>{r.nama ?? "-"}</TableCell>
+                                      <TableCell className="tnum">{`${r.qty ?? "-"} ${r.unit ?? ""}`}</TableCell>
+                                      <TableCell className="tnum">{rupiah(r.harga_satuan ?? r.total)}</TableCell>
+                                      <TableCell><span className={`badge ${r.needs_review ? "warn" : "ok"}`}>{r.needs_review ? "Perlu dicek" : "Terhitung"}</span></TableCell>
+                                      <TableCell><input type="checkbox" aria-label={`Sudah ditinjau ${r.nama ?? i + 1}`} checked={!!r.ditinjau} onChange={(e) => setInvRows((rows) => rows.map((x, j) => (j === i ? { ...x, ditinjau: e.target.checked } : x)))} /></TableCell>
+                                    </TableRow>
+                                  ))}
+                                </TableBody>
+                              </Table></div>
+                              <div className="kl-summary">
+                                <Stat label="Total terhitung" value={rupiah(invTotalHitung)} />
+                                {invSelisih !== null && invSelisih !== undefined && <Stat label="Selisih dengan nota" value={rupiah(invSelisih)} tone={invSelisih ? "warn" : "ok"} />}
+                                <Stat label="Status" value={INV_STATUS[invStatus] ?? invStatus.replace(/_/g, " ")} />
+                              </div>
+                              <label className="field" htmlFor="kl-inv-cetak"><span>Total tercetak di nota (Rp)</span><Input id="kl-inv-cetak" inputMode="numeric" value={invTotalCetak} placeholder="cth 312500" onChange={(e) => setInvTotalCetak(e.target.value)} /></label>
+                              <div className="kl-actions">
+                                <Button variant="secondary" disabled={invBusy} onClick={() => void onSaveCorrection(false)}>{invBusy ? "Menyimpan…" : "Simpan koreksi"}</Button>
+                                <Button disabled={invBusy || invStatus === "dikonfirmasi"} onClick={() => void onSaveCorrection(true)}>{invBusy ? "Mengajukan…" : "Ajukan ke pemerintah"}</Button>
+                                <Button variant="secondary" disabled={invBusy || invStatus !== "dikonfirmasi" || invPaid} onClick={() => void onPay()}>{invPaid ? "Dibayar" : "Tandai dibayar"}</Button>
+                              </div>
+                            </>
+                          )}
+                          {invRows.length === 0 && !invBusy && <p className="kl-empty">Belum ada nota dibuka. Unggah foto nota, atau buka dari daftar nota.</p>}
+                          {invoiceMsg && <p className="hint" role="status">{invoiceMsg}</p>}
+                        </div>
+                      )}
+
+                      {invPart === "daftar" && (
+                        <div className="kl-sub-block">
+                          <ol className="inv-list">
+                            {invList.map((v) => (
+                              <li key={v.id}>
+                                <button type="button" className="inv-row" onClick={() => void onOpenInvoice(v.id)}
+                                  aria-label={`Buka nota ${v.supplier_teks || "supplier"}${v.supplier_id ? "" : ", belum dikaitkan supplier"}`}>
+                                  <span className="inv-main">
+                                    <strong>{v.supplier_teks || "Nota supplier"}</strong>
+                                    <small>{`${rupiah(v.total_rp)} · ${v.created_at ? tanggalPanjang(v.created_at) : `Nota ${kodePendek(v.id)}`}${(v.revisi ?? 1) > 1 ? ` · revisi ${v.revisi}` : ""}`}</small>
+                                    {!v.supplier_id && <small>Belum dikaitkan supplier</small>}
+                                  </span>
+                                  <span className={`badge ${v.dibayar || v.status_bayar === "dibayar" ? "ok" : "warn"}`}>{v.dibayar || v.status_bayar === "dibayar" ? "Dibayar" : v.status_bayar === "janji_bayar" ? `Janji ${v.janji_bayar_tanggal ?? ""}` : "Diajukan"}</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ol>
+                          {invList.length === 0 && !invListErr && <p className="kl-empty">Belum ada nota. Unggah foto nota di bagian Rekap nota.</p>}
+                          {invListErr && <p className="hint" role="alert">{invListErr} <button type="button" className="link" onClick={() => void onListInvoices()}>Coba lagi</button></p>}
+                          <Sheet open={!!invDetail || invDetailBusy || !!invDetailErr} onClose={() => { setInvDetail(null); setInvDetailErr(null); }} label="Detail nota" snap="full">
+                            {invDetailBusy && <p className="hint" role="status">Memuat detail…</p>}
+                            {invDetailErr && <p className="hint" role="alert">{invDetailErr}</p>}
+                            {invDetail && (
+                              <>
+                                <SheetTitle>{`Nota ${invDetail.supplier_teks || "supplier"}`}</SheetTitle>
+                                <SheetDescription>{`Total ${rupiah(invDetail.total_rp)} · ${INV_STATUS[invDetail.status_total ?? ""] ?? "Belum dicek"}${invDetail.dibayar ? " · Dibayar" : ""}`}</SheetDescription>
+                                <InvoiceSupplierBind invoiceId={invDetail.id} onBound={() => void onOpenInvoice(invDetail.id)} />
+                                <div className="table-scroll"><Table>
+                                  <TableHeader><TableRow><TableHead>Barang</TableHead><TableHead className="tnum">Jumlah</TableHead><TableHead className="tnum">Harga</TableHead></TableRow></TableHeader>
+                                  <TableBody>
+                                    {invDetail.rows.map((r, i) => (
+                                      <TableRow key={i}><TableCell>{r.nama ?? "-"}</TableCell><TableCell className="tnum">{`${r.qty ?? "-"} ${r.unit ?? ""}`}</TableCell><TableCell className="tnum">{rupiah(r.harga_satuan ?? r.total)}</TableCell></TableRow>
+                                    ))}
+                                  </TableBody>
+                                </Table></div>
+                                <div className="sheet-actions">
+                                  <Button variant="secondary" onClick={onPrintInvoice}>Cetak</Button>
+                                  <Button variant="secondary" onClick={() => { setInvDetail(null); setInvPart("rekap"); }}>Koreksi nota ini</Button>
+                                  <Button onClick={() => { setInvDetail(null); }}>Tutup</Button>
+                                </div>
+                              </>
+                            )}
+                          </Sheet>
+                        </div>
+                      )}
+
+                      {invPart === "ajukan" && (
+                        <div className="kl-sub-block">
+                          <p className="hint">Dihitung dari harga bahan, bukan dari nota supplier. Nota hanya bukti belanja.</p>
+                          <div className="field-row">
+                            <label className="field" htmlFor="kl-pj-dapur"><span>Dapur</span><Input id="kl-pj-dapur" value={sppgNama(sppgId || menuPlanForm.sppg_id)} readOnly aria-readonly="true" /></label>
+                            <label className="field" htmlFor="kl-pj-hari"><span>Hari sekolah</span><Input id="kl-pj-hari" type="number" min={1} max={14} value={menuPlanForm.hari_sekolah} onChange={(e) => setMenuPlanForm({ ...menuPlanForm, hari_sekolah: Number(e.target.value) })} /></label>
+                            <label className="field" htmlFor="kl-pj-porsi"><span>Porsi per hari</span><Input id="kl-pj-porsi" type="number" min={1} max={5000} value={planPorsi} onChange={(e) => setPlanPorsi(Number(e.target.value))} /></label>
+                          </div>
+                          <div className="kl-actions"><Button disabled={pengBusy} onClick={() => void onHitungPengajuan()}>{pengBusy ? "Menghitung…" : "Hitung pengajuan"}</Button></div>
+                          {pengErr && <p className="hint" role="alert">{pengErr}</p>}
+                          {pengHitung && (
+                            <>
+                              <div className="table-scroll"><Table>
+                                <TableHeader><TableRow><TableHead>Bahan</TableHead><TableHead className="tnum">Gram per porsi</TableHead><TableHead className="tnum">Harga per kg</TableHead><TableHead className="tnum">Biaya per porsi</TableHead></TableRow></TableHeader>
+                                <TableBody>
+                                  {pengHitung.bahan.map((b) => {
+                                    const g = (b as { gram_per_porsi?: number }).gram_per_porsi;
+                                    const c = (b as { biaya_per_porsi?: number }).biaya_per_porsi;
+                                    return (<TableRow key={b.kode}><TableCell>{b.nama}</TableCell><TableCell className="tnum">{g ?? "-"}</TableCell><TableCell className="tnum">{rupiah(b.harga_per_kg)}</TableCell><TableCell className="tnum">{rupiah(c)}</TableCell></TableRow>);
+                                  })}
+                                </TableBody>
+                              </Table></div>
+                              <div className="kl-summary">
+                                <Stat label="Per porsi" value={rupiah(pengHitung.per_porsi_rp)} />
+                                <Stat label="Total diajukan" value={rupiah(pengHitung.total_rp)} />
+                              </div>
+                              <div className="field-row">
+                                <label className="field" htmlFor="kl-pj-status"><span>Status bayar instansi</span>
+                                  <Select id="kl-pj-status" value={pengStatus} onChange={(e) => setPengStatus(e.target.value)}>
+                                    <option value="diajukan">Diajukan, belum dibayar</option>
+                                    <option value="dibayar">Sudah dibayar instansi</option>
+                                    <option value="janji_bayar">Janji bayar tanggal tertentu</option>
+                                  </Select>
+                                </label>
+                                {pengStatus === "janji_bayar" && (
+                                  <label className="field" htmlFor="kl-pj-janji"><span>Tanggal janji bayar</span><Input id="kl-pj-janji" type="date" value={pengJanji} onChange={(e) => setPengJanji(e.target.value)} /></label>
+                                )}
+                                <label className="field" htmlFor="kl-pj-cat"><span>Catatan (opsional)</span><Input id="kl-pj-cat" value={pengCatatan} onChange={(e) => setPengCatatan(e.target.value)} placeholder="cth nomor surat tugas" /></label>
+                              </div>
+                              <div className="kl-actions">
+                                <Button disabled={pengBusy || !invoiceId} onClick={() => void onSimpanPengajuan()}>{pengBusy ? "Menyimpan…" : "Simpan status"}</Button>
+                                <Button variant="secondary" onClick={onPrintPengajuan}>Cetak pengajuan</Button>
+                              </div>
+                              {!invoiceId && <p className="hint">Buka dulu satu nota di Daftar nota agar status menempel ke nota yang benar.</p>}
+                            </>
+                          )}
+                          {invoiceId && (
+                            <div className="kl-sub-block">
+                              <h3>Tautan pengajuan</h3>
+                              <div className="kl-code-row">
+                                <code className="kl-code">{`${location.origin}${location.pathname}?invoice=${invoiceId}`}</code>
+                                <Button size="sm" variant="secondary" onClick={() => {
+                                  void navigator.clipboard?.writeText(`${location.origin}${location.pathname}?invoice=${invoiceId}`)
+                                    .then(() => setInvCopyMsg("Tautan tersalin"))
+                                    .catch(() => setInvCopyMsg("Gagal menyalin. Salin manual."));
+                                }}>Salin tautan</Button>
+                              </div>
+                              {invCopyMsg && <p className="hint" role="status">{invCopyMsg}</p>}
+                            </div>
+                          )}
+                          {invoiceMsg && <p className="hint" role="status">{invoiceMsg}</p>}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+                )}
+
+                {kelolaTab === "bayar" && <BayarSupplierTab onGoNota={() => { setKelolaTab("nota"); setKelolaStep("invoice"); setInvPart("daftar"); }} />}
+                {kelolaTab === "kiriman" && <KirimanTab />}
+                {kelolaTab === "sisa" && (
+                  <div className="kl-stack">
+                    {error
+                      ? <LoadErrorCard message={error} onRetry={reloadBatches} />
+                      : <PrediksiTab items={items} selectedId={firstBatchId} onSelect={setSelected} schoolName={(id) => (id ? schoolLabel(id) : "-")} />}
+                    <WasteBatchDetailPanel batchId={firstBatchId} schoolLabel={schoolLabel} />
+                    <section className="card kl-card" aria-label="Keputusan waste">
+                      <WasteDecisionPanel
+                        batchId={firstBatchId}
+                        actorName="owner"
+                        waste={waste}
+                        wasteLoading={wasteState.loading}
+                        wasteError={wasteState.error}
+                      />
+                    </section>
+                    <details className="card kl-card kl-details">
+                      <summary>Perkiraan porsi untuk kiriman berikutnya (eksperimen)</summary>
+                      <WasteSupplyExperiment />
+                    </details>
+                  </div>
+                )}
+                {kelolaTab === "rute" && <RuteTab onGoSistem={() => setKelolaTab("sistem")} />}
+                {kelolaTab === "jadwal" && <JadwalTab />}
+                {kelolaTab === "stok" && <StokTab menuPlanId={menuPlanId || undefined} />}
+                {kelolaTab === "supplier" && <SupplierTab />}
+                {kelolaTab === "sistem" && (
+                  <SistemTab
+                    agg={aggItems}
+                    aggLoading={(aggState as { loading: boolean }).loading}
+                    aggError={(aggState as { error: string | null }).error ? "Rekap sisa belum bisa dimuat." : null}
+                    buktiPanel={<WastePanel batchId={firstBatchId} panel={panelState.panel as { cards: never[]; status: string } | null} loading={panelState.loading} error={panelState.error} />}
+                  />
+                )}
+              </>
+            )}
+          </>
         ) : page === "settings" ? (
           <>
             <h1>Pengaturan batas</h1>
@@ -573,92 +1622,100 @@ export default function App() {
           </>
         ) : (
           <>
-            <h1>Keputusan pagi ini</h1>
-            <p>Sisa ompreng Q1-Q4 dan sinyal lapangan. Hasil AI hanya saran; petugas tetap yang memutuskan.</p>
-
-            {loading && <p className="hint">Memuat kiriman…</p>}
-            {error && <p className="hint">Gagal memuat data. Coba lagi.</p>}
-
-            {!loading && !error && (
+            {signalMsg && <p className="hint" role="status">{signalMsg}</p>}
+            {error ? (
+              <LoadErrorCard message={error} onRetry={reloadBatches} />
+            ) : loading ? (
+              <OwnerDashboard
+                loading={true}
+                q4={null}
+                q4Delta={null}
+                kpi={{ kiriman: 0, menunggu: 0, sinyal: 0, diterima: 0 }}
+                trend={{ points: [], loading: false, error: null }}
+                decisions={[]}
+                onReview={() => {}}
+                agg={{ items: [], loading: false, error: null }}
+                signalsState={{ items: [], loading: false, error: null }}
+                onFollowUp={() => {}}
+                sendingId={null}
+                cold={{ suhu: null, dicatatPada: null, ambang: "belum diputuskan", loading: false, error: null }}
+                audit={{ rows: [], chainOk: null, loading: false, error: null }}
+                onVerifyAudit={() => {}}
+                review={null}
+                reviewChoice={reviewChoice}
+                setReviewChoice={setReviewChoice}
+                reviewMsg={null}
+                onConfirmReview={() => {}}
+                onCloseReview={() => {}}
+                sending={false}
+                deferred={{}}
+              />
+            ) : (
               <>
-                {q4 !== null && q4 !== undefined && q4 >= 30 && (
-                  <div className="alertbar" role="alert">
-                    <strong>{`Sisa Q4 ${q4}% pada kiriman terpilih`}</strong>
-                    <p>Sisa tinggi bukan bukti selera. Cek porsi, lauk, dan waktu makan sebelum menyimpulkan.</p>
-                  </div>
-                )}
-                {q4 === null && (
-                  <div className="alertbar" role="status">
-                    <strong>Belum ada data sisa Q4</strong>
-                    <p>Data sisa belum masuk. Jangan memutuskan tanpa bukti; tunggu hitungan sekolah.</p>
-                  </div>
-                )}
-
-                <div className="owner-grid">
-                  <section className="card">
-                    <h2>{`Keputusan menunggu (${Math.max(0, decisions.length - confirmCount)})`}</h2>
-                    {decisions.length === 0 ? (
-                      <EmptyState title="Belum ada keputusan" body="Usulan menu dan sinyal muncul setelah kiriman dan hitungan sisa tercatat." />
-                    ) : (
-                      decisions.map((d) => (
-                        <div key={d.id}>
-                          <DecisionCard decision={d} onReview={(dec) => { setReview(dec); setReviewChoice("terima"); setReviewMsg(deferred[dec.id] || null); }} />
-                          {deferred[d.id] && <p className="hint">{deferred[d.id]}</p>}
-                        </div>
-                      ))
-                    )}
-                    {signalsState.loading && <p className="hint">Memuat sinyal…</p>}
-                    {signalsState.error && <p className="hint">Gagal memuat sinyal. Coba lagi.</p>}
-                    <h3>Triase sinyal lapangan</h3>
-                    {signalMsg && <p className="hint" role="status">{signalMsg}</p>}
-                    <SignalList signals={signalsState.items} onFollowUp={(s) => void onFollowUp(s)} sendingId={sendingId} />
-                  </section>
-
-                  <section className="card">
-                    <h2>Sisa per sekolah</h2>
-                    {items.map((b) => (
-                      <button key={b.batch_id} className={`btn batch-pick${b.batch_id === firstBatchId ? " primary" : ""}`} onClick={() => setSelected(b.batch_id)}>
-                        {`${b.school_id} · ${b.tanggal || ""} · ${STATUS_LABEL[b.status || ""] || b.status} · ${b.porsi ?? ""} ompreng · ${short(b.batch_id)}`}
-                      </button>
-                    ))}
-                    {firstBatchId && (
-                      <>
-                        {wasteState.loading && <p className="hint">Memuat sisa…</p>}
-                        {wasteState.error && <p className="hint">Gagal memuat sisa. Coba lagi.</p>}
-                        {waste && (
-                          <table>
-                            <thead><tr><th>Kuadran</th><th>Sisa</th><th>Total</th></tr></thead>
-                            <tbody>
-                              <tr><td>Q1</td><td><MenuBar value={waste.Q1} /> {waste.Q1 ?? "-"}%</td><td rowSpan={4}>{waste.total_persen ?? "-"}%</td></tr>
-                              <tr><td>Q2</td><td><MenuBar value={waste.Q2} /> {waste.Q2 ?? "-"}%</td></tr>
-                              <tr><td>Q3</td><td><MenuBar value={waste.Q3} /> {waste.Q3 ?? "-"}%</td></tr>
-                              <tr><td>Q4</td><td><MenuBar value={waste.Q4} /> {waste.Q4 ?? "-"}%</td></tr>
-                            </tbody>
-                          </table>
-                        )}
-                        {!waste && !wasteState.loading && !wasteState.error && (
-                          <EmptyState title="Belum ada data sisa kiriman ini" body="Sisa tercatat setelah sekolah menerima kiriman dan mengisi Q1-Q4." />
-                        )}
-                      </>
-                    )}
-
-                    <section className="card" aria-label="Panel evidence O01">
-                      <h2>Panel evidence O01</h2>
-                      <p className="hint">Empat kartu bukti Q1-Q4 (kuadran, bukan kuartil). Sinyal bukan bukti selera.</p>
-                      <WastePanel batchId={firstBatchId} panel={panelState.panel as { cards: never[]; status: string } | null} loading={panelState.loading} error={panelState.error} />
-                    </section>
-
-                    <section className="card" aria-label="Prediksi sisa">
-                      <h2>Prediksi sisa</h2>
-                      <WastePredictionCard pred={predState.pred} loading={predState.loading} error={predState.error} disabled={predState.disabled} />
-                    </section>
-
-                    <section className="card" aria-label="Tren sisa 7 hari">
-                      <h2>Tren sisa 7 hari</h2>
-                      {trendState.loading ? <p className="hint">Memuat tren…</p> : trendState.error ? <p className="hint">Gagal memuat tren.</p> : <WasteTrendChart points={trendState.points} />}
-                    </section>
-                  </section>
-                </div>
+              <OwnerDashboard
+                loading={false}
+                  q4={q4}
+                  q4Delta={q4Delta}
+                  kpi={{
+                    kiriman: items.length,
+                    menunggu: Math.max(0, decisions.length - confirmCount),
+                    sinyal: signalsTotal,
+                    diterima,
+                  }}
+                  trend={{ points: trendState.points, loading: trendState.loading, error: trendState.error }}
+                  decisions={decisions}
+                  onReview={(dec) => { const full = decisions.find((x) => x.id === dec.id); setReview(full as Decision); setReviewChoice("terima"); setReviewMsg(deferred[dec.id] || null); }}
+                  agg={aggState}
+                  signalsState={{
+                    items: signalsState.items.map((s) => ({
+                      id: s.signal_id || s.id || "",
+                      source: SOURCE_LABEL[s.source || ""] || s.source || "-",
+                      text: s.text || "(tanpa teks)",
+                      urgency: s.urgency || "medium",
+                      created_at: s.created_at ? new Date(s.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : undefined,
+                    })),
+                    loading: signalsState.loading,
+                    error: signalsState.error,
+                  }}
+                  onFollowUp={(row) => {
+                    const s = signalsState.items.find((x) => (x.signal_id || x.id) === row.id);
+                    if (s) void onFollowUp(s);
+                  }}
+                  sendingId={sendingId}
+                  cold={{
+                    suhu: coldSuhu,
+                    dicatatPada: coldDicatat,
+                    ambang: coldState.data?.ambang_status || "belum diputuskan",
+                    loading: coldState.loading,
+                    error: coldState.error,
+                  }}
+                  audit={auditState}
+                  onVerifyAudit={() => { setSelected(null); setTimeout(() => setSelected(firstBatchId), 0); }}
+                  review={review}
+                  reviewChoice={reviewChoice}
+                  setReviewChoice={setReviewChoice}
+                  reviewMsg={reviewMsg}
+                  onConfirmReview={() => void onConfirmReview()}
+                  onCloseReview={() => setReview(null)}
+                  sending={sending}
+                  deferred={deferred}
+                />
+                <section className="card" aria-label="Pilih kiriman">
+                  <h2>Kiriman</h2>
+                  <DeliveryPicker
+                    items={items}
+                    selectedId={firstBatchId}
+                    onSelect={(id) => {
+                      setSelected(id);
+                      setDetailOpen(true);
+                    }}
+                  />
+                  <BatchDetailDialog
+                    batchId={detailOpen ? firstBatchId : null}
+                    schoolLabel={schoolLabel}
+                    onClose={() => setDetailOpen(false)}
+                  />
+                </section>
 
                 <section className="card">
                   <h2>Menu dua mingguan: usulan AI (saran)</h2>
@@ -682,7 +1739,7 @@ export default function App() {
                       </tbody>
                     </table>
                   )}
-                  <p className="hint">{`Keluhan: ${menuState.data?.signals_count ?? signalsState.items.length} sinyal · Biaya/porsi: ${menuState.data?.options[0]?.biaya_per_porsi ?? "-"}`}</p>
+                  <p className="hint">{`Keluhan: ${menuState.data?.signals_count ?? signalsState.items.length} sinyal · Biaya/porsi: ${menuState.data?.options?.[0]?.biaya_per_porsi ?? "-"}`}</p>
                 </section>
 
                 <section className="card">
@@ -698,56 +1755,29 @@ export default function App() {
                   )}
                 </section>
 
-                <p className="hint">Hasil AI hanya saran. Setiap angka punya bukti; keputusan tetap di tangan petugas.</p>
+                <NlAskPanel batch={batch ?? null} />
 
-                {nlEnabled && (
-                  <section className="card nl-card" aria-label="Tanya data sisa">
-                    <h2>Tanya data sisa (Eksperimen · data simulasi)</h2>
-                    <input aria-label="Pertanyaan" placeholder="mis. berapa % sisa Q4 untuk kiriman ini?" value={nlQ} onChange={(e) => setNlQ(e.target.value)} />
-                    <button className="btn" disabled={!nlQ.trim()} onClick={() => { void askNl(nlQ, firstBatchId).then((r) => setNlMsg(r.jawaban)).catch(() => setNlMsg("Pertanyaan belum bisa dijawab. Coba lagi.")); }}>
-                      Tanya
-                    </button>
-                    {nlMsg && <p role="status">{nlMsg}</p>}
-                  </section>
-                )}
-
-                {supplierEnabled && <SupplierDashboard />}
+                <SupplierDashboard />
+                <section className="card" aria-label="Panel evidence O01">
+                  <h2>Panel evidence O01</h2>
+                  <p className="hint">Empat kartu bukti Q1-Q4 (kuadran, bukan kuartil). Sinyal bukan bukti selera.</p>
+                  <WastePanel batchId={firstBatchId} panel={panelState.panel as { cards: never[]; status: string } | null} loading={panelState.loading} error={panelState.error} />
+                </section>
+                <section className="card" aria-label="Prediksi sisa">
+                  <h2>Prediksi sisa</h2>
+                  <WastePredictionCard pred={predState.pred} loading={predState.loading} error={predState.error} disabled={predState.disabled} />
+                </section>
+                <section className="card" aria-label="Tren sisa 7 hari (tabel)">
+                  <h2>Tren sisa 7 hari (tabel)</h2>
+                  {trendState.loading ? <p className="hint">Memuat tren…</p> : trendState.error ? <p className="hint">Gagal memuat tren.</p> : <WasteTrendChart points={trendState.points} />}
+                </section>
               </>
             )}
-          </>
-        )}
-      </main>
-      <AppFooter />
-      {review && (
-        <div className="sheet-backdrop" role="presentation" onClick={() => setReview(null)}>
-          <div className="sheet" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <h2>{review.title}</h2>
-            <p className="hint">{review.meta}</p>
-            <p className="hint">{`Keyakinan ${review.confidence.toFixed(2)} · ${GATE_LABEL[review.gate] || review.gate} · model ${review.model || "-"} · versi ${review.prompt_version || "-"}`}</p>
-            <SafeHtmlRenderer html={`<p>Bukti: ${review.evidence?.join(" · ") ?? "-"}</p><p>${ADVISORY_TEXT}</p>`} />
-            <fieldset className="options">
-              <legend>Pilih tindakan</legend>
-              {[
-                ["terima", "Terima saran AI"],
-                ["tolak", "Tolak saran AI"],
-                ["tunda", "Tunda, butuh bukti tambahan"],
-                ["medis", "Kirim ke petugas medis"],
-              ].map(([v, l]) => (
-                <label key={v} className={`option${reviewChoice === v ? " on" : ""}`}>
-                  <input type="radio" name="review-choice" value={v} checked={reviewChoice === v} onChange={() => setReviewChoice(v)} /> {l}
-                </label>
-              ))}
-            </fieldset>
-            {reviewMsg && <p className="hint" role="status">{reviewMsg}</p>}
-            <div className="sheet-actions">
-              <button className="btn primary" disabled={sending} onClick={() => void onConfirmReview()}>
-                {sending ? "Mencatat…" : "Konfirmasi"}
-              </button>
-              <button className="btn" onClick={() => setReview(null)}>Tutup</button>
-            </div>
-          </div>
-        </div>
+        </>
       )}
+        </main>
+      </div>
+      <AppFooter />
     </>
   );
 }

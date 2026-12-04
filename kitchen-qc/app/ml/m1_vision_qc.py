@@ -111,9 +111,11 @@ def _from_gray(gray: list[int], w: int, h: int):
 
 
 def assess(client: VisionClient, image_bytes: bytes, *, prompt_version: str) -> AiResult:
-    """Foto buruk tidak dikirim ke model: verdict 'retake' + needs_review (A1/A2)."""
-    pre = precheck(image_bytes)
-    if not pre.ok:
-        return AiResult(verdict="retake", confidence=0.0, evidence=(),
-                        model="precheck", prompt_version=prompt_version)
+    """Penilaian foto: VLM yang memutuskan; precheck hanya advisory (2026-12-04).
+
+    Sebelumnya hasil precheck (blur/gelap) langsung menjadi verdict `retake`
+    tanpa memanggil model, sehingga foto low-texture (wajah, latar polos) divonis
+    tanpa pernah dinilai. Sekarang alasan precheck tidak dipakai untuk memvonis;
+    pemanggil tetap bisa menampilkan `precheck().reasons` sebagai catatan.
+    """
     return client.classify(image_bytes, prompt_version)

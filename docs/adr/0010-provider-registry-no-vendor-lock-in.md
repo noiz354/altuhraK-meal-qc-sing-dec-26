@@ -39,6 +39,6 @@ Nama vendor dan URL vendor lama tidak boleh lagi menjadi kontrak aplikasi.
 - Menambah/mengganti provider = mendaftarkan baris + menyiapkan env secret.
 - Fitur yang modalitasnya belum terdaftar berstatus **terbatas konfigurasi**
   dan gagal secara eksplisit/fail-open sesuai kontrak fitur; boleh dialihkan
-  ke model lokal **hanya bila owner menyetujui** (approval tercatat + lewat adapter).
+  ke model lokal tanpa persetujuan per kasus (revisi 2026-12-02).
 - Audit historis yang memuat nama model lama tidak ditulis ulang, karena itu
   fakta saat keputusan diambil dan bagian dari jejak audit.

@@ -96,6 +96,28 @@
 
 /* §3.3 angka telemetri */
 .tnum { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.kpi-num { font-variant-numeric: tabular-nums; font-family: var(--font-mono); font-size: 1.35em; font-weight: 700; line-height: 1.1; }
+
+/* §6.4 field stack: label selalu di atas, jarak konsisten (fix defect medis/admin) */
+.field-stack { display: flex; flex-direction: column; gap: 12px; }
+.field-stack .field { margin-bottom: 0; }
+
+/* §6.2 tab mobile: scroll horizontal, label penuh, tanpa truncated */
+.tab-bar-scroll { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; scrollbar-width: thin; }
+.tab-bar-scroll .btn { flex: 0 0 auto; white-space: nowrap; }
+.tab-bar-scroll .btn[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--primary); }
+
+/* §6.6 bento grid owner (panel + prediksi + tren) */
+.bento-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .bento-grid { grid-template-columns: 1fr; } }
+
+/* §5.1 kpi strip: pill metrik sejajar */
+.kpi-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+.kpi-strip .card { min-width: 132px; flex: 1 1 132px; padding: 10px 12px; }
+
+/* §6.12 skeleton (bukan spinner): pulse halus, hormati reduced-motion */
+.skeleton-bar { animation: skeleton-pulse 1.4s ease-in-out infinite; }
+@keyframes skeleton-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.9; } }
 
 /* §5.2 badge bracketed + dot-matrix */
 .tag {
@@ -145,3 +167,10 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* @source: paket shared di luar root Vite (../shared/packages) tidak terdeteksi
+   otomatis Tailwind v4 -> utilitas shadcn tidak pernah dibuat. Tanpa baris ini
+   semua Card/Badge/Table @shared tampil tanpa radius/padding.
+   Ditaruh di sumber (file ini), bukan di salinan per-app, agar
+   scripts/sync_pwa_shared.py tetap menjaga 7 salinan identik. */
+@source "../../shared/packages";

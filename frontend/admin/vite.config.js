@@ -28,7 +28,7 @@ export default defineConfig({
     }),
   ],
   server: {
-    port: 5178,
-    proxy: { '/v1': 'http://localhost:8000' },
+    port: Number(process.env.VITE_PORT || 5178),
+    proxy: { '/v1': process.env.VITE_API_TARGET || 'http://localhost:8000' },
   },
 })

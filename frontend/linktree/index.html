@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meal QC · Linktree</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="favicon-32.png">
+<meta name="description" content="Meal QC · Team altuhraK · Google Cloud AI Builder Cup 2026">
+<style>
+:root{--primary:#0B5D45;--accent:#4ADE80;--bg:#F6FAF8;--fg:#16302A;--card:#FFFFFF;--muted:#EAF2EE;--muted-fg:#4B635B;--border:#DCE6E1;
+  --brand-800:#07362A;--brand-900:#031E18;--brand-line:#397C5B;
+  --font-sans:"Plus Jakarta Sans","Fira Sans",Inter,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font-sans);background:var(--bg);color:var(--fg);line-height:1.5;min-height:100vh;display:flex;flex-direction:column}
+.top{display:flex;justify-content:flex-end;padding:16px 20px 0}
+.lang{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--border);border-radius:999px;background:var(--card)}
+.lang button{border:0;background:transparent;color:var(--muted-fg);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;min-height:36px;border-radius:999px;cursor:pointer}
+.lang button[aria-pressed="true"]{background:var(--primary);color:#fff}
+.lang button:focus-visible,.link:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+header{text-align:center;padding:20px 24px 24px}
+.logo{width:96px;height:96px;margin:0 auto 14px;border-radius:50%;display:block;box-shadow:0 0 0 4px #4ade8033,0 8px 24px #0b5d4526}
+header h1{margin:0 0 4px;font-size:26px;letter-spacing:-.02em}
+.team{display:inline-block;margin:0 0 10px;padding:3px 12px;border-radius:999px;background:var(--brand-800);color:var(--accent);font-size:13px;font-weight:700;letter-spacing:.02em}
+header p{margin:0 auto;max-width:440px;color:var(--muted-fg);font-size:15px}
+main{flex:1;width:100%;max-width:520px;margin:0 auto;padding:8px 20px 40px}
+.link{display:flex;align-items:center;gap:16px;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px 20px;margin-bottom:12px;text-decoration:none;color:inherit;transition:box-shadow .18s,transform .18s,border-color .18s}
+.link:hover{box-shadow:0 10px 28px #0b5d451f;transform:translateY(-2px);border-color:var(--primary)}
+.icon{width:48px;height:48px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--muted);color:var(--primary)}
+.icon svg,.arrow svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.meta{flex:1;min-width:0}
+.name{font-weight:700;font-size:16px}
+.desc{font-size:13px;color:var(--muted-fg);margin-top:2px}
+.arrow{margin-left:auto;color:var(--muted-fg);flex:none}
+.arrow svg{width:20px;height:20px}
+footer{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:12px 20px;align-items:center;padding:16px 18px calc(16px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg,var(--brand-800),var(--brand-900));color:#F6FAF8;border-top:1px solid var(--brand-line);font-size:13px}
+footer strong{display:block;font-size:13px}
+footer small{display:block;margin-top:2px;font-size:11.5px;color:#A7C4B8}
+.f-brand{display:flex;align-items:center;gap:10px;min-width:0}
+.f-brand img{border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(74,222,128,.22)}
+.f-country{display:inline-flex;align-items:center;gap:8px;justify-self:end;padding:6px 12px;border:1px solid var(--brand-line);border-radius:999px;font-weight:700}
+.flag{flex:none;border-radius:2px;box-shadow:0 0 0 1px rgba(255,255,255,.3)}
+@media (max-width:640px){footer{grid-template-columns:1fr}.f-country{justify-self:start}}
+@media (prefers-reduced-motion:reduce){.link{transition:none}.link:hover{transform:none}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="lang" role="group" aria-label="Bahasa / Language">
+    <button type="button" data-lang="id" aria-pressed="true">ID</button>
+    <button type="button" data-lang="en" aria-pressed="false">EN</button>
+  </div>
+</div>
+<header>
+  <img class="logo" src="logo-mark.png" alt="Logo Meal QC" width="96" height="96">
+  <h1>Meal QC</h1>
+  <span class="team">Team altuhraK</span>
+  <p data-i18n="tagline"></p>
+</header>
+<main id="links"></main>
+<footer>
+  <div class="f-brand">
+    <img src="logo-mark.png" alt="" width="28" height="28">
+    <span><strong>Team altuhraK</strong><small data-i18n="footer_app"></small></span>
+  </div>
+  <span><strong>Google Cloud AI Builder Cup 2026</strong><small data-i18n="footer_built"></small></span>
+  <div class="f-country">
+    <svg class="flag" viewBox="0 0 3 2" width="21" height="14" aria-hidden="true"><rect width="3" height="1" fill="#CE1126"/><rect y="1" width="3" height="1" fill="#FFFFFF"/></svg>
+    <span>Indonesia</span>
+  </div>
+</footer>
+<script>
+// Ikon SVG inline (dulu unpkg lucide@latest = skrip pihak ketiga tanpa versi).
+const ICON = {
+  crown: '<path d="M2 18h20M3 7l5 5 4-7 4 7 5-5-2 11H5z"/>',
+  utensils: '<path d="M3 2v7a3 3 0 0 0 6 0V2M6 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/>',
+  school: '<path d="M14 22v-4a2 2 0 1 0-4 0v4M18 10l4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2M18 5v17M6 5v17M12 2 6 5l6 3 6-3z"/>',
+  truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 0 20M12 2a15.3 15.3 0 0 0 0 20"/>',
+  shield: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
+  stethoscope: '<path d="M11 2v2M5 2v2M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>',
+  arrow: '<path d="M7 7h10v10M7 17 17 7"/>',
+};
+const T = {
+  id: {
+    tagline: "Platform penilaian sisa ompreng dan sinyal lapangan untuk dapur MBG (SPPG).",
+    footer_app: "Meal QC · QC makanan & ketertelusuran bahan MBG",
+    footer_built: "Dibangun dengan ekosistem Google Cloud",
+    open: "Buka",
+    links: {
+      Owner: "Pemilik dapur · ringkasan dan keputusan",
+      Dapur: "Operator dapur · catat sisa Q1-Q4 dan foto",
+      Sekolah: "Sekolah · terima kiriman dan pantau sisa",
+      Sopir: "Pengiriman · rute dan status antar",
+      Publik: "Publik · info dan transparansi",
+      Admin: "Administrator · kelola sistem",
+      Medis: "Medis · kesehatan dan gizi (AKG)",
+    },
+  },
+  en: {
+    tagline: "Tray leftover assessment and field signals platform for MBG school-meal kitchens (SPPG).",
+    footer_app: "Meal QC · School meal QC & ingredient traceability",
+    footer_built: "Built on the Google Cloud ecosystem",
+    open: "Open",
+    links: {
+      Owner: "Kitchen owner · summary and decisions",
+      Dapur: "Kitchen operator · log Q1-Q4 leftovers and photos",
+      Sekolah: "School · receive deliveries and track leftovers",
+      Sopir: "Delivery · routes and drop-off status",
+      Publik: "Public · information and transparency",
+      Admin: "Administrator · manage the system",
+      Medis: "Medical · health and nutrition (RDA)",
+    },
+  },
+};
+const NAME_EN = { Owner: "Owner", Dapur: "Kitchen", Sekolah: "School", Sopir: "Driver", Publik: "Public", Admin: "Admin", Medis: "Medical" };
+const LINKS = [
+  { name: "Owner", url: "https://mealqc-owner-y2jqszlg4q-et.a.run.app/", icon: "crown" },
+  { name: "Dapur", url: "https://mealqc-dapur-y2jqszlg4q-et.a.run.app/", icon: "utensils" },
+  { name: "Sekolah", url: "https://mealqc-sekolah-y2jqszlg4q-et.a.run.app/", icon: "school" },
+  { name: "Sopir", url: "https://mealqc-sopir-y2jqszlg4q-et.a.run.app/", icon: "truck" },
+  { name: "Publik", url: "https://mealqc-public-y2jqszlg4q-et.a.run.app/", icon: "globe" },
+  { name: "Admin", url: "https://mealqc-admin-y2jqszlg4q-et.a.run.app/", icon: "shield" },
+  { name: "Medis", url: "https://mealqc-medis-y2jqszlg4q-et.a.run.app/", icon: "stethoscope" },
+];
+const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+
+function render(lang) {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t[el.dataset.i18n]; });
+  document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  const box = document.getElementById("links");
+  box.replaceChildren(...LINKS.map((l) => {
+    const a = document.createElement("a");
+    const nama = lang === "en" ? NAME_EN[l.name] : l.name;
+    a.className = "link"; a.href = l.url; a.target = "_blank"; a.rel = "noopener";
+    a.setAttribute("aria-label", `${t.open} ${nama}: ${t.links[l.name]}`);
+    a.innerHTML = `<div class="icon">${svg(l.icon)}</div><div class="meta"><div class="name"></div><div class="desc"></div></div><div class="arrow">${svg("arrow")}</div>`;
+    a.querySelector(".name").textContent = nama;
+    a.querySelector(".desc").textContent = t.links[l.name];
+    return a;
+  }));
+}
+let lang = "id";
+try { const s = localStorage.getItem("mq-lang"); if (s === "id" || s === "en") lang = s; } catch {}
+render(lang);
+document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => {
+  lang = b.dataset.lang; try { localStorage.setItem("mq-lang", lang); } catch {}
+  render(lang);
+}));
+</script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+meta {
+  name: Ubah nama/kuadran makanan
+  type: http
+  seq: 31
+}
+
+put {
+  url: {{baseUrl}}/v1/makanan/{makanan_id}
+  body: json
+  auth: inherit
+}
+
+script:pre-request {
+  const opId = "updateMakanan";
+  const contractStatus = "implemented";
+  const needsBatch = false;
+  const isWebhook = false;
+  const hasIdem = false;
+  // --- auth: satu sumber, dari environment ---
+  if (!isWebhook) {
+    const key = bru.getEnvVar('apiKey');
+    if (!key) throw new Error(opId + ': env apiKey kosong');
+    req.setHeader('X-Api-Key', key);
+  }
+  // --- idempotency: jangan biarkan klien membuat key baru saat retry ---
+  if (hasIdem) {
+    const idem = bru.getEnvVar('idempotencyKey');
+    if (!idem) throw new Error(opId + ': env idempotencyKey kosong');
+    req.setHeader('Idempotency-Key', idem);
+  }
+  // --- path var: batch adalah resource akar (ADR-0006) ---
+  if (needsBatch && !bru.getEnvVar('batchId')) {
+    throw new Error(opId + ': env batchId kosong');
+  }
+  if (contractStatus === 'planned') {
+    console.log('[planned] ' + opId + ': endpoint belum ada di kode, 404 wajar');
+  }
+}
+
+script:post-response {
+  const opId = "updateMakanan";
+  const allowed = [200, 401, 404, 422];
+  const got = res.getStatus();
+  // Kontrak: status harus salah satu yang didokumentasikan di openapi.yaml
+  if (!allowed.includes(got)) {
+    throw new Error(opId + ': status ' + got + ' tidak ada di kontrak; diizinkan ' + allowed.join(', '));
+  }
+  console.log(opId + ': ' + got + ' (kontrak: ' + allowed.join(', ') + ')');
+}
+
+docs {
+  Kontrak: `docs/api/openapi.yaml` — `updateMakanan`.
+  Status implementasi: **implemented**.
+  Status yang diizinkan: 200, 401, 404, 422.
+}
+
+body:json {
+  {
+    "nama": null,
+    "kuadran": null
+  }
+}

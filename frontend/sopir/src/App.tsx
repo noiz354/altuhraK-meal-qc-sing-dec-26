@@ -2,11 +2,12 @@
 // Layar Sopir lengkap (PR #1 + rute PR #10), dipulihkan setelah migrasi TSX PR #9 menimpanya dengan versi lama.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addLog, enqueue, listLog, listPending, markAttempt, markSynced, updateLogByIdem } from './db.js'
-import { createSignal, getRoutePlan, listBatches, listSchedules, transition, uploadEvidence } from './api.js'
+import { createSignal, getRoutePlan, listBatches, listLocations, listSchedules, transition, uploadEvidence } from './api.js'
 import { LangSwitch, locale } from './i18n.js'
 import { AppFooter, Clock } from './shell.js'
 import { GEOFENCE_M, TRACK, isDone, planIndex, progressOf, shortfall, sortTasks, statusInfo, stopNumbers, taskFor, validateCount } from './flow.js'
 import { lazyImportVoice } from '@shared/audio/lazyVoice'
+import { countActiveStatuses } from '@shared/badges'
 
 const newIdem = () => (crypto.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(16).slice(2)}`)
 const fmtTime = (iso) => new Date(iso).toLocaleString(locale, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -56,8 +57,8 @@ function Track({ status }) {
   return (
     <div className="track" role="progressbar" aria-label="Kemajuan pengiriman" aria-valuemin={0} aria-valuemax={TRACK.length - 1} aria-valuenow={index}
       aria-valuetext={`Tahap ${index + 1} dari ${TRACK.length}: ${STEPS.find((s) => s.key === TRACK[index])?.label || ''}`}>
-      <span className="track-fill" style={{ width: `${pct}%` }} />
-      <span className={`truck${done ? ' done' : ''}`} style={{ left: `${pct}%` }} aria-hidden="true">{done ? '✓' : '🚚'}</span>
+      <span className="track-fill" {/* PRIMITIVE-ALLOW: posisi animasi truk dinamis runtime */} style={{ width: `${pct}%` }} />
+      <span className={`truck${done ? ' done' : ''}`} {/* PRIMITIVE-ALLOW: posisi animasi truk dinamis runtime */} style={{ left: `${pct}%` }} aria-hidden="true">{done ? '✓' : '🚚'}</span>
     </div>
   )
 }
@@ -135,6 +136,13 @@ function ConfirmSheet({ batch, action, onCancel, onConfirm, busy }) {
   const tempError = tempNum != null && (!Number.isFinite(tempNum) || tempNum < -30 || tempNum > 120) ? 'Suhu tidak wajar. Periksa lagi.' : ''
   const blocked = !!(countError || noteError || tempError)
   const lack = action.needsCount && !countError ? shortfall(batch.porsi, count) : 0
+  // F16 checklist berangkat: pola checklist-pra-flight (3 item) — sumber Civic-Connect ReportPage
+  // + Barangay requests/new checklist; guard urutan agar tidak ada langkah dilewati.
+  const [chkSuhu, setChkSuhu] = useState(false)
+  const [chkPorsi, setChkPorsi] = useState(false)
+  const [chkRute, setChkRute] = useState(false)
+  const checklistOk = action.to !== "dikirim" ? true : (chkSuhu && chkPorsi && chkRute)
+  const blockedFinal = blocked || !checklistOk
 
   function pickPhoto(e) {
     const f = e.target.files?.[0]
@@ -161,7 +169,7 @@ function ConfirmSheet({ batch, action, onCancel, onConfirm, busy }) {
   // Langkah 1: isi. Langkah 2: ringkasan "periksa lagi" sebelum kirim (flow 4.7).
   function submit(e) {
     e.preventDefault()
-    if (blocked) return
+    if (blockedFinal) return
     if (!review) { setReview(true); return }
     onConfirm({
       jumlah: action.needsCount ? Number(count) : null,
@@ -256,9 +264,18 @@ function ConfirmSheet({ batch, action, onCancel, onConfirm, busy }) {
           </div>
         )}
 
+        {action.to === "dikirim" && (
+          <div className="card" aria-label="Checklist berangkat">
+            <p className="sub">Checklist berangkat (F16) — semua harus dicentang sebelum Lanjut.</p>
+            <label className="check"><input type="checkbox" checked={chkSuhu} onChange={() => setChkSuhu((v) => !v)} /> Suhu dicek (mendekati aman)</label>
+            <label className="check"><input type="checkbox" checked={chkPorsi} onChange={() => setChkPorsi((v) => !v)} /> Porsi sesuai manifest</label>
+            <label className="check"><input type="checkbox" checked={chkRute} onChange={() => setChkRute((v) => !v)} /> Rute terlihat di peta</label>
+          </div>
+        )}
+
         <div className="sheet-actions">
           <button type="button" className="btn ghost" onClick={onCancel} disabled={busy}>Batal</button>
-          <button type="submit" className={`btn ${action.kind}`} disabled={busy || blocked}>Lanjut</button>
+          <button type="submit" className={`btn ${action.kind}`} disabled={busy || blockedFinal}>Lanjut</button>
         </div>
       </form>
     </div>
@@ -377,6 +394,29 @@ const ROUTE_START = '06:00'
 const PICKUP_START = '13:00'
 
 // Selesai shift (flow 9.5): ringkasan hari ini, peringatan bila masih ada yang tertunda.
+function Locations({ sppgId }) {
+  const [items, setItems] = useState(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setItems(null); setErr('')
+    listLocations('sekolah').then((r) => {
+      if (r.result?.items) setItems(r.result.items)
+      else setErr(r.offline ? 'Tidak tersambung. Titik belum bisa dimuat.' : 'Gagal memuat titik.')
+    })
+  }, [sppgId])
+  if (items === null) return <p className="empty">Memuat titik jemput…</p>
+  return (
+    <section className="group">
+      <h2>Titik jemput</h2>
+      {err && <p className="banner warn" role="status">{err}</p>}
+      {!err && !items.length && <p className="empty">Belum ada titik untuk zona ini.</p>}
+      <ul className="history">
+        {items.map((l, i) => <li key={l.ref_id ?? i} className="card"><strong>{l.ref_id ?? l.id ?? '-'}</strong><p className="meta">{l.lat ?? ''},{l.lon ?? ''}</p></li>)}
+      </ul>
+    </section>
+  )
+}
+
 function ShiftSheet({ summary, onCancel, onConfirm }) {
   return (
     <div className="sheet-backdrop" role="presentation" onClick={onCancel}>
@@ -589,7 +629,7 @@ export default function App() {
           <p className="sub"><Clock /></p>
         </div>
         <div className="conn">
-          <span style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}><LangSwitch variant="dark" /><Chip tone={online ? 'pass' : 'fail'}>{online ? '● Tersambung' : '○ Tanpa sinyal'}</Chip></span>
+          <span className="flex flex-col items-end gap-1.5"><LangSwitch variant="dark" /><Chip tone={online ? 'pass' : 'fail'}>{online ? '● Tersambung' : '○ Tanpa sinyal'}</Chip></span>
           {queue.length > 0 && <button type="button" className="sync" onClick={sync}>⟳ {queue.length} tertunda</button>}
         </div>
       </header>
@@ -597,10 +637,10 @@ export default function App() {
       <main className="page">
         {tab === 'tugas' && !opened && (
           <>
-            <div className="summary" aria-label="Ringkasan hari ini">
-              <div><b>{groups[0].items.length}</b><span>antar</span></div>
-              <div><b>{groups[1].items.length}</b><span>jemput</span></div>
-              <div><b>{doneToday}</b><span>selesai</span></div>
+            <div className="summary kpi-strip" aria-label="Ringkasan hari ini">
+              <div className="card"><b className="kpi-num tnum">{groups[0].items.length}</b><span>antar</span></div>
+              <div className="card"><b className="kpi-num tnum">{groups[1].items.length}</b><span>jemput</span></div>
+              <div className="card"><b className="kpi-num tnum">{doneToday}</b><span>selesai</span></div>
             </div>
             {loadError && <p className="banner warn" role="status">{loadError}</p>}
             {storageWarn && <p className="banner warn" role="status">{storageWarn}</p>}
@@ -631,6 +671,7 @@ export default function App() {
         )}
 
         {tab === 'jadwal' && <Schedule sppgId={(active[0] || batches[0])?.sppg_id} />}
+        {tab === 'lokasi' && <Locations sppgId={(active[0] || batches[0])?.sppg_id} />}
         {tab === 'riwayat' && <History log={log} />}
         {tab === 'suara' && <><h1>Pesan suara (voice_note)</h1><p className="banner info">Rekam laporan suara ke dapur. STT di server, di-queue bila offline.</p>{VoiceMod ? <VoiceMod.AudioRecorder /> : <button type="button" className="btn ghost wide" onClick={() => void lazyImportVoice().then(setVoiceMod)}>Buka perekam suara</button>}</>}
       </main>
@@ -647,14 +688,19 @@ export default function App() {
       )}
 
       <nav className="tabs" aria-label="Menu utama">
-        <button type="button" className={tab === 'tugas' ? 'on' : ''} aria-current={tab === 'tugas' ? 'page' : undefined} onClick={() => { setTab('tugas') }}>
+        <button type="button" className={tab === 'tugas' ? 'on' : ''} aria-current={tab === 'tugas' ? 'page' : undefined} onClick={() => { setTab('tugas') }}
+          aria-label={`Tugas, ${countActiveStatuses(active.map((b) => b.status))} aktif`}>
           <span aria-hidden="true">🚚</span>Tugas{active.length ? ` (${active.length})` : ''}
         </button>
         <button type="button" className={tab === 'jadwal' ? 'on' : ''} aria-current={tab === 'jadwal' ? 'page' : undefined} onClick={() => { setTab('jadwal'); setOpenId(null) }}>
           <span aria-hidden="true">📅</span>Jadwal
         </button>
-        <button type="button" className={tab === 'riwayat' ? 'on' : ''} aria-current={tab === 'riwayat' ? 'page' : undefined} onClick={() => { setTab('riwayat'); refreshLocal() }}>
-          <span aria-hidden="true">🕘</span>Riwayat
+        <button type="button" className={tab === 'lokasi' ? 'on' : ''} aria-current={tab === 'lokasi' ? 'page' : undefined} onClick={() => { setTab('lokasi'); setOpenId(null) }}>
+          <span aria-hidden="true">📍</span>Titik
+        </button>
+        <button type="button" className={tab === 'riwayat' ? 'on' : ''} aria-current={tab === 'riwayat' ? 'page' : undefined} onClick={() => { setTab('riwayat'); refreshLocal() }}
+          aria-label={`Riwayat, ${countActiveStatuses(queue.map((q) => q.type))} menunggu`}>
+          <span aria-hidden="true">🕘</span>Riwayat{queue.length ? ` (${queue.length})` : ''}
         </button>
         <button type="button" className={tab === 'suara' ? 'on' : ''} aria-current={tab === 'suara' ? 'page' : undefined} onClick={() => { setTab('suara'); setOpenId(null) }}>
           <span aria-hidden="true">🎙️</span>Suara

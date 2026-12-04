@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "frontend" / "owner" / "src" / "App.tsx"
-API = ROOT / "frontend" / "owner" / "src" / "api.js"
+API = ROOT / "frontend" / "owner" / "src" / "api.ts"
 
 
 def test_controlroom_x01_panel_all_normal_shows_status():
@@ -51,7 +51,7 @@ def test_controlroom_api_hook_polling():
 
 def test_controlroom_reorder_keeps_reading_position():
     # FE me-render urutan server apa adanya (tanpa sort lokal); urutan baru
-    # hanya lewat refresh (polling 15 dtk di api.js), bukan reorder diam-diam.
+    # hanya lewat refresh (polling 15 dtk di api.ts), bukan reorder diam-diam.
     src = APP.read_text()
     assert "data.perlu_respons.map" in src
     assert ".sort(" not in src.split("function ControlRoomPanel")[1].split("function")[0]

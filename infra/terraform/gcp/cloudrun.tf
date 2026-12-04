@@ -1,5 +1,7 @@
 # --- API FastAPI (Dockerfile root) di Cloud Run ---
 locals {
+  # DNS edge untuk MTX_HLS_URL/MTX_WHIP_URL (gate G6). Kosong = fallback ke IP publik edge.
+  edge_host = var.edge_dns != "" ? var.edge_dns : google_compute_address.edge_public.address
   api_env = merge(
     {
       ENV                   = "CLOUD"
@@ -26,6 +28,20 @@ locals {
       F07_NL_SQL_ENABLED    = "true"
       MAX_UPLOAD_MB         = tostring(var.max_upload_mb)
       MAX_AUDIO_SECONDS     = tostring(var.max_audio_seconds)
+      # G6: MediaMTX edge (X1/X2) — Cloud Run akses via VPC internal 8888/8889,
+      # bukan 127.0.0.1:19888/19889 dari config.py.
+      # mtx_public_base kosong = internal VPC; diisi = Funnel publik (Pilihan 1).
+      MTX_HLS_URL  = var.mtx_public_base != "" ? "${var.mtx_public_base}/hls" : "http://${local.edge_host}:8888"
+      MTX_WHIP_URL = var.mtx_public_base != "" ? "${var.mtx_public_base}/whip" : "http://${local.edge_host}:8889"
+      # G9: object storage eksternal (opsional). Kosong = nonaktif.
+      S3_ENABLED         = var.s3_endpoint_url != "" ? "true" : "false"
+      S3_ENDPOINT_URL    = var.s3_endpoint_url
+      S3_REGION          = var.s3_region
+      S3_BUCKET_FRAMES   = var.s3_bucket_frames
+      S3_BUCKET_PHOTOS   = var.s3_bucket_photos
+      S3_BUCKET_VIDEOS   = var.s3_bucket_videos
+      S3_BUCKET_AUDIOS   = var.s3_bucket_audios
+      S3_BUCKET_INVOICES = var.s3_bucket_invoices
     },
     var.models,
   )
@@ -178,6 +194,12 @@ resource "google_cloud_run_v2_service" "web" {
       env {
         name  = "API_UPSTREAM"
         value = trimprefix(google_cloud_run_v2_service.api.uri, "https://")
+      }
+
+      # G7: MediaMTX edge untuk nginx /hls/ proxy (X3).
+      env {
+        name  = "MTX_UPSTREAM"
+        value = local.edge_host
       }
     }
   }
