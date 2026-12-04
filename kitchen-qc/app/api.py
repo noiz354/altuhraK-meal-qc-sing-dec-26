@@ -1731,7 +1731,7 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
             return _re.sub(r"nama\s+\w+", "nama [REDACTED]", q, flags=_re.I)
 
         # Klarifikasi: "sisa" tanpa Q1-Q4 ("kuadran 4" diterima sebagai Q4).
-        qm = _re.search(r"\b(q[1-4])\b", body.question, _re.I) or _re.search(
+        qm = re.search(r"\b(q[1-4])\b", body.question, _re.I) or re.search(
             r"kuadran\s*([1-4])", body.question, _re.I)
         if "sisa" in body.question.lower() and not qm:
             return {"jenis": "klarifikasi",
@@ -4765,6 +4765,46 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                                                             "reason": str(exc)[:80]})
         return {"chunks": len(chunks), "doc_id": doc_id, "model": _embed_row["model"]}
 
+    def _synthesize_answer(question: str, ranked: list[dict], cites: list[dict]) -> tuple[str, bool, str]:
+        """Jawaban dari dokumen terambil, bukan gabungan potongan chunk.
+
+        Mengembalikan (answer, grounded, model). grounded=False berarti dokumen
+        tidak memuat jawabannya (atau model tak bisa dipakai) -> caller wajib
+        membalas no_evidence, bukan mengarang.
+        """
+        docs = "\n\n".join(
+            f"[{i + 1}] {c['doc_title_readable']} (hal. {c['page']})\n{h['content'][:700]}"
+            for i, (h, c) in enumerate(zip(ranked, cites))
+        )
+        system = (
+            "Kamu asisten SOP dapur SPPG. Jawab HANYA dari dokumen bernomor di bawah. "
+            "Setiap kalimat wajib menyebut nomor sumbernya, contoh: [1]. "
+            "Jangan menambah angka, aturan, atau nama dokumen yang tidak ada di dokumen. "
+            "Jika dokumen tidak memuat jawabannya, balas persis: NO_EVIDENCE"
+        )
+        user = f"Pertanyaan: {question}\n\nDokumen:\n{docs}\n\nJawaban (Bahasa Indonesia, maksimal 4 kalimat):"
+        model = "pgvector-hybrid"
+        try:
+            reply = _chat("chat").chat(system, user).strip()
+            model = "pgvector-hybrid+llm"
+        except Exception:
+            reply = ""
+        if reply and "NO_EVIDENCE" not in reply.upper():
+            # Model kadang memparafrase "tidak ada di dokumen" alih-alih menulis
+            # penanda NO_EVIDENCE. Jawaban tanpa satu pun rujukan [n] yang isinya
+            # mengaku tidak memuat informasi = no_evidence, bukan jawaban.
+            # shortcut: deteksi frasa, bukan klasifikasi; ganti bila model lain
+            # memakai kalimat penyangkalan yang tidak tercakup.
+            _absence = ("tidak memuat", "tidak ditemukan", "tidak menyebutkan",
+                        "tidak ada informasi", "not contain", "does not contain",
+                        "no information", "not mentioned")
+            if not re.search(r"\[\d+\]", reply) and any(a in reply.lower() for a in _absence):
+                return "", False, model
+            return reply, True, model
+        # Model tidak tersedia atau menilai dokumen tidak memuat jawaban:
+        # menyerah dengan jujur (tanpa LLM kita tidak bisa menilai kecocokan).
+        return "", False, model
+
     @app.post("/v1/copilot/ask", tags=["RAG"])
     async def copilot_ask(body: CopilotAsk, x_api_key: str | None = Header(default=None)):
         """F02 FR-2: tanya korpus -> citations[] atau no_evidence persis.
@@ -4878,19 +4918,37 @@ def create_app(vision=None, stt=None, database_url: str | None = None,
                     "reranked": reranked, "needs_review": True, "review_flag": review_flag}
         cites = [{"chunk_id": h["id"], "doc_title": h["doc_id"], "doc_title_readable": _doc_title(h["doc_id"]), "page": h["page"],
                   "quote": h["content"][:300]} for h in ranked]
-        answer = " · ".join(h["content"][:120] for h in ranked)
+        answer, grounded, _model = _synthesize_answer(q, ranked, cites)
+        if not grounded:
+            # F02 AT-10: tanpa dokumen yang benar-benar memuat jawaban, jangan
+            # menjawab. Sebelumnya sistem mengembalikan status "ok" + 5 sitasi
+            # tidak relevan untuk pertanyaan di luar korpus.
+            return {"status": "no_evidence",
+                    "answer": "Tidak ditemukan di dokumen yang tersedia.",
+                    "citations": [], "confidence": 0.0, "gate": "needs_review",
+                    "evidence": [], "model": _model, "prompt_version": "f02-v2",
+                    "reranked": reranked, "needs_review": True, "review_flag": review_flag}
+        # Hanya tampilkan sumber yang benar-benar dirujuk model ([n]); bila model
+        # tidak menyebut nomor, sisakan sumber teratas agar tetap bisa diverifikasi.
+        used = {int(n) for n in re.findall(r"\[(\d+)\]", answer)}
+        if used:
+            kept = [c for i, c in enumerate(cites, 1) if i in used]
+            if kept:
+                cites = kept
+        else:
+            cites = cites[:1]
         if has_conflict:
             answer = "[dokumen bertentangan — lihat sitasi] " + answer
         if review_flag:
             return {"status": "ok", "answer": answer, "citations": cites,
                     "confidence": 0.0, "gate": "needs_review", "evidence": [c["quote"][:120] for c in cites],
-                    "model": "pgvector-hybrid", "prompt_version": "f02-v1",
+                    "model": _model, "prompt_version": "f02-v2",
                     "reranked": reranked, "needs_review": True, "review_flag": True}
         return {"status": "ok", "answer": answer, "citations": cites,
                 "confidence": 0.85 if not has_conflict else 0.5, "gate": "auto" if not has_conflict else "needs_review",
                 "needs_review": has_conflict, "conflict": has_conflict,
                 "evidence": [c["quote"][:120] for c in cites],
-                "model": "pgvector-hybrid", "prompt_version": "f02-v1",
+                "model": _model, "prompt_version": "f02-v2",
                 "reranked": reranked}
 
     @app.post("/v1/platform/router/classify", tags=["Platform"])
